@@ -270,7 +270,7 @@ async def _as_platform_admin(db_session):
 
 async def test_extend_grace_endpoint_requires_a_platform_admin(client):
     response = await client.post(
-        f"/api/v1/billing/admin/stores/{dependencies.DEV_STORE_ID}/grace",
+        f"/api/v1/platform/stores/{dependencies.DEV_STORE_ID}/grace",
         json={"days": 3, "reason": "acuerdo con el cliente"},
     )
 
@@ -280,7 +280,7 @@ async def test_extend_grace_endpoint_requires_a_platform_admin(client):
 async def test_extend_grace_endpoint_requires_a_reason(client, db_session):
     async with _as_platform_admin(db_session):
         response = await client.post(
-            f"/api/v1/billing/admin/stores/{dependencies.DEV_STORE_ID}/grace", json={"days": 3}
+            f"/api/v1/platform/stores/{dependencies.DEV_STORE_ID}/grace", json={"days": 3}
         )
 
     assert response.status_code == 422
@@ -296,7 +296,7 @@ async def test_extend_grace_endpoint_extends_and_audits(client, db_session):
 
     async with _as_platform_admin(db_session):
         response = await client.post(
-            f"/api/v1/billing/admin/stores/{dependencies.DEV_STORE_ID}/grace",
+            f"/api/v1/platform/stores/{dependencies.DEV_STORE_ID}/grace",
             json={"days": 3, "reason": "acuerdo con el cliente"},
         )
 

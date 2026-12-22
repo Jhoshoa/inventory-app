@@ -1,6 +1,6 @@
 """Puerta de Plataforma (docs/plataforma/PLAN.md §4, §5, §9.3).
 
-- Toda ruta /platform/* (y sus alias /billing/admin/*) pide rol de plataforma y
+- Toda ruta /platform/* pide rol de plataforma y
   un permiso, y nunca evalua la tienda propia.
 - El admin entra aunque su tienda este vencida, archivada o bloqueada.
 - Cada rol solo puede lo que dice la tabla de permisos.
@@ -38,9 +38,7 @@ def _dependency_names(dependant) -> list[str]:
 
 def _platform_routes():
     for route in app.routes:
-        if isinstance(route, APIRoute) and (
-            route.path.startswith("/api/v1/platform/") or route.path.startswith("/api/v1/billing/admin/")
-        ):
+        if isinstance(route, APIRoute) and route.path.startswith("/api/v1/platform/"):
             yield route
 
 
@@ -174,13 +172,15 @@ async def test_admin_records_a_payment_even_if_their_own_store_is_locked(
     assert response.json()["already_applied"] is False
 
 
-async def test_old_admin_alias_still_works_and_uses_the_same_gate(client, db_session, real_store_rule):
-    await _staff(db_session, "admin", store_values={"access_status": "blocked"})
+async def test_old_billing_admin_routes_are_gone(client, db_session):
+    # A4: los alias /billing/admin/* se quitaron; nada los usaba.
+    await _staff(db_session, "admin")
     response = await client.post(
         f"/api/v1/billing/admin/stores/{dependencies.DEV_STORE_ID}/payments",
         json={"reference": "QR-1002", "amount": "70.00", "months": 1},
     )
-    assert response.status_code == 200, response.text
+    assert response.status_code in (404, 405)
+    assert not [r for r in app.routes if isinstance(r, APIRoute) and r.path.startswith("/api/v1/billing/admin/")]
 
 
 async def test_support_cannot_record_payments(client, db_session):
