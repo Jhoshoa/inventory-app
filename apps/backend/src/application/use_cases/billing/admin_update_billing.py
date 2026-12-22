@@ -1,8 +1,9 @@
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from src.application.exceptions import NotFoundError
+from src.config.settings import settings
 from src.domain.entities.billing_audit_log import BillingAuditLogEntry
 from src.domain.repositories.billing_audit_log_repository import (
     IBillingAuditLogRepository,
@@ -52,8 +53,10 @@ class AdminUpdateBillingUseCase:
 
         clear_grace_period = False
         grace_period_started_at = None
+        grace_ends_at = None
         if data.subscription_status == "past_due":
             grace_period_started_at = datetime.now(UTC)
+            grace_ends_at = grace_period_started_at + timedelta(days=settings.GRACE_PERIOD_DAYS)
         elif data.subscription_status == "active":
             clear_grace_period = True
 
@@ -62,6 +65,7 @@ class AdminUpdateBillingUseCase:
             subscription_status=data.subscription_status,
             next_billing_date=data.next_billing_date,
             grace_period_started_at=grace_period_started_at,
+            grace_ends_at=grace_ends_at,
             clear_grace_period=clear_grace_period,
             billing_email=data.billing_email,
             billing_nit=data.billing_nit,

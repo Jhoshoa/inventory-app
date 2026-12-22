@@ -8,8 +8,13 @@ from email.utils import formataddr, formatdate, make_msgid
 from typing import Literal
 
 from src.application.exceptions import EmailDeliveryError
-from src.application.ports.email_sender import IEmailSender
-from src.infrastructure.services.email.templates import BRAND_NAME, EmailContent, invitation_email
+from src.application.ports.email_sender import BillingNotice, IEmailSender
+from src.infrastructure.services.email.templates import (
+    BRAND_NAME,
+    EmailContent,
+    billing_notice_email,
+    invitation_email,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -57,6 +62,16 @@ class SmtpEmailSender(IEmailSender):
             role=role,
             invite_url=invite_url,
             expires_in_days=expires_in_days,
+            logo_url=self._config.logo_url,
+            site_url=self._config.site_url,
+            brand_name=self._config.from_name or BRAND_NAME,
+        )
+        await self.send(to_email=to_email, content=content)
+
+    async def send_billing_notice(self, *, to_email: str, notice: BillingNotice) -> None:
+        content = billing_notice_email(
+            notice,
+            pay_url=f"{self._config.site_url}/dashboard/settings/billing",
             logo_url=self._config.logo_url,
             site_url=self._config.site_url,
             brand_name=self._config.from_name or BRAND_NAME,

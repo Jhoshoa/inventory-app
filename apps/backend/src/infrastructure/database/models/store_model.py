@@ -27,6 +27,8 @@ class StoreModel(Base):
     subscription_status = Column(String(20), nullable=False, default="trial")
     next_billing_date = Column(DateTime(timezone=True), nullable=True)
     grace_period_started_at = Column(DateTime(timezone=True), nullable=True)
+    # Fin de la gracia por pago vencido; el admin puede extenderla (PLAN.md §8).
+    grace_ends_at = Column(DateTime(timezone=True), nullable=True)
     subscription_started_at = Column(DateTime(timezone=True), nullable=True)
     billing_email = Column(String(255), nullable=True)
     billing_nit = Column(String(50), nullable=True)

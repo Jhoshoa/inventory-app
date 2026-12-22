@@ -9,7 +9,11 @@ botón que funciona sin imágenes y siempre una versión en texto.
 
 import re
 from dataclasses import dataclass
+from datetime import datetime
 from html import escape
+from zoneinfo import ZoneInfo
+
+from src.application.ports.email_sender import BillingNotice, BillingNoticeKind
 
 BRAND_NAME = "Tu Tiendamiga"
 TAGLINE = "Vende, controla tu stock y cierra caja desde el celular."
@@ -191,6 +195,131 @@ def invitation_email(
         brand_name=brand_name,
     )
     return EmailContent(subject=f"{inviter} te invitó a {store}", html=html, text=text)
+
+
+# --- Ciclo de cobro (PLAN.md §9) ---------------------------------------------
+
+_BILLING_TZ = ZoneInfo("America/La_Paz")
+
+
+def _billing_date(value: datetime | None) -> str:
+    if value is None:
+        return ""
+    return value.astimezone(_BILLING_TZ).strftime("%d/%m/%Y")
+
+
+@dataclass(frozen=True)
+class _BillingCopy:
+    subject: str
+    title: str
+    paragraphs: tuple[str, ...]
+    button: str
+
+
+def _billing_copy(notice: BillingNotice, store: str) -> _BillingCopy:
+    date = _billing_date(notice.date)
+    on_date = f" el {date}" if date else ""
+    keep = "Tus productos, ventas y reportes siguen guardados."
+    kind = notice.kind
+    if kind is BillingNoticeKind.TRIAL_ENDING_SOON:
+        return _BillingCopy(
+            f"Tu prueba de {store} termina en 7 días",
+            "Tu prueba termina pronto",
+            (f"La prueba gratis de {store} termina{on_date}.", "Elige tu plan para seguir vendiendo sin cortes."),
+            "Ver planes",
+        )
+    if kind is BillingNoticeKind.TRIAL_ENDS_TOMORROW:
+        return _BillingCopy(
+            f"Tu prueba de {store} termina mañana",
+            "Tu prueba termina mañana",
+            (
+                f"La prueba gratis de {store} termina{on_date}.",
+                "Después podrás ver tus datos, pero no vender ni editar hasta elegir un plan.",
+            ),
+            "Elegir plan",
+        )
+    if kind is BillingNoticeKind.PAYMENT_OVERDUE:
+        return _BillingCopy(
+            f"El pago de {store} está pendiente",
+            "Tu pago está pendiente",
+            (
+                f"No registramos el pago de {store}. Puedes seguir usando todo hasta{on_date}.",
+                "Paga antes de esa fecha para no pasar a modo consulta.",
+            ),
+            "Pagar ahora",
+        )
+    if kind is BillingNoticeKind.GRACE_ENDS_TOMORROW:
+        return _BillingCopy(
+            f"Mañana {store} pasa a modo consulta",
+            "Mañana termina tu plazo",
+            (
+                f"Si no registramos el pago, {store} pasa a modo consulta{on_date}: "
+                "podrás ver todo, pero no vender ni editar.",
+                keep,
+            ),
+            "Pagar ahora",
+        )
+    if kind is BillingNoticeKind.READ_ONLY:
+        return _BillingCopy(
+            f"{store} está en modo consulta",
+            "Tu tienda está en modo consulta",
+            (
+                f"El plan de {store} no se renovó. Puedes entrar y ver todo, pero no vender ni editar.",
+                f"{keep} Al pagar, todo vuelve a funcionar al instante.",
+            ),
+            "Renovar plan",
+        )
+    if kind is BillingNoticeKind.ARCHIVE_SOON:
+        return _BillingCopy(
+            f"{store} se archivará en 7 días",
+            "Tu tienda se archivará pronto",
+            (
+                f"{store} lleva tiempo en modo consulta y se archivará{on_date}. "
+                "Archivada solo podrás entrar a pagar y exportar tus datos.",
+                "No borramos nada: al pagar, vuelve tal como estaba.",
+            ),
+            "Renovar plan",
+        )
+    next_date = f" Tu próximo pago es el {date}." if date else ""
+    return _BillingCopy(
+        f"{store} está activa de nuevo",
+        "Tu tienda está activa de nuevo",
+        (f"Recibimos tu pago. Ya puedes vender y editar en {store}.{next_date}", "¡Gracias por seguir con nosotros!"),
+        "Abrir mi tienda",
+    )
+
+
+def billing_notice_email(
+    notice: BillingNotice,
+    *,
+    pay_url: str,
+    logo_url: str,
+    site_url: str,
+    brand_name: str = BRAND_NAME,
+) -> EmailContent:
+    store = one_line(notice.store_name) or "tu tienda"
+    copy = _billing_copy(notice, store)
+    button_url = site_url if notice.kind is BillingNoticeKind.REACTIVATED else pay_url
+    first, *rest = copy.paragraphs
+    html = render_layout(
+        preheader=first,
+        title=copy.title,
+        intro_html=escape(first),
+        button_label=copy.button,
+        button_url=button_url,
+        note_html="<br><br>".join(escape(line) for line in rest),
+        logo_url=logo_url,
+        site_url=site_url,
+        brand_name=brand_name,
+    )
+    text = render_text(
+        title=copy.title,
+        paragraphs=list(copy.paragraphs),
+        button_label=copy.button,
+        button_url=button_url,
+        brand_name=brand_name,
+    )
+    return EmailContent(subject=copy.subject, html=html, text=text)
 
 
 # --- Supabase Auth -----------------------------------------------------------

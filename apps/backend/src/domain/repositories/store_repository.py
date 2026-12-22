@@ -28,6 +28,15 @@ class IStoreRepository(ABC):
     async def list_by_past_due_expired(self, cutoff: datetime) -> list[Store]: ...
 
     @abstractmethod
+    async def list_past_due(self) -> list[Store]: ...
+
+    @abstractmethod
+    async def list_for_billing_notices(self) -> list[Store]: ...
+
+    @abstractmethod
+    async def list_overdue_active(self, now: datetime) -> list[Store]: ...
+
+    @abstractmethod
     async def update_access_status(self, store_id: UUID, access_status: str) -> None: ...
 
     @abstractmethod
@@ -55,6 +64,7 @@ class IStoreRepository(ABC):
         subscription_status: str | None = None,
         next_billing_date: datetime | None = None,
         grace_period_started_at: datetime | None = None,
+        grace_ends_at: datetime | None = None,
         clear_grace_period: bool = False,
         billing_email: str | None = None,
         billing_nit: str | None = None,

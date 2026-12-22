@@ -16,6 +16,9 @@ class BillingStatusResult:
     is_trial: bool
     is_expired: bool
     should_warn: bool
+    access_level: str = "full"
+    grace_ends_at: str | None = None
+    read_only_since: str | None = None
 
 
 class BillingStatusUseCase:
@@ -37,6 +40,7 @@ class BillingStatusUseCase:
                 is_expired=False,
                 should_warn=False,
             )
+        access = store.access()
         return BillingStatusResult(
             subscription_status=store.subscription_status,
             access_status=store.access_status,
@@ -48,4 +52,7 @@ class BillingStatusUseCase:
             is_trial=store.subscription_status == "trial",
             is_expired=store.subscription_status == "expired",
             should_warn=store.should_warn_trial_ending,
+            access_level=access.level.value,
+            grace_ends_at=store.grace_deadline.isoformat() if store.grace_deadline else None,
+            read_only_since=access.since.isoformat() if access.since else None,
         )

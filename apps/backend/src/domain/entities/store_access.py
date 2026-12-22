@@ -81,11 +81,21 @@ def evaluate_store_access(store: "Store", now: datetime | None = None) -> StoreA
         and now >= _aware(store.trial_expires_at)
     ):
         return StoreAccess(AccessLevel.READ_ONLY, AccessReason.TRIAL_EXPIRED, _aware(store.trial_expires_at))
-    if store.subscription_status == "past_due" and store.grace_period_started_at is not None:
-        grace_ends_at = _aware(store.grace_period_started_at) + timedelta(days=settings.GRACE_PERIOD_DAYS)
-        if now >= grace_ends_at:
-            return StoreAccess(AccessLevel.READ_ONLY, AccessReason.GRACE_EXPIRED, grace_ends_at)
+    if store.subscription_status == "past_due":
+        deadline = grace_deadline(store)
+        if deadline is not None and now >= deadline:
+            return StoreAccess(AccessLevel.READ_ONLY, AccessReason.GRACE_EXPIRED, deadline)
     return _FULL
+
+
+def grace_deadline(store: "Store") -> datetime | None:
+    """Fin de la gracia: el guardado (incluye extensiones del admin) o, en tiendas
+    que entraron en mora antes de existir la columna, inicio + GRACE_PERIOD_DAYS."""
+    if store.grace_ends_at is not None:
+        return _aware(store.grace_ends_at)
+    if store.grace_period_started_at is not None:
+        return _aware(store.grace_period_started_at) + timedelta(days=settings.GRACE_PERIOD_DAYS)
+    return None
 
 
 def _first(*values: datetime | None) -> datetime | None:

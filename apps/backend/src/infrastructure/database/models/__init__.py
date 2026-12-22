@@ -32,6 +32,8 @@ from src.infrastructure.database.models.store_location_model import (
 )
 from src.infrastructure.database.models.store_model import StoreModel
 from src.infrastructure.database.models.held_sync_change_model import HeldSyncChangeModel
+from src.infrastructure.database.models.billing_payment_model import BillingPaymentModel
+from src.infrastructure.database.models.billing_notification_model import BillingNotificationModel
 from src.infrastructure.database.models.sync_change_model import SyncChangeModel
 from src.infrastructure.database.models.user_model import UserModel
 
@@ -49,6 +51,8 @@ __all__ = [
     "CashMovementModel",
     "SyncChangeModel",
     "HeldSyncChangeModel",
+    "BillingPaymentModel",
+    "BillingNotificationModel",
     "ImportJobModel",
     "PkceVerifierModel",
     "LeadModel",

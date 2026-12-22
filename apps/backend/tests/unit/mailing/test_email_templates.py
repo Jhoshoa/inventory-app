@@ -1,9 +1,11 @@
 import re
+from datetime import UTC, datetime
 
 import pytest
 
 from scripts.build_email_templates import OUTPUT_DIR, rendered_files
-from src.infrastructure.services.email.templates import auth_templates, invitation_email
+from src.application.ports.email_sender import BillingNotice, BillingNoticeKind
+from src.infrastructure.services.email.templates import auth_templates, billing_notice_email, invitation_email
 
 
 def test_supabase_templates_in_the_repo_are_up_to_date():
@@ -61,3 +63,45 @@ def test_auth_uses_these_templates_and_subjects_in_every_environment():
         assert f'{key}: "{template.subject}"' in text, key
         url = f"http://inventory-auth-gateway:8000/email-templates/{template.name}.html"
         assert f"GOTRUE_MAILER_TEMPLATES_{template.name.upper()}: {url}" in text
+
+
+# --- Avisos del ciclo de cobro -------------------------------------------------
+
+
+
+def _billing(kind, store_name="Tienda Lupita", date=datetime(2026, 12, 30, 2, 0, tzinfo=UTC)):
+    return billing_notice_email(
+        BillingNotice(kind=kind, store_name=store_name, date=date),
+        pay_url="https://app.test/dashboard/settings/billing",
+        logo_url="https://app.test/email/logo.png",
+        site_url="https://app.test",
+    )
+
+
+@pytest.mark.parametrize("kind", list(BillingNoticeKind))
+def test_every_billing_notice_has_subject_html_and_text(kind):
+    content = _billing(kind)
+    assert "Tienda Lupita" in content.subject
+    assert "Tienda Lupita" in content.text
+    assert content.html.startswith("<!DOCTYPE html>")
+
+
+def test_billing_dates_are_shown_in_bolivia_time():
+    # 30/12 02:00 UTC es 29/12 22:00 en La Paz.
+    content = _billing(BillingNoticeKind.PAYMENT_OVERDUE)
+    assert "29/12/2026" in content.text
+    assert "30/12/2026" not in content.text
+
+
+def test_billing_notice_button_goes_to_pay_except_when_reactivated():
+    assert "https://app.test/dashboard/settings/billing" in _billing(BillingNoticeKind.READ_ONLY).html
+    reactivated = _billing(BillingNoticeKind.REACTIVATED)
+    assert "settings/billing" not in reactivated.html
+    assert "Tu próximo pago es el 29/12/2026" in reactivated.text
+
+
+def test_billing_notice_escapes_the_store_name_and_keeps_the_subject_on_one_line():
+    content = _billing(BillingNoticeKind.READ_ONLY, store_name="<b>Mala</b>\nTienda")
+    assert "<b>Mala</b>" not in content.html
+    assert "&lt;b&gt;Mala&lt;/b&gt;" in content.html
+    assert "\n" not in content.subject

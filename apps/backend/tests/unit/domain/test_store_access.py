@@ -215,3 +215,34 @@ def test_offline_cutoff(made_at, now, accepted):
 
 def test_offline_cutoff_without_a_known_cutoff_holds_everything():
     assert OfflineCutoff(since=None, now=NOW).accepts(NOW - timedelta(days=30)) is False
+
+
+def test_stored_grace_end_wins_over_the_configured_days():
+    # El admin extendio la gracia: aunque empezo hace 30 dias, sigue completa.
+    access = _access(
+        subscription_status="past_due",
+        grace_period_started_at=NOW - timedelta(days=30),
+        grace_ends_at=NOW + timedelta(hours=1),
+    )
+    assert access.is_full
+
+
+def test_stored_grace_end_in_the_past_is_read_only_from_that_moment():
+    grace_end = NOW - timedelta(hours=1)
+    access = _access(
+        subscription_status="past_due",
+        grace_period_started_at=NOW - timedelta(days=2),
+        grace_ends_at=grace_end,
+    )
+    assert access.level is AccessLevel.READ_ONLY
+    assert access.reason is AccessReason.GRACE_EXPIRED
+    assert access.since == grace_end
+
+
+def test_grace_end_is_ignored_once_the_subscription_is_paid():
+    access = _access(
+        subscription_status="active",
+        next_billing_date=NOW + timedelta(days=20),
+        grace_ends_at=NOW - timedelta(days=5),
+    )
+    assert access.is_full

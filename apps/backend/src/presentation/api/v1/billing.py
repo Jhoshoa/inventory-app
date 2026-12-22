@@ -6,8 +6,18 @@ from src.application.dto.billing_dto import (
     BillingHistoryResponse,
     BillingStatusResponse,
     CheckoutResponse,
+    ExtendGraceRequest,
+    ExtendGraceResponse,
+    RecordPaymentRequest,
+    RecordPaymentResponse,
     UpdateBillingRequest,
 )
+from src.application.use_cases.billing.activate_subscription import (
+    ActivateSubscriptionInput,
+    ActivateSubscriptionUseCase,
+)
+from src.application.use_cases.billing.billing_notices import BillingNotifier
+from src.application.use_cases.billing.extend_grace import ExtendGraceInput, ExtendGraceUseCase
 from src.application.use_cases.billing.admin_update_billing import (
     AdminUpdateBillingInput,
     AdminUpdateBillingUseCase,
@@ -24,10 +34,17 @@ from src.application.use_cases.trials.trial_status import BillingStatusUseCase
 from src.infrastructure.database.repositories.billing_audit_log_repository import (
     BillingAuditLogRepository,
 )
+from src.infrastructure.database.repositories.billing_payment_repository import (
+    BillingPaymentRepository,
+)
 from src.infrastructure.database.repositories.store_repository import StoreRepository
+from src.infrastructure.database.repositories.sync_repository import SyncRepository
 from src.presentation.dependencies import (
     get_billing_audit_log_repo,
+    get_billing_notifier,
+    get_billing_payment_repo,
     get_store_repo,
+    get_sync_repo,
     require_owner,
     require_platform_admin,
 )
@@ -103,3 +120,58 @@ async def update_billing(
         )
     )
     return {"ok": True}
+
+
+@router.post("/admin/stores/{store_id}/grace", response_model=ExtendGraceResponse)
+@allow_in_archived
+async def extend_grace(
+    store_id: UUID,
+    dto: ExtendGraceRequest,
+    user=Depends(require_platform_admin),
+    store_repo: StoreRepository = Depends(get_store_repo),
+    audit_repo: BillingAuditLogRepository = Depends(get_billing_audit_log_repo),
+):
+    """Mas dias de gracia para una tienda, con motivo (queda auditado)."""
+    result = await ExtendGraceUseCase(store_repo, audit_repo).execute(
+        ExtendGraceInput(
+            store_id=store_id,
+            days=dto.days,
+            reason=dto.reason,
+            admin_id=user.id,
+            admin_email=user.email,
+        )
+    )
+    return ExtendGraceResponse(grace_ends_at=result.grace_ends_at)
+
+
+@router.post("/admin/stores/{store_id}/payments", response_model=RecordPaymentResponse)
+@allow_in_archived
+async def record_payment(
+    store_id: UUID,
+    dto: RecordPaymentRequest,
+    user=Depends(require_platform_admin),
+    store_repo: StoreRepository = Depends(get_store_repo),
+    audit_repo: BillingAuditLogRepository = Depends(get_billing_audit_log_repo),
+    payment_repo: BillingPaymentRepository = Depends(get_billing_payment_repo),
+    sync_repo: SyncRepository = Depends(get_sync_repo),
+    notifier: BillingNotifier = Depends(get_billing_notifier),
+):
+    """Registra un pago confirmado y reactiva la tienda. Repetirlo con la misma
+    referencia no cambia nada (already_applied=true)."""
+    result = await ActivateSubscriptionUseCase(store_repo, audit_repo, payment_repo, sync_repo, notifier).execute(
+        ActivateSubscriptionInput(
+            store_id=store_id,
+            reference=dto.reference,
+            amount=dto.amount,
+            currency=dto.currency,
+            months=dto.months,
+            paid_at=dto.paid_at,
+            recorded_by=user.id,
+            recorded_by_email=user.email,
+        )
+    )
+    return RecordPaymentResponse(
+        already_applied=result.already_applied,
+        next_billing_date=result.next_billing_date,
+        held_sales_applied=result.held_sales_applied,
+    )

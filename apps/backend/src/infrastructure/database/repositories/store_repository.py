@@ -55,6 +55,7 @@ class StoreRepository(IStoreRepository):
         model.subscription_status = store.subscription_status
         model.next_billing_date = _naive_if_aware(store.next_billing_date)
         model.grace_period_started_at = _naive_if_aware(store.grace_period_started_at)
+        model.grace_ends_at = _naive_if_aware(store.grace_ends_at)
         model.subscription_started_at = _naive_if_aware(store.subscription_started_at)
         model.billing_email = store.billing_email
         model.billing_nit = store.billing_nit
@@ -126,6 +127,35 @@ class StoreRepository(IStoreRepository):
                 StoreModel.trial_expires_at < _naive_if_aware(cutoff),
                 StoreModel.access_status == "active",
             )
+        )
+        result = await self._session.execute(stmt)
+        return [self._to_entity(row) for row in result.scalars()]
+
+    async def list_past_due(self) -> list[Store]:
+        """Tiendas en mora que aun no pasaron a consulta (el corte se decide con la regla de acceso)."""
+        stmt = select(StoreModel).where(
+            StoreModel.subscription_status == "past_due",
+            StoreModel.access_status == "active",
+        )
+        result = await self._session.execute(stmt)
+        return [self._to_entity(row) for row in result.scalars()]
+
+    async def list_for_billing_notices(self) -> list[Store]:
+        """Tiendas que pueden recibir avisos de cobro: ni bloqueadas ni archivadas."""
+        stmt = select(StoreModel).where(
+            StoreModel.access_status.in_(("active", "suspended")),
+            StoreModel.archived_at.is_(None),
+        )
+        result = await self._session.execute(stmt)
+        return [self._to_entity(row) for row in result.scalars()]
+
+    async def list_overdue_active(self, now: datetime) -> list[Store]:
+        """Suscripciones pagadas cuya fecha de cobro ya paso (pasan a mora)."""
+        stmt = select(StoreModel).where(
+            StoreModel.subscription_status == "active",
+            StoreModel.access_status == "active",
+            StoreModel.next_billing_date.isnot(None),
+            StoreModel.next_billing_date <= _naive_if_aware(now),
         )
         result = await self._session.execute(stmt)
         return [self._to_entity(row) for row in result.scalars()]
@@ -208,12 +238,17 @@ class StoreRepository(IStoreRepository):
         subscription_status: str | None = None,
         next_billing_date: datetime | None = None,
         grace_period_started_at: datetime | None = None,
+        grace_ends_at: datetime | None = None,
         clear_grace_period: bool = False,
         billing_email: str | None = None,
         billing_nit: str | None = None,
         billing_razon_social: str | None = None,
     ) -> None:
         values: dict = {}
+        if clear_grace_period:
+            values["grace_ends_at"] = None
+        elif grace_ends_at is not None:
+            values["grace_ends_at"] = _naive_if_aware(grace_ends_at)
         if subscription_status is not None:
             values["subscription_status"] = subscription_status
         if next_billing_date is not None:
@@ -253,6 +288,7 @@ class StoreRepository(IStoreRepository):
             subscription_status=model.subscription_status,
             next_billing_date=_aware_if_naive(model.next_billing_date),
             grace_period_started_at=_aware_if_naive(model.grace_period_started_at),
+            grace_ends_at=_aware_if_naive(model.grace_ends_at),
             subscription_started_at=_aware_if_naive(model.subscription_started_at),
             billing_email=model.billing_email,
             billing_nit=model.billing_nit,
