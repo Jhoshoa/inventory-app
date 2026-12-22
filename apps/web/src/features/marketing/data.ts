@@ -1,5 +1,4 @@
 import {
-  BadgeCheck,
   Boxes,
   CalendarClock,
   FileSpreadsheet,
@@ -7,6 +6,7 @@ import {
   Receipt,
   ShieldCheck,
   ShoppingCart,
+  Store,
 } from "lucide-react";
 
 export interface MarketingFeature {
@@ -59,10 +59,10 @@ export const FEATURES: MarketingFeature[] = [
     description: "Diferencia entre el rol de dueño y el de cajero, para que cada persona vea solo lo que necesita operar.",
   },
   {
-    icon: BadgeCheck,
-    title: "Tipo de cambio integrado",
+    icon: Store,
+    title: "Catálogo en línea",
     description:
-      "Registra tipo de cambio (oficial BCB y paralelo) para negocios que manejan precios en bolivianos y dolares.",
+      "Tu tienda tiene su propia página con tus productos; tus clientes arman su pedido y te llega como solicitud o por WhatsApp.",
   },
 ];
 
@@ -149,7 +149,7 @@ export const LANDING_FEATURES: LandingFeature[] = [
   { number: "05", tone: "accent", title: "Etiquetas y QR", description: "Imprime etiquetas con QR por producto y cobra más rápido." },
   { number: "06", tone: "sun", title: "Importación CSV", description: "Tu catálogo completo desde una planilla, en minutos." },
   { number: "07", tone: "accent", title: "Roles y permisos", description: "Dueño y cajero, cada uno ve solo lo que necesita." },
-  { number: "08", tone: "sun", title: "Tipo de cambio", description: "Oficial BCB y paralelo, para precios en bolivianos y dólares." },
+  { number: "08", tone: "sun", title: "Catálogo en línea", description: "Tu propia página de productos; tus clientes te envían su pedido." },
 ];
 
 export interface LandingStep {
@@ -204,7 +204,7 @@ export const LANDING_TICKER = [
   "Caja abierta",
   "Etiqueta QR impresa",
   "Catálogo importado desde CSV",
-  "Tipo de cambio actualizado",
+  "Pedido recibido desde el catálogo",
   "Cierre de caja OK",
 ];
 
