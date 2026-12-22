@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>P4 · Ficha de la tienda</title><link rel="stylesheet" href="base.css"></head>
+<body><div class="board">
+<header><h1>P4 · Ficha de la tienda</h1>
+<p>Plan §6.3. Todo lo de cobro de una tienda en un lugar: estado y fechas, plan y precio, dueños con WhatsApp, salud (conteos) y acciones. Pestañas en PC; secciones apiladas en celular. La <b>zona de cuidado</b> (bloquear, extender plazo) va al final y separada.</p></header>
+<div class="row-frames">
+  <div class="fr"><div class="cap">A · PC: pestaña Resumen</div>
+    <div class="desk">
+      <div class="side plat">
+        <div class="store"><div class="av" style="width:34px;height:34px;background:var(--sun);color:#111">TT</div><div style="flex:1;min-width:0"><div style="font-weight:800;font-size:14px">Plataforma</div><div class="xs">Administrador ▾</div></div></div>
+        <div class="nav"><span class="ic"></span>Resumen</div>
+        <div class="nav on"><span class="ic"></span>Tiendas</div>
+        <div class="nav"><span class="ic"></span>Por cobrar <span class="count" style="margin-left:auto">3</span></div>
+        <div class="sect">Catálogo</div>
+        <div class="nav"><span class="ic"></span>Planes y precios</div>
+        <div class="nav"><span class="ic"></span>Funciones</div>
+        <div class="sect">Control</div>
+        <div class="nav"><span class="ic"></span>Registro</div>
+        <div class="nav"><span class="ic"></span>Equipo</div>
+        <div style="margin-top:auto" class="nav"><span class="ic"></span>← Volver a Tienda Local</div>
+      </div>
+      <div class="main">
+        <div class="xs"><a>Tiendas</a> › Ferretería López</div>
+        <div style="display:flex;align-items:center;gap:14px">
+          <div class="av" style="width:52px;height:52px;font-size:18px;background:#fef0c7;color:#b54708">FL</div>
+          <div><h1 class="h1" style="font-size:24px">Ferretería López</h1><div class="mu">Estándar · Bs 70/mes · cliente desde el 15/09/2026</div></div>
+          <span class="badge b-bad" style="margin-left:6px">Consulta desde 16/12</span>
+          <div style="margin-left:auto;display:flex;gap:8px"><a class="btn2 sm">WhatsApp</a><a class="btn sm">Registrar pago</a></div>
+        </div>
+        <div class="alert warn" style="align-items:center"><b>Pidió pagar hace 2 días</b>&nbsp;· esperado Bs 70 (1 mes). Al registrar el pago la solicitud se cierra sola.</div>
+        <div class="tabs"><span class="on">Resumen</span><span>Pagos</span><span>Plan y funciones</span><span>Personas</span><span>Historial</span></div>
+        <div class="grid2" style="grid-template-columns:1.2fr 1fr;gap:16px">
+          <div class="card sec"><div class="h2">Cobro</div>
+            <dl class="kv"><dt>Estado</dt><dd><span style="color:var(--bad)">Modo consulta</span> desde el 16/12 (venció el 15/12, gracia de 7 días)</dd>
+            <dt>Plan</dt><dd>Estándar · Bs 70/mes</dd><dt>Último pago</dt><dd>15/11 · Bs 70 · QR-71120</dd>
+            <dt>Ventas en espera</dt><dd>3 (se aplican al pagar)</dd><dt>Facturación</dt><dd>NIT 4512398 · López SRL · pagos@lopez.bo</dd>
+            <dt>Se archiva el</dt><dd>16/03/2027 si no paga</dd></dl></div>
+          <div style="display:flex;flex-direction:column;gap:16px">
+            <div class="card sec"><div class="h2">Dueños</div>
+              <div class="item" style="padding:0;min-height:44px"><div class="av" style="width:34px;height:34px">JL</div><div class="grow"><div class="t">Juan López</div><div class="xs">juan@lopez.bo · 70012345</div></div><a class="btn2 sm">WhatsApp</a></div></div>
+            <div class="card sec"><div class="h2">Salud</div>
+              <div class="grid2" style="grid-template-columns:repeat(4,1fr)"><div><div class="kpi" style="font-size:18px">412</div><div class="xs">productos</div></div><div><div class="kpi" style="font-size:18px">186</div><div class="xs">ventas 30 d</div></div><div><div class="kpi" style="font-size:18px">3</div><div class="xs">personas</div></div><div><div class="kpi" style="font-size:18px">Hoy</div><div class="xs">última act.</div></div></div>
+              <div class="xs">Solo conteos: Plataforma no muestra productos ni ventas de la tienda.</div></div>
+          </div>
+        </div>
+      </div>
+    </div></div>
+</div>
+<div class="row-frames">
+  <div class="fr"><div class="cap">B · Celular: arriba de la ficha</div>
+    <div class="ph">
+      <div class="pstrip"><span class="plat-badge">PLATAFORMA</span>Administrador<a>Volver a mi tienda</a></div>
+      <div class="top"><span class="back">‹</span><h1 class="h1">Ferretería López</h1></div>
+      <div class="body">
+        <div class="card sec">
+          <div style="display:flex;align-items:center;gap:8px"><span class="badge b-bad">Consulta desde 16/12</span><span class="xs">Estándar · Bs 70/mes</span></div>
+          <div class="alert warn">Pidió pagar hace 2 días · esperado Bs 70</div>
+          <div class="grid2"><a class="btn2">WhatsApp</a><a class="btn">Registrar pago</a></div>
+        </div>
+        <div class="card list">
+          <div class="item"><div class="grow"><div class="xs">Último pago</div><div class="t">15/11 · Bs 70 · QR</div></div><span class="chev-r">›</span></div>
+          <div class="item"><div class="grow"><div class="xs">Ventas en espera</div><div class="t">3 · se aplican al pagar</div></div></div>
+          <div class="item"><div class="grow"><div class="xs">Dueño</div><div class="t">Juan López · 70012345</div></div><span class="chev-r">›</span></div>
+          <div class="item"><div class="grow"><div class="xs">Salud</div><div class="t">412 productos · 186 ventas en 30 días</div></div></div>
+        </div>
+        <div class="card list"><div class="item"><div class="grow t">Pagos</div><span class="chev-r">›</span></div><div class="item"><div class="grow t">Plan y funciones</div><span class="chev-r">›</span></div><div class="item"><div class="grow t">Personas</div><span class="chev-r">›</span></div><div class="item"><div class="grow t">Historial</div><span class="chev-r">›</span></div></div>
+      </div>
+      <div class="tabbar"><div class="tab"><span class="ic"></span>Resumen</div><div class="tab on"><span class="ic"></span>Tiendas</div><div class="tab"><span class="ic"></span>Por cobrar</div><div class="tab"><span class="ic"></span>Más</div></div>
+    </div></div>
+  <div class="note"><b>Acciones primero</b>: WhatsApp y Registrar pago al alcance del pulgar. Las pestañas de PC son aquí filas que abren su pantalla. La zona de cuidado está al final de la ficha (ver P7).</div>
+
+  <div class="fr"><div class="cap">C · PC: pestaña Pagos</div>
+    <div class="card" style="width:760px;overflow:hidden">
+      <div class="sec" style="flex-direction:row;align-items:center"><div class="h2">Pagos de Ferretería López</div><a class="btn sm" style="margin-left:auto">Registrar pago</a></div>
+      <table class="t"><tr><th>Fecha</th><th>Referencia</th><th class="n">Monto</th><th>Meses</th><th>Método</th><th>Quién</th><th></th></tr>
+      <tr><td>15/11/2026</td><td class="mono">QR-71120</td><td class="n">Bs 70,00</td><td>1</td><td>QR</td><td>Admin</td><td><a class="btn2 sm btn-danger">Anular</a></td></tr>
+      <tr><td>15/10/2026</td><td class="mono">TRF-55102</td><td class="n">Bs 70,00</td><td>1</td><td>Transferencia</td><td>Admin</td><td></td></tr>
+      <tr style="color:var(--soft)"><td>14/10/2026</td><td class="mono"><s>TRF-55101</s></td><td class="n"><s>Bs 70,00</s></td><td>1</td><td>Transferencia</td><td>Admin</td><td><span class="badge b-mu">Anulado · tienda equivocada</span></td></tr>
+      </table>
+    </div></div>
+  <div class="note"><b>Solo el último pago se puede anular</b>, con motivo: vuelve la fecha de vencimiento a la anterior (guardada en el pago) y el pago queda tachado, nunca se borra (Plan §6.5).</div>
+</div>
+</div></body></html>
