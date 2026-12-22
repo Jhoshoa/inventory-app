@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowLeft, HandCoins, House, LogOut, ScrollText, Store } from "lucide-react";
+import { ArrowLeft, HandCoins, House, LogOut, ScrollText, Store, Tags } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { LogoutButton } from "@/features/auth/components/LogoutButton";
 import { BrandMark } from "@/features/marketing/components/BrandLogo";
@@ -22,6 +22,7 @@ const ITEMS: Item[] = [
   { key: "resumen", href: "/plataforma", label: "Resumen", icon: House },
   { key: "tiendas", href: "/plataforma/tiendas", label: "Tiendas", icon: Store },
   { key: "por-cobrar", href: "/plataforma/por-cobrar", label: "Por cobrar", icon: HandCoins },
+  { key: "planes", href: "/plataforma/planes", label: "Planes y precios", icon: Tags },
   { key: "registro", href: "/plataforma/registro", label: "Registro", icon: ScrollText, permission: "platform.audit.read" },
 ];
 
@@ -165,7 +166,7 @@ export function PlatformShell({
           const Icon = item.icon;
           const active =
             item.key === "mas"
-              ? isPlatformItemActive(pathname, "/plataforma/mas") || isPlatformItemActive(pathname, "/plataforma/registro")
+              ? ["/plataforma/mas", "/plataforma/registro", "/plataforma/planes"].some((href) => isPlatformItemActive(pathname, href))
               : isPlatformItemActive(pathname, item.href);
           const count = badge(item);
           return (

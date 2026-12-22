@@ -5,7 +5,7 @@ import { Pagination } from "@/components/ui/Pagination";
 import { listPlatformStores } from "@/features/platform/api";
 import { StoreFilters } from "@/features/platform/components/StoreFilters";
 import { PageTitle, StateBadge, storeHref } from "@/features/platform/components/parts";
-import { ago, money, shortDate } from "@/features/platform/format";
+import { ago, money, planLabel, shortDate } from "@/features/platform/format";
 import type { PlatformStoreItem } from "@/features/platform/types";
 
 const LIMIT = 50;
@@ -27,8 +27,9 @@ export default async function PlatformStoresPage({
   const state = STATES.has(stateParam) ? stateParam : undefined;
   const requested = one(raw.requested) === "true";
   const offset = Math.max(Number(one(raw.offset)) || 0, 0);
+  const plan = /^[a-z_]{1,40}$/.test(one(raw.plan) ?? "") ? one(raw.plan) : undefined;
 
-  const result = await listPlatformStores({ q, state, requested, limit: LIMIT, offset });
+  const result = await listPlatformStores({ q, state, requested, plan, limit: LIMIT, offset });
   if (!result.ok) return <DataFetchError resource="las tiendas" error={result.error.message} />;
   const { items, total, counts } = result.data;
 
@@ -36,11 +37,25 @@ export default async function PlatformStoresPage({
   if (q) search.set("q", q);
   if (state) search.set("state", state);
   if (requested) search.set("requested", "true");
+  if (plan) search.set("plan", plan);
+  const withoutPlan = new URLSearchParams(search);
+  withoutPlan.delete("plan");
 
   return (
     <div className="flex flex-col gap-4">
       <PageTitle title="Tiendas" description={`${total} ${total === 1 ? "tienda" : "tiendas"}`} />
       <StoreFilters counts={counts} />
+      {plan ? (
+        <p className="flex items-center gap-2 text-sm text-text-body">
+          Plan: <strong>{items[0]?.plan_name ?? planLabel(plan)}</strong>
+          <Link
+            href={`/plataforma/tiendas${withoutPlan.size ? `?${withoutPlan}` : ""}`}
+            className="rounded-full border border-app-border px-2 py-0.5 text-xs font-semibold text-text-muted hover:bg-app-surface-muted"
+          >
+            Quitar filtro ✕
+          </Link>
+        </p>
+      ) : null}
 
       {items.length === 0 ? (
         <p className="rounded-card border border-app-border bg-app-surface p-6 text-center text-sm text-text-muted">
@@ -87,6 +102,11 @@ export default async function PlatformStoresPage({
                     </td>
                     <td className="whitespace-nowrap px-4 py-3 text-text-body">
                       {store.billing_exempt ? "Sin cobro" : store.monthly_amount ? `${money(store.monthly_amount)}/mes` : "—"}
+                      {store.custom_price && !store.billing_exempt ? (
+                        <span className="block text-xs text-text-muted">Precio especial</span>
+                      ) : store.plan_code !== "standard" && store.plan_name ? (
+                        <span className="block text-xs text-text-muted">{store.plan_name}</span>
+                      ) : null}
                     </td>
                     <td className="px-4 py-3">
                       <StateBadge store={store} />

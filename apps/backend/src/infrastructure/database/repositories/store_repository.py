@@ -62,6 +62,9 @@ class StoreRepository(IStoreRepository):
         model.billing_razon_social = store.billing_razon_social
         model.billing_exempt = store.billing_exempt
         model.billing_exempt_reason = store.billing_exempt_reason
+        model.plan_code = store.plan_code
+        model.custom_price = store.custom_price
+        model.custom_price_reason = store.custom_price_reason
         model.allow_percentage_discount = store.allow_percentage_discount
         model.max_percentage_discount = store.max_percentage_discount
         model.allow_manual_discount = store.allow_manual_discount
@@ -308,6 +311,47 @@ class StoreRepository(IStoreRepository):
         await self._session.execute(update(StoreModel).where(StoreModel.id == store_id).values(**values))
         await self._session.flush()
 
+    async def set_plan(
+        self,
+        store_id: UUID,
+        *,
+        plan_code: str,
+        custom_price: Decimal | None,
+        custom_price_reason: str | None,
+    ) -> None:
+        await self._session.execute(
+            update(StoreModel)
+            .where(StoreModel.id == store_id)
+            .values(
+                plan_code=plan_code,
+                custom_price=custom_price,
+                custom_price_reason=custom_price_reason if custom_price is not None else None,
+            )
+        )
+        await self._session.flush()
+
+    async def keep_price(self, plan_code: str, price: Decimal, reason: str) -> list[UUID]:
+        """Al subir el precio de un plan con "mantener a las actuales": esas tiendas quedan
+        con el precio de antes como precio especial. Las exentas, archivadas y las que ya
+        tienen precio especial no cambian."""
+        result = await self._session.execute(
+            select(StoreModel.id).where(
+                StoreModel.plan_code == plan_code,
+                StoreModel.custom_price.is_(None),
+                StoreModel.billing_exempt.is_(False),
+                StoreModel.access_status != "archived",
+            )
+        )
+        ids = list(result.scalars())
+        if ids:
+            await self._session.execute(
+                update(StoreModel)
+                .where(StoreModel.id.in_(ids))
+                .values(custom_price=price, custom_price_reason=reason)
+            )
+            await self._session.flush()
+        return ids
+
     @staticmethod
     def _to_entity(model: StoreModel) -> Store:
         return Store(
@@ -333,6 +377,9 @@ class StoreRepository(IStoreRepository):
             billing_razon_social=model.billing_razon_social,
             billing_exempt=bool(model.billing_exempt),
             billing_exempt_reason=model.billing_exempt_reason,
+            plan_code=model.plan_code or "standard",
+            custom_price=Decimal(model.custom_price) if model.custom_price is not None else None,
+            custom_price_reason=model.custom_price_reason,
             allow_percentage_discount=bool(model.allow_percentage_discount),
             max_percentage_discount=model.max_percentage_discount or Decimal(0),
             allow_manual_discount=bool(model.allow_manual_discount),

@@ -48,6 +48,22 @@ def _create_test_engine():
 _pg_schema_ready = False
 
 
+def seed_plans():
+    from datetime import UTC, datetime
+    from decimal import Decimal
+
+    from src.infrastructure.database.models import PlanModel
+
+    since = datetime(2026, 1, 1, 4, tzinfo=UTC)
+    return [
+        PlanModel(code="standard", name="Estándar", monthly_price=Decimal("70.00"), is_public=True,
+                  description="Todo lo de hoy · 1 sucursal", effective_from=since, created_by_email="system"),
+        PlanModel(code="multi_branch", name="Multi-sucursal", monthly_price=Decimal("100.00"),
+                  extra_branch_price=Decimal("25.00"), is_public=False, effective_from=since,
+                  created_by_email="system"),
+    ]
+
+
 async def _prepare_schema(conn) -> None:
     global _pg_schema_ready
     if IS_SQLITE:
@@ -92,6 +108,9 @@ async def db_session() -> AsyncGenerator[AsyncSession, None]:
                 is_active=True,
             )
         )
+        # Los planes que carga la migracion 052 (create_all no corre migraciones).
+        for plan in seed_plans():
+            session.add(plan)
         await session.commit()
         yield session
 

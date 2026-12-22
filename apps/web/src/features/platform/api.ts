@@ -2,6 +2,8 @@ import { apiRequest, type ApiResult } from "@/lib/api/client";
 import { getAuthToken } from "@/lib/auth/session";
 import type {
   PaymentRequestItem,
+  PlanItem,
+  PlatformPaymentList,
   PlatformAuditEntry,
   PlatformMe,
   PlatformOverview,
@@ -31,7 +33,14 @@ function query(params: Record<string, string | number | boolean | null | undefin
 export const getPlatformMe = () => get<PlatformMe>("/platform/me");
 export const getPlatformOverview = () => get<PlatformOverview>("/platform/overview");
 
-export function listPlatformStores(params: { q?: string; state?: string; requested?: boolean; limit?: number; offset?: number }) {
+export function listPlatformStores(params: {
+  q?: string;
+  state?: string;
+  requested?: boolean;
+  plan?: string;
+  limit?: number;
+  offset?: number;
+}) {
   return get<PlatformStoreList>(`/platform/stores${query(params)}`);
 }
 
@@ -49,3 +58,9 @@ export const listPaymentRequests = (status: "open" | "paid" | "dismissed" = "ope
 export function getPlatformAudit(params: { store_id?: string; action?: string; limit?: number; offset?: number }) {
   return get<{ items: PlatformAuditEntry[] }>(`/platform/audit${query(params)}`);
 }
+
+export const listPlans = () => get<{ items: PlanItem[] }>("/platform/plans");
+
+/** Fechas YYYY-MM-DD de Bolivia, ambas incluidas. Sin fechas: el mes en curso. */
+export const listPlatformPayments = (params: { from?: string; to?: string }) =>
+  get<PlatformPaymentList>(`/platform/payments${query(params)}`);

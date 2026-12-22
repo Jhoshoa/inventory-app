@@ -80,7 +80,8 @@ async def test_pay_now_opens_one_request_and_emails_billing_staff_once(client, s
     [item] = inbox.json()["items"]
     assert item["store_name"] == "Dev Store"
     assert item["requested_by_email"] == "dev@local.dev"
-    assert item["suggested_monthly_amount"] is None
+    # Precio vigente del plan (Estándar, Bs 70), aunque nunca haya pagado.
+    assert item["suggested_monthly_amount"] == "70.00"
 
 
 async def test_recording_the_payment_closes_the_request(client, db_session, sender):

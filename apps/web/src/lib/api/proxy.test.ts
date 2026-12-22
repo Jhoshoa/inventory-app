@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { buildBackendUrl } from "./proxy";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { buildBackendUrl, proxyRequest } from "./proxy";
+
+vi.mock("@/lib/auth/session", () => ({ getAuthToken: async () => "token-1" }));
 
 describe("buildBackendUrl", () => {
   it("forwards path and query to the backend API", () => {
@@ -11,5 +13,32 @@ describe("buildBackendUrl", () => {
     expect(url.toString()).toBe(
       "http://localhost:8001/api/v1/products?limit=10&search=rice",
     );
+  });
+});
+
+describe("proxyRequest", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("keeps the file name of downloads and drops other backend headers", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response("Fecha,Tienda\n", {
+        status: 200,
+        headers: {
+          "content-type": "text/csv; charset=utf-8",
+          "content-disposition": 'attachment; filename="pagos.csv"',
+          "set-cookie": "x=1",
+        },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await proxyRequest(new Request("http://localhost:3010/api/platform/payments?format=csv"), {
+      path: ["platform", "payments"],
+    });
+
+    expect(response.headers.get("content-disposition")).toBe('attachment; filename="pagos.csv"');
+    expect(response.headers.get("content-type")).toBe("text/csv; charset=utf-8");
+    expect(response.headers.get("set-cookie")).toBeNull();
+    expect(fetchMock.mock.calls[0][1].headers.get("authorization")).toBe("Bearer token-1");
   });
 });

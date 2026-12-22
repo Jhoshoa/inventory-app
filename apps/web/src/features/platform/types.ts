@@ -48,7 +48,11 @@ export interface PlatformStoreItem {
   trial_expires_at: string | null;
   grace_ends_at: string | null;
   billing_exempt: boolean;
+  /** Precio vigente al mes: especial si tiene, si no el del plan. null = no paga. */
   monthly_amount: string | null;
+  plan_code: string;
+  plan_name: string | null;
+  custom_price: string | null;
   owner_name: string | null;
   owner_email: string | null;
   phone: string | null;
@@ -71,6 +75,7 @@ export interface PlatformStoreDetail extends PlatformStoreItem {
   billing_nit: string | null;
   billing_razon_social: string | null;
   billing_exempt_reason: string | null;
+  custom_price_reason: string | null;
   read_only_since: string | null;
   archive_at: string | null;
   held_sales: number;
@@ -148,4 +153,48 @@ export interface PlatformAuditEntry {
   before: Record<string, unknown> | null;
   after: Record<string, unknown> | null;
   reason: string | null;
+}
+
+export interface Plan {
+  code: string;
+  name: string;
+  monthly_price: string;
+  extra_branch_price: string | null;
+  currency: string;
+  is_public: boolean;
+  description: string | null;
+  effective_from: string;
+  created_by_email: string | null;
+}
+
+export interface PlanItem extends Plan {
+  stores: number;
+  custom_price_stores: number;
+  /** Las que pagan el precio del plan: las que "mantener el precio" deja con el de antes. */
+  plan_price_stores: number;
+  history: Plan[];
+}
+
+export interface PlatformPayment {
+  id: string;
+  store_id: string;
+  store_name: string;
+  reference: string;
+  amount: string;
+  currency: string;
+  months: number;
+  paid_at: string;
+  method: string | null;
+  status: "confirmed" | "voided";
+  recorded_by_email: string;
+  internal_note: string | null;
+}
+
+export interface PlatformPaymentList {
+  items: PlatformPayment[];
+  total_amount: string;
+  confirmed_count: number;
+  voided_count: number;
+  start: string;
+  end: string;
 }

@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft, ChevronRight, LogOut, ScrollText } from "lucide-react";
+import { ArrowLeft, ChevronRight, LogOut, ScrollText, Tags } from "lucide-react";
 import { LogoutButton } from "@/features/auth/components/LogoutButton";
 import { getPlatformMe } from "@/features/platform/api";
 import { PLATFORM_ROLE_TEXT } from "@/components/layout/SpaceSwitcher";
@@ -15,8 +15,20 @@ export default async function PlatformMorePage() {
     <div className="flex flex-col gap-4">
       <h1 className="text-2xl font-extrabold tracking-tight text-text-strong">Más</h1>
       <ul className="overflow-hidden rounded-card border border-app-border bg-app-surface">
+        <li>
+          <Link href="/plataforma/planes" className={row}>
+            <span className="flex h-[34px] w-[34px] items-center justify-center rounded-[10px] bg-brand-50 text-brand-700">
+              <Tags className="h-[18px] w-[18px]" aria-hidden="true" />
+            </span>
+            <span className="flex-1">
+              <span className="block text-[15px] font-semibold text-text-strong">Planes y precios</span>
+              <span className="block text-xs text-text-muted">Precio de cada plan y su historia</span>
+            </span>
+            <ChevronRight className="h-[18px] w-[18px] text-text-disabled" aria-hidden="true" />
+          </Link>
+        </li>
         {canAudit ? (
-          <li>
+          <li className="border-t border-[#F2F4F7]">
             <Link href="/plataforma/registro" className={row}>
               <span className="flex h-[34px] w-[34px] items-center justify-center rounded-[10px] bg-brand-50 text-brand-700">
                 <ScrollText className="h-[18px] w-[18px]" aria-hidden="true" />
@@ -29,7 +41,7 @@ export default async function PlatformMorePage() {
             </Link>
           </li>
         ) : null}
-        <li className={canAudit ? "border-t border-[#F2F4F7]" : ""}>
+        <li className="border-t border-[#F2F4F7]">
           <Link href="/dashboard" className={row}>
             <span className="flex h-[34px] w-[34px] items-center justify-center rounded-[10px] bg-brand-50 text-brand-700">
               <ArrowLeft className="h-[18px] w-[18px]" aria-hidden="true" />

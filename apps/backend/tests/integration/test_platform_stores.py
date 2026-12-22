@@ -177,7 +177,7 @@ async def test_payment_preview(client, world):
     assert response.status_code == 200
     body = response.json()
     assert body["held_sales"] == 1
-    assert body["suggested_amount"] == "180.00"
+    assert body["suggested_amount"] == "210.00"  # precio del plan × 3, no el último pago
     assert body["currently"] == "grace"
     # En gracia: el periodo corre desde su fecha de cobro de siempre.
     expected = NOW - timedelta(days=2)
@@ -199,9 +199,9 @@ async def test_overview_numbers(client, world):
     assert body["open_requests"] == 1
     assert body["counts"]["grace"] == 1 and body["counts"]["read_only"] == 1
     assert [s["name"] for s in body["archiving_soon"]] == ["Minimarket El Sol"]
-    # Pagan: Bazar Sofia (70/mes) y Libreria Andes en gracia (60/mes).
+    # Pagan: Bazar Sofia y Libreria Andes (en gracia), las dos con el precio del plan.
     assert body["paying_stores"] == 2
-    assert body["expected_monthly"] == "130.00"
+    assert body["expected_monthly"] == "140.00"
     assert body["recent"][0]["action"] == "payment.recorded"
     assert body["recent"][0]["store_name"] == "Bazar Sofia"
 

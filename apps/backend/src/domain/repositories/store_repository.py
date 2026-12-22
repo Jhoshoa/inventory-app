@@ -1,3 +1,4 @@
+from decimal import Decimal
 from abc import ABC, abstractmethod
 from datetime import date, datetime
 from uuid import UUID
@@ -69,6 +70,20 @@ class IStoreRepository(ABC):
         reason: str | None,
         next_billing_date: datetime | None,
     ) -> None: ...
+
+    @abstractmethod
+    async def set_plan(
+        self,
+        store_id: UUID,
+        *,
+        plan_code: str,
+        custom_price: Decimal | None,
+        custom_price_reason: str | None,
+    ) -> None: ...
+
+    @abstractmethod
+    async def keep_price(self, plan_code: str, price: Decimal, reason: str) -> list[UUID]:
+        """Deja el precio de antes como precio especial a las tiendas actuales del plan."""
 
     @abstractmethod
     async def update_subscription(

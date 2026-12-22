@@ -2,7 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft, Mail } from "lucide-react";
 import { DataFetchError } from "@/components/ui/DataFetchError";
-import { getPlatformMe, getPlatformStore, getStoreHistory, listStorePayments } from "@/features/platform/api";
+import { getPlatformMe, getPlatformStore, getStoreHistory, listPlans, listStorePayments } from "@/features/platform/api";
+import { StorePlanButton } from "@/features/platform/components/StorePlanDialog";
 import { RecordPaymentButton } from "@/features/platform/components/RecordPaymentButton";
 import {
   BlockStoreButton,
@@ -21,12 +22,14 @@ import {
   money,
   monthsLabel,
   paymentMessage,
+  priceLabel,
 } from "@/features/platform/format";
 import type { PlatformPermission, PlatformStoreDetail } from "@/features/platform/types";
 
 const TABS = [
   { key: "resumen", label: "Resumen" },
   { key: "pagos", label: "Pagos" },
+  { key: "plan", label: "Plan" },
   { key: "historial", label: "Historial", permission: "platform.audit.read" as PlatformPermission },
 ];
 
@@ -96,6 +99,7 @@ export default async function PlatformStorePage({
 
       {tab === "resumen" ? <Summary store={s} can={can} /> : null}
       {tab === "pagos" ? <Payments storeId={s.id} canVoid={can("platform.payments.void")} /> : null}
+      {tab === "plan" ? <PlanTab store={s} canEdit={can("platform.billing.manage")} /> : null}
       {tab === "historial" ? <History storeId={s.id} /> : null}
     </div>
   );
@@ -122,7 +126,7 @@ function Summary({ store: s, can }: { store: PlatformStoreDetail; can: (p: Platf
           <Row label="Estado">
             <StateBadge store={s} />
           </Row>
-          <Row label="Precio">{s.billing_exempt ? "Sin cobro" : s.monthly_amount ? `${money(s.monthly_amount)} al mes` : "—"}</Row>
+          <Row label="Precio">{priceLabel(s)}</Row>
           {s.billing_exempt && s.billing_exempt_reason ? <Row label="Por qué sin cobro">{s.billing_exempt_reason}</Row> : null}
           {s.state === "trial" ? <Row label="Prueba hasta">{longDate(s.trial_expires_at)}</Row> : null}
           {!s.billing_exempt && s.state !== "trial" ? <Row label="Próximo cobro">{longDate(s.next_billing_date)}</Row> : null}
@@ -262,6 +266,27 @@ async function History({ storeId }: { storeId: string }) {
           );
         })}
       </ul>
+    </Card>
+  );
+}
+
+async function PlanTab({ store: s, canEdit }: { store: PlatformStoreDetail; canEdit: boolean }) {
+  const plans = await listPlans();
+  const items = plans.ok ? plans.data.items : [];
+  const plan = items.find((p) => p.code === s.plan_code);
+  return (
+    <Card title="Plan y precio" action={canEdit && items.length ? <StorePlanButton store={s} plans={items} /> : null}>
+      <dl>
+        <Row label="Plan">{s.plan_name ?? s.plan_code}</Row>
+        <Row label="Precio del plan">{plan ? `${money(plan.monthly_price)} al mes` : "—"}</Row>
+        <Row label="Precio especial">{s.custom_price ? `${money(s.custom_price)} al mes` : "No"}</Row>
+        {s.custom_price && s.custom_price_reason ? <Row label="Por qué">{s.custom_price_reason}</Row> : null}
+        <Row label="Sin cobro">{s.billing_exempt ? `Sí${s.billing_exempt_reason ? ` · ${s.billing_exempt_reason}` : ""}` : "No"}</Row>
+        <Row label="Paga al mes">{s.billing_exempt ? "Nada" : s.monthly_amount ? money(s.monthly_amount) : "—"}</Row>
+      </dl>
+      <p className="mt-3 text-xs text-text-muted">
+        El precio especial reemplaza el del plan. Es lo que se llena al registrar un pago y lo que suma el ingreso mensual.
+      </p>
     </Card>
   );
 }

@@ -1,0 +1,211 @@
+"""Planes y precios (PLAN de plataforma §6.6).
+
+- Cambiar un precio agrega una fila vigente desde ahora: lo cobrado no cambia.
+- "Mantener el precio a las tiendas actuales": esas tiendas quedan con el precio de
+  antes como precio especial; el nuevo precio es para las tiendas nuevas.
+- El precio especial de una tienda reemplaza el de su plan.
+"""
+
+from dataclasses import dataclass, field, replace
+from datetime import UTC, datetime
+from decimal import Decimal
+from uuid import UUID
+
+from src.application.exceptions import ApplicationError, NotFoundError
+from src.domain.entities.billing_audit_log import BillingAuditLogEntry
+from src.domain.entities.plan import Plan
+from src.domain.repositories.billing_audit_log_repository import IBillingAuditLogRepository
+from src.domain.repositories.plan_repository import IPlanRepository
+from src.domain.repositories.store_repository import IStoreRepository
+
+CENTS = Decimal("0.01")
+MAX_PRICE = Decimal("100000")
+
+
+def _money(value: Decimal | None) -> Decimal | None:
+    return None if value is None else Decimal(value).quantize(CENTS)
+
+
+@dataclass
+class PlanItem:
+    plan: Plan
+    stores: int
+    custom_price_stores: int
+    # Las que "mantener el precio" dejaría con el precio de antes (pagan el del plan).
+    plan_price_stores: int
+    history: list[Plan] = field(default_factory=list)
+
+
+class ListPlansUseCase:
+    def __init__(self, plan_repo: IPlanRepository, store_rows_loader):
+        self._plans = plan_repo
+        self._rows = store_rows_loader
+
+    async def execute(self) -> list[PlanItem]:
+        plans = await self._plans.current()
+        rows = await self._rows()
+        items = []
+        for code, plan in plans.items():
+            on_plan = [r.store for r in rows if r.store.plan_code == code and r.store.access_status != "archived"]
+            items.append(
+                PlanItem(
+                    plan=plan,
+                    stores=len(on_plan),
+                    custom_price_stores=sum(1 for s in on_plan if s.custom_price is not None and not s.billing_exempt),
+                    plan_price_stores=sum(1 for s in on_plan if s.custom_price is None and not s.billing_exempt),
+                    history=await self._plans.history(code, limit=10),
+                )
+            )
+        # Primero los que están a la venta, después por precio.
+        items.sort(key=lambda i: (not i.plan.is_public, i.plan.monthly_price))
+        return items
+
+
+@dataclass
+class UpdatePlanInput:
+    code: str
+    reason: str
+    actor_email: str
+    name: str | None = None
+    monthly_price: Decimal | None = None
+    extra_branch_price: Decimal | None = None
+    clear_extra_branch_price: bool = False
+    is_public: bool | None = None
+    description: str | None = None
+    keep_current_prices: bool = False
+
+
+@dataclass
+class UpdatePlanResult:
+    changed: bool
+    before: Plan
+    after: Plan
+    kept_store_ids: list[UUID] = field(default_factory=list)
+
+
+class UpdatePlanUseCase:
+    def __init__(self, plan_repo: IPlanRepository, store_repo: IStoreRepository):
+        self._plans = plan_repo
+        self._stores = store_repo
+
+    async def execute(self, data: UpdatePlanInput) -> UpdatePlanResult:
+        current = (await self._plans.current()).get(data.code)
+        if current is None:
+            raise NotFoundError("Plan no encontrado")
+        price = _money(data.monthly_price) if data.monthly_price is not None else current.monthly_price
+        if price < 0 or price > MAX_PRICE:
+            raise ApplicationError("El precio debe estar entre 0 y 100000")
+        extra = current.extra_branch_price
+        if data.clear_extra_branch_price:
+            extra = None
+        elif data.extra_branch_price is not None:
+            extra = _money(data.extra_branch_price)
+
+        now = datetime.now(UTC)
+        new = replace(
+            current,
+            name=(data.name or current.name).strip(),
+            monthly_price=price,
+            extra_branch_price=extra,
+            is_public=current.is_public if data.is_public is None else data.is_public,
+            description=current.description if data.description is None else (data.description.strip() or None),
+        )
+        same = (new.name, new.monthly_price, new.extra_branch_price, new.is_public, new.description) == (
+            current.name,
+            current.monthly_price,
+            current.extra_branch_price,
+            current.is_public,
+            current.description,
+        )
+        if same:
+            return UpdatePlanResult(False, current, current)
+
+        # Las tiendas actuales conservan el precio de antes (solo si el precio cambió).
+        kept: list[UUID] = []
+        if data.keep_current_prices and price != current.monthly_price:
+            kept = await self._stores.keep_price(
+                current.code,
+                current.monthly_price,
+                f"Conserva el precio anterior del plan {current.name} (cambió el {now:%d/%m/%Y})",
+            )
+
+        saved = await self._plans.add(
+            Plan(
+                code=new.code,
+                name=new.name,
+                monthly_price=new.monthly_price,
+                extra_branch_price=new.extra_branch_price,
+                currency=new.currency,
+                is_public=new.is_public,
+                description=new.description,
+                effective_from=now,
+                created_by_email=data.actor_email,
+                created_at=now,
+            )
+        )
+        return UpdatePlanResult(True, current, saved, kept)
+
+
+@dataclass
+class SetStorePlanInput:
+    store_id: UUID
+    reason: str
+    admin_id: UUID
+    admin_email: str
+    plan_code: str | None = None
+    # Solo si se manda: un monto pone precio especial; None lo quita.
+    custom_price: Decimal | None = None
+    set_custom_price: bool = False
+
+
+@dataclass
+class SetStorePlanResult:
+    changed: bool
+    plan_code: str
+    custom_price: Decimal | None
+
+
+class SetStorePlanUseCase:
+    def __init__(
+        self,
+        store_repo: IStoreRepository,
+        plan_repo: IPlanRepository,
+        audit_repo: IBillingAuditLogRepository,
+    ):
+        self._stores = store_repo
+        self._plans = plan_repo
+        self._audit = audit_repo
+
+    async def execute(self, data: SetStorePlanInput) -> SetStorePlanResult:
+        store = await self._stores.get_by_id(data.store_id)
+        if store is None:
+            raise NotFoundError("Tienda no encontrada")
+        plan_code = data.plan_code or store.plan_code
+        if plan_code not in await self._plans.current():
+            raise ApplicationError("Ese plan no existe")
+        custom = store.custom_price
+        if data.set_custom_price:
+            custom = _money(data.custom_price)
+            if custom is not None and (custom < 0 or custom > MAX_PRICE):
+                raise ApplicationError("El precio especial debe estar entre 0 y 100000")
+        old_custom = _money(store.custom_price)
+        if plan_code == store.plan_code and custom == old_custom:
+            return SetStorePlanResult(False, store.plan_code, old_custom)
+
+        await self._stores.set_plan(
+            store.id,
+            plan_code=plan_code,
+            custom_price=custom,
+            custom_price_reason=data.reason if custom is not None else None,
+        )
+        await self._audit.save(
+            BillingAuditLogEntry.create(
+                store_id=store.id,
+                changed_by=data.admin_id,
+                changed_by_email=data.admin_email,
+                reason="plan_changed",
+                old_values={"plan_code": store.plan_code, "custom_price": str(old_custom) if old_custom is not None else None},
+                new_values={"plan_code": plan_code, "custom_price": str(custom) if custom is not None else None},
+            )
+        )
+        return SetStorePlanResult(True, plan_code, custom)
