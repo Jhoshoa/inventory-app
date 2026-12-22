@@ -808,9 +808,13 @@ class PlatformAuditEntryResponse(BaseModel):
     actor_email: str
     action: str
     store_id: UUID | None = None
+    store_name: str | None = None
     before: dict | None = None
     after: dict | None = None
     reason: str | None = None
+    # Desde dónde se hizo (para investigar una cuenta robada).
+    ip: str | None = None
+    user_agent: str | None = None
 
 
 class PlatformAuditResponse(BaseModel):
@@ -822,14 +826,29 @@ async def platform_audit(
     store_id: UUID | None = None,
     actor_id: UUID | None = None,
     action: str | None = Query(default=None, max_length=60),
+    start: date | None = Query(default=None, alias="from"),
+    end: date | None = Query(default=None, alias="to"),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
-    _actor: PlatformActor = Depends(require_platform_permission(P.AUDIT_READ)),
+    actor: PlatformActor = Depends(require_platform_permission(P.AUDIT_READ)),
     platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
+    queries: PlatformQueries = Depends(get_platform_queries),
 ):
+    """Filtros por tienda, persona, tipo y fechas de Bolivia (ambas incluidas).
+    IP y equipo del personal: solo para admin (mínimo privilegio, decisión de A0)."""
+    sees_origin = actor.can(P.TEAM_MANAGE)
+    if start and end and end < start:
+        raise HTTPException(status_code=400, detail="La fecha final es anterior a la inicial")
     entries = await platform_log.list(
-        store_id=store_id, actor_id=actor_id, action=action, limit=limit, offset=offset
+        store_id=store_id,
+        actor_id=actor_id,
+        action=action,
+        start=datetime.combine(start, time.min, tzinfo=BILLING_TZ) if start else None,
+        end=datetime.combine(end + timedelta(days=1), time.min, tzinfo=BILLING_TZ) if end else None,
+        limit=limit,
+        offset=offset,
     )
+    names = await queries.store_names({e.store_id for e in entries if e.store_id})
     return PlatformAuditResponse(
         items=[
             PlatformAuditEntryResponse(
@@ -838,13 +857,30 @@ async def platform_audit(
                 actor_email=e.actor_email,
                 action=e.action,
                 store_id=e.store_id,
+                store_name=names.get(e.store_id) if e.store_id else None,
                 before=e.before,
                 after=e.after,
                 reason=e.reason,
+                ip=e.ip if sees_origin else None,
+                user_agent=e.user_agent if sees_origin else None,
             )
             for e in entries
         ]
     )
+
+
+class PlatformAuditActorResponse(BaseModel):
+    id: UUID
+    email: str
+
+
+@router.get("/audit/actors", response_model=list[PlatformAuditActorResponse])
+async def platform_audit_actors(
+    _actor: PlatformActor = Depends(require_platform_permission(P.AUDIT_READ)),
+    platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
+):
+    """Personas que aparecen en el registro, para el filtro."""
+    return [PlatformAuditActorResponse(id=i, email=e) for i, e in await platform_log.actors()]
 
 
 # --- Lecturas del panel (PLAN.md §6.1-§6.3) ----------------------------------------

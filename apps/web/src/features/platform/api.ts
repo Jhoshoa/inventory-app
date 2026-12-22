@@ -57,9 +57,19 @@ export const getStoreHistory = (id: string) =>
 export const listPaymentRequests = (status: "open" | "paid" | "dismissed" = "open") =>
   get<{ items: PaymentRequestItem[] }>(`/platform/payment-requests${query({ status })}`);
 
-export function getPlatformAudit(params: { store_id?: string; action?: string; limit?: number; offset?: number }) {
+export function getPlatformAudit(params: {
+  store_id?: string;
+  actor_id?: string;
+  action?: string;
+  from?: string;
+  to?: string;
+  limit?: number;
+  offset?: number;
+}) {
   return get<{ items: PlatformAuditEntry[] }>(`/platform/audit${query(params)}`);
 }
+
+export const getAuditActors = () => get<{ id: string; email: string }[]>("/platform/audit/actors");
 
 export const listPlans = () => get<{ items: PlanItem[] }>("/platform/plans");
 

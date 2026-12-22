@@ -67,5 +67,8 @@ class IPlatformQueries(ABC):
     async def payments_between(self, start: datetime, end: datetime) -> PaymentTotals: ...
 
     @abstractmethod
+    async def store_names(self, ids: set[UUID]) -> dict[UUID, str]: ...
+
+    @abstractmethod
     async def payment_list(self, start: datetime, end: datetime, limit: int = 2000) -> list[PaymentListRow]:
         """Pagos de todas las tiendas en el periodo (también anulados), el más reciente primero."""

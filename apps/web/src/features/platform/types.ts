@@ -150,6 +150,9 @@ export interface PlatformAuditEntry {
   actor_email: string;
   action: string;
   store_id: string | null;
+  store_name: string | null;
+  ip: string | null;
+  user_agent: string | null;
   before: Record<string, unknown> | null;
   after: Record<string, unknown> | null;
   reason: string | null;

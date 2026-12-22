@@ -121,6 +121,11 @@ const ACTION: Record<string, string> = {
   "store.feature_changed": "Función de tienda",
 };
 
+/** Tipos para el filtro del Registro, en orden alfabético. */
+export const ACTION_FILTERS: { value: string; label: string }[] = Object.entries(ACTION)
+  .map(([value, label]) => ({ value, label }))
+  .sort((a, b) => a.label.localeCompare(b.label, "es"));
+
 export function actionLabel(action: string): string {
   return ACTION[action] ?? action;
 }
@@ -269,4 +274,36 @@ export function currentMonth(now = new Date()): { from: string; to: string } {
 /** "multi_branch" → "Multi-sucursal" (para cuando no hay datos del plan a mano). */
 export function planLabel(code: string): string {
   return VALUE_TEXT[code] ?? code;
+}
+
+/** "Chrome en Windows", "Safari en iPhone"… para el Registro (el texto completo va en el tooltip). */
+export function deviceLabel(userAgent: string | null | undefined): string | null {
+  if (!userAgent) return null;
+  const ua = userAgent;
+  const os = /iPhone/.test(ua)
+    ? "iPhone"
+    : /iPad/.test(ua)
+      ? "iPad"
+      : /Android/.test(ua)
+        ? "Android"
+        : /Windows/.test(ua)
+          ? "Windows"
+          : /Mac OS X|Macintosh/.test(ua)
+            ? "Mac"
+            : /Linux/.test(ua)
+              ? "Linux"
+              : null;
+  const browser = /Edg\//.test(ua)
+    ? "Edge"
+    : /OPR\//.test(ua)
+      ? "Opera"
+      : /Firefox\//.test(ua)
+        ? "Firefox"
+        : /Chrome\/|CriOS\//.test(ua)
+          ? "Chrome"
+          : /Safari\//.test(ua)
+            ? "Safari"
+            : null;
+  if (!os && !browser) return ua.slice(0, 40);
+  return [browser, os].filter(Boolean).join(" en ");
 }

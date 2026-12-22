@@ -144,6 +144,12 @@ class PlatformQueries(IPlatformQueries):
         ).one()
         return PaymentTotals(int(row[0]), Decimal(str(row[1])).quantize(Decimal("0.01")))
 
+    async def store_names(self, ids: set[UUID]) -> dict[UUID, str]:
+        if not ids:
+            return {}
+        result = await self._session.execute(select(StoreModel.id, StoreModel.name).where(StoreModel.id.in_(ids)))
+        return {store_id: name for store_id, name in result.all()}
+
     async def payment_list(self, start: datetime, end: datetime, limit: int = 2000) -> list[PaymentListRow]:
         result = await self._session.execute(
             select(BillingPaymentModel, StoreModel.name)

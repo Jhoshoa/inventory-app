@@ -106,3 +106,20 @@ describe("Plataforma · funciones en el registro", () => {
     ).toBe("Multi-sucursal: prendida no → sí · origen — → a mano · límite — → 3");
   });
 });
+
+describe("Plataforma · equipo en el registro", () => {
+  it("names the browser and system", async () => {
+    const { deviceLabel } = await import("./format");
+    expect(deviceLabel("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36")).toBe(
+      "Chrome en Windows",
+    );
+    expect(deviceLabel("Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 Version/18.1 Mobile/15E148 Safari/604.1")).toBe(
+      "Safari en iPhone",
+    );
+    expect(deviceLabel("Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/131.0 Mobile Safari/537.36 EdgA/131 Edg/131")).toBe(
+      "Edge en Android",
+    );
+    expect(deviceLabel("node")).toBe("node");
+    expect(deviceLabel(null)).toBeNull();
+  });
+});

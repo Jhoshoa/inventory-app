@@ -251,9 +251,21 @@ async function History({ storeId }: { storeId: string }) {
   const result = await getStoreHistory(storeId);
   if (!result.ok) return <DataFetchError resource="el historial" error={result.error.message} />;
   const items = result.data.items;
-  if (!items.length) return <Card><p className="text-sm text-text-muted">Sin cambios de cobro todavía.</p></Card>;
+  const inLog = (
+    <Link href={`/plataforma/registro?store_id=${storeId}`} className="text-sm font-semibold text-brand-700 hover:underline">
+      Ver en el Registro (IP, equipo y filtros)
+    </Link>
+  );
+  if (!items.length)
+    return (
+      <Card>
+        <p className="text-sm text-text-muted">Sin cambios de cobro todavía.</p>
+        <p className="mt-2">{inLog}</p>
+      </Card>
+    );
   return (
     <Card>
+      <p className="mb-1">{inLog}</p>
       <ul className="flex flex-col">
         {items.map((entry, index) => {
           const reason = historyReason(entry.reason);
