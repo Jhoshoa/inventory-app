@@ -15,7 +15,9 @@ class UserModel(Base):
     full_name = Column(String(100))
     role = Column(String(20), default="cashier")
     is_active = Column(Boolean, default=True)
+    # Obsoleta desde 047 (se mantiene por si hay que volver atras); usar platform_role.
     is_platform_admin = Column(Boolean, nullable=False, default=False)
+    platform_role = Column(String(20), nullable=True)
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
     updated_at = Column(DateTime(timezone=True), default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC))
     last_login_at = Column(DateTime(timezone=True))

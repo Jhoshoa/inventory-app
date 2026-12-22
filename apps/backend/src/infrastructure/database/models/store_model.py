@@ -1,7 +1,7 @@
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import JSON, Boolean, Column, Date, DateTime, Integer, Numeric, String
+from sqlalchemy import JSON, Boolean, Column, Date, DateTime, Integer, Numeric, String, Text
 
 from src.infrastructure.database.models.product_model import Base
 from src.infrastructure.database.types import GUID
@@ -33,6 +33,8 @@ class StoreModel(Base):
     billing_email = Column(String(255), nullable=True)
     billing_nit = Column(String(50), nullable=True)
     billing_razon_social = Column(String(255), nullable=True)
+    billing_exempt = Column(Boolean, nullable=False, default=False, server_default="false")
+    billing_exempt_reason = Column(Text, nullable=True)
     allow_percentage_discount = Column(Boolean, nullable=False, default=False)
     max_percentage_discount = Column(Numeric(5, 2), nullable=False, default=0)
     allow_manual_discount = Column(Boolean, nullable=False, default=False)

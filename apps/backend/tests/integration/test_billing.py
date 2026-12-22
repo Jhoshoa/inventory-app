@@ -65,7 +65,7 @@ async def test_admin_billing_updates_any_store_when_platform_admin(client, db_se
             role="owner",
             store_id=dependencies.DEV_STORE_ID,
             is_active=True,
-            is_platform_admin=True,
+            platform_role="admin",
         )
     )
     await db_session.commit()
@@ -117,7 +117,7 @@ async def test_admin_billing_rejects_invalid_subscription_status(client, db_sess
             role="owner",
             store_id=dependencies.DEV_STORE_ID,
             is_active=True,
-            is_platform_admin=True,
+            platform_role="admin",
         )
     )
     await db_session.commit()
@@ -153,7 +153,7 @@ async def test_admin_billing_rejects_short_reason(client, db_session):
             role="owner",
             store_id=dependencies.DEV_STORE_ID,
             is_active=True,
-            is_platform_admin=True,
+            platform_role="admin",
         )
     )
     await db_session.commit()

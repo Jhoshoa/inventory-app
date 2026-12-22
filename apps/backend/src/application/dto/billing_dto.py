@@ -21,6 +21,8 @@ class BillingStatusResponse(BaseModel):
     access_level: str = "full"
     grace_ends_at: str | None = None
     read_only_since: str | None = None
+    # Sin cobro: la web muestra "Sin cobro" en lugar de fechas.
+    billing_exempt: bool = False
 
 
 class RecordPaymentRequest(BaseModel):
@@ -29,6 +31,9 @@ class RecordPaymentRequest(BaseModel):
     currency: str = Field(default="BOB", min_length=3, max_length=3)
     months: int = Field(default=1, ge=1, le=12)
     paid_at: datetime | None = None
+    method: Literal["qr", "transfer", "cash", "other"] | None = None
+    # Nota interna (p. ej. por que el monto no coincide). El dueno no la ve.
+    internal_note: str | None = Field(default=None, max_length=500)
 
 
 class RecordPaymentResponse(BaseModel):
@@ -64,12 +69,13 @@ class CheckoutResponse(BaseModel):
 
 
 class BillingHistoryEntryResponse(BaseModel):
+    """Una linea del historial del dueno: sin motivos libres ni correos del personal."""
+
     id: UUID
-    reason: str
-    changed_by_email: str
-    old_values: dict = Field(default_factory=dict)
-    new_values: dict = Field(default_factory=dict)
+    kind: str
+    actor: Literal["store", "team", "system"]
     created_at: datetime
+    details: dict = Field(default_factory=dict)
 
     model_config = {"from_attributes": True}
 

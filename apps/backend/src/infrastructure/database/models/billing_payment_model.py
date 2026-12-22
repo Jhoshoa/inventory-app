@@ -1,7 +1,7 @@
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import Column, DateTime, ForeignKey, Integer, Numeric, String, UniqueConstraint
+from sqlalchemy import JSON, Column, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
 
 from src.infrastructure.database.models.product_model import Base
 from src.infrastructure.database.types import GUID
@@ -24,3 +24,13 @@ class BillingPaymentModel(Base):
     recorded_by = Column(GUID(), ForeignKey("users.id"), nullable=True)
     recorded_by_email = Column(String(255), nullable=False)
     created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(UTC))
+    method = Column(String(20), nullable=True)
+    internal_note = Column(Text, nullable=True)
+    # confirmed | voided. Un pago anulado no se borra (migracion 050).
+    status = Column(String(20), nullable=False, default="confirmed", server_default="confirmed")
+    previous_next_billing_date = Column(DateTime(timezone=True), nullable=True)
+    previous_state = Column(JSON, nullable=True)
+    voided_at = Column(DateTime(timezone=True), nullable=True)
+    voided_by = Column(GUID(), nullable=True)
+    voided_by_email = Column(String(255), nullable=True)
+    void_reason = Column(Text, nullable=True)
