@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowLeft, HandCoins, House, LogOut, ScrollText, Store, Tags, ToggleRight } from "lucide-react";
+import { ArrowLeft, HandCoins, House, LogOut, ScrollText, Store, Tags, ToggleRight, Users } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { LogoutButton } from "@/features/auth/components/LogoutButton";
 import { BrandMark } from "@/features/marketing/components/BrandLogo";
@@ -25,6 +25,7 @@ const ITEMS: Item[] = [
   { key: "planes", href: "/plataforma/planes", label: "Planes y precios", icon: Tags },
   { key: "funciones", href: "/plataforma/funciones", label: "Funciones", icon: ToggleRight },
   { key: "registro", href: "/plataforma/registro", label: "Registro", icon: ScrollText, permission: "platform.audit.read" },
+  { key: "equipo", href: "/plataforma/equipo", label: "Equipo", icon: Users, permission: "platform.team.manage" },
 ];
 
 export function isPlatformItemActive(pathname: string, href: string): boolean {
@@ -167,7 +168,7 @@ export function PlatformShell({
           const Icon = item.icon;
           const active =
             item.key === "mas"
-              ? ["/plataforma/mas", "/plataforma/registro", "/plataforma/planes", "/plataforma/funciones"].some((href) => isPlatformItemActive(pathname, href))
+              ? ["/plataforma/mas", "/plataforma/registro", "/plataforma/planes", "/plataforma/funciones", "/plataforma/equipo"].some((href) => isPlatformItemActive(pathname, href))
               : isPlatformItemActive(pathname, item.href);
           const count = badge(item);
           return (

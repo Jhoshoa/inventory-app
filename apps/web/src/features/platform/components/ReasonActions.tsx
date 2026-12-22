@@ -20,7 +20,7 @@ export function newGraceEnd(graceEndsAt: string | null | undefined, days: number
 }
 
 /** Toda acción del personal lleva motivo (PLAN §9.2). La ventana es la misma; cambia lo de arriba. */
-function ReasonDialog({
+export function ReasonDialog({
   open,
   onOpenChange,
   title,

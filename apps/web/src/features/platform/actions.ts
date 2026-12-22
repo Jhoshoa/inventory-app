@@ -73,6 +73,14 @@ export const blockStore = (storeId: string, reason: string, confirmName: string)
 export const sendAccessLink = (storeId: string, email: string, reason: string) =>
   call("POST", `stores/${id(storeId)}/people/access-link`, { email, reason });
 
+export const addTeamMember = (email: string, role: string, reason: string) =>
+  call("POST", "team", { email, role, reason });
+
+export const changeTeamRole = (userId: string, role: string, reason: string) =>
+  call("PUT", `team/${id(userId)}`, { role, reason });
+
+export const removeTeamMember = (userId: string, reason: string) => call("POST", `team/${id(userId)}/remove`, { reason });
+
 export const unblockStore = (storeId: string, reason: string) => call("POST", `stores/${id(storeId)}/unblock`, { reason });
 
 export interface UpdatePlanInput {

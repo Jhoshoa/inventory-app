@@ -137,6 +137,9 @@ const ACTION: Record<string, string> = {
   "store.plan_changed": "Plan o precio de tienda",
   "store.feature_changed": "Función de tienda",
   "store.access_link_sent": "Enlace de acceso enviado",
+  "team.member_added": "Persona sumada al equipo",
+  "team.role_changed": "Rol del equipo cambiado",
+  "team.member_removed": "Persona quitada del equipo",
 };
 
 /** Tipos para el filtro del Registro, en orden alfabético. */
@@ -193,6 +196,7 @@ const CHANGE_FIELDS: [string, string][] = [
   ["origin", "origen"],
   ["limit", "límite"],
   ["expires_at", "hasta"],
+  ["platform_role", "rol"],
 ];
 
 export const FEATURE_NAMES: Record<string, string> = {
@@ -217,6 +221,9 @@ const VALUE_TEXT: Record<string, string> = {
   suspended: "consulta",
   archived: "archivada",
   blocked: "bloqueada",
+  admin: "Administrador",
+  billing: "Cobros",
+  support: "Soporte",
 };
 
 function show(value: unknown): string {
@@ -248,6 +255,8 @@ export function changeSummary(before: Record<string, unknown> | null, after: Rec
   // Cambios de una función: siempre se nombra cuál, aunque la clave no cambie.
   const summary = parts.join(" · ");
   if (typeof after.feature === "string") return `${FEATURE_NAMES[after.feature] ?? after.feature}: ${summary}`;
+  // Equipo: siempre se nombra a quién.
+  if (typeof after.email === "string" && "platform_role" in after) return `${after.email}: ${summary}`;
   return summary;
 }
 
