@@ -77,6 +77,7 @@ export interface UpdatePlanInput {
   extra_branch_price?: string | null;
   is_public?: boolean;
   description?: string;
+  features?: string[];
   keep_current_prices?: boolean;
   reason: string;
 }
@@ -94,6 +95,18 @@ export interface UpdateStorePlanInput {
 
 export const updateStorePlan = (storeId: string, input: UpdateStorePlanInput) =>
   call<{ changed: boolean }>("PATCH", `stores/${id(storeId)}/plan`, input);
+
+export interface SetStoreFeatureInput {
+  /** on/off: a mano, gana sobre el plan. plan: vuelve a lo que diga su plan. */
+  mode: "on" | "off" | "plan";
+  limit_value?: number | null;
+  /** ISO; sin fecha = sin fin. */
+  expires_at?: string | null;
+  reason: string;
+}
+
+export const setStoreFeature = (storeId: string, key: string, input: SetStoreFeatureInput) =>
+  call<{ changed: boolean }>("PUT", `stores/${id(storeId)}/features/${id(key)}`, input);
 
 /** "70" → "70.00"; "70,5" → "70.50". Vacío si no es un monto. */
 export function normalizeAmount(text: string): string {

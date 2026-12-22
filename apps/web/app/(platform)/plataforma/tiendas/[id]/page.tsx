@@ -2,7 +2,9 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft, Mail } from "lucide-react";
 import { DataFetchError } from "@/components/ui/DataFetchError";
-import { getPlatformMe, getPlatformStore, getStoreHistory, listPlans, listStorePayments } from "@/features/platform/api";
+import { getPlatformMe, getPlatformStore, getStoreFeatures, getStoreHistory, listPlans, listStorePayments } from "@/features/platform/api";
+import { StoreFeatureButton } from "@/features/platform/components/StoreFeatureDialog";
+import { featureStatus, originLabel } from "@/features/platform/featureForm";
 import { StorePlanButton } from "@/features/platform/components/StorePlanDialog";
 import { RecordPaymentButton } from "@/features/platform/components/RecordPaymentButton";
 import {
@@ -29,7 +31,7 @@ import type { PlatformPermission, PlatformStoreDetail } from "@/features/platfor
 const TABS = [
   { key: "resumen", label: "Resumen" },
   { key: "pagos", label: "Pagos" },
-  { key: "plan", label: "Plan" },
+  { key: "plan", label: "Plan y funciones" },
   { key: "historial", label: "Historial", permission: "platform.audit.read" as PlatformPermission },
 ];
 
@@ -99,7 +101,12 @@ export default async function PlatformStorePage({
 
       {tab === "resumen" ? <Summary store={s} can={can} /> : null}
       {tab === "pagos" ? <Payments storeId={s.id} canVoid={can("platform.payments.void")} /> : null}
-      {tab === "plan" ? <PlanTab store={s} canEdit={can("platform.billing.manage")} /> : null}
+      {tab === "plan" ? (
+        <div className="flex flex-col gap-4">
+          <PlanTab store={s} canEdit={can("platform.billing.manage")} />
+          <FeaturesCard store={s} canEdit={can("platform.features.manage")} />
+        </div>
+      ) : null}
       {tab === "historial" ? <History storeId={s.id} /> : null}
     </div>
   );
@@ -287,6 +294,96 @@ async function PlanTab({ store: s, canEdit }: { store: PlatformStoreDetail; canE
       <p className="mt-3 text-xs text-text-muted">
         El precio especial reemplaza el del plan. Es lo que se llena al registrar un pago y lo que suma el ingreso mensual.
       </p>
+    </Card>
+  );
+}
+
+const TONE = {
+  success: "bg-status-successBg text-status-success",
+  warning: "bg-status-warningBg text-status-warning",
+  muted: "bg-app-surface-muted text-text-muted",
+} as const;
+
+/** Funciones de la tienda (PLAN §8, mockup P6 A): origen, límite y hasta cuándo. */
+async function FeaturesCard({ store: s, canEdit }: { store: PlatformStoreDetail; canEdit: boolean }) {
+  const result = await getStoreFeatures(s.id);
+  if (!result.ok) return <DataFetchError resource="las funciones" error={result.error.message} />;
+  const items = result.data.items;
+  const manualNotes = items.filter((f) => f.origin === "manual" && f.note);
+  const globalOff = items.some((f) => f.entitled && !f.global_on);
+
+  return (
+    <Card title="Funciones">
+      <ul className="flex flex-col md:hidden">
+        {items.map((f) => {
+          const status = featureStatus(f);
+          return (
+            <li key={f.key} className="flex items-center gap-3 border-t border-[#F2F4F7] py-3 first:border-t-0">
+              <div className="min-w-0 flex-1">
+                <p className="text-[15px] font-semibold text-text-strong">{f.name}</p>
+                <p className="mt-0.5 flex flex-wrap items-center gap-1.5 text-xs text-text-muted">
+                  <span className={`rounded-full px-2 py-0.5 font-bold ${TONE[status.tone]}`}>{status.label}</span>
+                  {f.origin ? originLabel(f.origin) : null}
+                  {f.limit ? ` · ${f.limit} ${f.limit_label}` : ""}
+                  {f.expires_at ? ` · hasta ${longDate(f.expires_at)}` : ""}
+                </p>
+              </div>
+              {canEdit ? <StoreFeatureButton storeId={s.id} storeName={s.name} feature={f} /> : null}
+            </li>
+          );
+        })}
+      </ul>
+
+      <table className="hidden w-full text-sm md:table">
+        <thead className="text-left text-xs font-semibold uppercase tracking-wide text-text-muted">
+          <tr>
+            <th className="py-2 pr-3">Función</th>
+            <th className="py-2 pr-3">Estado</th>
+            <th className="py-2 pr-3">Origen</th>
+            <th className="py-2 pr-3">Límite</th>
+            <th className="py-2 pr-3">Hasta</th>
+            {canEdit ? <th className="py-2" /> : null}
+          </tr>
+        </thead>
+        <tbody>
+          {items.map((f) => {
+            const status = featureStatus(f);
+            return (
+              <tr key={f.key} className="border-t border-[#F2F4F7]">
+                <td className="py-3 pr-3 font-semibold text-text-strong">{f.name}</td>
+                <td className="py-3 pr-3">
+                  <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-bold ${TONE[status.tone]}`}>{status.label}</span>
+                </td>
+                <td className="py-3 pr-3 text-text-body">{originLabel(f.origin)}</td>
+                <td className="py-3 pr-3 text-text-body">{f.limit ? `${f.limit} ${f.limit_label}` : "—"}</td>
+                <td className="py-3 pr-3 text-text-body">{f.expires_at ? longDate(f.expires_at) : "—"}</td>
+                {canEdit ? (
+                  <td className="py-3 text-right">
+                    <StoreFeatureButton storeId={s.id} storeName={s.name} feature={f} />
+                  </td>
+                ) : null}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+
+      {manualNotes.length ? (
+        <ul className="mt-3 flex flex-col gap-1 text-xs text-text-muted">
+          {manualNotes.map((f) => (
+            <li key={f.key}>
+              <strong className="text-text-body">{f.name}</strong> a mano: “{f.note}”
+              {f.granted_by_email ? ` · ${f.granted_by_email}` : ""}
+              {f.expires_at ? `. Al vencer vuelve a lo de su plan.` : ""}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {globalOff ? (
+        <p className="mt-3 text-xs text-status-warning">
+          Algunas están prendidas pero el interruptor global está apagado en el servidor: la tienda no las ve todavía.
+        </p>
+      ) : null}
     </Card>
   );
 }

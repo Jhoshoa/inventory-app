@@ -92,3 +92,17 @@ describe("Plataforma · precios", () => {
     expect(currentMonth(new Date("2026-12-01T02:00:00Z"))).toEqual({ from: "2026-11-01", to: "2026-11-30" });
   });
 });
+
+describe("Plataforma · funciones en el registro", () => {
+  it("summarizes feature changes with names", () => {
+    expect(changeSummary({ code: "standard", features: [] }, { code: "standard", features: ["consolidated_reports"] })).toBe(
+      "funciones ninguna → Reportes consolidados",
+    );
+    expect(
+      changeSummary(
+        { feature: "multi_branch", enabled: false, origin: null, limit: null },
+        { feature: "multi_branch", enabled: true, origin: "manual", limit: 3 },
+      ),
+    ).toBe("Multi-sucursal: prendida no → sí · origen — → a mano · límite — → 3");
+  });
+});

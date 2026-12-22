@@ -75,6 +75,7 @@ describe("Plan y pagos", () => {
       "Plazo extendido hasta el 30/12",
     );
     expect(line("grace_ended", "system").reason).toBe("Pasó a modo consulta");
+    expect(line("features_updated", "team").reason).toBe("Funciones actualizadas");
   });
 
   it("never shows anything but the fixed text for unknown kinds", () => {

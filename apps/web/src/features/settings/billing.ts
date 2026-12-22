@@ -130,6 +130,8 @@ function historyText(entry: BillingHistoryEntry): string {
       return "Sin cobro";
     case "exempt_off":
       return "Vuelve a tener cobro";
+    case "features_updated":
+      return "Funciones actualizadas";
     default:
       return until ? `Plan actualizado · al día hasta el ${shortDate(until)}` : "Plan actualizado";
   }

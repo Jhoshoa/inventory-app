@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft, ChevronRight, LogOut, ScrollText, Tags } from "lucide-react";
+import { ArrowLeft, ChevronRight, LogOut, ScrollText, Tags, ToggleRight } from "lucide-react";
 import { LogoutButton } from "@/features/auth/components/LogoutButton";
 import { getPlatformMe } from "@/features/platform/api";
 import { PLATFORM_ROLE_TEXT } from "@/components/layout/SpaceSwitcher";
@@ -23,6 +23,18 @@ export default async function PlatformMorePage() {
             <span className="flex-1">
               <span className="block text-[15px] font-semibold text-text-strong">Planes y precios</span>
               <span className="block text-xs text-text-muted">Precio de cada plan y su historia</span>
+            </span>
+            <ChevronRight className="h-[18px] w-[18px] text-text-disabled" aria-hidden="true" />
+          </Link>
+        </li>
+        <li className="border-t border-[#F2F4F7]">
+          <Link href="/plataforma/funciones" className={row}>
+            <span className="flex h-[34px] w-[34px] items-center justify-center rounded-[10px] bg-brand-50 text-brand-700">
+              <ToggleRight className="h-[18px] w-[18px]" aria-hidden="true" />
+            </span>
+            <span className="flex-1">
+              <span className="block text-[15px] font-semibold text-text-strong">Funciones</span>
+              <span className="block text-xs text-text-muted">Qué trae cada plan y el interruptor global</span>
             </span>
             <ChevronRight className="h-[18px] w-[18px] text-text-disabled" aria-hidden="true" />
           </Link>

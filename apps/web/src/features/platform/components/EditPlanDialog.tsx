@@ -16,13 +16,14 @@ import type { PlanItem } from "../types";
  * Cambiar el precio de un plan (PLAN §6.6, mockup P6 C). Vale desde ahora: lo cobrado no
  * cambia. Opción para que las tiendas actuales se queden con el precio de antes.
  */
-export function EditPlanButton({ plan }: { plan: PlanItem }) {
+export function EditPlanButton({ plan, catalog }: { plan: PlanItem; catalog: { key: string; name: string }[] }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [price, setPrice] = useState(plan.monthly_price);
   const [extra, setExtra] = useState(plan.extra_branch_price ?? "");
   const [isPublic, setIsPublic] = useState(plan.is_public);
   const [description, setDescription] = useState(plan.description ?? "");
+  const [features, setFeatures] = useState<string[]>(plan.features);
   const [keep, setKeep] = useState(false);
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -44,6 +45,7 @@ export function EditPlanButton({ plan }: { plan: PlanItem }) {
       ...(plan.extra_branch_price !== null || normalizedExtra ? { extra_branch_price: normalizedExtra || null } : {}),
       is_public: isPublic,
       description,
+      features,
       keep_current_prices: priceChanged && keep,
       reason: reason.trim(),
     });
@@ -87,6 +89,28 @@ export function EditPlanButton({ plan }: { plan: PlanItem }) {
               <Label htmlFor="plan-description">Qué incluye</Label>
               <Input id="plan-description" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={300} />
             </div>
+            <fieldset className="flex flex-col gap-1">
+              <legend className="mb-1 text-sm font-semibold text-text-strong">Funciones incluidas</legend>
+              {catalog.map((f) => (
+                <label key={f.key} className="flex min-h-10 items-center gap-3 text-sm text-text-body">
+                  <input
+                    type="checkbox"
+                    checked={features.includes(f.key)}
+                    onChange={(e) =>
+                      setFeatures((current) => (e.target.checked ? [...current, f.key] : current.filter((k) => k !== f.key)))
+                    }
+                    className="h-5 w-5 accent-brand-700"
+                  />
+                  {f.name}
+                </label>
+              ))}
+              {plan.features.some((k) => !features.includes(k)) && plan.stores > 0 ? (
+                <p className="text-xs text-status-warning">
+                  Las {plan.stores} tiendas del plan pierden lo que quites (salvo las que lo tengan a mano). Nada se borra: queda en
+                  solo lectura.
+                </p>
+              ) : null}
+            </fieldset>
             <label className="flex min-h-11 items-center gap-3 text-sm font-semibold text-text-strong">
               <input type="checkbox" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} className="h-5 w-5 accent-brand-700" />
               A la venta (se ofrece a tiendas nuevas)
