@@ -250,7 +250,8 @@ async def test_a_held_sale_that_no_longer_fits_becomes_a_conflict_not_lost(clien
     rows = await _held_rows(db_session)
     assert rows[0].status == "conflict"
     assert rows[0].error_detail
-    assert resent == ["duplicate"]
+    # Reenviarla la vuelve a intentar (sigue sin stock): queda para revisar.
+    assert resent == ["conflict"]
     assert results[0]["error"]["code"] == "conflict"
     log = (
         await db_session.execute(select(SyncChangeModel).where(SyncChangeModel.client_change_id == "s-too-many"))
@@ -282,3 +283,23 @@ async def test_full_store_sync_is_unchanged(client, db_session):
     assert statuses == ["accepted"]
     assert await _stock(client, product_id) == 3
     assert await _held_rows(db_session) == []
+
+
+async def test_a_conflicted_sale_resent_after_a_new_cutoff_is_held_again(client, db_session):
+    product_id = await _product(client, stock=1)
+    await _open_day(client)
+    await _cut_off(db_session, at=NOW - timedelta(hours=3))
+    sale = _sale("s-twice", product_id, made_at=NOW, quantity=5)
+    await _push(client, sale)
+    await _reactivate(db_session)
+    await _push(client, _sale("s-other-2", product_id, made_at=NOW, quantity=1))
+    assert (await _held_rows(db_session))[0].status == "conflict"
+
+    await _cut_off(db_session, at=NOW - timedelta(hours=1))
+    statuses, _ = await _push(client, sale)
+
+    assert statuses == ["held"]
+    rows = await _held_rows(db_session)
+    assert len(rows) == 1
+    assert rows[0].status == "held"
+    assert rows[0].resolved_at is None

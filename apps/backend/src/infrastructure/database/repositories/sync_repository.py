@@ -44,6 +44,10 @@ from src.infrastructure.database.repositories.store_location_repository import (
 from src.infrastructure.database.repositories.store_repository import StoreRepository
 
 
+
+# Estados finales: reenviar el mismo cambio no lo aplica de nuevo.
+_APPLIED_STATUSES = frozenset({SyncResultStatus.ACCEPTED.value, SyncResultStatus.DUPLICATE.value})
+
 class SyncRepository(ISyncRepository):
     def __init__(self, session: AsyncSession):
         self._session = session
@@ -180,9 +184,9 @@ class SyncRepository(ISyncRepository):
     ) -> list[SyncChangeResultDTO]:
         results: list[SyncChangeResultDTO] = []
         for change in changes:
-            duplicate = await self._get_processed_change(store_id, device_id, change.client_change_id)
-            if duplicate is not None:
-                results.append(self._duplicate_result(change, duplicate))
+            previous = await self._get_processed_change(store_id, device_id, change.client_change_id)
+            if previous is not None and previous.status in _APPLIED_STATUSES:
+                results.append(self._duplicate_result(change, previous))
                 continue
 
             if await self._get_held_change(store_id, device_id, change.client_change_id) is not None:
@@ -194,8 +198,11 @@ class SyncRepository(ISyncRepository):
                 results.append(await self._hold_or_reject(store_id, device_id, user_id, user_role, change))
                 continue
 
+            # Un cambio que antes quedo en conflicto o rechazado se vuelve a
+            # intentar (el usuario lo reintenta tras abrir la jornada, reponer
+            # stock...). Antes respondia "duplicate" y la venta se perdia.
             result = await self._apply_change(store_id, device_id, user_id, user_role, change)
-            await self._record_processed_change(store_id, device_id, change, result)
+            await self._record_processed_change(store_id, device_id, change, result, previous=previous)
             results.append(result)
 
         await self._session.flush()
@@ -410,20 +417,23 @@ class SyncRepository(ISyncRepository):
         el celular puede reenviarlo cuando la tienda se reactive.
         """
         if change.entity == SyncEntity.SALE and change.operation == SyncOperation.CREATE:
-            self._session.add(
-                HeldSyncChangeModel(
-                    store_id=store_id,
-                    device_id=device_id,
-                    client_change_id=change.client_change_id,
-                    entity=change.entity.value,
-                    operation=change.operation.value,
-                    entity_id=change.entity_id,
-                    payload=change.model_dump(mode="json")["payload"],
-                    client_created_at=change.client_created_at,
-                    user_id=user_id,
-                    user_role=user_role,
+            row = await self._get_held_change(store_id, device_id, change.client_change_id, any_status=True)
+            if row is None:
+                row = HeldSyncChangeModel(
+                    store_id=store_id, device_id=device_id, client_change_id=change.client_change_id
                 )
-            )
+                self._session.add(row)
+            # Si ya estuvo en espera y quedo en conflicto, vuelve a esperar.
+            row.entity = change.entity.value
+            row.operation = change.operation.value
+            row.entity_id = change.entity_id
+            row.payload = change.model_dump(mode="json")["payload"]
+            row.client_created_at = change.client_created_at
+            row.user_id = user_id
+            row.user_role = user_role
+            row.status = "held"
+            row.error_detail = None
+            row.resolved_at = None
             await self._session.flush()
             return self._result(change, SyncResultStatus.HELD, None, None)
         return self._error_result(
@@ -474,16 +484,16 @@ class SyncRepository(ISyncRepository):
         return len(held_rows)
 
     async def _get_held_change(
-        self, store_id: UUID, device_id: str, client_change_id: str
+        self, store_id: UUID, device_id: str, client_change_id: str, *, any_status: bool = False
     ) -> HeldSyncChangeModel | None:
-        result = await self._session.execute(
-            select(HeldSyncChangeModel).where(
-                HeldSyncChangeModel.store_id == store_id,
-                HeldSyncChangeModel.device_id == device_id,
-                HeldSyncChangeModel.client_change_id == client_change_id,
-                HeldSyncChangeModel.status == "held",
-            )
-        )
+        filters = [
+            HeldSyncChangeModel.store_id == store_id,
+            HeldSyncChangeModel.device_id == device_id,
+            HeldSyncChangeModel.client_change_id == client_change_id,
+        ]
+        if not any_status:
+            filters.append(HeldSyncChangeModel.status == "held")
+        result = await self._session.execute(select(HeldSyncChangeModel).where(*filters))
         return result.scalar_one_or_none()
 
     async def _get_processed_change(
@@ -507,7 +517,17 @@ class SyncRepository(ISyncRepository):
         device_id: str,
         change: SyncChangeDTO,
         result: SyncChangeResultDTO,
+        previous: SyncChangeModel | None = None,
     ) -> None:
+        if previous is not None:
+            previous.status = result.status.value
+            previous.error_code = result.error.code if result.error else None
+            previous.error_detail = result.error.detail if result.error else None
+            previous.server_version = result.server_version
+            previous.server_updated_at = result.server_updated_at
+            previous.processed_at = datetime.now(timezone.utc)
+            await self._session.flush()
+            return
         self._session.add(
             SyncChangeModel(
                 store_id=store_id,
