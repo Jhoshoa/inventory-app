@@ -6,11 +6,14 @@ rol de plataforma, sin mirar el plan de su propia tienda.
 
 from uuid import UUID
 
-from datetime import datetime
+import csv
+import io
+from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 from decimal import Decimal
 from typing import Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
 from src.application.dto.billing_dto import (
@@ -51,6 +54,13 @@ from src.application.use_cases.platform.stores import (
     SetStoreBlockedUseCase,
     StoreSummary,
 )
+from src.application.use_cases.platform.plans import (
+    ListPlansUseCase,
+    SetStorePlanInput,
+    SetStorePlanUseCase,
+    UpdatePlanInput,
+    UpdatePlanUseCase,
+)
 from src.application.use_cases.platform.payment_requests import (
     DismissPaymentRequestUseCase,
     ListPaymentRequestsUseCase,
@@ -60,6 +70,7 @@ from src.infrastructure.database.repositories.billing_audit_log_repository impor
 from src.infrastructure.database.repositories.billing_payment_repository import BillingPaymentRepository
 from src.infrastructure.database.queries.platform_queries import PlatformQueries
 from src.infrastructure.database.repositories.payment_request_repository import PaymentRequestRepository
+from src.infrastructure.database.repositories.plan_repository import PlanRepository
 from src.infrastructure.database.repositories.platform_audit_log_repository import PlatformAuditLogRepository
 from src.infrastructure.database.repositories.store_repository import StoreRepository
 from src.infrastructure.database.repositories.sync_repository import SyncRepository
@@ -69,6 +80,7 @@ from src.presentation.dependencies import (
     get_billing_payment_repo,
     get_platform_actor,
     get_payment_request_repo,
+    get_plan_repo,
     get_platform_queries,
     get_platform_audit_log_repo,
     get_store_repo,
@@ -77,6 +89,7 @@ from src.presentation.dependencies import (
 )
 
 P = PlatformPermission
+BILLING_TZ = ZoneInfo("America/La_Paz")
 router = APIRouter(prefix="/platform", tags=["platform"])
 
 
@@ -220,10 +233,12 @@ async def record_payment(
 
 
 class UpdateStorePlanRequest(BaseModel):
-    """Plan de cobro de una tienda. Por ahora solo la exencion; plan y precio
-    especial llegan en la Fase A2."""
+    """Plan de cobro de una tienda: plan, precio especial y exención (PLAN §6.6).
+    Solo cambia lo que se manda; `custom_price: null` quita el precio especial."""
 
-    billing_exempt: bool
+    billing_exempt: bool | None = None
+    plan_code: str | None = Field(default=None, max_length=40)
+    custom_price: Decimal | None = Field(default=None, ge=0, le=100000, max_digits=12, decimal_places=2)
     reason: str = Field(min_length=3, max_length=500)
     # Al quitar la exencion: proxima fecha de cobro (por defecto en un mes).
     next_billing_date: datetime | None = None
@@ -233,6 +248,8 @@ class UpdateStorePlanResponse(BaseModel):
     changed: bool
     billing_exempt: bool
     next_billing_date: datetime | None = None
+    plan_code: str
+    custom_price: Decimal | None = None
 
 
 @router.patch("/stores/{store_id}/plan", response_model=UpdateStorePlanResponse)
@@ -243,27 +260,271 @@ async def update_store_plan(
     store_repo: StoreRepository = Depends(get_store_repo),
     audit_repo: BillingAuditLogRepository = Depends(get_billing_audit_log_repo),
     platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
+    plan_repo: PlanRepository = Depends(get_plan_repo),
 ):
-    before = billing_snapshot(await store_repo.get_by_id(store_id))
-    result = await SetBillingExemptUseCase(store_repo, audit_repo).execute(
-        SetBillingExemptInput(
-            store_id=store_id,
-            exempt=dto.billing_exempt,
+    before_store = await store_repo.get_by_id(store_id)
+    if before_store is None:
+        raise HTTPException(status_code=404, detail="Tienda no encontrada")
+    before = billing_snapshot(before_store)
+    changed_exempt = changed_plan = False
+    exempt_result = None
+
+    if dto.plan_code is not None or "custom_price" in dto.model_fields_set:
+        plan_result = await SetStorePlanUseCase(store_repo, plan_repo, audit_repo).execute(
+            SetStorePlanInput(
+                store_id=store_id,
+                reason=dto.reason,
+                admin_id=actor.id,
+                admin_email=actor.email,
+                plan_code=dto.plan_code,
+                custom_price=dto.custom_price,
+                set_custom_price="custom_price" in dto.model_fields_set,
+            )
+        )
+        changed_plan = plan_result.changed
+    if dto.billing_exempt is not None:
+        exempt_result = await SetBillingExemptUseCase(store_repo, audit_repo).execute(
+            SetBillingExemptInput(
+                store_id=store_id,
+                exempt=dto.billing_exempt,
+                reason=dto.reason,
+                admin_id=actor.id,
+                admin_email=actor.email,
+                next_billing_date=dto.next_billing_date,
+            )
+        )
+        changed_exempt = exempt_result.changed
+
+    after_store = await store_repo.get_by_id(store_id)
+    auditor = PlatformAuditor(platform_log)
+    if changed_plan or changed_exempt:
+        old, new = changed_only(before, billing_snapshot(after_store))
+        action = PlatformAction.EXEMPT_CHANGED if changed_exempt and not changed_plan else PlatformAction.STORE_PLAN_CHANGED
+        await auditor.record(actor, action, store_id=store_id, before=old, after=new, reason=dto.reason)
+    return UpdateStorePlanResponse(
+        changed=changed_plan or changed_exempt,
+        billing_exempt=after_store.billing_exempt,
+        next_billing_date=after_store.next_billing_date,
+        plan_code=after_store.plan_code,
+        custom_price=after_store.custom_price,
+    )
+
+
+class PlanResponse(BaseModel):
+    code: str
+    name: str
+    monthly_price: Decimal
+    extra_branch_price: Decimal | None = None
+    currency: str
+    is_public: bool
+    description: str | None = None
+    effective_from: datetime
+    created_by_email: str | None = None
+
+
+class PlanItemResponse(PlanResponse):
+    stores: int
+    custom_price_stores: int
+    history: list[PlanResponse]
+
+
+class PlanListResponse(BaseModel):
+    items: list[PlanItemResponse]
+
+
+def _plan(plan) -> PlanResponse:
+    return PlanResponse(
+        code=plan.code,
+        name=plan.name,
+        monthly_price=plan.monthly_price,
+        extra_branch_price=plan.extra_branch_price,
+        currency=plan.currency,
+        is_public=plan.is_public,
+        description=plan.description,
+        effective_from=plan.effective_from,
+        created_by_email=plan.created_by_email,
+    )
+
+
+@router.get("/plans", response_model=PlanListResponse)
+async def list_plans(
+    _actor: PlatformActor = Depends(require_platform_permission(P.STORES_READ)),
+    plan_repo: PlanRepository = Depends(get_plan_repo),
+    queries: PlatformQueries = Depends(get_platform_queries),
+):
+    items = await ListPlansUseCase(plan_repo, queries.store_rows).execute()
+    return PlanListResponse(
+        items=[
+            PlanItemResponse(
+                **_plan(item.plan).model_dump(),
+                stores=item.stores,
+                custom_price_stores=item.custom_price_stores,
+                history=[_plan(p) for p in item.history],
+            )
+            for item in items
+        ]
+    )
+
+
+class UpdatePlanRequest(BaseModel):
+    name: str | None = Field(default=None, min_length=2, max_length=80)
+    monthly_price: Decimal | None = Field(default=None, ge=0, le=100000, max_digits=12, decimal_places=2)
+    extra_branch_price: Decimal | None = Field(default=None, ge=0, le=100000, max_digits=12, decimal_places=2)
+    is_public: bool | None = None
+    description: str | None = Field(default=None, max_length=300)
+    # Las tiendas actuales del plan se quedan con el precio de antes (precio especial).
+    keep_current_prices: bool = False
+    reason: str = Field(min_length=3, max_length=500)
+
+
+class UpdatePlanResponse(BaseModel):
+    changed: bool
+    plan: PlanResponse
+    kept_stores: int
+
+
+@router.put("/plans/{code}", response_model=UpdatePlanResponse)
+async def update_plan(
+    code: str,
+    dto: UpdatePlanRequest,
+    actor: PlatformActor = Depends(require_platform_permission(P.PLANS_MANAGE)),
+    plan_repo: PlanRepository = Depends(get_plan_repo),
+    store_repo: StoreRepository = Depends(get_store_repo),
+    platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
+):
+    """Cambiar un precio no toca lo cobrado: vale desde ahora (PLAN §6.6)."""
+    result = await UpdatePlanUseCase(plan_repo, store_repo).execute(
+        UpdatePlanInput(
+            code=code,
             reason=dto.reason,
-            admin_id=actor.id,
-            admin_email=actor.email,
-            next_billing_date=dto.next_billing_date,
+            actor_email=actor.email,
+            name=dto.name,
+            monthly_price=dto.monthly_price,
+            extra_branch_price=dto.extra_branch_price,
+            clear_extra_branch_price="extra_branch_price" in dto.model_fields_set and dto.extra_branch_price is None,
+            is_public=dto.is_public,
+            description=dto.description,
+            keep_current_prices=dto.keep_current_prices,
         )
     )
     if result.changed:
-        old, new = changed_only(before, billing_snapshot(await store_repo.get_by_id(store_id)))
+        old, new = changed_only(_plan(result.before).model_dump(mode="json"), _plan(result.after).model_dump(mode="json"))
+        old.pop("effective_from", None), new.pop("effective_from", None)
+        old.pop("created_by_email", None), new.pop("created_by_email", None)
+        if result.kept_store_ids:
+            new["kept_stores"] = len(result.kept_store_ids)
         await PlatformAuditor(platform_log).record(
-            actor, PlatformAction.EXEMPT_CHANGED, store_id=store_id, before=old, after=new, reason=dto.reason
+            actor, PlatformAction.PLAN_UPDATED, before={"code": code, **old}, after={"code": code, **new}, reason=dto.reason
         )
-    return UpdateStorePlanResponse(
-        changed=result.changed,
-        billing_exempt=result.billing_exempt,
-        next_billing_date=result.next_billing_date,
+    return UpdatePlanResponse(changed=result.changed, plan=_plan(result.after), kept_stores=len(result.kept_store_ids))
+
+
+class PlatformPaymentResponse(BaseModel):
+    id: UUID
+    store_id: UUID
+    store_name: str
+    reference: str
+    amount: Decimal
+    currency: str
+    months: int
+    paid_at: datetime
+    method: str | None = None
+    status: str
+    recorded_by_email: str
+    internal_note: str | None = None
+
+
+class PlatformPaymentListResponse(BaseModel):
+    items: list[PlatformPaymentResponse]
+    total_amount: Decimal
+    confirmed_count: int
+    voided_count: int
+    start: datetime
+    end: datetime
+
+
+CSV_HEADER = ["Fecha", "Tienda", "Referencia", "Monto", "Moneda", "Meses", "Metodo", "Estado", "Registrado por", "Nota"]
+METHOD_TEXT = {"qr": "QR", "transfer": "Transferencia", "cash": "Efectivo", "other": "Otro"}
+
+
+def _csv_safe(value: str) -> str:
+    # Evita que Excel ejecute fórmulas (=, +, -, @) que vengan en notas o referencias.
+    return f"'{value}" if value[:1] in ("=", "+", "-", "@", "\t", "\r") else value
+
+
+@router.get("/payments", response_model=PlatformPaymentListResponse)
+async def list_payments(
+    start: date | None = Query(default=None, alias="from"),
+    end: date | None = Query(default=None, alias="to"),
+    format: Literal["json", "csv"] = "json",
+    _actor: PlatformActor = Depends(require_platform_permission(P.STORES_READ)),
+    queries: PlatformQueries = Depends(get_platform_queries),
+):
+    """Pagos de todas las tiendas en el periodo (fechas de Bolivia, ambas incluidas).
+    Por defecto el mes en curso. `format=csv` para contabilidad."""
+    today = datetime.now(BILLING_TZ).date()
+    start_day = start or today.replace(day=1)
+    end_day = end or today
+    if end_day < start_day:
+        raise HTTPException(status_code=400, detail="La fecha final es anterior a la inicial")
+    if (end_day - start_day).days > 400:
+        raise HTTPException(status_code=400, detail="Elige un periodo de hasta 13 meses")
+    window_start = datetime.combine(start_day, time.min, tzinfo=BILLING_TZ)
+    window_end = datetime.combine(end_day + timedelta(days=1), time.min, tzinfo=BILLING_TZ)
+    rows = await queries.payment_list(window_start, window_end)
+    confirmed = [r for r in rows if r.payment.status != "voided"]
+
+    if format == "csv":
+        buffer = io.StringIO()
+        writer = csv.writer(buffer)
+        writer.writerow(CSV_HEADER)
+        for row in rows:
+            p = row.payment
+            writer.writerow(
+                [
+                    p.paid_at.astimezone(BILLING_TZ).strftime("%Y-%m-%d %H:%M"),
+                    _csv_safe(row.store_name),
+                    _csv_safe(p.reference),
+                    f"{p.amount:.2f}",
+                    p.currency,
+                    p.months,
+                    METHOD_TEXT.get(p.method or "", p.method or ""),
+                    "Anulado" if p.status == "voided" else "Confirmado",
+                    p.recorded_by_email,
+                    _csv_safe(p.internal_note or ""),
+                ]
+            )
+        filename = f"pagos-{start_day.isoformat()}-a-{end_day.isoformat()}.csv"
+        # Con BOM para que Excel abra bien los acentos.
+        return Response(
+            content="\ufeff" + buffer.getvalue(),
+            media_type="text/csv; charset=utf-8",
+            headers={"content-disposition": f'attachment; filename="{filename}"'},
+        )
+
+    return PlatformPaymentListResponse(
+        items=[
+            PlatformPaymentResponse(
+                id=r.payment.id,
+                store_id=r.payment.store_id,
+                store_name=r.store_name,
+                reference=r.payment.reference,
+                amount=r.payment.amount,
+                currency=r.payment.currency,
+                months=r.payment.months,
+                paid_at=r.payment.paid_at,
+                method=r.payment.method,
+                status=r.payment.status,
+                recorded_by_email=r.payment.recorded_by_email,
+                internal_note=r.payment.internal_note,
+            )
+            for r in rows
+        ],
+        total_amount=sum((r.payment.amount for r in confirmed), Decimal("0.00")),
+        confirmed_count=len(confirmed),
+        voided_count=len(rows) - len(confirmed),
+        start=window_start,
+        end=window_end,
     )
 
 
@@ -337,8 +598,9 @@ async def list_payment_requests(
     request_repo: PaymentRequestRepository = Depends(get_payment_request_repo),
     store_repo: StoreRepository = Depends(get_store_repo),
     payment_repo: BillingPaymentRepository = Depends(get_billing_payment_repo),
+    plan_repo: PlanRepository = Depends(get_plan_repo),
 ):
-    items = await ListPaymentRequestsUseCase(request_repo, store_repo, payment_repo).execute(status, limit)
+    items = await ListPaymentRequestsUseCase(request_repo, store_repo, payment_repo, plan_repo).execute(status, limit)
     return PaymentRequestListResponse(items=[PaymentRequestResponse(**vars(i)) for i in items])
 
 
@@ -431,7 +693,11 @@ class StoreListItemResponse(BaseModel):
     trial_expires_at: datetime | None = None
     grace_ends_at: datetime | None = None
     billing_exempt: bool = False
+    # Precio vigente al mes: especial si tiene, si no el del plan.
     monthly_amount: Decimal | None = None
+    plan_code: str = "standard"
+    plan_name: str | None = None
+    custom_price: Decimal | None = None
     owner_name: str | None = None
     owner_email: str | None = None
     phone: str | None = None
@@ -457,6 +723,9 @@ def _list_item(summary: StoreSummary) -> StoreListItemResponse:
         grace_ends_at=store.grace_deadline,
         billing_exempt=store.billing_exempt,
         monthly_amount=summary.monthly_amount,
+        plan_code=store.plan_code,
+        plan_name=summary.plan.name if summary.plan else None,
+        custom_price=store.custom_price,
         owner_name=owner.full_name if owner else None,
         owner_email=owner.email if owner else None,
         phone=store.phone,
@@ -483,13 +752,15 @@ async def list_stores(
     q: str | None = Query(default=None, max_length=100),
     state: Literal["blocked", "archived", "exempt", "read_only", "grace", "trial", "due_soon", "active"] | None = None,
     requested: bool = False,
+    plan: str | None = Query(default=None, max_length=40),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     _actor: PlatformActor = Depends(require_platform_permission(P.STORES_READ)),
     queries: PlatformQueries = Depends(get_platform_queries),
+    plan_repo: PlanRepository = Depends(get_plan_repo),
 ):
-    items, total, counts = await ListPlatformStoresUseCase(queries).execute(
-        q=q, state=state, requested=requested, limit=limit, offset=offset
+    items, total, counts = await ListPlatformStoresUseCase(queries, plan_repo).execute(
+        q=q, state=state, requested=requested, plan=plan, limit=limit, offset=offset
     )
     return StoreListResponse(items=[_list_item(s) for s in items], total=total, counts=counts)
 
@@ -512,6 +783,7 @@ class StoreDetailResponse(StoreListItemResponse):
     billing_nit: str | None = None
     billing_razon_social: str | None = None
     billing_exempt_reason: str | None = None
+    custom_price_reason: str | None = None
     read_only_since: datetime | None = None
     archive_at: datetime | None = None
     held_sales: int = 0
@@ -523,9 +795,10 @@ async def get_store(
     store_id: UUID,
     _actor: PlatformActor = Depends(require_platform_permission(P.STORES_READ)),
     queries: PlatformQueries = Depends(get_platform_queries),
+    plan_repo: PlanRepository = Depends(get_plan_repo),
 ):
     """Ficha de la tienda: cobro, duenos y conteos. Sin datos del negocio."""
-    detail = await GetPlatformStoreUseCase(queries).execute(store_id)
+    detail = await GetPlatformStoreUseCase(queries, plan_repo).execute(store_id)
     store = detail.summary.store
     return StoreDetailResponse(
         **_list_item(detail.summary).model_dump(),
@@ -533,6 +806,7 @@ async def get_store(
         billing_email=store.billing_email,
         billing_nit=store.billing_nit,
         billing_razon_social=store.billing_razon_social,
+        custom_price_reason=store.custom_price_reason,
         billing_exempt_reason=store.billing_exempt_reason,
         read_only_since=store.access().since if store.access().level.value != "full" else None,
         archive_at=detail.archive_at,
@@ -647,9 +921,10 @@ async def payment_preview(
     _actor: PlatformActor = Depends(require_platform_permission(P.PAYMENTS_RECORD)),
     store_repo: StoreRepository = Depends(get_store_repo),
     queries: PlatformQueries = Depends(get_platform_queries),
+    plan_repo: PlanRepository = Depends(get_plan_repo),
 ):
     """Hasta cuando queda al dia y cuantas ventas en espera se aplican, antes de confirmar."""
-    preview = await PreviewPaymentUseCase(store_repo, queries).execute(store_id, months, paid_at)
+    preview = await PreviewPaymentUseCase(store_repo, queries, plan_repo).execute(store_id, months, paid_at)
     return PaymentPreviewResponse(**vars(preview))
 
 
@@ -688,8 +963,9 @@ async def overview(
     queries: PlatformQueries = Depends(get_platform_queries),
     platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
     store_repo: StoreRepository = Depends(get_store_repo),
+    plan_repo: PlanRepository = Depends(get_plan_repo),
 ):
-    data = await PlatformOverviewUseCase(queries, platform_log).execute()
+    data = await PlatformOverviewUseCase(queries, platform_log, plan_repo).execute()
     names: dict[UUID, str] = {}
     for entry in data.recent:
         if entry.store_id and entry.store_id not in names:

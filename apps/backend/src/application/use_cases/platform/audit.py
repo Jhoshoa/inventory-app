@@ -25,6 +25,8 @@ class PlatformAction(StrEnum):
     PAYMENT_REQUEST_DISMISSED = "payment_request.dismissed"
     STORE_BLOCKED = "store.blocked"
     STORE_UNBLOCKED = "store.unblocked"
+    PLAN_UPDATED = "plan.updated"
+    STORE_PLAN_CHANGED = "store.plan_changed"
 
 
 def _json(value):
@@ -48,6 +50,8 @@ def billing_snapshot(store: Store | None) -> dict | None:
             "next_billing_date": store.next_billing_date,
             "grace_ends_at": store.grace_ends_at,
             "billing_exempt": getattr(store, "billing_exempt", False),
+            "plan_code": getattr(store, "plan_code", None),
+            "custom_price": getattr(store, "custom_price", None),
             "billing_email": store.billing_email,
             "billing_nit": store.billing_nit,
             "billing_razon_social": store.billing_razon_social,

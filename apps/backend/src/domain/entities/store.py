@@ -34,6 +34,10 @@ class Store:
     # Sin cobro (p. ej. la tienda del dueno de la plataforma). Reemplaza el 2099.
     billing_exempt: bool = False
     billing_exempt_reason: str | None = None
+    # Plan y precio especial (PLAN de plataforma §6.6). Sin precio especial paga el del plan.
+    plan_code: str = "standard"
+    custom_price: Decimal | None = None
+    custom_price_reason: str | None = None
     allow_percentage_discount: bool = False
     max_percentage_discount: Decimal = Decimal(0)
     allow_manual_discount: bool = False

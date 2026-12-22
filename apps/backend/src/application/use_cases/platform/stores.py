@@ -16,8 +16,10 @@ from src.application.use_cases.billing.activate_subscription import MAX_MONTHS, 
 from src.application.use_cases.platform.payment_requests import monthly_amount
 from src.config.settings import settings
 from src.domain.entities.billing_audit_log import BillingAuditLogEntry
+from src.domain.entities.plan import Plan, effective_price
 from src.domain.entities.platform_store_state import PlatformStoreState, platform_state
 from src.domain.repositories.billing_audit_log_repository import IBillingAuditLogRepository
+from src.domain.repositories.plan_repository import IPlanRepository
 from src.domain.repositories.platform_audit_log_repository import IPlatformAuditLogRepository
 from src.domain.repositories.store_repository import IStoreRepository
 
@@ -29,20 +31,33 @@ PAYING_STATES = {PlatformStoreState.ACTIVE, PlatformStoreState.DUE_SOON, Platfor
 class StoreSummary:
     row: PlatformStoreRow
     state: PlatformStoreState
+    # Precio vigente (especial o del plan). None si no paga.
     monthly_amount: Decimal | None
+    plan: Plan | None = None
 
     @property
     def store(self):
         return self.row.store
 
 
-def summarize(row: PlatformStoreRow, now: datetime) -> StoreSummary:
-    last = row.last_payment
+def summarize(row: PlatformStoreRow, now: datetime, plans: dict[str, Plan] | None = None) -> StoreSummary:
+    store = row.store
+    if plans is None:
+        # Sin catálogo de planes: el monto del último pago (antes de la Fase A2).
+        last = row.last_payment
+        price = monthly_amount(last.amount, last.months) if last and not store.billing_exempt else None
+        return StoreSummary(row=row, state=platform_state(store, now), monthly_amount=price)
+    plan = plans.get(store.plan_code)
     return StoreSummary(
         row=row,
-        state=platform_state(row.store, now),
-        monthly_amount=monthly_amount(last.amount, last.months) if last else None,
+        state=platform_state(store, now),
+        monthly_amount=effective_price(store, plan),
+        plan=plan,
     )
+
+
+async def load_plans(plan_repo: IPlanRepository | None) -> dict[str, Plan] | None:
+    return await plan_repo.current() if plan_repo is not None else None
 
 
 def _matches(summary: StoreSummary, q: str) -> bool:
@@ -54,8 +69,9 @@ def _matches(summary: StoreSummary, q: str) -> bool:
 
 
 class ListPlatformStoresUseCase:
-    def __init__(self, queries: IPlatformQueries):
+    def __init__(self, queries: IPlatformQueries, plan_repo: IPlanRepository | None = None):
         self._queries = queries
+        self._plans = plan_repo
 
     async def execute(
         self,
@@ -63,11 +79,13 @@ class ListPlatformStoresUseCase:
         q: str | None = None,
         state: str | None = None,
         requested: bool = False,
+        plan: str | None = None,
         limit: int = 50,
         offset: int = 0,
     ) -> tuple[list[StoreSummary], int, dict[str, int]]:
         now = datetime.now(UTC)
-        summaries = [summarize(row, now) for row in await self._queries.store_rows()]
+        plans = await load_plans(self._plans)
+        summaries = [summarize(row, now, plans) for row in await self._queries.store_rows()]
         counts: dict[str, int] = {s.value: 0 for s in PlatformStoreState}
         for summary in summaries:
             counts[summary.state.value] += 1
@@ -80,6 +98,8 @@ class ListPlatformStoresUseCase:
             summaries = [s for s in summaries if s.state.value == state]
         if requested:
             summaries = [s for s in summaries if s.row.open_request_at]
+        if plan:
+            summaries = [s for s in summaries if s.store.plan_code == plan]
         # Lo que pide atencion primero: pidio pagar, luego por fecha que vence.
         far = datetime.max.replace(tzinfo=UTC)
         summaries.sort(
@@ -101,14 +121,15 @@ class StoreDetail:
 
 
 class GetPlatformStoreUseCase:
-    def __init__(self, queries: IPlatformQueries):
+    def __init__(self, queries: IPlatformQueries, plan_repo: IPlanRepository | None = None):
         self._queries = queries
+        self._plans = plan_repo
 
     async def execute(self, store_id: UUID) -> StoreDetail:
         rows = await self._queries.store_rows(store_id)
         if not rows:
             raise NotFoundError("Tienda no encontrada")
-        summary = summarize(rows[0], datetime.now(UTC))
+        summary = summarize(rows[0], datetime.now(UTC), await load_plans(self._plans))
         store = summary.store
         archive_at = None
         if summary.state is PlatformStoreState.READ_ONLY:
@@ -134,9 +155,10 @@ class PaymentPreview:
 class PreviewPaymentUseCase:
     """Lo que pasara al registrar el pago, antes de confirmarlo (PLAN.md §6.5)."""
 
-    def __init__(self, store_repo: IStoreRepository, queries: IPlatformQueries):
+    def __init__(self, store_repo: IStoreRepository, queries: IPlatformQueries, plan_repo: IPlanRepository | None = None):
         self._stores = store_repo
         self._queries = queries
+        self._plans = plan_repo
 
     async def execute(self, store_id: UUID, months: int, paid_at: datetime | None = None) -> PaymentPreview:
         if not 1 <= months <= MAX_MONTHS:
@@ -148,11 +170,11 @@ class PreviewPaymentUseCase:
             raise ConflictError("La tienda esta exenta de cobro")
         paid_at = paid_at or datetime.now(UTC)
         rows = await self._queries.store_rows(store_id)
-        last = rows[0].last_payment if rows else None
+        monthly = summarize(rows[0], paid_at, await load_plans(self._plans)).monthly_amount if rows else None
         return PaymentPreview(
             next_billing_date=add_months(billing_period_start(store, paid_at), months),
             held_sales=await self._queries.held_sales(store_id),
-            suggested_amount=monthly_amount(last.amount, last.months) * months if last else None,
+            suggested_amount=(monthly * months).quantize(Decimal("0.01")) if monthly is not None else None,
             currently=platform_state(store, paid_at).value,
         )
 
@@ -174,13 +196,20 @@ class Overview:
 
 
 class PlatformOverviewUseCase:
-    def __init__(self, queries: IPlatformQueries, platform_log: IPlatformAuditLogRepository):
+    def __init__(
+        self,
+        queries: IPlatformQueries,
+        platform_log: IPlatformAuditLogRepository,
+        plan_repo: IPlanRepository | None = None,
+    ):
         self._queries = queries
         self._log = platform_log
+        self._plans = plan_repo
 
     async def execute(self) -> Overview:
         now = datetime.now(UTC)
-        summaries = [summarize(row, now) for row in await self._queries.store_rows()]
+        plans = await load_plans(self._plans)
+        summaries = [summarize(row, now, plans) for row in await self._queries.store_rows()]
         counts: dict[str, int] = {s.value: 0 for s in PlatformStoreState}
         for summary in summaries:
             counts[summary.state.value] += 1

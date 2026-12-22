@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.application.ports.platform_queries import (
     IPlatformQueries,
+    PaymentListRow,
     PaymentTotals,
     PlatformStoreRow,
     StoreHealth,
@@ -142,3 +143,16 @@ class PlatformQueries(IPlatformQueries):
             )
         ).one()
         return PaymentTotals(int(row[0]), Decimal(str(row[1])).quantize(Decimal("0.01")))
+
+    async def payment_list(self, start: datetime, end: datetime, limit: int = 2000) -> list[PaymentListRow]:
+        result = await self._session.execute(
+            select(BillingPaymentModel, StoreModel.name)
+            .join(StoreModel, StoreModel.id == BillingPaymentModel.store_id)
+            .where(BillingPaymentModel.paid_at >= _naive(start), BillingPaymentModel.paid_at < _naive(end))
+            .order_by(BillingPaymentModel.paid_at.desc(), BillingPaymentModel.created_at.desc())
+            .limit(limit)
+        )
+        return [
+            PaymentListRow(payment=BillingPaymentRepository._to_entity(model), store_name=name)
+            for model, name in result.all()
+        ]

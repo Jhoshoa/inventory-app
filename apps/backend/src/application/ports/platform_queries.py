@@ -45,6 +45,12 @@ class PaymentTotals:
     amount: Decimal
 
 
+@dataclass
+class PaymentListRow:
+    payment: BillingPayment
+    store_name: str
+
+
 class IPlatformQueries(ABC):
     @abstractmethod
     async def store_rows(self, store_id: UUID | None = None) -> list[PlatformStoreRow]:
@@ -59,3 +65,7 @@ class IPlatformQueries(ABC):
 
     @abstractmethod
     async def payments_between(self, start: datetime, end: datetime) -> PaymentTotals: ...
+
+    @abstractmethod
+    async def payment_list(self, start: datetime, end: datetime, limit: int = 2000) -> list[PaymentListRow]:
+        """Pagos de todas las tiendas en el periodo (también anulados), el más reciente primero."""
