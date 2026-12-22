@@ -31,7 +31,7 @@ from src.application.use_cases.trials.expire_trials import ExpireTrialsUseCase
 from src.application.use_cases.trials.trial_status import BillingStatusUseCase
 from src.config.settings import settings
 from src.domain.entities.store import Store
-from src.domain.entities.store_access import access_denied_message
+from src.domain.entities.store_access import AccessLevel, access_denied_message
 from src.infrastructure.auth.password import hash_password, verify_password
 from src.infrastructure.auth.supabase_client import get_supabase_admin_client, get_supabase_client
 from src.infrastructure.auth.token_cache import access_token_cache
@@ -53,6 +53,7 @@ from src.presentation.dependencies import (
     get_store_repo,
     get_user_repo,
 )
+from src.presentation.subscription_policy import allow_in_archived
 
 logger = logging.getLogger(__name__)
 
@@ -101,6 +102,7 @@ def _auth_response(
     days_until_trial_ends: int | None = None,
     subscription_status: str = "trial",
     access_status: str = "active",
+    access_level: str = "full",
 ) -> AuthResponseDTO:
     return AuthResponseDTO(
         access_token=access_token,
@@ -116,17 +118,25 @@ def _auth_response(
             "days_until_trial_ends": days_until_trial_ends,
             "subscription_status": subscription_status,
             "access_status": access_status,
+            "access_level": access_level,
         },
     )
 
 
 def _ensure_store_access(store: Store | None) -> None:
-    """Corta el login/refresh si la tienda no tiene acceso completo (store_access.py)."""
+    """Corta el login/refresh si la tienda no puede entrar (store_access.py).
+
+    Con el modo consulta activado, una tienda en consulta o archivada si entra
+    (para consultar y pagar); solo una tienda bloqueada no entra.
+    """
     if store is None:
         return
     access = store.access()
-    if not access.is_full:
-        raise UnauthorizedError(access_denied_message(access))
+    if access.is_full:
+        return
+    if settings.READ_ONLY_MODE_ENABLED and access.level in (AccessLevel.READ_ONLY, AccessLevel.ARCHIVED):
+        return
+    raise UnauthorizedError(access_denied_message(access))
 
 
 def _enrich_with_trial(response: AuthResponseDTO, store: Store | None) -> None:
@@ -202,6 +212,7 @@ async def login(
             days_until_trial_ends=store.days_until_trial_ends if store else None,
             subscription_status=store.subscription_status if store else "trial",
             access_status=store.access_status if store else "active",
+            access_level=store.access().level.value if store else "full",
         )
 
     supabase = get_supabase_client()
@@ -258,6 +269,7 @@ async def login(
         days_until_trial_ends=store.days_until_trial_ends if store else None,
         subscription_status=store.subscription_status if store else "trial",
         access_status=store.access_status if store else "active",
+        access_level=store.access().level.value if store else "full",
     )
 
 
@@ -388,6 +400,7 @@ async def refresh_token(
         days_until_trial_ends=store.days_until_trial_ends if store else None,
         subscription_status=store.subscription_status if store else "trial",
         access_status=store.access_status if store else "active",
+        access_level=store.access().level.value if store else "full",
     )
 
 
@@ -588,6 +601,7 @@ async def oauth_callback(
             days_until_trial_ends=store.days_until_trial_ends if store else None,
             subscription_status=store.subscription_status if store else "trial",
             access_status=store.access_status if store else "active",
+            access_level=store.access().level.value if store else "full",
         )
     except UnauthorizedError:
         raise
@@ -600,6 +614,7 @@ async def oauth_callback(
 
 
 @router.get("/trial-status")
+@allow_in_archived
 async def trial_status(
     user=Depends(get_current_user_context),
     store_repo: StoreRepository = Depends(get_store_repo),
@@ -620,6 +635,7 @@ async def expire_trials(
 
 
 @router.get("/me", response_model=CurrentUserDTO)
+@allow_in_archived
 async def me(
     user=Depends(get_current_user_context),
     store_repo: StoreRepository = Depends(get_store_repo),
@@ -636,4 +652,7 @@ async def me(
         days_until_trial_ends=store.days_until_trial_ends if store else None,
         subscription_status=store.subscription_status if store else "trial",
         access_status=store.access_status if store else "active",
+        access_level=user.access_level,
+        can_pay=user.role == "owner",
+        read_only_since=user.read_only_since,
     )

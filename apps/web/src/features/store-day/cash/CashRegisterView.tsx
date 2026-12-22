@@ -27,6 +27,7 @@ import { CloseCashDialog } from "./CloseCashDialog";
 import { OpenCashDialog } from "./OpenCashDialog";
 import { ReopenDayDialog } from "./ReopenDayDialog";
 import { VoidMovementDialog } from "./VoidMovementDialog";
+import { WriteAction } from "@/features/subscription/components/WriteAction";
 
 export interface CashRegisterData {
   storeDay: StoreDay;
@@ -68,15 +69,21 @@ export function CashRegisterView({ role, data }: { role: UserRole; data: CashReg
         </div>
         {owner && isOpen ? (
           <div className="flex flex-wrap gap-2">
-            <Button variant="secondary" onClick={() => setDialog("in")}>
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              Entrada
-            </Button>
-            <Button variant="secondary" onClick={() => setDialog("out")}>
-              <Minus className="h-4 w-4" aria-hidden="true" />
-              Salida o gasto
-            </Button>
-            <Button onClick={() => setDialog("close")}>Cerrar caja</Button>
+            <WriteAction action="Registrar entradas">
+              <Button variant="secondary" onClick={() => setDialog("in")}>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Entrada
+              </Button>
+            </WriteAction>
+            <WriteAction action="Registrar salidas">
+              <Button variant="secondary" onClick={() => setDialog("out")}>
+                <Minus className="h-4 w-4" aria-hidden="true" />
+                Salida o gasto
+              </Button>
+            </WriteAction>
+            <WriteAction action="Cerrar caja">
+              <Button onClick={() => setDialog("close")}>Cerrar caja</Button>
+            </WriteAction>
           </div>
         ) : null}
       </header>
@@ -193,9 +200,13 @@ function ClosedCard({
         </p>
       </div>
       {closedToday ? (
-        <Button onClick={onReopen}>Reabrir la jornada de hoy</Button>
+        <WriteAction action="Reabrir la jornada">
+          <Button onClick={onReopen}>Reabrir la jornada de hoy</Button>
+        </WriteAction>
       ) : (
-        <Button onClick={onOpen}>Abrir caja</Button>
+        <WriteAction action="Abrir caja">
+          <Button onClick={onOpen}>Abrir caja</Button>
+        </WriteAction>
       )}
     </section>
   );

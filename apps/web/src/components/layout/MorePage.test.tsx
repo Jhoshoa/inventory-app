@@ -1,4 +1,5 @@
 import { render, screen } from "@testing-library/react";
+import { FULL_ACCESS } from "@/features/subscription/access";
 import { describe, expect, it, vi } from "vitest";
 import type { Session } from "@/lib/auth/session";
 import { MorePage } from "./MorePage";
@@ -25,7 +26,7 @@ describe("MorePage", () => {
     render(
       <MorePage
         session={owner}
-        status={{ pendingOrders: 3, cash: { isOpen: true, openedAt: "2026-11-11T12:02:00Z", expectedCash: "100.00" } }}
+        status={{ access: FULL_ACCESS, pendingOrders: 3, cash: { isOpen: true, openedAt: "2026-11-11T12:02:00Z", expectedCash: "100.00" } }}
       />,
     );
 
@@ -44,7 +45,7 @@ describe("MorePage", () => {
     render(
       <MorePage
         session={{ ...owner, role: "cashier", fullName: null, email: "luis@example.com" }}
-        status={{ pendingOrders: null, cash: { isOpen: true, openedAt: null, expectedCash: "100.00" } }}
+        status={{ access: FULL_ACCESS, pendingOrders: null, cash: { isOpen: true, openedAt: null, expectedCash: "100.00" } }}
       />,
     );
 
@@ -55,13 +56,13 @@ describe("MorePage", () => {
   });
 
   it("explains a closed cash register by role", () => {
-    const { unmount } = render(<MorePage session={owner} status={{ pendingOrders: 0, cash: { isOpen: false, openedAt: null, expectedCash: null } }} />);
+    const { unmount } = render(<MorePage session={owner} status={{ access: FULL_ACCESS, pendingOrders: 0, cash: { isOpen: false, openedAt: null, expectedCash: null } }} />);
     expect(screen.getByText("Ábrela para empezar a vender")).toBeInTheDocument();
     unmount();
     render(
       <MorePage
         session={{ ...owner, role: "cashier" }}
-        status={{ pendingOrders: 0, cash: { isOpen: false, openedAt: null, expectedCash: null } }}
+        status={{ access: FULL_ACCESS, pendingOrders: 0, cash: { isOpen: false, openedAt: null, expectedCash: null } }}
       />,
     );
     expect(screen.getByText("El dueño la abre para vender")).toBeInTheDocument();

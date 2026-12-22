@@ -76,3 +76,10 @@ global_rate_limiter = InMemoryRateLimiter(
     max_requests=settings.RATE_LIMIT_GLOBAL_MAX,
     window_seconds=settings.RATE_LIMIT_GLOBAL_WINDOW_SECONDS,
 )
+
+# Exportaciones CSV de una tienda en modo consulta o archivada: por tienda y tipo
+# de archivo, READ_ONLY_EXPORTS_PER_DAY por dia (PLAN de suscripcion §6.1).
+restricted_export_rate_limiter = InMemoryRateLimiter(
+    max_requests=settings.READ_ONLY_EXPORTS_PER_DAY,
+    window_seconds=24 * 60 * 60,
+)

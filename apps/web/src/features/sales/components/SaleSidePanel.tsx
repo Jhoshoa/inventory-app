@@ -14,6 +14,7 @@ import type { ReceiptStoreInfo } from "./SaleReceipt";
 import { SaleStatusBadge } from "./SaleStatusBadge";
 import { SaleLines, SaleTotals, SaleVoidedNote, saleSubtitle } from "./SaleSummary";
 import { VoidSaleDialog } from "./VoidSaleDialog";
+import { WriteAction } from "@/features/subscription/components/WriteAction";
 
 /**
  * Detalle al costado de la lista (tablero P06 · Escritorio). Desde 1280 px va junto a la
@@ -91,9 +92,11 @@ export function SaleSidePanel({
           <Link href={`/dashboard/sales/${sale.id}`}>Abrir página de la venta</Link>
         </Button>
         {canVoid ? (
-          <Button variant="secondary" className="!text-status-danger" onClick={() => setVoidOpen(true)}>
-            Anular venta
-          </Button>
+          <WriteAction action="Anular venta" className="[&>button]:w-full">
+            <Button variant="secondary" className="!text-status-danger" onClick={() => setVoidOpen(true)}>
+              Anular venta
+            </Button>
+          </WriteAction>
         ) : null}
       </div>
 

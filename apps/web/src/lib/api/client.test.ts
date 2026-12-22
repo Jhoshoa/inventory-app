@@ -132,4 +132,29 @@ describe("apiRequest", () => {
     expect(result.ok).toBe(false);
     expect(redirectMock).not.toHaveBeenCalled();
   });
+
+  it("un 402 (modo consulta) no manda al login: la sesión sigue válida", async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          detail: "Tu tienda esta en modo consulta. Renueva tu plan para volver a vender y editar.",
+          code: "subscription_read_only",
+          access_level: "read_only",
+          can_pay: true,
+        }),
+        { status: 402, headers: { "content-type": "application/json" } },
+      ),
+    );
+
+    const result = await apiRequest("/products", { method: "POST", token: "valido", body: {} });
+
+    expect(redirectMock).not.toHaveBeenCalled();
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error.status).toBe(402);
+      expect(result.error.code).toBe("payment_required");
+      expect(result.error.message).toContain("modo consulta");
+    }
+  });
 });
+

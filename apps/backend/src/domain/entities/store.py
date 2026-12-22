@@ -5,7 +5,7 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from src.config.settings import settings
-from src.domain.entities.store_access import StoreAccess, evaluate_store_access
+from src.domain.entities.store_access import StoreAccess, evaluate_store_access, grace_deadline
 
 
 
@@ -22,9 +22,11 @@ class Store:
     access_status: str = "active"
     suspended_at: datetime | None = None
     archived_at: datetime | None = None
+    read_only_since: datetime | None = None
     subscription_status: str = "trial"
     next_billing_date: datetime | None = None
     grace_period_started_at: datetime | None = None
+    grace_ends_at: datetime | None = None
     subscription_started_at: datetime | None = None
     billing_email: str | None = None
     billing_nit: str | None = None
@@ -88,11 +90,19 @@ class Store:
         return max(remaining, 0)
 
     @property
-    def grace_days_remaining(self) -> int | None:
-        if self.subscription_status != "past_due" or self.grace_period_started_at is None:
+    def grace_deadline(self) -> datetime | None:
+        """Cuando termina la gracia por pago vencido (con la extension del admin)."""
+        if self.subscription_status != "past_due":
             return None
-        elapsed = (datetime.now(UTC) - self.grace_period_started_at).days
-        return max(settings.GRACE_PERIOD_DAYS - elapsed, 0)
+        return grace_deadline(self)
+
+    @property
+    def grace_days_remaining(self) -> int | None:
+        deadline = self.grace_deadline
+        if deadline is None:
+            return None
+        remaining = deadline - datetime.now(UTC)
+        return max(remaining.days + (1 if remaining.seconds else 0), 0)
 
     def access(self, now: datetime | None = None) -> StoreAccess:
         """Nivel de acceso por la suscripcion (ver store_access.py)."""

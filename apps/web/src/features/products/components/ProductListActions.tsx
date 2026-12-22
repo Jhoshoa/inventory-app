@@ -4,12 +4,14 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { ReactNode } from "react";
-import { Plus } from "lucide-react";
+import { Lock, Plus } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Dialog, DialogBody, DialogTitle } from "@/components/ui/Dialog";
 import { Menu, MenuItem } from "@/components/ui/Menu";
 import { canExport, canManageProducts } from "@/lib/auth/permissions";
 import type { UserRole } from "@/lib/auth/types";
+import { useWriteGuard } from "@/features/subscription/components/AccessProvider";
+import { WriteAction } from "@/features/subscription/components/WriteAction";
 import { ExpiryAlertDialog } from "./ExpiryAlertDialog";
 import { ProductCsvImportDialog } from "./ProductCsvImportDialog";
 
@@ -34,8 +36,10 @@ export function ProductListActions({
   const [sheetOpen, setSheetOpen] = useState(false);
   const [importOpen, setImportOpen] = useState(false);
   const [alertOpen, setAlertOpen] = useState(false);
+  const { guard, locked } = useWriteGuard();
 
   if (!canManageProducts(role)) return null;
+  const openImport = guard("Importar productos", () => setImportOpen(true));
   const exportAllowed = canExport(role);
 
   return (
@@ -44,14 +48,14 @@ export function ProductListActions({
         <Button variant="secondary" className="max-lg:hidden" asChild>
           <Link href="/dashboard/products/labels">Imprimir etiquetas</Link>
         </Button>
-        <Button variant="secondary" className="max-lg:hidden" onClick={() => setImportOpen(true)}>
+        <Button variant="secondary" className="max-lg:hidden" onClick={openImport}>
           Importar CSV
         </Button>
         <Menu label="Más acciones de productos" trigger="⋯" triggerClassName="h-control w-[var(--height-control)] text-lg">
           <MenuItem className="lg:hidden" href="/dashboard/products/labels">
             Imprimir etiquetas
           </MenuItem>
-          <MenuItem className="lg:hidden" onSelect={() => setImportOpen(true)}>
+          <MenuItem className="lg:hidden" onSelect={() => openImport()}>
             Importar CSV
           </MenuItem>
           {exportAllowed ? (
@@ -61,12 +65,14 @@ export function ProductListActions({
           ) : null}
           {alertDays !== null ? <MenuItem onSelect={() => setAlertOpen(true)}>Aviso de vencimiento</MenuItem> : null}
         </Menu>
-        <Button asChild>
-          <Link href="/dashboard/products/new">
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Nuevo producto
-          </Link>
-        </Button>
+        <WriteAction action="Crear productos">
+          <Button asChild>
+            <Link href="/dashboard/products/new">
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Nuevo producto
+            </Link>
+          </Button>
+        </WriteAction>
       </div>
 
       <button
@@ -80,9 +86,11 @@ export function ProductListActions({
       </button>
       <Link
         href="/dashboard/products/new"
-        className="fixed bottom-[calc(env(safe-area-inset-bottom)+84px)] right-4 z-20 inline-flex h-[52px] items-center gap-2 rounded-2xl bg-brand-700 px-4 text-sm font-bold text-text-inverse shadow-[0_10px_22px_rgba(31,79,216,.35)] sm:hidden"
+        onClick={guard("Crear productos")}
+        aria-disabled={locked || undefined}
+        className={`fixed bottom-[calc(env(safe-area-inset-bottom)+84px)] right-4 z-20 inline-flex h-[52px] items-center gap-2 rounded-2xl bg-brand-700 px-4 text-sm font-bold text-text-inverse shadow-[0_10px_22px_rgba(31,79,216,.35)] sm:hidden ${locked ? "opacity-70" : ""}`}
       >
-        <Plus className="h-4 w-4" aria-hidden="true" />
+        {locked ? <Lock className="h-4 w-4" aria-hidden="true" /> : <Plus className="h-4 w-4" aria-hidden="true" />}
         Nuevo producto
       </Link>
 
@@ -93,7 +101,7 @@ export function ProductListActions({
             <SheetRow
               onClick={() => {
                 setSheetOpen(false);
-                setImportOpen(true);
+                openImport();
               }}
               hint="Muchos productos de una vez"
             >

@@ -18,6 +18,7 @@ from src.infrastructure.services.rate_limit.in_memory_rate_limiter import (
     lead_rate_limiter,
     login_rate_limiter,
     password_reset_rate_limiter,
+    restricted_export_rate_limiter,
     storefront_ip_rate_limiter,
     storefront_request_rate_limiter,
     storefront_slug_rate_limiter,
@@ -119,6 +120,7 @@ async def client(db_session: AsyncSession) -> AsyncGenerator[AsyncClient, None]:
     storefront_ip_rate_limiter.reset()
     storefront_slug_rate_limiter.reset()
     storefront_request_rate_limiter.reset()
+    restricted_export_rate_limiter.reset()
 
     async def override_db_session():
         try:

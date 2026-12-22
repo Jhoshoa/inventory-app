@@ -64,3 +64,34 @@ class ForbiddenError(ApplicationError):
 class EmailDeliveryError(ApplicationError):
     status_code = 502
     error = "email_delivery_failed"
+
+
+class StoreBlockedError(ApplicationError):
+    """La tienda fue bloqueada por el administrador (abuso, fraude)."""
+
+    status_code = 403
+    error = "store_blocked"
+
+
+class SubscriptionAccessError(ApplicationError):
+    """La tienda esta en modo consulta o archivada y la accion no esta permitida.
+
+    402 (no 401): la sesion sigue siendo valida, lo que falta es el pago. La web
+    lo usa para mostrar la franja de pago en vez de mandar al login.
+    """
+
+    status_code = 402
+
+    def __init__(self, *, access_level: str, can_pay: bool):
+        archived = access_level == "archived"
+        self.error = "subscription_archived" if archived else "subscription_read_only"
+        detail = (
+            "Tu tienda esta archivada. Renueva tu plan para volver a usarla."
+            if archived
+            else "Tu tienda esta en modo consulta. Renueva tu plan para volver a vender y editar."
+        )
+        super().__init__(
+            detail,
+            extra={"code": self.error, "access_level": access_level, "can_pay": can_pay},
+        )
+

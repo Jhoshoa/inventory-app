@@ -8,8 +8,9 @@ from src.application.dto.exchange_rate_dto import (
 from src.infrastructure.database.repositories.exchange_rate_repository import (
     ExchangeRateRepository,
 )
+from src.application.use_cases.auth.get_current_user_context import CurrentUserContext
 from src.presentation.dependencies import (
-    get_current_user,
+    require_active_user,
     get_exchange_rate_repo,
     require_owner,
 )
@@ -19,7 +20,7 @@ router = APIRouter(prefix="/exchange-rates", tags=["exchange-rates"])
 
 @router.get("", response_model=list[ExchangeRateResponseDTO])
 async def list_exchange_rates(
-    user: dict = Depends(get_current_user),
+    user: CurrentUserContext = Depends(require_active_user),
     repo: ExchangeRateRepository = Depends(get_exchange_rate_repo),
 ):
     return await repo.list_latest()

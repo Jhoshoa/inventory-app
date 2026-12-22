@@ -24,6 +24,9 @@ class SyncResultStatus(StrEnum):
     DUPLICATE = "duplicate"
     REJECTED = "rejected"
     CONFLICT = "conflict"
+    # Venta guardada en el servidor sin aplicar (tienda en consulta); se
+    # aplica al reactivar. El celular no debe descartarla.
+    HELD = "held"
 
 
 class SyncErrorDTO(BaseModel):

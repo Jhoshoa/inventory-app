@@ -6,6 +6,7 @@ import { TOP_PRODUCTS_SHOWN } from "@/features/pos/catalog";
 import { getTopSellingProducts } from "@/features/reports/api";
 import { parseReportSearchParams } from "@/features/reports/schemas";
 import { getStore } from "@/features/settings/api";
+import { RequireWriteAccess } from "@/features/subscription/components/ReadOnlyScreen";
 import { getCurrentStoreDay } from "@/features/store-day/api";
 import { canOpenCloseStore } from "@/lib/auth/permissions";
 import { requireSession } from "@/lib/auth/session";
@@ -29,19 +30,28 @@ export default async function PosPage({
   ]);
 
   if (!storeDay.ok) return <PosError resource="el estado de la caja" error={storeDay.error.message} />;
-  if (storeDay.data.status !== "open") return <PosClosed owner={canOpenCloseStore(session.role)} />;
+  if (storeDay.data.status !== "open") {
+    return (
+      <RequireWriteAccess verb="vender">
+        <PosClosed owner={canOpenCloseStore(session.role)} />
+      </RequireWriteAccess>
+    );
+  }
   if (!store) return <PosError resource="los datos de la tienda" error="No se pudieron leer los descuentos de la tienda" />;
 
   const topProductIds = topProducts ? topProducts.slice(0, TOP_PRODUCTS_SHOWN).map((item) => item.product_id) : null;
 
+  // En modo consulta Vender solo explica cómo reactivar (la API rechazaría la venta).
   return (
-    <PosScreen
-      policy={store}
-      storeName={store.name}
-      sellerName={session.fullName ?? session.email.split("@")[0]}
-      topProductIds={topProductIds}
-      orderId={orderId}
-    />
+    <RequireWriteAccess verb="vender">
+      <PosScreen
+        policy={store}
+        storeName={store.name}
+        sellerName={session.fullName ?? session.email.split("@")[0]}
+        topProductIds={topProductIds}
+        orderId={orderId}
+      />
+    </RequireWriteAccess>
   );
 }
 

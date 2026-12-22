@@ -72,8 +72,11 @@ async def test_dashboard_summary_does_not_leak_other_store(client, db_session):
 
     await client.post("/api/v1/products", json={"name": "Local", "price": "10.00", "stock": 1, "min_stock": 5})
 
+    other_user_id = uuid4()
+
     async def other_store_user():
-        return {"id": uuid4(), "email": "other@local.dev", "store_id": other_store_id}
+        # Mismo usuario en cada peticion: el dashboard ahora valida al usuario.
+        return {"id": other_user_id, "email": "other@local.dev", "store_id": other_store_id}
 
     app.dependency_overrides[dependencies.get_current_user] = other_store_user
     await client.post("/api/v1/products", json={"name": "Other", "price": "10.00", "stock": 10, "min_stock": 1})

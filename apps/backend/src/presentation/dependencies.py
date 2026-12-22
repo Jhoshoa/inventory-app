@@ -1,11 +1,12 @@
 from uuid import UUID
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 from supabase_auth.errors import AuthError, AuthRetryableError
 
+from src.application.use_cases.billing.billing_notices import BillingNotifier
 from src.application.exceptions import ForbiddenError, UnauthorizedError
 from src.application.ports.email_sender import IEmailSender
 from src.application.ports.photo_storage import IPhotoStorage
@@ -24,6 +25,12 @@ from src.infrastructure.auth.supabase_auth import verify_jwt
 from src.infrastructure.auth.token_cache import access_token_cache
 from src.infrastructure.database.repositories.billing_audit_log_repository import (
     BillingAuditLogRepository,
+)
+from src.infrastructure.database.repositories.billing_notification_repository import (
+    BillingNotificationRepository,
+)
+from src.infrastructure.database.repositories.billing_payment_repository import (
+    BillingPaymentRepository,
 )
 from src.infrastructure.database.repositories.cash_movement_repository import (
     CashMovementRepository,
@@ -70,8 +77,8 @@ from src.infrastructure.database.session import get_session
 from src.infrastructure.services.cloudinary.photo_storage import (
     CloudinaryPhotoStorage,
 )
-from src.infrastructure.services.email.noop_email_sender import NoopEmailSender
-from src.infrastructure.services.email.smtp_email_sender import SmtpConfig, SmtpEmailSender
+from src.infrastructure.services.email.factory import build_email_sender
+from src.presentation.subscription_policy import enforce_subscription_policy
 
 security_scheme = HTTPBearer(auto_error=False)
 DEV_ACCESS_TOKEN = "dev-token-123"
@@ -219,6 +226,18 @@ def get_storefront_request_repo(
     return StorefrontRequestRepository(session)
 
 
+def get_billing_payment_repo(
+    session: AsyncSession = Depends(get_db_session, scope="function"),
+) -> BillingPaymentRepository:
+    return BillingPaymentRepository(session)
+
+
+def get_billing_notifier(
+    session: AsyncSession = Depends(get_db_session, scope="function"),
+) -> BillingNotifier:
+    return BillingNotifier(UserRepository(session), BillingNotificationRepository(session), build_email_sender())
+
+
 def get_billing_audit_log_repo(
     session: AsyncSession = Depends(get_db_session, scope="function"),
 ) -> BillingAuditLogRepository:
@@ -226,9 +245,21 @@ def get_billing_audit_log_repo(
 
 
 async def get_current_user_context(
+    request: Request,
     raw_user: dict = Depends(get_current_user),
     user_repo: UserRepository = Depends(get_user_repo),
     store_repo: StoreRepository = Depends(get_store_repo),
+) -> CurrentUserContext:
+    context = await _resolve_user_context(raw_user, user_repo, store_repo)
+    # Modo consulta: bloqueo por defecto de escrituras (subscription_policy.py).
+    enforce_subscription_policy(request, access_level=context.access_level, role=context.role)
+    return context
+
+
+async def _resolve_user_context(
+    raw_user: dict,
+    user_repo: UserRepository,
+    store_repo: StoreRepository,
 ) -> CurrentUserContext:
     try:
         use_case = GetCurrentUserContextUseCase(
@@ -304,19 +335,4 @@ def get_user_invitation_repo(session: AsyncSession = Depends(get_db_session, sco
 
 
 def get_email_sender() -> IEmailSender:
-    if not settings.EMAIL_ENABLED:
-        return NoopEmailSender()
-    return SmtpEmailSender(
-        SmtpConfig(
-            host=settings.SMTP_HOST.strip(),
-            port=settings.SMTP_PORT,
-            username=settings.SMTP_USERNAME.strip(),
-            password=settings.SMTP_PASSWORD,
-            security=settings.SMTP_SECURITY,
-            from_email=settings.SMTP_FROM_EMAIL.strip(),
-            from_name=settings.SMTP_FROM_NAME.strip(),
-            timeout_seconds=settings.SMTP_TIMEOUT_SECONDS,
-            logo_url=settings.email_logo_url,
-            site_url=settings.FRONTEND_URL,
-        )
-    )
+    return build_email_sender()

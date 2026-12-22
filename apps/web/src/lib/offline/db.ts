@@ -19,7 +19,11 @@ export interface OfflineProduct {
   serverUpdatedAt: string;
 }
 
-export type PendingSaleStatus = "pending" | "syncing" | "synced" | "conflict" | "rejected";
+/**
+ * held: la tienda está en modo consulta y el servidor guardó la venta sin
+ * aplicarla; se registra al renovar el plan. No se puede descartar.
+ */
+export type PendingSaleStatus = "pending" | "syncing" | "synced" | "conflict" | "rejected" | "held";
 
 export interface PendingSaleItem {
   product_id: string;

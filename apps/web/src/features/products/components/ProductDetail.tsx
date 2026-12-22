@@ -14,6 +14,8 @@ import { canAdjustStock, canDeleteProduct, canManageProducts } from "@/lib/auth/
 import type { UserRole } from "@/lib/auth/types";
 import { formatCurrency } from "@/lib/format/currency";
 import { ProductLocationsDialog } from "@/features/store-locations/components/ProductLocationsDialog";
+import { useWriteGuard } from "@/features/subscription/components/AccessProvider";
+import { WriteAction } from "@/features/subscription/components/WriteAction";
 import { LOCATION_KIND_LABEL, type StoreLocation } from "@/features/store-locations/types";
 import { BATCH_STATUS_LABEL, BATCH_STATUS_VARIANT } from "../batches";
 import {
@@ -74,6 +76,7 @@ export function ProductDetail({
   const [placesOpen, setPlacesOpen] = useState(false);
   const [qrOpen, setQrOpen] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
+  const { guard } = useWriteGuard();
   // Las horas de los movimientos van en la hora del navegador: se escriben al cargar
   // en el navegador (en el servidor saldrían en otra zona horaria y no coincidirían).
   const [now, setNow] = useState<Date | null>(null);
@@ -175,14 +178,20 @@ export function ProductDetail({
           ) : null}
           {owner ? (
             <>
-              <Button variant="secondary" asChild>
-                <Link href={`/dashboard/products/${product.id}/edit`}>Editar</Link>
-              </Button>
-              {adjust ? <Button onClick={() => setStockOpen(true)}>Ajustar stock</Button> : null}
+              <WriteAction action="Editar">
+                <Button variant="secondary" asChild>
+                  <Link href={`/dashboard/products/${product.id}/edit`}>Editar</Link>
+                </Button>
+              </WriteAction>
+              {adjust ? (
+                <WriteAction action="Ajustar stock">
+                  <Button onClick={() => setStockOpen(true)}>Ajustar stock</Button>
+                </WriteAction>
+              ) : null}
               <Menu label={`Más acciones de ${product.name}`} trigger="⋯" triggerClassName="h-control w-[var(--height-control)] text-lg">
                 <MenuItem href={duplicateHref(product.id)}>Duplicar</MenuItem>
                 {canDeleteProduct(role) ? (
-                  <MenuItem tone="danger" onSelect={() => setDeleteOpen(true)}>
+                  <MenuItem tone="danger" onSelect={guard("Eliminar", () => setDeleteOpen(true))}>
                     Eliminar…
                   </MenuItem>
                 ) : null}
@@ -256,13 +265,17 @@ export function ProductDetail({
       {owner ? (
         <div className="grid grid-cols-2 gap-2 sm:hidden">
           {adjust ? (
-            <Button className="!h-12" onClick={() => setStockOpen(true)}>
-              Ajustar stock
-            </Button>
+            <WriteAction action="Ajustar stock" className="[&>button]:w-full">
+              <Button className="!h-12" onClick={() => setStockOpen(true)}>
+                Ajustar stock
+              </Button>
+            </WriteAction>
           ) : null}
-          <Button variant="secondary" className="!h-12" asChild>
-            <Link href={`/dashboard/products/${product.id}/edit`}>Editar</Link>
-          </Button>
+          <WriteAction action="Editar" className="[&>a]:w-full">
+            <Button variant="secondary" className="!h-12" asChild>
+              <Link href={`/dashboard/products/${product.id}/edit`}>Editar</Link>
+            </Button>
+          </WriteAction>
         </div>
       ) : product.qr_code ? (
         <Button variant="secondary" className="!h-12 sm:hidden" onClick={() => setQrOpen(true)}>
