@@ -1,0 +1,71 @@
+from datetime import UTC
+from uuid import UUID
+
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.domain.entities.platform_audit_entry import PlatformAuditEntry
+from src.domain.repositories.platform_audit_log_repository import IPlatformAuditLogRepository
+from src.infrastructure.database.models.platform_audit_log_model import PlatformAuditLogModel
+
+
+def _aware(value):
+    return value.replace(tzinfo=UTC) if value is not None and value.tzinfo is None else value
+
+
+class PlatformAuditLogRepository(IPlatformAuditLogRepository):
+    def __init__(self, session: AsyncSession):
+        self._session = session
+
+    async def add(self, entry: PlatformAuditEntry) -> None:
+        self._session.add(
+            PlatformAuditLogModel(
+                id=entry.id,
+                actor_id=entry.actor_id,
+                actor_email=entry.actor_email,
+                action=entry.action,
+                store_id=entry.store_id,
+                before=entry.before,
+                after=entry.after,
+                reason=entry.reason,
+                ip=entry.ip,
+                user_agent=entry.user_agent,
+                created_at=entry.created_at,
+            )
+        )
+        await self._session.flush()
+
+    async def list(
+        self,
+        *,
+        store_id: UUID | None = None,
+        actor_id: UUID | None = None,
+        action: str | None = None,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> list[PlatformAuditEntry]:
+        query = select(PlatformAuditLogModel)
+        if store_id is not None:
+            query = query.where(PlatformAuditLogModel.store_id == store_id)
+        if actor_id is not None:
+            query = query.where(PlatformAuditLogModel.actor_id == actor_id)
+        if action is not None:
+            query = query.where(PlatformAuditLogModel.action == action)
+        query = query.order_by(PlatformAuditLogModel.created_at.desc()).limit(limit).offset(offset)
+        result = await self._session.execute(query)
+        return [
+            PlatformAuditEntry(
+                id=m.id,
+                actor_id=m.actor_id,
+                actor_email=m.actor_email,
+                action=m.action,
+                store_id=m.store_id,
+                before=m.before,
+                after=m.after,
+                reason=m.reason,
+                ip=m.ip,
+                user_agent=m.user_agent,
+                created_at=_aware(m.created_at),
+            )
+            for m in result.scalars()
+        ]
