@@ -3,7 +3,7 @@
 <title>P1 · Cambiar entre mi tienda y Plataforma</title><link rel="stylesheet" href="base.css"></head>
 <body><div class="board">
 <header><h1>P1 · Cambiar entre mi tienda y Plataforma</h1>
-<p>Plan §4. El mismo selector del plan de sucursales (M2) suma una sección <b>Plataforma</b> solo para quien tiene rol de plataforma. Un dueño normal nunca la ve. Plataforma tiene su propio armazón oscuro para no confundir "mi tienda" con "la tienda de otro".</p></header>
+<p>Plan §4. El mismo selector del plan de sucursales (M2) suma una sección <b>Plataforma</b> solo para quien tiene rol de plataforma. Un dueño normal nunca la ve. Plataforma usa los mismos colores que la app; se distingue por la etiqueta amarilla PLATAFORMA y la franja "Volver a mi tienda", para no confundir "mi tienda" con "la tienda de otro".</p></header>
 
 <div class="row-frames">
   <div class="fr"><div class="cap">A · Celular: en mi tienda, toco "Cambiar"</div>
@@ -21,7 +21,7 @@
           <div class="item"><span class="radio on"></span><div class="av" style="width:34px;height:34px">TL</div><div class="grow"><div class="t">Tienda Local</div><div class="xs">Dueño · Sin cobro</div></div></div>
         </div>
         <div class="xs" style="font-weight:700;text-transform:uppercase;letter-spacing:.04em">Plataforma</div>
-        <div class="card list hl"><div class="item"><div class="av" style="width:34px;height:34px;background:var(--plat);color:#fff">TT</div><div class="grow"><div class="t">Panel de plataforma</div><div class="xs">Administrador · 3 por cobrar</div></div><span class="count">3</span><span class="chev-r">›</span></div></div>
+        <div class="card list hl"><div class="item"><div class="av" style="width:34px;height:34px;background:var(--sun);color:#111">TT</div><div class="grow"><div class="t">Panel de plataforma</div><div class="xs">Administrador · 3 por cobrar</div></div><span class="count">3</span><span class="chev-r">›</span></div></div>
       </div></div>
     </div></div>
   <div class="note"><b>Una sola cuenta.</b> Plataforma aparece al final y solo con <code>platform_role</code>. Con membresías (plan de sucursales), arriba se listan todos los negocios de la persona; la sección Plataforma no cambia. El número rojo son las solicitudes de pago abiertas.</div>
@@ -38,9 +38,9 @@
         </div>
         <div class="card sec"><div class="xs">Ingreso mensual esperado</div><div class="kpi">Bs 1.330</div><div class="xs">Cobrado en diciembre: Bs 980</div></div>
       </div>
-      <div class="tabbar dark"><div class="tab on"><span class="ic"></span>Resumen</div><div class="tab"><span class="ic"></span>Tiendas</div><div class="tab"><span class="ic"></span>Por cobrar</div><div class="tab"><span class="ic"></span>Más</div></div>
+      <div class="tabbar"><div class="tab on"><span class="ic"></span>Resumen</div><div class="tab"><span class="ic"></span>Tiendas</div><div class="tab"><span class="ic"></span>Por cobrar</div><div class="tab"><span class="ic"></span>Más</div></div>
     </div></div>
-  <div class="note"><b>Identidad distinta a propósito:</b> franja oscura fija arriba con "Volver a mi tienda" y barra de abajo oscura con sus propias secciones. No hay Vender ni Caja aquí: Plataforma nunca opera una tienda.</div>
+  <div class="note"><b>Identidad distinta a propósito:</b> mismos colores que la app, pero con la franja fija "PLATAFORMA · Volver a mi tienda" arriba y una barra de abajo con sus propias secciones. No hay Vender ni Caja aquí: Plataforma nunca opera una tienda.</div>
 </div>
 
 <div class="row-frames">
@@ -58,16 +58,16 @@
         <div class="item" style="min-height:48px;padding:8px"><span class="radio on"></span><div class="grow"><div class="t">Tienda Local</div><div class="xs">Dueño</div></div></div>
         <div style="border-top:1px solid var(--line);margin:4px 0"></div>
         <div class="xs" style="font-weight:700;text-transform:uppercase;letter-spacing:.04em;padding:6px 8px">Plataforma</div>
-        <div class="item" style="min-height:48px;padding:8px;background:#f5f7fb;border-radius:10px"><div class="av" style="width:30px;height:30px;background:var(--plat);color:#fff;font-size:12px">TT</div><div class="grow"><div class="t">Panel de plataforma</div><div class="xs">Administrador</div></div><span class="count">3</span></div>
+        <div class="item" style="min-height:48px;padding:8px;background:#f5f7fb;border-radius:10px"><div class="av" style="width:30px;height:30px;background:var(--sun);color:#111;font-size:12px">TT</div><div class="grow"><div class="t">Panel de plataforma</div><div class="xs">Administrador</div></div><span class="count">3</span></div>
       </div>
     </div></div>
 </div>
 
 <div class="row-frames">
-  <div class="fr"><div class="cap">D · PC: dentro de Plataforma (barra lateral oscura)</div>
+  <div class="fr"><div class="cap">D · PC: dentro de Plataforma</div>
     <div class="desk">
-      <div class="side dark">
-        <div class="store"><div class="av" style="width:34px;height:34px;background:var(--sun);color:#111">TT</div><div style="flex:1;min-width:0"><div style="font-weight:800;font-size:14px;color:#fff">Plataforma</div><div class="xs">Administrador ▾</div></div></div>
+      <div class="side plat">
+        <div class="store"><div class="av" style="width:34px;height:34px;background:var(--sun);color:#111">TT</div><div style="flex:1;min-width:0"><div style="font-weight:800;font-size:14px">Plataforma</div><div class="xs">Administrador ▾</div></div></div>
         <div class="nav on"><span class="ic"></span>Resumen</div>
         <div class="nav"><span class="ic"></span>Tiendas</div>
         <div class="nav"><span class="ic"></span>Por cobrar <span class="count" style="margin-left:auto">3</span></div>
@@ -84,6 +84,6 @@
         <div class="mu">Ver P2 para el contenido completo.</div>
       </div>
     </div></div>
-  <div class="note wide"><b>Separado de la tienda propia:</b> las rutas <code>/plataforma/*</code> (web) y <code>/api/v1/platform/*</code> (API) no miran el plan de tu tienda: aunque esté vencida, archivada o no tengas ninguna, entras al panel. La barra lateral oscura y la etiqueta amarilla <b>PLATAFORMA</b> están en todas las pantallas del panel.</div>
+  <div class="note wide"><b>Separado de la tienda propia:</b> las rutas <code>/plataforma/*</code> (web) y <code>/api/v1/platform/*</code> (API) no miran el plan de tu tienda: aunque esté vencida, archivada o no tengas ninguna, entras al panel. La etiqueta amarilla <b>PLATAFORMA</b> y "Volver a mi tienda" están en todas las pantallas del panel.</div>
 </div>
 </div></body></html>

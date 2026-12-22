@@ -41,7 +41,7 @@ tiene cada tienda y no tiene dónde prender funciones. Queremos:
 
 | Práctica | Ejemplos | Aquí |
 |---|---|---|
-| **Consola interna separada** del producto del cliente, con identidad visual distinta | Shopify (Partners/Staff), Stripe (Dashboard vs. admin interno), Intercom | Espacio **Plataforma** con barra lateral oscura y franja "Estás en Plataforma" |
+| **Consola interna separada** del producto del cliente, con identidad visual distinta | Shopify (Partners/Staff), Stripe (Dashboard vs. admin interno), Intercom | Espacio **Plataforma** con los colores de la app, la etiqueta amarilla PLATAFORMA y la franja "Volver a mi tienda" |
 | **Roles de personal** distintos de los roles del cliente, mínimo privilegio | Stripe, Zendesk, GitHub (staff) | `platform_role`: admin, cobranza, soporte (§5) |
 | **No ver datos del cliente por defecto**; acceso de soporte con permiso, temporal y registrado | Shopify "collaborator access", Intercom/Zendesk "impersonation" con consentimiento | Solo metadatos y conteos; el acceso de soporte queda para una fase opcional con permiso del dueño (§9.4) |
 | **Registro inmutable** de cada acción de personal, con motivo | Todos (SOC 2) | `platform_audit_log` (§7) |
@@ -59,7 +59,8 @@ Multi-sucursal, cada sucursal) y, si es personal de la plataforma, **Plataforma*
   *Mis negocios* y, al final, una sección **Plataforma → Panel de plataforma** solo para
   quien tiene `platform_role`. En PC, el bloque de la tienda arriba de la barra lateral
   abre el mismo selector. Mockup P1.
-- **Plataforma tiene su propio armazón**: barra lateral oscura (en PC), barra de abajo
+- **Plataforma tiene su propio armazón** con los **mismos colores de la app** (barra
+  blanca, azul de la marca): menú lateral propio (en PC), barra de abajo
   propia (en celular: Resumen, Tiendas, Por cobrar, Más) y una franja fija
   **"Plataforma · Volver a mi tienda"**. Así nunca se confunde "estoy en mi tienda" con
   "estoy viendo la tienda de otro".
@@ -295,11 +296,11 @@ POST   /billing/checkout                    (del dueño: ahora crea la solicitud
 - Pensado **primero para celular**: el caso más común es verificar un pago desde la app
   del banco y registrarlo en el momento. "Por cobrar → Registrar pago" son 3 toques.
 - Toques de 44 px, hojas desde abajo, montos grandes, nada que necesite pasar el mouse.
-- En PC: barra lateral oscura, tablas con columnas y filtros, ficha con pestañas, atajos
+- En PC: menú lateral propio, tablas con columnas y filtros, ficha con pestañas, atajos
   de teclado opcionales (`/` buscar).
 - Mismos colores, letra (Inter), radios y componentes que la app (mockups de los planes
-  anteriores). Lo único distinto es la barra lateral oscura y la franja de Plataforma,
-  a propósito.
+  anteriores). Plataforma se distingue solo por la etiqueta amarilla
+  PLATAFORMA y la franja "Volver a mi tienda", no por otros colores.
 
 ## 12. Riesgos y cómo se resuelven
 
@@ -307,7 +308,7 @@ POST   /billing/checkout                    (del dueño: ahora crea la solicitud
 |---|---|
 | El admin queda fuera porque su propia tienda venció (ya pasó) | Rutas `/platform/*` no evalúan la tienda propia (§4, §9.3); test que lo verifica |
 | Robo de la cuenta de plataforma = control de todas las tiendas | 2FA obligatorio, alertas por correo, registro con IP, roles con mínimo privilegio, sesiones cortas en Plataforma |
-| Confundir "mi tienda" con "la tienda de otro" y actuar en la equivocada | Espacio separado con barra oscura y franja fija; la ficha muestra el nombre grande; confirmar mostrando nombre y monto |
+| Confundir "mi tienda" con "la tienda de otro" y actuar en la equivocada | Espacio separado con etiqueta PLATAFORMA y franja fija; la ficha muestra el nombre grande; confirmar mostrando nombre y monto |
 | Registrar un pago en la tienda equivocada o con monto erróneo | Vista previa antes de confirmar, aviso si el monto no coincide, **Anular** el último pago con motivo, referencia única |
 | Dos admins registran el mismo pago | Ya resuelto: referencia única por tienda (idempotente) |
 | Notas internas visibles para el cliente (pasa hoy) | El dueño ve textos fijos; notas en `platform_audit_log` / `internal_note`; corrección en la Fase A0 |

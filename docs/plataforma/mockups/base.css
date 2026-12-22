@@ -129,21 +129,12 @@ table.t tr.total td { font-weight: 800; background: #f9fafb; }
 .dlg-scrim { position: absolute; inset: 0; background: rgba(16,24,40,.45); display: flex; align-items: center; justify-content: center; }
 .dlg { background: #fff; width: 420px; border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 12px; }
 
-/* ---- Plataforma: identidad propia, a proposito distinta de la tienda ---- */
-:root { --plat: #0f1729; --plat-2: #1b2540; --plat-line: #26314f; --plat-mu: #9aa4bf; }
-.side.dark { background: var(--plat); border-right: 0; color: #e4e8f2; }
-.side.dark .nav { color: #c7cee0; }
-.side.dark .nav.on { background: var(--plat-2); color: #fff; }
-.side.dark .nav .ic { opacity: .8; }
-.side.dark .store { border-color: var(--plat-line); }
-.side.dark .xs { color: var(--plat-mu); }
-.side.dark .sect { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--plat-mu); padding: 12px 10px 4px; }
+/* ---- Plataforma: mismos colores que la app; se distingue por la etiqueta
+   PLATAFORMA (amarilla, como el logo) y la franja "Volver a mi tienda". ---- */
+.side.plat .sect { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--soft); padding: 12px 10px 4px; }
 .plat-badge { display: inline-flex; align-items: center; gap: 6px; background: var(--sun); color: #111; border-radius: 999px; padding: 2px 9px; font-size: 11px; font-weight: 800; letter-spacing: .02em; }
-.pstrip { background: var(--plat); color: #e4e8f2; padding: 8px 14px; font-size: 12px; font-weight: 700; display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
-.pstrip a { margin-left: auto; color: #fff; background: var(--plat-2); border-radius: 8px; padding: 4px 10px; font-weight: 700; }
-.tabbar.dark { background: var(--plat); border-top-color: var(--plat-line); }
-.tabbar.dark .tab { color: var(--plat-mu); }
-.tabbar.dark .tab.on { color: #fff; }
+.pstrip { background: var(--brand-soft); color: #1c3e9e; border-bottom: 1px solid #d1e0ff; padding: 8px 14px; font-size: 12px; font-weight: 700; display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.pstrip a { margin-left: auto; color: var(--brand); background: #fff; border: 1px solid #d1e0ff; border-radius: 8px; padding: 4px 10px; font-weight: 700; }
 .count { min-width: 20px; height: 20px; border-radius: 10px; background: var(--bad); color: #fff; font-size: 11px; font-weight: 800; display: inline-flex; align-items: center; justify-content: center; padding: 0 6px; }
 .kv { display: grid; grid-template-columns: 140px 1fr; gap: 8px 12px; font-size: 13px; }
 .kv dt { color: var(--mu); }
