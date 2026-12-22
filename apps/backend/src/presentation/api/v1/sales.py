@@ -25,8 +25,9 @@ from src.infrastructure.database.repositories.store_business_day_repository impo
     StoreBusinessDayRepository,
 )
 from src.infrastructure.database.repositories.store_repository import StoreRepository
+from src.application.use_cases.auth.get_current_user_context import CurrentUserContext
 from src.presentation.dependencies import (
-    get_current_user,
+    require_active_user,
     get_product_repo,
     get_sale_repo,
     get_store_business_day_repo,
@@ -44,14 +45,14 @@ async def list_sales(
     status: str = Query(default="all"),
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
-    user: dict = Depends(get_current_user),
+    user: CurrentUserContext = Depends(require_active_user),
     repo: SaleRepository = Depends(get_sale_repo),
     store_repo: StoreRepository = Depends(get_store_repo),
 ):
     use_case = ListSalesUseCase(repo, store_repo)
     return await use_case.execute(
         ListSalesInput(
-            store_id=UUID(str(user["store_id"])),
+            store_id=UUID(str(user.store_id)),
             from_date=from_date,
             to_date=to_date,
             status=status,
@@ -64,7 +65,7 @@ async def list_sales(
 @router.post("", response_model=SaleResponseDTO, status_code=201)
 async def create_sale(
     dto: CreateSaleDTO,
-    user: dict = Depends(get_current_user),
+    user: CurrentUserContext = Depends(require_active_user),
     sale_repo: SaleRepository = Depends(get_sale_repo),
     product_repo: ProductRepository = Depends(get_product_repo),
     business_day_repo: StoreBusinessDayRepository = Depends(get_store_business_day_repo),
@@ -73,8 +74,8 @@ async def create_sale(
     use_case = CreateSaleUseCase(sale_repo, product_repo, business_day_repo, store_repo)
     items = [SaleItemInput(product_id=i.product_id, quantity=i.quantity) for i in dto.items]
     sale = await use_case.execute(CreateSaleInput(
-        store_id=UUID(str(user["store_id"])),
-        user_id=UUID(str(user["id"])),
+        store_id=UUID(str(user.store_id)),
+        user_id=UUID(str(user.id)),
         items=items,
         payment_method=dto.payment_method.value,
         device_id=dto.device_id,
@@ -90,27 +91,27 @@ async def create_sale(
 @router.get("/{sale_id}", response_model=SaleResponseDTO)
 async def get_sale(
     sale_id: UUID,
-    user: dict = Depends(get_current_user),
+    user: CurrentUserContext = Depends(require_active_user),
     repo: SaleRepository = Depends(get_sale_repo),
 ):
     use_case = GetSaleUseCase(repo)
-    return await use_case.execute(UUID(str(user["store_id"])), sale_id)
+    return await use_case.execute(UUID(str(user.store_id)), sale_id)
 
 
 @router.post("/{sale_id}/void", response_model=SaleResponseDTO)
 async def void_sale(
     sale_id: UUID,
     dto: VoidSaleDTO,
-    user: dict = Depends(get_current_user),
+    user: CurrentUserContext = Depends(require_active_user),
     _owner=Depends(require_owner),
     sale_repo: SaleRepository = Depends(get_sale_repo),
     product_repo: ProductRepository = Depends(get_product_repo),
 ):
     return await VoidSaleUseCase(sale_repo, product_repo).execute(
         VoidSaleInput(
-            store_id=UUID(str(user["store_id"])),
+            store_id=UUID(str(user.store_id)),
             sale_id=sale_id,
             reason=dto.reason,
-            user_id=UUID(str(user["id"])),
+            user_id=UUID(str(user.id)),
         )
     )

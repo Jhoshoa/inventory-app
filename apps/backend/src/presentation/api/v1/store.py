@@ -19,8 +19,9 @@ from src.infrastructure.database.repositories.store_repository import StoreRepos
 from src.infrastructure.services.cloudinary.photo_storage import (
     parse_public_id_from_url,
 )
+from src.application.use_cases.auth.get_current_user_context import CurrentUserContext
 from src.presentation.dependencies import (
-    get_current_user,
+    require_active_user,
     get_photo_storage,
     get_store_repo,
     require_owner,
@@ -31,22 +32,22 @@ router = APIRouter(prefix="/store", tags=["store"])
 
 @router.get("", response_model=StoreResponseDTO)
 async def get_store(
-    user: dict = Depends(get_current_user),
+    user: CurrentUserContext = Depends(require_active_user),
     repo: StoreRepository = Depends(get_store_repo),
 ):
-    return await GetStoreUseCase(repo).execute(UUID(str(user["store_id"])))
+    return await GetStoreUseCase(repo).execute(UUID(str(user.store_id)))
 
 
 @router.patch("", response_model=StoreResponseDTO)
 async def update_store(
     dto: StoreUpdateDTO,
-    user: dict = Depends(get_current_user),
+    user: CurrentUserContext = Depends(require_active_user),
     _owner=Depends(require_owner),
     repo: StoreRepository = Depends(get_store_repo),
 ):
     return await UpdateStoreUseCase(repo).execute(
         UpdateStoreInput(
-            store_id=UUID(str(user["store_id"])),
+            store_id=UUID(str(user.store_id)),
             name=dto.name,
             address=dto.address,
             phone=dto.phone,
@@ -118,7 +119,7 @@ async def _delete_cloudinary_image(url: str | None, storage: IPhotoStorage) -> N
 
 async def _upload_storefront_image(kind, file, user, repo, storage):
     field, name = _STOREFRONT_IMAGES[kind]
-    store = await repo.get_by_id(UUID(str(user["store_id"])))
+    store = await repo.get_by_id(UUID(str(user.store_id)))
     if not store:
         raise HTTPException(status_code=404, detail="Tienda no encontrada")
 
@@ -131,7 +132,7 @@ async def _upload_storefront_image(kind, file, user, repo, storage):
 
 async def _delete_storefront_image(kind, user, repo, storage):
     field, _ = _STOREFRONT_IMAGES[kind]
-    store = await repo.get_by_id(UUID(str(user["store_id"])))
+    store = await repo.get_by_id(UUID(str(user.store_id)))
     if not store:
         raise HTTPException(status_code=404, detail="Tienda no encontrada")
 
@@ -146,7 +147,7 @@ def _register_storefront_image_routes(kind: str) -> None:
     # permite imagenes propias y de res.cloudinary.com, una URL externa no se veria.
     async def upload(
         file: UploadFile = File(...),
-        user: dict = Depends(get_current_user),
+        user: CurrentUserContext = Depends(require_active_user),
         _owner=Depends(require_owner),
         repo: StoreRepository = Depends(get_store_repo),
         storage: IPhotoStorage = Depends(get_photo_storage),
@@ -154,7 +155,7 @@ def _register_storefront_image_routes(kind: str) -> None:
         return await _upload_storefront_image(kind, file, user, repo, storage)
 
     async def delete(
-        user: dict = Depends(get_current_user),
+        user: CurrentUserContext = Depends(require_active_user),
         _owner=Depends(require_owner),
         repo: StoreRepository = Depends(get_store_repo),
         storage: IPhotoStorage = Depends(get_photo_storage),
