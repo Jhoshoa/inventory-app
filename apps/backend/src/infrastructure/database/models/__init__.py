@@ -35,6 +35,7 @@ from src.infrastructure.database.models.held_sync_change_model import HeldSyncCh
 from src.infrastructure.database.models.billing_payment_model import BillingPaymentModel
 from src.infrastructure.database.models.billing_notification_model import BillingNotificationModel
 from src.infrastructure.database.models.platform_audit_log_model import PlatformAuditLogModel
+from src.infrastructure.database.models.payment_request_model import PaymentRequestModel
 from src.infrastructure.database.models.sync_change_model import SyncChangeModel
 from src.infrastructure.database.models.user_model import UserModel
 
@@ -55,6 +56,7 @@ __all__ = [
     "BillingPaymentModel",
     "BillingNotificationModel",
     "PlatformAuditLogModel",
+    "PaymentRequestModel",
     "ImportJobModel",
     "PkceVerifierModel",
     "LeadModel",

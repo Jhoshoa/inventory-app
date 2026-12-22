@@ -19,9 +19,15 @@ from src.application.use_cases.trials.trial_status import BillingStatusUseCase
 from src.infrastructure.database.repositories.billing_audit_log_repository import (
     BillingAuditLogRepository,
 )
+from src.application.ports.email_sender import IEmailSender
+from src.infrastructure.database.repositories.payment_request_repository import PaymentRequestRepository
 from src.infrastructure.database.repositories.store_repository import StoreRepository
+from src.infrastructure.database.repositories.user_repository import UserRepository
 from src.presentation.dependencies import (
     get_billing_audit_log_repo,
+    get_email_sender,
+    get_payment_request_repo,
+    get_user_repo,
     get_store_repo,
     require_owner,
 )
@@ -47,8 +53,11 @@ async def request_checkout(
     user=Depends(require_owner),
     store_repo: StoreRepository = Depends(get_store_repo),
     audit_repo: BillingAuditLogRepository = Depends(get_billing_audit_log_repo),
+    request_repo: PaymentRequestRepository = Depends(get_payment_request_repo),
+    user_repo: UserRepository = Depends(get_user_repo),
+    email_sender: IEmailSender = Depends(get_email_sender),
 ):
-    uc = RequestManualPaymentUseCase(store_repo, audit_repo)
+    uc = RequestManualPaymentUseCase(store_repo, audit_repo, request_repo, user_repo, email_sender)
     return await uc.execute(
         RequestManualPaymentInput(
             store_id=user.store_id,

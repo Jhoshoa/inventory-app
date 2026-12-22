@@ -7,6 +7,8 @@ rol de plataforma, sin mirar el plan de su propia tienda.
 from uuid import UUID
 
 from datetime import datetime
+from decimal import Decimal
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
 from pydantic import BaseModel, Field
@@ -41,9 +43,14 @@ from src.application.use_cases.platform.audit import (
     changed_only,
 )
 from src.application.use_cases.platform.get_platform_actor import PlatformActor
+from src.application.use_cases.platform.payment_requests import (
+    DismissPaymentRequestUseCase,
+    ListPaymentRequestsUseCase,
+)
 from src.domain.entities.platform_access import SUPPORT_MAX_GRACE_DAYS, PlatformPermission
 from src.infrastructure.database.repositories.billing_audit_log_repository import BillingAuditLogRepository
 from src.infrastructure.database.repositories.billing_payment_repository import BillingPaymentRepository
+from src.infrastructure.database.repositories.payment_request_repository import PaymentRequestRepository
 from src.infrastructure.database.repositories.platform_audit_log_repository import PlatformAuditLogRepository
 from src.infrastructure.database.repositories.store_repository import StoreRepository
 from src.infrastructure.database.repositories.sync_repository import SyncRepository
@@ -52,6 +59,7 @@ from src.presentation.dependencies import (
     get_billing_notifier,
     get_billing_payment_repo,
     get_platform_actor,
+    get_payment_request_repo,
     get_platform_audit_log_repo,
     get_store_repo,
     get_sync_repo,
@@ -156,11 +164,14 @@ async def record_payment(
     sync_repo: SyncRepository = Depends(get_sync_repo),
     notifier: BillingNotifier = Depends(get_billing_notifier),
     platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
+    request_repo: PaymentRequestRepository = Depends(get_payment_request_repo),
 ):
     """Registra un pago confirmado y reactiva la tienda. Repetirlo con la misma
     referencia no cambia nada (already_applied=true)."""
     before = billing_snapshot(await store_repo.get_by_id(store_id))
-    result = await ActivateSubscriptionUseCase(store_repo, audit_repo, payment_repo, sync_repo, notifier).execute(
+    result = await ActivateSubscriptionUseCase(
+        store_repo, audit_repo, payment_repo, sync_repo, notifier, request_repo
+    ).execute(
         ActivateSubscriptionInput(
             store_id=store_id,
             reference=dto.reference,
@@ -288,6 +299,61 @@ async def void_payment(
         next_billing_date=result.restored_next_billing_date,
         subscription_status=result.restored_subscription_status,
     )
+
+
+class PaymentRequestResponse(BaseModel):
+    id: UUID
+    store_id: UUID
+    store_name: str
+    requested_by_email: str
+    requested_at: datetime
+    status: str
+    subscription_status: str
+    access_level: str
+    next_billing_date: datetime | None = None
+    suggested_monthly_amount: Decimal | None = None
+    note: str | None = None
+
+
+class PaymentRequestListResponse(BaseModel):
+    items: list[PaymentRequestResponse]
+
+
+@router.get("/payment-requests", response_model=PaymentRequestListResponse)
+async def list_payment_requests(
+    status: Literal["open", "paid", "dismissed"] = "open",
+    limit: int = Query(default=100, ge=1, le=200),
+    _actor: PlatformActor = Depends(require_platform_permission(P.STORES_READ)),
+    request_repo: PaymentRequestRepository = Depends(get_payment_request_repo),
+    store_repo: StoreRepository = Depends(get_store_repo),
+    payment_repo: BillingPaymentRepository = Depends(get_billing_payment_repo),
+):
+    items = await ListPaymentRequestsUseCase(request_repo, store_repo, payment_repo).execute(status, limit)
+    return PaymentRequestListResponse(items=[PaymentRequestResponse(**vars(i)) for i in items])
+
+
+class DismissPaymentRequestRequest(BaseModel):
+    note: str = Field(min_length=3, max_length=500)
+
+
+@router.post("/payment-requests/{request_id}/dismiss")
+async def dismiss_payment_request(
+    request_id: UUID,
+    dto: DismissPaymentRequestRequest,
+    actor: PlatformActor = Depends(require_platform_permission(P.PAYMENTS_RECORD)),
+    request_repo: PaymentRequestRepository = Depends(get_payment_request_repo),
+    platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
+):
+    """Saca la solicitud de la bandeja con una nota ("pagara el lunes")."""
+    request = await DismissPaymentRequestUseCase(request_repo).execute(request_id, by=actor.id, note=dto.note)
+    await PlatformAuditor(platform_log).record(
+        actor,
+        PlatformAction.PAYMENT_REQUEST_DISMISSED,
+        store_id=request.store_id,
+        after={"request_id": request_id},
+        reason=dto.note,
+    )
+    return {"ok": True}
 
 
 class PlatformAuditEntryResponse(BaseModel):

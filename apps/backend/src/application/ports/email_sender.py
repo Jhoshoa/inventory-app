@@ -45,3 +45,7 @@ class IEmailSender(ABC):
 
     async def send_billing_notice(self, *, to_email: str, notice: BillingNotice) -> None:
         raise NotImplementedError
+
+    async def send_payment_request(self, *, to_email: str, store_name: str, requested_by: str) -> None:
+        """Aviso al personal de cobro: un dueno pidio pagar (PLAN.md §6.4)."""
+        raise NotImplementedError

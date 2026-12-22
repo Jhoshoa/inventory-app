@@ -14,7 +14,9 @@ from src.domain.entities.billing_payment import PAYMENT_METHODS, BillingPayment
 from src.domain.entities.store import Store
 from src.domain.entities.store_access import AccessLevel
 from src.domain.repositories.billing_audit_log_repository import IBillingAuditLogRepository
+from src.domain.entities.payment_request import REQUEST_PAID
 from src.domain.repositories.billing_payment_repository import IBillingPaymentRepository
+from src.domain.repositories.payment_request_repository import IPaymentRequestRepository
 from src.domain.repositories.store_repository import IStoreRepository
 from src.domain.repositories.sync_repository import ISyncRepository
 
@@ -85,12 +87,14 @@ class ActivateSubscriptionUseCase:
         payment_repo: IBillingPaymentRepository,
         sync_repo: ISyncRepository | None = None,
         notifier: BillingNotifier | None = None,
+        request_repo: IPaymentRequestRepository | None = None,
     ):
         self._store_repo = store_repo
         self._audit_repo = audit_repo
         self._payment_repo = payment_repo
         self._sync_repo = sync_repo
         self._notifier = notifier
+        self._request_repo = request_repo
 
     async def execute(self, data: ActivateSubscriptionInput) -> ActivateSubscriptionResult:
         reference = data.reference.strip()
@@ -176,6 +180,14 @@ class ActivateSubscriptionUseCase:
                 },
             )
         )
+
+        if self._request_repo is not None:
+            # La solicitud de "Pagar ahora" se cierra sola con el pago.
+            open_request = await self._request_repo.open_for_store(store.id)
+            if open_request is not None:
+                await self._request_repo.close(
+                    open_request.id, status=REQUEST_PAID, by=data.recorded_by, note=None, payment_id=payment.id
+                )
 
         held = 0
         if self._sync_repo is not None:

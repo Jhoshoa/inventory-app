@@ -322,6 +322,39 @@ def billing_notice_email(
     return EmailContent(subject=copy.subject, html=html, text=text)
 
 
+def payment_request_email(
+    *,
+    store_name: str,
+    requested_by: str,
+    panel_url: str,
+    logo_url: str,
+    site_url: str,
+    brand_name: str = BRAND_NAME,
+) -> EmailContent:
+    """Al personal de cobro: una tienda pidio pagar. Va solo a personal de la plataforma."""
+    store = one_line(store_name) or "Una tienda"
+    who = one_line(requested_by) or "el dueño"
+    title = f"{store} pidió pagar"
+    first = f"{who} tocó \"Pagar ahora\" en {store}."
+    note = "Cuando verifiques el pago en el banco, regístralo desde Por cobrar: la solicitud se cierra sola."
+    html = render_layout(
+        preheader=first,
+        title=title,
+        intro_html=escape(first),
+        button_label="Abrir Por cobrar",
+        button_url=panel_url,
+        note_html=escape(note),
+        logo_url=logo_url,
+        site_url=site_url,
+        brand_name=brand_name,
+    )
+    text = render_text(
+        title=title, paragraphs=[first, note], button_label="Abrir Por cobrar", button_url=panel_url,
+        brand_name=brand_name,
+    )
+    return EmailContent(subject=f"Por cobrar: {store}", html=html, text=text)
+
+
 # --- Supabase Auth -----------------------------------------------------------
 # Supabase llena estas plantillas con Go: {{ .ConfirmationURL }}, {{ .Email }},
 # {{ .NewEmail }} y {{ .SiteURL }} (la URL de la web, APP_URL).

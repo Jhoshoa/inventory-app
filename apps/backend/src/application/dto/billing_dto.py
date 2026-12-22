@@ -66,6 +66,8 @@ class CheckoutResponse(BaseModel):
     billing_nit: str | None = None
     billing_razon_social: str | None = None
     subscription_status: str
+    # El personal ya tiene la solicitud en su bandeja "Por cobrar".
+    request_open: bool = False
 
 
 class BillingHistoryEntryResponse(BaseModel):

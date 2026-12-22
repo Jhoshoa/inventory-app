@@ -22,6 +22,9 @@ class PlatformAction(StrEnum):
     PAYMENT_RECORDED = "payment.recorded"
     PAYMENT_VOIDED = "payment.voided"
     EXEMPT_CHANGED = "store.exempt_changed"
+    PAYMENT_REQUEST_DISMISSED = "payment_request.dismissed"
+    STORE_BLOCKED = "store.blocked"
+    STORE_UNBLOCKED = "store.unblocked"
 
 
 def _json(value):
