@@ -6,8 +6,11 @@ from src.application.dto.billing_dto import (
     BillingHistoryResponse,
     BillingStatusResponse,
     CheckoutResponse,
+    ExtendGraceRequest,
+    ExtendGraceResponse,
     UpdateBillingRequest,
 )
+from src.application.use_cases.billing.extend_grace import ExtendGraceInput, ExtendGraceUseCase
 from src.application.use_cases.billing.admin_update_billing import (
     AdminUpdateBillingInput,
     AdminUpdateBillingUseCase,
@@ -103,3 +106,25 @@ async def update_billing(
         )
     )
     return {"ok": True}
+
+
+@router.post("/admin/stores/{store_id}/grace", response_model=ExtendGraceResponse)
+@allow_in_archived
+async def extend_grace(
+    store_id: UUID,
+    dto: ExtendGraceRequest,
+    user=Depends(require_platform_admin),
+    store_repo: StoreRepository = Depends(get_store_repo),
+    audit_repo: BillingAuditLogRepository = Depends(get_billing_audit_log_repo),
+):
+    """Mas dias de gracia para una tienda, con motivo (queda auditado)."""
+    result = await ExtendGraceUseCase(store_repo, audit_repo).execute(
+        ExtendGraceInput(
+            store_id=store_id,
+            days=dto.days,
+            reason=dto.reason,
+            admin_id=user.id,
+            admin_email=user.email,
+        )
+    )
+    return ExtendGraceResponse(grace_ends_at=result.grace_ends_at)

@@ -1,7 +1,7 @@
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 
-from src.config.settings import settings
 from src.domain.entities.billing_audit_log import BillingAuditLogEntry
+from src.domain.entities.store_access import AccessReason
 from src.domain.repositories.billing_audit_log_repository import (
     IBillingAuditLogRepository,
 )
@@ -27,8 +27,12 @@ class ProcessGracePeriodUseCase:
 
     async def execute(self) -> int:
         now = datetime.now(UTC)
-        cutoff = now - timedelta(days=settings.GRACE_PERIOD_DAYS)
-        expired_stores = await self._store_repo.list_by_past_due_expired(cutoff)
+        # La regla de acceso decide el corte: respeta grace_ends_at (y su extension).
+        expired_stores = [
+            store
+            for store in await self._store_repo.list_past_due()
+            if store.access(now).reason is AccessReason.GRACE_EXPIRED
+        ]
         if not expired_stores:
             return 0
 

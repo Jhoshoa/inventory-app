@@ -16,6 +16,19 @@ class BillingStatusResponse(BaseModel):
     is_trial: bool
     is_expired: bool
     should_warn: bool
+    # Modo consulta (PLAN.md §10): lo que la tienda puede hacer y hasta cuando.
+    access_level: str = "full"
+    grace_ends_at: str | None = None
+    read_only_since: str | None = None
+
+
+class ExtendGraceRequest(BaseModel):
+    days: int = Field(ge=1, le=60)
+    reason: str = Field(min_length=3, max_length=500)
+
+
+class ExtendGraceResponse(BaseModel):
+    grace_ends_at: datetime
 
 
 class UpdateBillingRequest(BaseModel):

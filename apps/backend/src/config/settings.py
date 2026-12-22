@@ -30,7 +30,9 @@ class Settings(BaseSettings):
 
     TRIAL_DAYS: int = 30
     TRIAL_WARN_DAYS: int = 5
-    GRACE_PERIOD_DAYS: int = 15
+    # Dias de gracia al vencer un pago (D-S1). Las tiendas que ya estaban en mora
+    # conservan los 15 de antes (migracion 044).
+    GRACE_PERIOD_DAYS: int = 7
     PURCHASE_URL: str = "https://tusitio.com/planes"
     # Modo consulta (docs/suscripcion/PLAN.md): con true, una tienda sin pago sigue
     # entrando, consulta y paga; solo se bloquean escrituras y lecturas costosas

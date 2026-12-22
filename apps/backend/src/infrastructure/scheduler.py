@@ -4,6 +4,7 @@ from collections.abc import Awaitable, Callable
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.application.use_cases.billing.mark_past_due import MarkPastDueUseCase
 from src.application.use_cases.trials.archive_stores import ArchiveStoresUseCase
 from src.application.use_cases.trials.expire_trials import ExpireTrialsUseCase
 from src.application.use_cases.trials.process_grace_period import (
@@ -54,6 +55,10 @@ async def _expire_trials(session: AsyncSession) -> int:
     return await ExpireTrialsUseCase(StoreRepository(session), BillingAuditLogRepository(session)).execute()
 
 
+async def _mark_past_due(session: AsyncSession) -> int:
+    return await MarkPastDueUseCase(StoreRepository(session), BillingAuditLogRepository(session)).execute()
+
+
 async def _process_grace_period(session: AsyncSession) -> int:
     return await ProcessGracePeriodUseCase(StoreRepository(session), BillingAuditLogRepository(session)).execute()
 
@@ -64,6 +69,10 @@ async def _archive_stores(session: AsyncSession) -> int:
 
 async def _run_expire_trials() -> None:
     await run_locked_job("expire_trials", _expire_trials)
+
+
+async def _run_mark_past_due() -> None:
+    await run_locked_job("mark_past_due", _mark_past_due)
 
 
 async def _run_process_grace_period() -> None:
@@ -88,6 +97,17 @@ def start_scheduler() -> None:
         hour=8,
         minute=0,
         id="expire_trials",
+        misfire_grace_time=3600,
+        replace_existing=True,
+    )
+    # Antes de procesar la gracia: una suscripcion vencida hace tiempo entra en
+    # mora y, si su gracia ya termino, pasa a consulta en el mismo ciclo.
+    scheduler.add_job(
+        _run_mark_past_due,
+        "cron",
+        hour=8,
+        minute=2,
+        id="mark_past_due",
         misfire_grace_time=3600,
         replace_existing=True,
     )
