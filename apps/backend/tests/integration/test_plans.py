@@ -70,6 +70,7 @@ async def test_plans_list_with_store_counts(client, world):
     # Incluye la tienda de Dev de los tests y la del admin.
     assert standard["stores"] == 6
     assert standard["custom_price_stores"] == 1
+    assert standard["plan_price_stores"] == 3  # sin la exenta, la del admin ni la especial
     assert len(standard["history"]) == 1
 
 

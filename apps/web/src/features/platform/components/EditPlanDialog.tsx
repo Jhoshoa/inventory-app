@@ -31,7 +31,7 @@ export function EditPlanButton({ plan }: { plan: PlanItem }) {
   const normalizedPrice = normalizeAmount(price);
   const normalizedExtra = extra.trim() ? normalizeAmount(extra) : "";
   const priceChanged = normalizedPrice !== "" && normalizedPrice !== plan.monthly_price;
-  const paying = plan.stores - plan.custom_price_stores;
+  const paying = plan.plan_price_stores;
   const ready = normalizedPrice !== "" && (extra.trim() === "" || normalizedExtra !== "") && reason.trim().length >= 3;
 
   async function submit(event: React.FormEvent) {

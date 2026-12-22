@@ -86,6 +86,9 @@ describe("Plataforma · precios", () => {
       `Precio especial · ${formatCurrency(50)}/mes`,
     );
     expect(priceLabel({ billing_exempt: true, monthly_amount: null })).toBe("Sin cobro");
+    const { planLabel } = await import("./format");
+    expect(planLabel("multi_branch")).toBe("Multi-sucursal");
+    expect(planLabel("gold")).toBe("gold");
     expect(currentMonth(new Date("2026-12-01T02:00:00Z"))).toEqual({ from: "2026-11-01", to: "2026-11-30" });
   });
 });

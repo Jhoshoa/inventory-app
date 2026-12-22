@@ -5,7 +5,7 @@ import { Pagination } from "@/components/ui/Pagination";
 import { listPlatformStores } from "@/features/platform/api";
 import { StoreFilters } from "@/features/platform/components/StoreFilters";
 import { PageTitle, StateBadge, storeHref } from "@/features/platform/components/parts";
-import { ago, money, shortDate } from "@/features/platform/format";
+import { ago, money, planLabel, shortDate } from "@/features/platform/format";
 import type { PlatformStoreItem } from "@/features/platform/types";
 
 const LIMIT = 50;
@@ -47,7 +47,7 @@ export default async function PlatformStoresPage({
       <StoreFilters counts={counts} />
       {plan ? (
         <p className="flex items-center gap-2 text-sm text-text-body">
-          Plan: <strong>{items[0]?.plan_name ?? plan}</strong>
+          Plan: <strong>{items[0]?.plan_name ?? planLabel(plan)}</strong>
           <Link
             href={`/plataforma/tiendas${withoutPlan.size ? `?${withoutPlan}` : ""}`}
             className="rounded-full border border-app-border px-2 py-0.5 text-xs font-semibold text-text-muted hover:bg-app-surface-muted"

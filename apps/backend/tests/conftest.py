@@ -54,7 +54,7 @@ def seed_plans():
 
     from src.infrastructure.database.models import PlanModel
 
-    since = datetime(2026, 1, 1, tzinfo=UTC)
+    since = datetime(2026, 1, 1, 4, tzinfo=UTC)
     return [
         PlanModel(code="standard", name="Estándar", monthly_price=Decimal("70.00"), is_public=True,
                   description="Todo lo de hoy · 1 sucursal", effective_from=since, created_by_email="system"),

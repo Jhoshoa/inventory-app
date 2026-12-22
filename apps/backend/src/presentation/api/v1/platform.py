@@ -325,6 +325,7 @@ class PlanResponse(BaseModel):
 class PlanItemResponse(PlanResponse):
     stores: int
     custom_price_stores: int
+    plan_price_stores: int
     history: list[PlanResponse]
 
 
@@ -359,6 +360,7 @@ async def list_plans(
                 **_plan(item.plan).model_dump(),
                 stores=item.stores,
                 custom_price_stores=item.custom_price_stores,
+                plan_price_stores=item.plan_price_stores,
                 history=[_plan(p) for p in item.history],
             )
             for item in items

@@ -24,7 +24,7 @@ down_revision: str | None = "051"
 branch_labels: str | Sequence[str] | None = None
 depends_on: str | Sequence[str] | None = None
 
-SEED_FROM = datetime(2026, 1, 1, tzinfo=UTC)
+SEED_FROM = datetime(2026, 1, 1, 4, tzinfo=UTC)  # 1/1/2026 00:00 en Bolivia
 
 
 def upgrade() -> None:

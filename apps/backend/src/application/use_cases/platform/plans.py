@@ -31,6 +31,8 @@ class PlanItem:
     plan: Plan
     stores: int
     custom_price_stores: int
+    # Las que "mantener el precio" dejaría con el precio de antes (pagan el del plan).
+    plan_price_stores: int
     history: list[Plan] = field(default_factory=list)
 
 
@@ -50,6 +52,7 @@ class ListPlansUseCase:
                     plan=plan,
                     stores=len(on_plan),
                     custom_price_stores=sum(1 for s in on_plan if s.custom_price is not None and not s.billing_exempt),
+                    plan_price_stores=sum(1 for s in on_plan if s.custom_price is None and not s.billing_exempt),
                     history=await self._plans.history(code, limit=10),
                 )
             )

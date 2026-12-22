@@ -170,6 +170,8 @@ export interface Plan {
 export interface PlanItem extends Plan {
   stores: number;
   custom_price_stores: number;
+  /** Las que pagan el precio del plan: las que "mantener el precio" deja con el de antes. */
+  plan_price_stores: number;
   history: Plan[];
 }
 

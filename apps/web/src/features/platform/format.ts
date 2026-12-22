@@ -242,3 +242,8 @@ export function currentMonth(now = new Date()): { from: string; to: string } {
   const today = new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(now);
   return { from: `${today.slice(0, 8)}01`, to: today };
 }
+
+/** "multi_branch" → "Multi-sucursal" (para cuando no hay datos del plan a mano). */
+export function planLabel(code: string): string {
+  return VALUE_TEXT[code] ?? code;
+}
