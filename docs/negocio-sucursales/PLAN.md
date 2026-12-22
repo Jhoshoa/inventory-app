@@ -1,0 +1,525 @@
+# Negocios, sucursales y personas en varios negocios — plan (v2)
+
+> Estado: **propuesta para revisar**. No hay código todavía. Mockups en
+> [`mockups/`](mockups/) (se abren en el navegador).
+> v1: 2026-11-13. **v2: 2026-12-22** — revisada contra el código: activación por negocio
+> (`store_features`), protección de lo ya probado, datos de producción, sincronización del
+> stock, escritura doble, integridad en la base, lotes en transferencias y escalabilidad.
+> Los cambios de v2 están marcados con **(v2)**.
+
+## 0. Glosario (v2)
+
+| Palabra | Qué es | En la base |
+|---|---|---|
+| **Persona** | Una cuenta (un correo, una contraseña o Google) | `users` |
+| **Negocio** | La empresa del cliente: catálogo, precios, personas, plan | `stores` (no se renombra) |
+| **Sucursal** | Un local físico donde hay stock, caja y ventas | `branches` (nueva) |
+| **Membresía** | Que una persona trabaje en un negocio, con un rol | `memberships` (nueva) |
+| **Lugar** | Estante o zona *dentro* de una sucursal ("Pasillo 2") | `store_locations` (no es una sucursal) |
+| **Función** | Algo que un negocio tiene activado (p. ej. Multi-sucursal) | `store_features` (nueva) |
+
+> Ojo: en otros sistemas *location* significa sucursal. Aquí **no**: "lugar" es un estante.
+
+## 1. Objetivo
+
+Que la app tenga una jerarquía clara y escalable sin cambiar la experiencia de hoy:
+
+```
+Persona (una cuenta, un correo)
+  └─ Membresía (rol)  ──>  Negocio  (funciones, catálogo, precios, personas, cobro)
+                              └─ Sucursal (stock, caja, ventas, lugares, pedidos para recoger)
+```
+
+- **Todo negocio nace con 1 sucursal** ("Principal"). Con una sola sucursal la app se ve
+  y funciona **igual que hoy**: no aparece la palabra "sucursal" en ninguna pantalla.
+- **Más de una sucursal** es la función **Multi-sucursal**, que se **activa a mano por
+  negocio** (v2) desde el panel de administración. Más adelante la activará el cobro del
+  plan, sin cambiar el código.
+- **Una persona puede estar en varios negocios** (dueña de dos tiendas, o cajera en dos
+  tiendas distintas) con **una sola cuenta**. Esto no depende de ninguna función.
+
+La jerarquía es el modelo estándar de la industria (empresa → ubicaciones/almacenes en
+Shopify, Square u Odoo): escala a bodegas, varias cajas por sucursal o precios por
+sucursal sin rehacer nada (§13).
+
+## 2. Cómo está hoy (revisado en el código)
+
+| Hoy | Problema para lo que viene |
+|---|---|
+| `stores` tiene todo: datos, cobro, catálogo, políticas. **16 tablas** tienen `store_id` (v2: corregido, v1 decía 24). | Bien como "negocio"; falta un nivel debajo (sucursal). |
+| `products.stock` es un número por producto. Lotes, lugares, movimientos y caja son por tienda. | El stock, los lotes, la caja y las ventas tienen que ser **por sucursal**. |
+| **(v2)** La sincronización manda el stock como **número fijo** (`_apply_product_upsert`: `model.stock = payload.stock`) y cualquier venta o ajuste sube `products.version`. | Con varias sucursales un celular pisaría el stock de otra, y una venta chocaría con un cambio de precio. |
+| **(v2)** `uq_store_business_days_store_date`: una jornada por tienda y día. | La segunda sucursal no podría abrir caja. |
+| `users.store_id` y `users.role`: una persona pertenece a **una** tienda. `users.email` es único. `users.is_active` mezcla "cuenta" y "trabaja aquí". | Invitar a alguien que ya usa la app en otra tienda falla ("Este email ya pertenece a un usuario existente"). |
+| La tienda activa sale de `user_metadata.store_id` del token (`dependencies.py`) y se confirma con la base. | Con varios negocios la fuente tiene que ser la base (membresías), nunca el token. |
+| **(v2)** El backend no guarda sesión: la web llama por su proxy de Next, que pone el token (cookies httpOnly → `Authorization: Bearer`). | El contexto (negocio + sucursal) tiene que viajar en cada petición y validarse. |
+| Datos sin conexión: una sola base local `tiendastock-offline` por equipo; `PendingSale` no guarda tienda, sucursal ni persona. | Si alguien cambia de negocio/sucursal, o **otra persona** entra en el mismo celular, se mezclan catálogo y **ventas pendientes**. Lo más delicado. |
+| **(v2)** `entrypoint.sh` corre `alembic upgrade head` al arrancar el contenedor. | Una migración que falla deja la API reiniciándose: backup y ensayo obligatorios. |
+| La suscripción vive en `stores`; ya existe `storefront_tier`; el panel de admin ya cambia el cobro por negocio (`PATCH /billing/admin/stores/{id}/billing`) y registra en `billing_audit_log`. | Base para activar funciones por negocio y auditarlas. |
+| **Producción:** 2 tiendas con datos reales. | Hay que migrarlas sin perder nada y verificarlo (§8). |
+| `apps/mobile` (Expo) sin cambios desde el primer commit. | Fuera de alcance; la web (PWA) es el cliente en celular y PC. |
+
+## 3. Decisiones de diseño (y por qué)
+
+1. **`stores` sigue siendo el negocio.** No se renombra la tabla: las 16 tablas, la API y
+   el catálogo público siguen igual. En la interfaz se dice "Negocio" solo cuando hace
+   falta (selector de negocios, plan).
+2. **Tabla nueva `branches`** debajo de `stores`. Lo que pasa físicamente en un local lleva
+   `branch_id`; lo que es del negocio sigue con `store_id`:
+
+   | Es del **negocio** (`store_id`) | Es de la **sucursal** (`branch_id`, además de `store_id`) |
+   |---|---|
+   | Productos (nombre, SKU, código, precio, costo, foto, categoría, descuentos) | **Stock** (`product_stock`: cantidad y stock mínimo por sucursal) |
+   | Categorías (`product_categories`) | Lotes y vencimientos (`product_batches`, `batch_consumptions`) |
+   | Personas, membresías e invitaciones (`user_invitations` + sucursales invitadas) | Lugares (`store_locations`, `product_locations`) |
+   | Funciones y cobro (`store_features`, `billing_audit_log`) | Caja y jornada (`store_business_days`, eventos, `cash_movements`) |
+   | Política de descuentos | Ventas y anulaciones (`sales`; `sale_items` hereda de la venta) |
+   | Catálogo público (uno por negocio) | Movimientos de stock (`stock_movements`) |
+   | Importaciones (`import_jobs` + `branch_id` destino del stock) **(v2)** | Pedidos del catálogo: sucursal donde se recoge (`storefront_requests`) |
+   | Tipo de cambio (`exchange_rates`, global) | Cambios sincronizados (`sync_changes`) y transferencias |
+
+   El **precio es del negocio**. Un precio por sucursal queda como mejora futura en **su
+   propia tabla de excepciones** (v2), no dentro de `product_stock`, para no mezclar stock
+   con precios.
+3. **Un solo modelo de datos para todos (v2, decisión central).** No hay "negocios
+   viejos" y "negocios nuevos": **un negocio sin Multi-sucursal es un negocio con
+   exactamente 1 sucursal.** Todos usan `branches`, `product_stock` y `memberships`; el
+   código es uno solo. Así no hay dos sistemas en paralelo que probar y mantener.
+4. **Los interruptores van sobre lo nuevo, nunca sobre los datos ni sobre lo viejo (v2).**
+   Ver §4.
+5. **Membresías.** `memberships(user_id, store_id, role, is_active, last_used_at)` y
+   `membership_branches(membership_id, branch_id)`. Una persona = una cuenta (el correo
+   sigue único) con varias membresías. Reemplazan a `users.store_id` y `users.role`.
+   **(v2)** `users.is_active` pasa a significar solo "cuenta suspendida en la plataforma";
+   "ya no trabaja en este negocio" es `memberships.is_active`. Desactivar a alguien en el
+   negocio A no lo afecta en B.
+6. **Contexto activo = negocio + sucursal (v2: precisado).** El proxy de Next guarda la
+   elección en una cookie y la manda en cada petición como `X-Store-Id` y `X-Branch-Id`.
+   El backend la valida **en cada petición** contra las membresías en un único lugar
+   (`CurrentContext`). El navegador solo *propone*; la API decide. El token solo dice
+   quién es la persona: se deja de leer y escribir `user_metadata.store_id`.
+7. **Permisos, no roles en el código (v2).** El código pregunta
+   `can(ctx, "sales.void", branch)`; una tabla en el código dice qué puede cada rol (§5).
+   Un rol nuevo mañana (p. ej. "Bodeguero") es una fila, no `if` repartidos.
+8. **Integridad en la base, no solo en el código (v2).** Toda tabla con sucursal tiene
+   una clave foránea compuesta `(store_id, branch_id) → branches(store_id, id)`: es
+   **imposible** guardar una fila con la sucursal de otro negocio.
+9. **Stock en dos versiones separadas (v2).** El catálogo tiene `products.version`; el
+   stock tiene `product_stock.version`. Una venta en una sucursal ya no choca con un
+   cambio de precio. Desde el celular **el stock solo viaja como cambios (+/−) de una
+   sucursal**, nunca como número fijo (§7).
+10. **Transferencias como documento** (enviar → en tránsito → recibir), no como dos
+    ajustes sueltos: deja rastro, maneja diferencias y nunca "crea" stock (§6.6).
+11. **Migraciones en dos tiempos (expandir y después contraer)** con **escritura doble**
+    del stock y conciliación diaria hasta borrar lo viejo (§8).
+
+## 4. Activación por negocio: funciones e interruptores (v2)
+
+### 4.1 Dos tipos de interruptor
+
+| | **Interruptor global** (de despliegue) | **Funciones por negocio** (comerciales) |
+|---|---|---|
+| Para qué | Apagar todo lo nuevo de inmediato si algo falla | Decidir qué negocio tiene Multi-sucursal |
+| Dónde | Variable de entorno: `MULTI_BRANCH_RELEASED`, `STOCK_READ_SOURCE` | Tabla `store_features` |
+| Duración | Temporal: se borra en la Fase 6 | Permanente |
+| Quién | Nosotros (Dokploy) | Administrador de la plataforma (panel) |
+
+Un negocio tiene una función solo si **el interruptor global está encendido Y el negocio
+la tiene activada**.
+
+### 4.2 La tabla `store_features`
+
+```
+store_features
+  store_id      → negocio
+  feature       → "multi_branch" | "transfers" | "branch_manager_role" | "consolidated_reports"
+  enabled       → sí / no
+  limit_value   → p. ej. máximo de sucursales (multi_branch: 3)
+  source        → "manual" (hoy) | "plan" (cuando haya cobro automático)
+  granted_by, granted_at, expires_at, note
+  UNIQUE (store_id, feature)
+```
+
+- **Sin filas = como hoy.** Una tienda normal no tiene ninguna fila y se ve igual.
+- **Hoy:** el administrador la activa a mano en el panel (junto al cobro que ya existe).
+  Cada cambio queda en `billing_audit_log` con quién, cuándo y nota.
+- **Mañana (cobro):** el cobro del plan escribe las mismas filas con `source = "plan"`.
+  **El resto del código no cambia.** Una fila `manual` no la pisa el cobro (clientes
+  especiales, pruebas).
+- `expires_at` permite pruebas gratis por tiempo ("Multi-sucursal 30 días").
+- **Quitar la función** aplica las reglas de bajar de plan (§6.10): no se borra nada.
+- Reemplaza a `stores.plan` + `store_entitlement_overrides` de la v1: **una sola fuente de
+  verdad**.
+
+### 4.3 Una sola pregunta en el código
+
+- Backend: `features.has(ctx, "multi_branch")` y `features.limit(ctx, "multi_branch")`,
+  calculado una vez por petición en `CurrentContext`. **La API rechaza** (403 con mensaje
+  claro) todo lo que la función no permite; esconder botones no basta.
+- Web: `useFeature("multi_branch")`, leído de `GET /me/context` (persona, negocio,
+  sucursal, rol, permisos y funciones). Celular y PC leen lo mismo, así que muestran
+  exactamente lo mismo.
+- Sin servicio externo (LaunchDarkly, etc.): para funciones por negocio, una tabla propia
+  es gratis, auditable y suficiente.
+
+### 4.4 Qué controla el interruptor (y qué no)
+
+| Detrás de Multi-sucursal | **Para todos** (no tiene interruptor) |
+|---|---|
+| Crear la 2.ª sucursal en adelante | Sucursal Principal, `branch_id`, `product_stock` |
+| Selector y franja de sucursal | Membresías (y varios negocios por persona) |
+| Rol Encargado | Contexto validado en cada petición |
+| Transferencias | Sincronización del stock por cambios (+/−) |
+| Reportes consolidados y por sucursal | Base sin conexión por negocio + sucursal |
+| Columna opcional `sucursal` en el CSV | Todo lo que ya existe, con el mismo resultado |
+
+## 5. Roles y permisos
+
+| Permiso | Dueño (negocio) | Encargado *(solo Multi-sucursal)* | Cajero |
+|---|---|---|---|
+| `sales.create`, ver productos | Todas las sucursales | Sus sucursales | Sus sucursales |
+| `cash.open_close`, `cash.movements` | ✓ | Sus sucursales | — (como hoy) |
+| `sales.void` | ✓ | Sus sucursales | — |
+| `catalog.edit` (productos, precios, categorías) | ✓ | — | — |
+| `stock.adjust` (stock, lotes, lugares) | ✓ | Sus sucursales | — |
+| `transfers.send` | ✓ | Desde sus sucursales | — |
+| `transfers.receive` | ✓ | En sus sucursales | ✓ (si el dueño lo permite) |
+| `reports.view` | Todas + consolidado | Sus sucursales | — (como hoy) |
+| `people.manage` | ✓ | — | — |
+| `branches.manage`, plan, catálogo público, políticas | ✓ | — | — |
+
+- Con **1 sucursal** solo existen Dueño y Cajero, exactamente como hoy.
+- El Dueño ve siempre todas las sucursales. Encargados y cajeros tienen una o varias
+  (`membership_branches`). **Al menos un dueño activo por negocio** (regla actual, ahora
+  sobre `memberships`).
+
+## 6. Flujos
+
+### 6.1 Entrar (persona en uno o varios negocios) — mockup M1
+
+- **1 negocio y 1 sucursal permitida:** entra directo, como hoy.
+- **Varios negocios:** "¿A qué tienda entras?" con nombre, logo, rol y sucursal. Recuerda
+  la última (`last_used_at`); la próxima vez entra directo y se cambia desde el menú.
+- **1 negocio con varias sucursales permitidas** (cajero en 2 locales): elige sucursal
+  al entrar; la caja y las ventas van a esa sucursal.
+
+### 6.2 Saber dónde estoy y cambiar — mockup M2
+
+- **Solo si hay más de una opción** (varios negocios o varias sucursales permitidas):
+  - Celular: franja fina bajo el título: "Tienda Local · Centro ▾".
+  - Escritorio: el bloque de la tienda arriba de la barra lateral muestra la sucursal y
+    abre el selector.
+- Con 1 negocio y 1 sucursal: nada nuevo.
+- Cambiar no cierra sesión. Las ventas sin enviar de la sucursal anterior se siguen
+  enviando a **su** sucursal (§7).
+
+### 6.3 Invitar a alguien que ya usa la app — mockup M4
+
+- Si el correo ya tiene cuenta, la invitación **agrega una membresía**: llega el mismo
+  correo y la persona acepta **entrando con su contraseña** (o Google), sin crear otra
+  cuenta. Si no tiene cuenta, el flujo de hoy.
+- **(v2)** La invitación guarda rol **y sucursales** (`user_invitation_branches`); al
+  aceptarla se crean la membresía y sus sucursales en una sola transacción.
+- Sin Multi-sucursal: solo Dueño o Cajero, en la Principal (como hoy).
+
+### 6.4 Sucursales — mockup M3
+
+- Configuración → **Sucursales** (solo con la función): lista con estado de caja de hoy,
+  ventas del día y personas; crear, editar (nombre, dirección, teléfono, horario) y
+  desactivar.
+- **(v2)** Crear revisa el límite `limit_value` **bloqueando la fila del negocio**, para
+  que dos creaciones a la vez no pasen el límite.
+- Desactivar exige: stock en 0 (o transferido), caja cerrada y **ninguna transferencia en
+  camino** (v2). Nunca se borra (las ventas viejas la siguen nombrando). La Principal no
+  se puede desactivar.
+- Sin la función: la tarjeta muestra la sucursal única y "Abre otra sucursal con
+  Multi-sucursal".
+
+### 6.5 Stock por sucursal — mockup M5
+
+- En Productos y en Vender se ve **el stock de la sucursal activa**.
+- El detalle del producto (dueño/encargado, con la función) suma "Stock por sucursal" con
+  la cantidad de cada una, lo que está en camino y un botón **Transferir**.
+- Productos nuevos: el stock inicial va a la sucursal activa. **(v2)** Las filas de
+  `product_stock` se crean solo cuando hacen falta: si no hay fila, el stock es 0.
+- **(v2)** Regla de lotes por sucursal: la suma de los lotes de una sucursal nunca supera
+  su stock; la diferencia es stock "sin lote" (igual que hoy, pero por sucursal).
+
+### 6.6 Transferencias entre sucursales — mockup M6
+
+Estados: **Borrador → Enviada (en tránsito) → Recibida** (o **Cancelada** antes de recibir).
+
+1. **Crear** (origen, destino, productos y cantidades). Avisa si una cantidad supera el
+   stock del origen.
+2. **Enviar**: el stock **sale del origen** (`transfer_out`). Los lotes salen por FEFO
+   (primero los que vencen antes). **(v2)** Cada lote y cantidad se guarda en
+   `stock_transfer_item_batches`; la parte "sin lote" se guarda aparte.
+3. **En tránsito**: ninguna de las dos sucursales lo puede vender. En Inicio de la
+   destino: "1 transferencia por recibir".
+4. **Recibir**: se confirma cada producto; si llegó menos, se anota la diferencia con
+   motivo (faltante, dañado). Entra lo recibido (`transfer_in`) creando en destino lotes
+   con **la misma fecha de vencimiento**; la diferencia queda como `transfer_loss`.
+   **(v2)** La pérdida se descuenta primero de la parte "sin lote" y luego del lote que
+   vence **más tarde**.
+5. **Cancelar** (solo enviada y no recibida): el stock vuelve al origen, **a los mismos
+   lotes** (v2).
+
+Reglas:
+- Número correlativo por negocio (T-0001) con un **contador bloqueado** (como
+  `next_sku_number`) (v2).
+- Enviar, recibir y cancelar son **idempotentes** (v2): llevan una clave; un doble toque
+  o un reintento no descuenta dos veces.
+- **(v2)** Las filas de `product_stock` se bloquean **siempre en orden de `product_id`**
+  (en ventas y transferencias) para evitar bloqueos cruzados.
+- Nunca se edita una transferencia enviada; todo queda con quién y cuándo.
+- **Necesitan conexión** en esta versión (D-B4).
+
+### 6.7 Caja y ventas por sucursal
+
+- Cada sucursal abre y cierra su propia caja. La jornada lleva `branch_id`; la regla única
+  pasa a `(branch_id, business_date)` (v2). Vender usa la sucursal activa.
+- Ventas, anulaciones y recibos llevan la sucursal (el recibo muestra su dirección).
+
+### 6.8 Reportes — mockup M7
+
+- Con la función: selector **Todas las sucursales** (consolidado, solo dueño) o una
+  sucursal. Sin la función: igual que hoy.
+- Ventas por sucursal; Cierres de caja por sucursal; Movimientos de stock incluye
+  transferencias; Descargas con columna sucursal (solo con la función).
+
+### 6.9 Catálogo público y pedidos
+
+- Un catálogo por negocio. Con varias sucursales, el cliente elige **dónde recoge**; el
+  stock mostrado es el de esa sucursal. **(v2)** `create_storefront_request` revisa la
+  disponibilidad con el stock **de la sucursal elegida**. Las sucursales en solo lectura
+  no aparecen como punto de retiro.
+- Pedidos: filtro por sucursal; cada sucursal ve los suyos.
+
+### 6.10 Plan, cobro y quitar la función — mockup M8
+
+- Planes: **Estándar** (1 sucursal) y **Multi-sucursal** (D-B1). Hoy se activa a mano
+  (§4); el pago sigue por WhatsApp como hoy.
+- **Quitar la función con 2+ sucursales activas** (v2: precisado): no se borra nada; las
+  sucursales extra quedan en **solo lectura**:
+  - no abren caja ni venden en línea, no reciben stock nuevo ni ajustes;
+  - **sí** se aceptan las ventas sin conexión hechas antes del cambio (nunca se pierde
+    una venta), y **sí** se pueden recibir o cancelar las transferencias en camino;
+  - sus datos siguen en los reportes.
+
+### 6.11 Importar CSV (v2)
+
+- Los encabezados obligatorios quedan **exactamente iguales**. Un archivo de hoy funciona
+  igual.
+- Con Multi-sucursal se acepta una columna **opcional** `sucursal` (nombre); si no viene,
+  el stock va a la sucursal activa (guardada en `import_jobs.branch_id`).
+- Sin la función, si llega la columna `sucursal` se ignora con un aviso.
+- El lote inicial (`vence`) se crea en la sucursal destino.
+
+## 7. Datos sin conexión y sincronización (lo más delicado)
+
+- Una base local **por negocio y sucursal**: `tiendastock-<negocio>-<sucursal>`, con su
+  propio cursor de sincronización.
+- **(v2)** Cada venta pendiente guarda `store_id`, `branch_id` y **`user_id`** (quién
+  vendió): si otra persona entra en el mismo celular, la venta se envía con su autor y a
+  su sucursal.
+- **(v2)** El envío se agrupa por negocio + sucursal; **la sucursal sale de cada venta
+  pendiente**, no de la sucursal activa en ese momento.
+- La API rechaza una venta de una sucursal donde la persona ya no tiene permiso: queda
+  "por revisar", nunca se pierde.
+- **(v2) Sincronización del stock dividida:**
+  - *Catálogo* (`product.upsert`): nombre, precio, etc. **sin stock**; versión `products.version`.
+  - *Stock*: solo `stock_movement.create` con `quantity_delta` y `branch_id`; versión
+    `product_stock.version`.
+  - *Pull*: trae los productos cambiados y el `product_stock` **de la sucursal** cambiado.
+  - Compatibilidad: si una app vieja manda `product.upsert` con `stock`, la API lo
+    convierte en un cambio (+/−) contra la Principal y deja registro.
+- **Migración en el equipo** (una vez, al abrir la versión nueva, **antes de cualquier
+  envío**): si existe `tiendastock-offline`, sus ventas pendientes se mueven a la base de
+  la sucursal Principal (con el negocio y la persona de la sesión) y el catálogo se
+  vuelve a bajar. Se borra la base vieja solo si quedó vacía.
+- `device_id` sigue siendo del equipo.
+
+## 8. Datos en producción, migración y vuelta atrás (v2)
+
+### 8.1 Expandir → escritura doble → contraer
+
+1. **Expandir** (Fase 1): tablas y columnas nuevas, copia de datos. Lo viejo sigue.
+2. **Escritura doble** (Fases 1–5): cada cambio de stock escribe `product_stock` **y**
+   `products.stock` (= stock de la Principal) en la misma transacción. Lo mismo
+   `memberships` ↔ `users.store_id/role`.
+3. **Conciliación diaria**: una revisión compara `products.stock` con la Principal en
+   `product_stock` y la suma de lotes por sucursal; avisa si algo no cuadra.
+4. **De dónde se lee**: `STOCK_READ_SOURCE=legacy|branch` (variable de entorno) cambia la
+   fuente **sin redesplegar**. Se pasa a `branch` cuando la conciliación lleva días limpia.
+5. **Contraer** (Fase 6): se borra lo viejo **solo** tras ≥ 2 semanas sin diferencias.
+
+### 8.2 Migración de las 2 tiendas
+
+- **Ensayo previo** con el último backup de producción restaurado en el stack local.
+- **Idempotente** (se puede correr dos veces sin efecto) y, con estos volúmenes, en **una
+  sola transacción**: o entra todo o nada.
+- Pasos por negocio: crear la **Principal** (nombre, dirección, teléfono del negocio) →
+  `branch_id` = Principal en todas las filas → `product_stock` desde `products.stock` y
+  `min_stock` → `memberships` desde `users.store_id`/`role` (dueño con todas las
+  sucursales, cajeros con la Principal).
+- **Verificación automática dentro de la migración** (si algo no cuadra, aborta):
+  - mismas filas antes y después en cada tabla;
+  - suma de stock por tienda = suma de su Principal;
+  - ventas, jornadas y movimientos por tienda = por sucursal;
+  - cada usuario con tienda tiene su membresía; cada tienda, al menos un dueño;
+  - ninguna fila con `branch_id` nulo.
+- **Día del despliegue**: backup justo antes → despliegue → mismas revisiones en
+  producción → prueba manual corta (vender, abrir y cerrar caja, sincronizar desde un
+  celular con ventas pendientes).
+
+### 8.3 Vuelta atrás
+
+- **Fases 1–5:** volver al código anterior es seguro gracias a la escritura doble (lo
+  viejo siempre está al día). No hace falta bajar la migración.
+- **Interruptores:** `MULTI_BRANCH_RELEASED=false` apaga todo lo nuevo; `STOCK_READ_SOURCE=legacy`
+  vuelve a leer el stock viejo.
+- **Después de la Fase 6** no hay vuelta atrás de esquema: solo arreglos hacia adelante
+  (por eso la Fase 6 espera).
+- Último recurso: el backup del día del despliegue.
+
+## 9. Proteger lo que ya está probado (v2)
+
+Regla: **todo cambio a un flujo probado es aditivo, opcional y con sucursal implícita**
+(la activa, o la Principal).
+
+- **API:** las respuestas solo **ganan campos**; nunca pierden ni cambian uno. Una
+  petición sin sucursal usa la Principal.
+- **Tests existentes sin tocar:** en la Fase 1 todos los tests actuales deben pasar
+  **sin cambiar lo que verifican** (solo se permite ajustar fixtures). Si uno falla,
+  cambiamos comportamiento: es un error.
+- **Tests de contrato:** se guarda el JSON de hoy de un negocio de 1 sucursal (productos,
+  venta, caja, pull de sincronización, CSV) y se compara después del cambio.
+- **Comparación visual:** capturas de las pantallas principales a 375, 768 y 1280 px de
+  un negocio sin la función, antes y después: deben salir iguales.
+- **Tests de aislamiento:** dos negocios con dos sucursales en cada área; nada se cruza.
+- **Ningún flujo nuevo es visible sin la función** (test que recorre la app sin filas en
+  `store_features` y busca la palabra "sucursal").
+
+## 10. Cambios de base de datos (resumen)
+
+Tablas nuevas: `branches` (con `kind` y `timezone`, §13), `product_stock`, `memberships`,
+`membership_branches`, `user_invitation_branches`, `store_features`, `stock_transfers`,
+`stock_transfer_items`, `stock_transfer_item_batches`.
+
+Columnas nuevas `branch_id` (NOT NULL después de copiar, con FK compuesta
+`(store_id, branch_id)`): `product_batches`, `batch_consumptions`, `store_locations`,
+`product_locations`, `store_business_days`, `store_business_day_events`,
+`cash_movements`, `sales`, `stock_movements`, `storefront_requests`, `sync_changes`,
+`import_jobs`.
+
+Reglas únicas e índices que cambian:
+- `uq_store_business_days_store_date` → `(branch_id, business_date)`.
+- `UNIQUE (store_id, id)` en `branches` (para las FK compuestas).
+- `product_stock`: PK `(product_id, branch_id)`, `CHECK (quantity >= 0)`.
+- Índices `(branch_id, …)` donde hoy hay `(store_id, …)` en ventas, jornadas, caja y
+  movimientos; se mantienen los de `store_id` para el consolidado.
+
+## 11. API (resumen)
+
+- `CurrentContext`: persona + negocio + sucursal + rol + permisos + funciones, una sola
+  dependencia, desde `X-Store-Id`/`X-Branch-Id` validados contra membresías. Los
+  repositorios de datos de sucursal **exigen** el contexto (no se pueden llamar sin
+  `branch_id`).
+- `GET /me/context`, `GET /me/memberships`, `POST /session/context` (cambiar).
+- `CRUD /branches` (con la función). `GET /products/{id}/stock` (por sucursal).
+- `CRUD /stock-transfers`, `POST /stock-transfers/{id}/send`, `/receive`, `/cancel`
+  (idempotentes).
+- Admin: `PUT /admin/stores/{id}/features/{feature}` (activar, límite, vence, nota).
+- Reportes aceptan `branch_id` o `all` (solo dueño, con la función).
+- **Compatibilidad**: mientras lleguen apps viejas, una petición sin sucursal usa la
+  Principal y un `product.upsert` con `stock` se convierte en un cambio (+/−). Se retira
+  en la Fase 6 cuando ya no lleguen (se registra cuántas llegan).
+
+## 12. Riesgos y cómo se resuelven
+
+| Riesgo | Solución |
+|---|---|
+| Mezclar ventas sin conexión entre negocios, sucursales o personas | Base local por negocio+sucursal; cada venta con negocio, sucursal y persona (§7), en la Fase 0 |
+| Un celular pisa el stock de otra sucursal | Stock solo como cambios (+/−) por sucursal; versiones separadas (§7) |
+| Romper funciones ya probadas (CSV, ventas, caja, sync) | Un solo modelo, cambios aditivos, tests viejos sin tocar, tests de contrato, comparación visual (§9) |
+| Perder o desfasar datos de las 2 tiendas al migrar | Ensayo con backup real, una transacción, verificación automática, backup del día (§8.2) |
+| No poder volver atrás | Escritura doble + conciliación + `STOCK_READ_SOURCE` + contraer al final (§8) |
+| Algo nuevo falla en producción | `MULTI_BRANCH_RELEASED=false` lo apaga sin redesplegar |
+| Una consulta olvida filtrar por sucursal | Repositorios que exigen el contexto + FK compuestas + tests de aislamiento |
+| Fila con la sucursal de otro negocio | FK compuesta `(store_id, branch_id)` |
+| Confiar en el token para saber la tienda | `CurrentContext` desde la base; se deja de usar `user_metadata.store_id` |
+| La 2.ª sucursal no puede abrir caja | Regla única de jornada por `(branch_id, business_date)` |
+| Desactivar a alguien en un negocio lo bloquea en otro | `memberships.is_active` por negocio; `users.is_active` solo para la cuenta |
+| Stock negativo o "creado" en transferencias | Documento con estados, una transacción por paso, `FOR UPDATE` en orden de `product_id`, `CHECK (quantity >= 0)` |
+| Doble toque al enviar o recibir | Acciones idempotentes con clave |
+| Lotes perdidos en transferencias | `stock_transfer_item_batches`; reglas de pérdida y cancelación (§6.6) |
+| Dos sucursales creadas a la vez pasan el límite | Bloqueo de la fila del negocio al crear |
+| Quitar la función con sucursales extra | Solo lectura, pero acepta ventas sin conexión previas y transferencias en camino |
+| Pedido del catálogo sin stock en la sucursal elegida | Disponibilidad por sucursal de retiro |
+| Migración falla al arrancar el contenedor | Ensayo previo + backup + migración que aborta limpia |
+| Funciones activadas a mano sin rastro | `billing_audit_log` con quién, cuándo y nota |
+
+## 13. Preparado para crecer (v2)
+
+Cosas baratas ahora que evitan rehacer después:
+
+- `branches.kind` (`store` | `warehouse`): una bodega sin ventas mañana.
+- `branches.timezone` opcional (si está vacío usa la del negocio).
+- La jornada por sucursal deja espacio para un `register_id` opcional (varias cajas por
+  sucursal).
+- Precio por sucursal en su propia tabla de excepciones.
+- Permisos por nombre (`can(...)`): roles nuevos sin reescribir.
+- `store_features` sirve para cualquier función futura de pago (no solo Multi-sucursal).
+- Auditoría de cambios de rol, membresías y funciones.
+
+## 14. Fases
+
+| Fase | Qué | Visible para el usuario | Estimado |
+|---|---|---|---|
+| **0. Preparación** | Base sin conexión por negocio/sucursal con migración local; ventas pendientes con persona; `CurrentContext` y cabeceras; tests de contrato y capturas "antes"; script de ensayo con el backup real | Nada | 3 días |
+| **1. Jerarquía base** | `branches` + Principal, `branch_id` con FK compuestas, `product_stock` con escritura doble y conciliación, sincronización dividida, membresías, `store_features`, permisos, interruptores globales, compatibilidad, migración de las 2 tiendas | Nada: con 1 sucursal todo igual | 7 días |
+| **2. Varios negocios por persona** | Selector al entrar, cambio de negocio, invitar a cuentas existentes, franja de contexto | Solo quien está en 2+ negocios | 3 días |
+| **3. Multi-sucursal** | Panel admin de funciones, sucursales, encargado, sucursal activa en Vender/Caja, stock por sucursal, reportes, pedidos, CSV con `sucursal` | Solo negocios con la función | 6 días |
+| **4. Transferencias** | Documento, lotes, enviar/recibir/cancelar idempotentes, diferencias, aviso en Inicio | Solo negocios con la función | 6 días |
+| **5. Plan y cobro** | Plan y pagos con Multi-sucursal, quitar la función (solo lectura), pruebas por tiempo | Dueños | 2 días |
+| **6. Contraer** | Tras ≥ 2 semanas de conciliación limpia: borrar `products.stock`, `users.store_id`, `users.role`, compatibilidad e interruptores globales | Nada | 1 día |
+
+**Total: unas 5–6 semanas** de trabajo (v1 decía 3–4; subió por la sincronización
+dividida, la escritura doble, los lotes en transferencias y la protección de lo probado),
+más la espera de la Fase 6.
+
+**Encendido:**
+1. Desplegar con `MULTI_BRANCH_RELEASED=false`: las 2 tiendas no notan nada.
+2. Encenderlo y activar la función **solo para un negocio demo** en producción; probar en
+   celular y PC.
+3. Activarla a mano para el primer cliente real, con seguimiento.
+4. Con el cobro, `store_features` se alimenta desde el plan.
+
+## 15. Cómo se prueba
+
+- **Lo ya probado:** suite actual sin cambiar lo que verifica, tests de contrato y
+  comparación visual (§9).
+- **Aislamiento:** dos negocios y dos sucursales en ventas, stock, caja, reportes y
+  sincronización.
+- **Funciones:** sin fila, con fila, vencida, global apagado; la API rechaza lo no
+  permitido aunque se llame directo.
+- **Transferencias:** enviar, recibir con diferencias, cancelar, lotes, idempotencia,
+  concurrencia (dos envíos y una venta a la vez sobre el mismo stock).
+- **Sin conexión:** venta pendiente en A, cambiar a B, volver la conexión → llega a A;
+  otra persona en el mismo celular; app vieja contra API nueva; migración de la base vieja.
+- **Migración:** ensayo con el backup real, verificación automática, segunda corrida sin
+  efecto.
+- **E2E:** flujos M1–M8 a 375, 768 y 1280 px; dueño, encargado y cajero; con y sin la
+  función.
+
+## 16. Decisiones pendientes
+
+| Id | Decisión | Recomendación |
+|---|---|---|
+| D-B1 | Precio del plan Multi-sucursal | Base + monto por sucursal extra |
+| D-B2 | Precio distinto por sucursal | No en esta versión; tabla de excepciones después |
+| D-B3 | ¿El cajero puede recibir transferencias? | Sí, si el dueño lo permite (interruptor en Sucursales) |
+| D-B4 | ¿Transferencias sin conexión? | No en esta versión |
+| D-B5 | Catálogo público con varias sucursales | Un catálogo; el cliente elige dónde recoge |
+| D-B6 | ¿Cobrar por negocio o por persona en varios negocios? | Por negocio (como hoy); la persona no paga |
+| D-B7 **(v2)** | ¿Las funciones `transfers`, `branch_manager_role` y `consolidated_reports` se venden aparte o van incluidas en `multi_branch`? | Incluidas en `multi_branch` por ahora (más simple de vender); la tabla ya permite separarlas después |
