@@ -54,6 +54,13 @@ from src.application.use_cases.platform.stores import (
     SetStoreBlockedUseCase,
     StoreSummary,
 )
+from src.application.use_cases.platform.features import (
+    GetStoreFeaturesUseCase,
+    ListFeaturesUseCase,
+    SetStoreFeatureInput,
+    SetStoreFeatureUseCase,
+    feature_snapshot,
+)
 from src.application.use_cases.platform.plans import (
     ListPlansUseCase,
     SetStorePlanInput,
@@ -65,6 +72,8 @@ from src.application.use_cases.platform.payment_requests import (
     DismissPaymentRequestUseCase,
     ListPaymentRequestsUseCase,
 )
+from src.config.settings import settings
+from src.domain.entities.features import CATALOG as FEATURE_CATALOG
 from src.domain.entities.platform_access import SUPPORT_MAX_GRACE_DAYS, PlatformPermission
 from src.infrastructure.database.repositories.billing_audit_log_repository import BillingAuditLogRepository
 from src.infrastructure.database.repositories.billing_payment_repository import BillingPaymentRepository
@@ -72,6 +81,7 @@ from src.infrastructure.database.queries.platform_queries import PlatformQueries
 from src.infrastructure.database.repositories.payment_request_repository import PaymentRequestRepository
 from src.infrastructure.database.repositories.plan_repository import PlanRepository
 from src.infrastructure.database.repositories.platform_audit_log_repository import PlatformAuditLogRepository
+from src.infrastructure.database.repositories.store_feature_repository import StoreFeatureRepository
 from src.infrastructure.database.repositories.store_repository import StoreRepository
 from src.infrastructure.database.repositories.sync_repository import SyncRepository
 from src.presentation.dependencies import (
@@ -83,6 +93,7 @@ from src.presentation.dependencies import (
     get_plan_repo,
     get_platform_queries,
     get_platform_audit_log_repo,
+    get_store_feature_repo,
     get_store_repo,
     get_sync_repo,
     require_platform_permission,
@@ -318,6 +329,7 @@ class PlanResponse(BaseModel):
     currency: str
     is_public: bool
     description: str | None = None
+    features: list[str] = []
     effective_from: datetime
     created_by_email: str | None = None
 
@@ -342,6 +354,7 @@ def _plan(plan) -> PlanResponse:
         currency=plan.currency,
         is_public=plan.is_public,
         description=plan.description,
+        features=list(plan.features),
         effective_from=plan.effective_from,
         created_by_email=plan.created_by_email,
     )
@@ -374,6 +387,8 @@ class UpdatePlanRequest(BaseModel):
     extra_branch_price: Decimal | None = Field(default=None, ge=0, le=100000, max_digits=12, decimal_places=2)
     is_public: bool | None = None
     description: str | None = Field(default=None, max_length=300)
+    # Claves de funciones incluidas (ver GET /platform/features); sin la clave no cambian.
+    features: list[str] | None = Field(default=None, max_length=20)
     # Las tiendas actuales del plan se quedan con el precio de antes (precio especial).
     keep_current_prices: bool = False
     reason: str = Field(min_length=3, max_length=500)
@@ -406,6 +421,7 @@ async def update_plan(
             clear_extra_branch_price="extra_branch_price" in dto.model_fields_set and dto.extra_branch_price is None,
             is_public=dto.is_public,
             description=dto.description,
+            features=dto.features,
             keep_current_prices=dto.keep_current_prices,
         )
     )
@@ -419,6 +435,162 @@ async def update_plan(
             actor, PlatformAction.PLAN_UPDATED, before={"code": code, **old}, after={"code": code, **new}, reason=dto.reason
         )
     return UpdatePlanResponse(changed=result.changed, plan=_plan(result.after), kept_stores=len(result.kept_store_ids))
+
+
+def feature_globals() -> dict[str, bool]:
+    """Interruptores globales del despliegue (variables de entorno, se cambian en Dokploy)."""
+    return {f.key: bool(getattr(settings, f.global_setting, False)) for f in FEATURE_CATALOG}
+
+
+class FeatureCatalogItemResponse(BaseModel):
+    key: str
+    name: str
+    description: str
+    limit_label: str | None = None
+    global_setting: str
+    global_on: bool
+    plans: list[str]
+    stores: int
+    manual_stores: int
+
+
+class FeatureCatalogResponse(BaseModel):
+    items: list[FeatureCatalogItemResponse]
+
+
+@router.get("/features", response_model=FeatureCatalogResponse)
+async def list_features(
+    _actor: PlatformActor = Depends(require_platform_permission(P.STORES_READ)),
+    plan_repo: PlanRepository = Depends(get_plan_repo),
+    feature_repo: StoreFeatureRepository = Depends(get_store_feature_repo),
+    queries: PlatformQueries = Depends(get_platform_queries),
+):
+    """Catálogo de funciones: en qué planes vienen, cuántas tiendas la tienen y el global."""
+    items = await ListFeaturesUseCase(plan_repo, feature_repo, queries.store_rows).execute(feature_globals())
+    return FeatureCatalogResponse(
+        items=[
+            FeatureCatalogItemResponse(
+                key=i.feature.key,
+                name=i.feature.name,
+                description=i.feature.description,
+                limit_label=i.feature.limit_label,
+                global_setting=i.feature.global_setting,
+                global_on=i.global_on,
+                plans=i.plans,
+                stores=i.stores,
+                manual_stores=i.manual_stores,
+            )
+            for i in items
+        ]
+    )
+
+
+class StoreFeatureResponse(BaseModel):
+    key: str
+    name: str
+    description: str
+    limit_label: str | None = None
+    in_plan: bool
+    # Le corresponde (plan o fila manual); `active` además exige el global encendido.
+    entitled: bool
+    active: bool
+    origin: Literal["plan", "manual"] | None = None
+    global_on: bool
+    limit: int | None = None
+    expires_at: datetime | None = None
+    note: str | None = None
+    granted_by_email: str | None = None
+    granted_at: datetime | None = None
+
+
+class StoreFeaturesResponse(BaseModel):
+    plan_name: str | None = None
+    items: list[StoreFeatureResponse]
+
+
+def _feature(state) -> StoreFeatureResponse:
+    manual = state.manual
+    return StoreFeatureResponse(
+        key=state.feature.key,
+        name=state.feature.name,
+        description=state.feature.description,
+        limit_label=state.feature.limit_label,
+        in_plan=state.in_plan,
+        entitled=state.entitled,
+        active=state.active,
+        origin=state.origin,
+        global_on=state.global_on,
+        limit=state.limit,
+        expires_at=state.expires_at,
+        note=manual.note if manual else None,
+        granted_by_email=manual.granted_by_email if manual else None,
+        granted_at=manual.granted_at if manual else None,
+    )
+
+
+@router.get("/stores/{store_id}/features", response_model=StoreFeaturesResponse)
+async def store_features(
+    store_id: UUID,
+    _actor: PlatformActor = Depends(require_platform_permission(P.STORES_READ)),
+    store_repo: StoreRepository = Depends(get_store_repo),
+    plan_repo: PlanRepository = Depends(get_plan_repo),
+    feature_repo: StoreFeatureRepository = Depends(get_store_feature_repo),
+):
+    result = await GetStoreFeaturesUseCase(store_repo, plan_repo, feature_repo).execute(store_id, feature_globals())
+    return StoreFeaturesResponse(plan_name=result.plan_name, items=[_feature(s) for s in result.items])
+
+
+class SetStoreFeatureRequest(BaseModel):
+    """on/off: fila manual que gana sobre el plan. plan: se borra la fila y manda el plan."""
+
+    mode: Literal["on", "off", "plan"]
+    limit_value: int | None = Field(default=None, ge=1, le=50)
+    expires_at: datetime | None = None
+    # Queda como nota de la fila y como motivo en el registro.
+    reason: str = Field(min_length=3, max_length=500)
+
+
+class SetStoreFeatureResponse(BaseModel):
+    changed: bool
+    feature: StoreFeatureResponse
+
+
+@router.put("/stores/{store_id}/features/{feature}", response_model=SetStoreFeatureResponse)
+async def set_store_feature(
+    store_id: UUID,
+    feature: str,
+    dto: SetStoreFeatureRequest,
+    actor: PlatformActor = Depends(require_platform_permission(P.FEATURES_MANAGE)),
+    store_repo: StoreRepository = Depends(get_store_repo),
+    plan_repo: PlanRepository = Depends(get_plan_repo),
+    feature_repo: StoreFeatureRepository = Depends(get_store_feature_repo),
+    audit_repo: BillingAuditLogRepository = Depends(get_billing_audit_log_repo),
+    platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
+):
+    result = await SetStoreFeatureUseCase(store_repo, plan_repo, feature_repo, audit_repo).execute(
+        SetStoreFeatureInput(
+            store_id=store_id,
+            feature=feature,
+            mode=dto.mode,
+            reason=dto.reason,
+            admin_id=actor.id,
+            admin_email=actor.email,
+            limit_value=dto.limit_value,
+            expires_at=dto.expires_at,
+        ),
+        feature_globals(),
+    )
+    if result.changed:
+        old, new = changed_only(feature_snapshot(result.before), feature_snapshot(result.after))
+        await PlatformAuditor(platform_log).record(
+            actor,
+            PlatformAction.FEATURE_CHANGED,
+            store_id=store_id,
+            before={"feature": feature, **old},
+            after={"feature": feature, **new},
+            reason=dto.reason,
+        )
+    return SetStoreFeatureResponse(changed=result.changed, feature=_feature(result.after))
 
 
 class PlatformPaymentResponse(BaseModel):

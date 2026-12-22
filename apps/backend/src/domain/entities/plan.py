@@ -23,6 +23,8 @@ class Plan:
     currency: str = "BOB"
     is_public: bool = True
     description: str | None = None
+    # Claves de funciones incluidas (ver features.CATALOG).
+    features: list[str] = field(default_factory=list)
     effective_from: datetime = field(default_factory=lambda: datetime.now(UTC))
     created_by_email: str | None = None
     id: UUID = field(default_factory=uuid4)

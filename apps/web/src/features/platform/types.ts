@@ -163,6 +163,8 @@ export interface Plan {
   currency: string;
   is_public: boolean;
   description: string | null;
+  /** Claves de funciones incluidas. */
+  features: string[];
   effective_from: string;
   created_by_email: string | null;
 }
@@ -197,4 +199,41 @@ export interface PlatformPaymentList {
   voided_count: number;
   start: string;
   end: string;
+}
+
+export interface FeatureCatalogItem {
+  key: string;
+  name: string;
+  description: string;
+  limit_label: string | null;
+  /** Variable de entorno del interruptor global (se cambia en Dokploy). */
+  global_setting: string;
+  global_on: boolean;
+  plans: string[];
+  stores: number;
+  manual_stores: number;
+}
+
+export interface StoreFeature {
+  key: string;
+  name: string;
+  description: string;
+  limit_label: string | null;
+  in_plan: boolean;
+  /** Le corresponde por plan o fila manual. */
+  entitled: boolean;
+  /** Le corresponde y el global está encendido: lo que de verdad funciona. */
+  active: boolean;
+  origin: "plan" | "manual" | null;
+  global_on: boolean;
+  limit: number | null;
+  expires_at: string | null;
+  note: string | null;
+  granted_by_email: string | null;
+  granted_at: string | null;
+}
+
+export interface StoreFeatures {
+  plan_name: string | null;
+  items: StoreFeature[];
 }

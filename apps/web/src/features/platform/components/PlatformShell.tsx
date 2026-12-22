@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowLeft, HandCoins, House, LogOut, ScrollText, Store, Tags } from "lucide-react";
+import { ArrowLeft, HandCoins, House, LogOut, ScrollText, Store, Tags, ToggleRight } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { LogoutButton } from "@/features/auth/components/LogoutButton";
 import { BrandMark } from "@/features/marketing/components/BrandLogo";
@@ -23,6 +23,7 @@ const ITEMS: Item[] = [
   { key: "tiendas", href: "/plataforma/tiendas", label: "Tiendas", icon: Store },
   { key: "por-cobrar", href: "/plataforma/por-cobrar", label: "Por cobrar", icon: HandCoins },
   { key: "planes", href: "/plataforma/planes", label: "Planes y precios", icon: Tags },
+  { key: "funciones", href: "/plataforma/funciones", label: "Funciones", icon: ToggleRight },
   { key: "registro", href: "/plataforma/registro", label: "Registro", icon: ScrollText, permission: "platform.audit.read" },
 ];
 
@@ -135,7 +136,7 @@ export function PlatformShell({
         </div>
       </aside>
 
-      <div className="min-h-screen pb-24 sm:pb-0 lg:pl-60">
+      <div className="min-h-screen pb-28 lg:pb-0 lg:pl-60">
         {/* Franja fija: nunca se confunde "mi tienda" con "la tienda de otro". */}
         <div className="print-hidden sticky top-0 z-20 border-b border-app-border bg-app-surface/95 backdrop-blur">
           <div className="mx-auto flex h-12 w-full max-w-7xl items-center gap-2 px-4 sm:px-6 lg:px-8">
@@ -166,7 +167,7 @@ export function PlatformShell({
           const Icon = item.icon;
           const active =
             item.key === "mas"
-              ? ["/plataforma/mas", "/plataforma/registro", "/plataforma/planes"].some((href) => isPlatformItemActive(pathname, href))
+              ? ["/plataforma/mas", "/plataforma/registro", "/plataforma/planes", "/plataforma/funciones"].some((href) => isPlatformItemActive(pathname, href))
               : isPlatformItemActive(pathname, item.href);
           const count = badge(item);
           return (

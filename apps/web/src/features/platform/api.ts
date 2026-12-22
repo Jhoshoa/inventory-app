@@ -2,7 +2,9 @@ import { apiRequest, type ApiResult } from "@/lib/api/client";
 import { getAuthToken } from "@/lib/auth/session";
 import type {
   PaymentRequestItem,
+  FeatureCatalogItem,
   PlanItem,
+  StoreFeatures,
   PlatformPaymentList,
   PlatformAuditEntry,
   PlatformMe,
@@ -64,3 +66,8 @@ export const listPlans = () => get<{ items: PlanItem[] }>("/platform/plans");
 /** Fechas YYYY-MM-DD de Bolivia, ambas incluidas. Sin fechas: el mes en curso. */
 export const listPlatformPayments = (params: { from?: string; to?: string }) =>
   get<PlatformPaymentList>(`/platform/payments${query(params)}`);
+
+export const listFeatures = () => get<{ items: FeatureCatalogItem[] }>("/platform/features");
+
+export const getStoreFeatures = (storeId: string) =>
+  get<StoreFeatures>(`/platform/stores/${encodeURIComponent(storeId)}/features`);

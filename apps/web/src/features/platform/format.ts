@@ -118,6 +118,7 @@ const ACTION: Record<string, string> = {
   "store.unblocked": "Tienda desbloqueada",
   "plan.updated": "Precio de plan",
   "store.plan_changed": "Plan o precio de tienda",
+  "store.feature_changed": "Función de tienda",
 };
 
 export function actionLabel(action: string): string {
@@ -138,6 +139,7 @@ const REASON: Record<string, string> = {
   store_blocked: "Tienda bloqueada",
   store_unblocked: "Tienda desbloqueada",
   plan_changed: "Plan o precio cambiado",
+  feature_changed: "Función cambiada",
 };
 
 /** Historial interno: los motivos fijos con texto; el motivo libre del personal se muestra tal cual. */
@@ -163,11 +165,28 @@ const CHANGE_FIELDS: [string, string][] = [
   ["extra_branch_price", "sucursal extra"],
   ["is_public", "a la venta"],
   ["kept_stores", "tiendas con precio anterior"],
+  ["features", "funciones"],
+  ["enabled", "prendida"],
+  ["origin", "origen"],
+  ["limit", "límite"],
+  ["expires_at", "hasta"],
 ];
+
+export const FEATURE_NAMES: Record<string, string> = {
+  multi_branch: "Multi-sucursal",
+  transfers: "Transferencias",
+  branch_manager_role: "Rol encargado",
+  consolidated_reports: "Reportes consolidados",
+};
 
 const VALUE_TEXT: Record<string, string> = {
   standard: "Estándar",
   multi_branch: "Multi-sucursal",
+  transfers: "Transferencias",
+  branch_manager_role: "Rol encargado",
+  consolidated_reports: "Reportes consolidados",
+  manual: "a mano",
+  plan: "plan",
   trial: "prueba",
   active: "activo",
   past_due: "vencido",
@@ -180,6 +199,7 @@ const VALUE_TEXT: Record<string, string> = {
 function show(value: unknown): string {
   if (value === null || value === undefined || value === "") return "—";
   if (typeof value === "boolean") return value ? "sí" : "no";
+  if (Array.isArray(value)) return value.length ? value.map((v) => FEATURE_NAMES[String(v)] ?? String(v)).join(", ") : "ninguna";
   return asDate(value) ?? VALUE_TEXT[String(value)] ?? String(value);
 }
 
@@ -202,7 +222,10 @@ export function changeSummary(before: Record<string, unknown> | null, after: Rec
     parts.push(from !== null ? `${label} ${from} → ${to}` : `${label} ${to}`);
   }
   if (typeof after.reference === "string") parts.push(String(after.reference));
-  return parts.join(" · ");
+  // Cambios de una función: siempre se nombra cuál, aunque la clave no cambie.
+  const summary = parts.join(" · ");
+  if (typeof after.feature === "string") return `${FEATURE_NAMES[after.feature] ?? after.feature}: ${summary}`;
+  return summary;
 }
 
 /** wa.me con el mensaje escrito. Números de 8 dígitos se toman de Bolivia (+591). */

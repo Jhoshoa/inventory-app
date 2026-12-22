@@ -169,15 +169,18 @@ async def test_exempt_still_works_through_the_same_endpoint(client, world):
 
 
 async def test_owner_history_says_plan_updated_without_the_price(client, world):
-    await client.patch(f"/api/v1/platform/stores/{dependencies.DEV_STORE_ID}/plan", json={"custom_price": "33", "reason": "Secreto"})
+    await client.patch(f"/api/v1/platform/stores/{dependencies.DEV_STORE_ID}/plan", json={"custom_price": "4321.98", "reason": "Secreto"})
 
     async def as_owner():
         return {"id": dependencies.DEV_USER_ID, "email": "dev@local.dev", "store_id": dependencies.DEV_STORE_ID}
 
     app.dependency_overrides[dependencies.get_current_user] = as_owner
     response = await client.get("/api/v1/billing/history")
-    assert response.json()["items"][0]["kind"] == "plan_updated"
-    assert "33" not in response.text and "Secreto" not in response.text
+    item = response.json()["items"][0]
+    assert item["kind"] == "plan_updated"
+    assert item["details"] == {}
+    # Un monto que no puede aparecer en una fecha (antes "33" chocaba con los segundos).
+    assert "4321" not in response.text and "Secreto" not in response.text
 
 
 async def test_support_cannot_change_a_store_plan(client, world):

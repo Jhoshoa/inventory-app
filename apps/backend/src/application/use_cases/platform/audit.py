@@ -27,6 +27,7 @@ class PlatformAction(StrEnum):
     STORE_UNBLOCKED = "store.unblocked"
     PLAN_UPDATED = "plan.updated"
     STORE_PLAN_CHANGED = "store.plan_changed"
+    FEATURE_CHANGED = "store.feature_changed"
 
 
 def _json(value):

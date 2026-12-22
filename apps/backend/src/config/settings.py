@@ -38,6 +38,9 @@ class Settings(BaseSettings):
     # entrando, consulta y paga; solo se bloquean escrituras y lecturas costosas
     # (402). Con false, el comportamiento anterior: sin pago no entra (401).
     READ_ONLY_MODE_ENABLED: bool = False
+    # Interruptor global de Multi-sucursal (plan de sucursales §4.1). Apagado, ninguna
+    # tienda la usa aunque su plan o una fila de store_features la incluya.
+    MULTI_BRANCH_RELEASED: bool = False
     # Exportaciones CSV por tipo y por dia para una tienda en consulta/archivada.
     READ_ONLY_EXPORTS_PER_DAY: int = 1
     # Rango maximo de reportes para una tienda en consulta (los rangos largos cuestan).

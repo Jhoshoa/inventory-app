@@ -1,15 +1,17 @@
 import Link from "next/link";
 import { DataFetchError } from "@/components/ui/DataFetchError";
-import { getPlatformMe, listPlans } from "@/features/platform/api";
+import { getPlatformMe, listFeatures, listPlans } from "@/features/platform/api";
 import { EditPlanButton } from "@/features/platform/components/EditPlanDialog";
 import { Card, PageTitle } from "@/features/platform/components/parts";
-import { longDate, money } from "@/features/platform/format";
+import { FEATURE_NAMES, longDate, money } from "@/features/platform/format";
 
 /** Planes y precios (PLAN §6.6, mockup P6 C). */
 export default async function PlansPage() {
-  const [plans, me] = await Promise.all([listPlans(), getPlatformMe()]);
+  const [plans, me, features] = await Promise.all([listPlans(), getPlatformMe(), listFeatures()]);
   if (!plans.ok) return <DataFetchError resource="los planes" error={plans.error.message} />;
   const canEdit = me.ok && me.data.permissions.includes("platform.plans.manage");
+  const catalog = features.ok ? features.data.items.map((f) => ({ key: f.key, name: f.name })) : [];
+  const nameOf = (key: string) => catalog.find((f) => f.key === key)?.name ?? FEATURE_NAMES[key] ?? key;
 
   return (
     <div className="flex flex-col gap-4">
@@ -34,7 +36,7 @@ export default async function PlansPage() {
                 </h2>
                 {plan.description ? <p className="mt-0.5 text-sm text-text-muted">{plan.description}</p> : null}
               </div>
-              {canEdit ? <EditPlanButton plan={plan} /> : null}
+              {canEdit ? <EditPlanButton plan={plan} catalog={catalog} /> : null}
             </div>
             <p className="mt-3 text-3xl font-extrabold tracking-tight text-text-strong">
               {money(plan.monthly_price)}
@@ -44,6 +46,16 @@ export default async function PlansPage() {
               <p className="text-sm text-text-body">+ {money(plan.extra_branch_price)} por sucursal extra</p>
             ) : null}
             <p className="mt-3 text-sm text-text-body">
+              <span className="font-semibold text-text-strong">Incluye: </span>
+              {plan.features.length ? (
+                <Link href="/plataforma/funciones" className="hover:underline">
+                  {plan.features.map(nameOf).join(", ")}
+                </Link>
+              ) : (
+                "lo de hoy, sin funciones extra"
+              )}
+            </p>
+            <p className="mt-1 text-sm text-text-body">
               <Link href={`/plataforma/tiendas?plan=${plan.code}`} className="font-bold text-brand-700 hover:underline">
                 {plan.stores} {plan.stores === 1 ? "tienda" : "tiendas"}
               </Link>
