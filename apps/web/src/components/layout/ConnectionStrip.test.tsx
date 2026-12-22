@@ -20,6 +20,7 @@ function base(overrides: Partial<ConnectionStatus> = {}): ConnectionStatus {
     isSyncing: false,
     pendingCount: 0,
     conflictCount: 0,
+    heldCount: 0,
     syncNow,
     refreshCounts: vi.fn(),
     ...overrides,
@@ -67,5 +68,21 @@ describe("ConnectionStrip", () => {
     rerender(<ConnectionStrip />);
     expect(screen.getByRole("status")).toHaveTextContent("Sincronizando…");
     expect(screen.queryByRole("button", { name: "Enviar ahora" })).not.toBeInTheDocument();
+  });
+
+  it("held sales: calm notice that they register when the plan is renewed", () => {
+    status = base({ heldCount: 2 });
+    render(<ConnectionStrip />);
+    const strip = screen.getByRole("status");
+    expect(strip).toHaveTextContent("2 ventas en espera");
+    expect(strip).toHaveTextContent("Se registrará cuando se renueve el plan");
+    expect(screen.queryByRole("button")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("sales to review take priority over held sales", () => {
+    status = base({ heldCount: 2, conflictCount: 1 });
+    render(<ConnectionStrip />);
+    expect(screen.getByRole("alert")).toHaveTextContent("1 venta por revisar");
   });
 });

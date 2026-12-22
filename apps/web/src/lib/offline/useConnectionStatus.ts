@@ -12,6 +12,8 @@ export interface ConnectionStatus {
   isSyncing: boolean;
   pendingCount: number;
   conflictCount: number;
+  /** Ventas guardadas en el servidor que se registran al renovar el plan. */
+  heldCount: number;
   lastSyncedAt: string | null;
   syncNow: () => Promise<void>;
   refreshCounts: () => Promise<void>;
@@ -22,6 +24,7 @@ export function useConnectionStatus(): ConnectionStatus {
   const [isSyncing, setIsSyncing] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
   const [conflictCount, setConflictCount] = useState(0);
+  const [heldCount, setHeldCount] = useState(0);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const pendingRef = useRef(0);
   pendingRef.current = pendingCount;
@@ -29,12 +32,14 @@ export function useConnectionStatus(): ConnectionStatus {
   const refreshCounts = useCallback(async () => {
     try {
       const db = getOfflineDb();
-      const [pending, conflicts] = await Promise.all([
+      const [pending, conflicts, held] = await Promise.all([
         db.pendingSales.where("status").anyOf("pending", "syncing").count(),
         db.pendingSales.where("status").anyOf("conflict", "rejected").count(),
+        db.pendingSales.where("status").equals("held").count(),
       ]);
       setPendingCount(pending);
       setConflictCount(conflicts);
+      setHeldCount(held);
     } catch {
       // IndexedDB no disponible (modo privado, navegador incompatible): degradar en silencio.
     }
@@ -89,5 +94,5 @@ export function useConnectionStatus(): ConnectionStatus {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  return { isOnline, isSyncing, pendingCount, conflictCount, lastSyncedAt, syncNow, refreshCounts };
+  return { isOnline, isSyncing, pendingCount, conflictCount, heldCount, lastSyncedAt, syncNow, refreshCounts };
 }
