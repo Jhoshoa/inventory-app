@@ -51,6 +51,12 @@ class UserRepository(IUserRepository):
         )
         return int(result.scalar_one())
 
+    async def list_platform_staff(self) -> list[User]:
+        result = await self._session.execute(
+            select(UserModel).where(UserModel.platform_role.isnot(None), UserModel.is_active.is_(True))
+        )
+        return [self._to_entity(m) for m in result.scalars()]
+
     async def save(self, user: User) -> User:
         model = await self._session.get(UserModel, user.id)
         if model is None:

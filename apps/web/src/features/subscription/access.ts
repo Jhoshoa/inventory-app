@@ -29,6 +29,7 @@ export interface MeAccessPayload {
   access_level?: string | null;
   can_pay?: boolean | null;
   read_only_since?: string | null;
+  platform_role?: string | null;
 }
 
 export function accessFromMe(payload: MeAccessPayload | null | undefined): AccessState {

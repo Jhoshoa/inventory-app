@@ -34,3 +34,6 @@ class NoopEmailSender(IEmailSender):
 
     async def send_billing_notice(self, *, to_email: str, notice: BillingNotice) -> None:
         logger.info("Correo desactivado (EMAIL_ENABLED=false): aviso %s para %s", notice.kind, to_email)
+
+    async def send_payment_request(self, *, to_email: str, store_name: str, requested_by: str) -> None:
+        logger.info("Correo desactivado (EMAIL_ENABLED=false): %s pidio pagar (%s), aviso a %s", store_name, requested_by, to_email)

@@ -10,6 +10,7 @@ from typing import Literal
 from src.application.exceptions import EmailDeliveryError
 from src.application.ports.email_sender import BillingNotice, IEmailSender
 from src.infrastructure.services.email.templates import (
+    payment_request_email,
     BRAND_NAME,
     EmailContent,
     billing_notice_email,
@@ -72,6 +73,17 @@ class SmtpEmailSender(IEmailSender):
         content = billing_notice_email(
             notice,
             pay_url=f"{self._config.site_url}/dashboard/settings/billing",
+            logo_url=self._config.logo_url,
+            site_url=self._config.site_url,
+            brand_name=self._config.from_name or BRAND_NAME,
+        )
+        await self.send(to_email=to_email, content=content)
+
+    async def send_payment_request(self, *, to_email: str, store_name: str, requested_by: str) -> None:
+        content = payment_request_email(
+            store_name=store_name,
+            requested_by=requested_by,
+            panel_url=f"{self._config.site_url}/plataforma/por-cobrar",
             logo_url=self._config.logo_url,
             site_url=self._config.site_url,
             brand_name=self._config.from_name or BRAND_NAME,

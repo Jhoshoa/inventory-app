@@ -19,6 +19,7 @@ class CurrentUserContext:
     role: str
     is_active: bool
     is_platform_admin: bool = False
+    platform_role: str | None = None
     # full | read_only | archived (store_access.AccessLevel).
     access_level: str = "full"
     # Corte de las ventas sin conexion cuando no hay acceso completo.
@@ -85,5 +86,6 @@ class GetCurrentUserContextUseCase:
             role=user.role,
             is_active=user.is_active,
             is_platform_admin=user.is_platform_admin,
+            platform_role=user.platform_role,
             access_level=access_level,
         )

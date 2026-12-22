@@ -1,0 +1,61 @@
+"""Lecturas de Plataforma que cruzan tiendas (PLAN.md §6, §9.4).
+
+Solo datos de cobro y conteos: nunca productos, ventas, clientes ni caja de las
+tiendas.
+"""
+
+from abc import ABC, abstractmethod
+from dataclasses import dataclass, field
+from datetime import datetime
+from decimal import Decimal
+from uuid import UUID
+
+from src.domain.entities.billing_payment import BillingPayment
+from src.domain.entities.store import Store
+
+
+@dataclass
+class StoreOwner:
+    full_name: str | None
+    email: str
+
+
+@dataclass
+class PlatformStoreRow:
+    store: Store
+    created_at: datetime | None
+    owners: list[StoreOwner] = field(default_factory=list)
+    last_payment: BillingPayment | None = None
+    open_request_at: datetime | None = None
+    last_sale_at: datetime | None = None
+    users: int = 0
+
+
+@dataclass
+class StoreHealth:
+    products: int
+    sales_30d: int
+    users: int
+    last_sale_at: datetime | None
+
+
+@dataclass
+class PaymentTotals:
+    count: int
+    amount: Decimal
+
+
+class IPlatformQueries(ABC):
+    @abstractmethod
+    async def store_rows(self, store_id: UUID | None = None) -> list[PlatformStoreRow]:
+        """Todas las tiendas (o una) con duenos, ultimo pago y actividad."""
+
+    @abstractmethod
+    async def store_health(self, store_id: UUID) -> StoreHealth: ...
+
+    @abstractmethod
+    async def held_sales(self, store_id: UUID) -> int:
+        """Ventas sin conexion en espera, que se aplican al registrar el pago."""
+
+    @abstractmethod
+    async def payments_between(self, start: datetime, end: datetime) -> PaymentTotals: ...

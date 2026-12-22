@@ -10,6 +10,7 @@ import { formatCurrency } from "@/lib/format/currency";
 import { formatTimeShort } from "@/lib/format/datetime";
 import { canOpenCloseStore } from "@/lib/auth/permissions";
 import { planLine } from "./plan";
+import { SpaceSwitcherButton } from "./SpaceSwitcher";
 import { isNavItemActive, usesNarrowSidebar, visibleNavItems, type NavItem } from "./navigation";
 import type { ShellStatus } from "./shellStatus";
 
@@ -35,13 +36,21 @@ export function AppSidebar({ session, status }: { session: Session; status: Shel
           narrow ? "" : "lg:flex"
         }`}
       >
-        <div className="flex items-center gap-2.5 px-1.5">
-          <BrandMark size={30} />
-          <div className="min-w-0">
-            <p className="truncate text-sm font-extrabold text-text-strong">{session.storeName}</p>
-            {planLine(session) ? <p className="truncate text-xs text-text-muted">{planLine(session)}</p> : null}
+        {status.platform ? (
+          <SpaceSwitcherButton
+            storeName={session.storeName}
+            storeRoleText={session.role === "owner" ? "Dueño" : "Cajero"}
+            platform={status.platform}
+            current="store"
+            className="rounded-[10px] px-1.5 py-1 hover:bg-app-surface-muted"
+          >
+            <StoreBlock session={session} />
+          </SpaceSwitcherButton>
+        ) : (
+          <div className="px-1.5">
+            <StoreBlock session={session} />
           </div>
-        </div>
+        )}
         <Link
           href="/dashboard/pos"
           className="inline-flex h-11 items-center justify-center gap-2 rounded-control bg-brand-700 px-4 text-sm font-bold text-text-inverse hover:bg-brand-800"
@@ -131,6 +140,18 @@ export function AppSidebar({ session, status }: { session: Session; status: Shel
         })}
       </nav>
     </>
+  );
+}
+
+function StoreBlock({ session }: { session: Session }) {
+  return (
+    <span className="flex min-w-0 flex-1 items-center gap-2.5">
+      <BrandMark size={30} />
+      <span className="min-w-0">
+        <span className="block truncate text-sm font-extrabold text-text-strong">{session.storeName}</span>
+        {planLine(session) ? <span className="block truncate text-xs text-text-muted">{planLine(session)}</span> : null}
+      </span>
+    </span>
   );
 }
 

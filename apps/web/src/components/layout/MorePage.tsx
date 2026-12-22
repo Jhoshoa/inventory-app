@@ -7,6 +7,7 @@ import { formatCurrency } from "@/lib/format/currency";
 import { formatTimeShort } from "@/lib/format/datetime";
 import { planLine } from "./plan";
 import { moreNavItems, type NavKey } from "./navigation";
+import { PLATFORM_ROLE_TEXT, SpaceSwitcherButton } from "./SpaceSwitcher";
 import type { ShellStatus } from "./shellStatus";
 
 const hints: Record<NavKey, { owner: string; cashier: string }> = {
@@ -30,6 +31,23 @@ export function MorePage({ session, status }: { session: Session; status: ShellS
   return (
     <div className="flex flex-col gap-4">
       <h1 className="text-2xl font-extrabold tracking-tight text-text-strong">Más</h1>
+
+      {status.platform ? (
+        <SpaceSwitcherButton
+          storeName={session.storeName}
+          storeRoleText={owner ? "Dueño" : "Cajero"}
+          platform={status.platform}
+          current="store"
+          className="w-full rounded-card border border-app-border bg-app-surface p-4 hover:bg-app-surface-muted"
+        >
+          <span className="min-w-0 flex-1">
+            <span className="block text-base font-bold text-text-strong">Cambiar de espacio</span>
+            <span className="block text-[13px] text-text-muted">
+              {session.storeName} · Panel de plataforma ({PLATFORM_ROLE_TEXT[status.platform.role] ?? status.platform.role})
+            </span>
+          </span>
+        </SpaceSwitcherButton>
+      ) : null}
 
       <Link
         href="/dashboard/caja"

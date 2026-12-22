@@ -220,3 +220,9 @@ async def test_billing_role_cannot_use_admin_only_actions_but_can_edit_billing(c
         json={"billing_nit": "4512398", "reason": "datos de factura"},
     )
     assert response.status_code == 200, response.text
+
+
+async def test_auth_me_tells_the_web_the_platform_role(client, db_session):
+    assert (await client.get("/api/v1/auth/me")).json()["platform_role"] is None
+    await _staff(db_session, "billing")
+    assert (await client.get("/api/v1/auth/me")).json()["platform_role"] == "billing"

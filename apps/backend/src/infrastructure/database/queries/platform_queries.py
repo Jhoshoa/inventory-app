@@ -1,0 +1,144 @@
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from uuid import UUID
+
+from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from src.application.ports.platform_queries import (
+    IPlatformQueries,
+    PaymentTotals,
+    PlatformStoreRow,
+    StoreHealth,
+    StoreOwner,
+)
+from src.infrastructure.database.models import (
+    BillingPaymentModel,
+    HeldSyncChangeModel,
+    PaymentRequestModel,
+    ProductModel,
+    SaleModel,
+    StoreModel,
+    UserModel,
+)
+from src.infrastructure.database.repositories.billing_payment_repository import BillingPaymentRepository
+from src.infrastructure.database.repositories.store_repository import StoreRepository
+
+
+def _aware(value):
+    return value.replace(tzinfo=UTC) if value is not None and value.tzinfo is None else value
+
+
+def _naive(value: datetime) -> datetime:
+    return value.astimezone(UTC).replace(tzinfo=None) if value.tzinfo else value
+
+
+class PlatformQueries(IPlatformQueries):
+    """Pocas consultas agrupadas para toda la lista (no una por tienda)."""
+
+    def __init__(self, session: AsyncSession):
+        self._session = session
+
+    async def store_rows(self, store_id: UUID | None = None) -> list[PlatformStoreRow]:
+        stores_q = select(StoreModel)
+        if store_id is not None:
+            stores_q = stores_q.where(StoreModel.id == store_id)
+        stores = list((await self._session.execute(stores_q)).scalars())
+        if not stores:
+            return []
+        ids = [s.id for s in stores]
+
+        owners: dict[UUID, list[StoreOwner]] = {}
+        users: dict[UUID, int] = {}
+        for user in (
+            await self._session.execute(
+                select(UserModel).where(UserModel.store_id.in_(ids), UserModel.is_active.is_(True))
+            )
+        ).scalars():
+            users[user.store_id] = users.get(user.store_id, 0) + 1
+            if user.role == "owner":
+                owners.setdefault(user.store_id, []).append(StoreOwner(user.full_name, user.email))
+
+        last_payment = {}
+        payments = (
+            await self._session.execute(
+                select(BillingPaymentModel)
+                .where(BillingPaymentModel.store_id.in_(ids), BillingPaymentModel.status == "confirmed")
+                .order_by(BillingPaymentModel.created_at.desc())
+            )
+        ).scalars()
+        for payment in payments:
+            last_payment.setdefault(payment.store_id, BillingPaymentRepository._to_entity(payment))
+
+        open_requests = dict(
+            (
+                await self._session.execute(
+                    select(PaymentRequestModel.store_id, PaymentRequestModel.requested_at).where(
+                        PaymentRequestModel.store_id.in_(ids), PaymentRequestModel.status == "open"
+                    )
+                )
+            ).all()
+        )
+        last_sales = dict(
+            (
+                await self._session.execute(
+                    select(SaleModel.store_id, func.max(SaleModel.created_at))
+                    .where(SaleModel.store_id.in_(ids), SaleModel.deleted_at.is_(None))
+                    .group_by(SaleModel.store_id)
+                )
+            ).all()
+        )
+        return [
+            PlatformStoreRow(
+                store=StoreRepository._to_entity(model),
+                created_at=_aware(model.created_at),
+                owners=owners.get(model.id, []),
+                last_payment=last_payment.get(model.id),
+                open_request_at=_aware(open_requests.get(model.id)),
+                last_sale_at=_aware(last_sales.get(model.id)),
+                users=users.get(model.id, 0),
+            )
+            for model in stores
+        ]
+
+    async def store_health(self, store_id: UUID) -> StoreHealth:
+        since = _naive(datetime.now(UTC) - timedelta(days=30))
+        products = await self._session.scalar(
+            select(func.count()).select_from(ProductModel).where(
+                ProductModel.store_id == store_id, ProductModel.deleted_at.is_(None)
+            )
+        )
+        sales = await self._session.scalar(
+            select(func.count()).select_from(SaleModel).where(
+                SaleModel.store_id == store_id, SaleModel.deleted_at.is_(None), SaleModel.created_at >= since
+            )
+        )
+        last_sale = await self._session.scalar(
+            select(func.max(SaleModel.created_at)).where(SaleModel.store_id == store_id, SaleModel.deleted_at.is_(None))
+        )
+        users = await self._session.scalar(
+            select(func.count()).select_from(UserModel).where(
+                UserModel.store_id == store_id, UserModel.is_active.is_(True)
+            )
+        )
+        return StoreHealth(int(products or 0), int(sales or 0), int(users or 0), _aware(last_sale))
+
+    async def held_sales(self, store_id: UUID) -> int:
+        count = await self._session.scalar(
+            select(func.count()).select_from(HeldSyncChangeModel).where(
+                HeldSyncChangeModel.store_id == store_id, HeldSyncChangeModel.status == "held"
+            )
+        )
+        return int(count or 0)
+
+    async def payments_between(self, start: datetime, end: datetime) -> PaymentTotals:
+        row = (
+            await self._session.execute(
+                select(func.count(), func.coalesce(func.sum(BillingPaymentModel.amount), 0)).where(
+                    BillingPaymentModel.status == "confirmed",
+                    BillingPaymentModel.paid_at >= _naive(start),
+                    BillingPaymentModel.paid_at < _naive(end),
+                )
+            )
+        ).one()
+        return PaymentTotals(int(row[0]), Decimal(str(row[1])).quantize(Decimal("0.01")))

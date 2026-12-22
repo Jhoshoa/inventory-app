@@ -110,5 +110,7 @@ class CurrentUserDTO(BaseModel):
     access_level: str = "full"
     can_pay: bool = False
     read_only_since: datetime | None = None
+    # Rol en la plataforma (admin | billing | support): la web muestra "Panel de plataforma".
+    platform_role: str | None = None
 
     model_config = {"from_attributes": True}

@@ -1,0 +1,51 @@
+import { apiRequest, type ApiResult } from "@/lib/api/client";
+import { getAuthToken } from "@/lib/auth/session";
+import type {
+  PaymentRequestItem,
+  PlatformAuditEntry,
+  PlatformMe,
+  PlatformOverview,
+  PlatformStoreDetail,
+  PlatformStoreList,
+  StoreHistoryItem,
+  StorePayment,
+} from "./types";
+
+// Lecturas del panel desde el servidor (páginas de /plataforma). Las acciones
+// van desde el navegador por el proxy /api/platform/* (actions.ts).
+
+async function get<T>(path: string): Promise<ApiResult<T>> {
+  const token = await getAuthToken();
+  return apiRequest<T>(path, { method: "GET", token: token ?? undefined });
+}
+
+function query(params: Record<string, string | number | boolean | null | undefined>) {
+  const search = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value !== undefined && value !== null && value !== "" && value !== false) search.set(key, String(value));
+  }
+  const text = search.toString();
+  return text ? `?${text}` : "";
+}
+
+export const getPlatformMe = () => get<PlatformMe>("/platform/me");
+export const getPlatformOverview = () => get<PlatformOverview>("/platform/overview");
+
+export function listPlatformStores(params: { q?: string; state?: string; requested?: boolean; limit?: number; offset?: number }) {
+  return get<PlatformStoreList>(`/platform/stores${query(params)}`);
+}
+
+export const getPlatformStore = (id: string) => get<PlatformStoreDetail>(`/platform/stores/${encodeURIComponent(id)}`);
+
+export const listStorePayments = (id: string) =>
+  get<{ items: StorePayment[] }>(`/platform/stores/${encodeURIComponent(id)}/payments`);
+
+export const getStoreHistory = (id: string) =>
+  get<{ items: StoreHistoryItem[] }>(`/platform/stores/${encodeURIComponent(id)}/history`);
+
+export const listPaymentRequests = (status: "open" | "paid" | "dismissed" = "open") =>
+  get<{ items: PaymentRequestItem[] }>(`/platform/payment-requests${query({ status })}`);
+
+export function getPlatformAudit(params: { store_id?: string; action?: string; limit?: number; offset?: number }) {
+  return get<{ items: PlatformAuditEntry[] }>(`/platform/audit${query(params)}`);
+}

@@ -655,4 +655,5 @@ async def me(
         access_level=user.access_level,
         can_pay=user.role == "owner",
         read_only_since=user.read_only_since,
+        platform_role=user.platform_role,
     )

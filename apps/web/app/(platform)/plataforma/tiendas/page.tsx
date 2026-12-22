@@ -1,0 +1,131 @@
+import Link from "next/link";
+import { ChevronRight } from "lucide-react";
+import { DataFetchError } from "@/components/ui/DataFetchError";
+import { Pagination } from "@/components/ui/Pagination";
+import { listPlatformStores } from "@/features/platform/api";
+import { StoreFilters } from "@/features/platform/components/StoreFilters";
+import { PageTitle, StateBadge, storeHref } from "@/features/platform/components/parts";
+import { ago, money, shortDate } from "@/features/platform/format";
+import type { PlatformStoreItem } from "@/features/platform/types";
+
+const LIMIT = 50;
+const STATES = new Set(["blocked", "archived", "exempt", "read_only", "grace", "trial", "due_soon", "active"]);
+
+function one(value: string | string[] | undefined) {
+  return Array.isArray(value) ? value[0] : value;
+}
+
+/** Tiendas (PLAN §6.2, mockup P3): tabla en PC, tarjetas en el celular. */
+export default async function PlatformStoresPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const raw = await searchParams;
+  const q = one(raw.q)?.slice(0, 100) ?? "";
+  const stateParam = one(raw.state) ?? "";
+  const state = STATES.has(stateParam) ? stateParam : undefined;
+  const requested = one(raw.requested) === "true";
+  const offset = Math.max(Number(one(raw.offset)) || 0, 0);
+
+  const result = await listPlatformStores({ q, state, requested, limit: LIMIT, offset });
+  if (!result.ok) return <DataFetchError resource="las tiendas" error={result.error.message} />;
+  const { items, total, counts } = result.data;
+
+  const search = new URLSearchParams();
+  if (q) search.set("q", q);
+  if (state) search.set("state", state);
+  if (requested) search.set("requested", "true");
+
+  return (
+    <div className="flex flex-col gap-4">
+      <PageTitle title="Tiendas" description={`${total} ${total === 1 ? "tienda" : "tiendas"}`} />
+      <StoreFilters counts={counts} />
+
+      {items.length === 0 ? (
+        <p className="rounded-card border border-app-border bg-app-surface p-6 text-center text-sm text-text-muted">
+          Ninguna tienda con esa búsqueda.
+        </p>
+      ) : (
+        <>
+          <ul className="flex flex-col gap-2 md:hidden">
+            {items.map((store) => (
+              <li key={store.id}>
+                <StoreCard store={store} />
+              </li>
+            ))}
+          </ul>
+
+          <div className="hidden overflow-x-auto rounded-card border border-app-border bg-app-surface md:block">
+            <table className="w-full text-sm">
+              <thead className="border-b border-app-border bg-app-surface-muted text-left text-xs font-semibold uppercase tracking-wide text-text-muted">
+                <tr>
+                  <th className="px-4 py-3">Negocio</th>
+                  <th className="px-4 py-3">Dueño</th>
+                  <th className="px-4 py-3">Precio</th>
+                  <th className="px-4 py-3">Estado</th>
+                  <th className="px-4 py-3">Último pago</th>
+                  <th className="px-4 py-3">Última venta</th>
+                </tr>
+              </thead>
+              <tbody>
+                {items.map((store) => (
+                  <tr key={store.id} className="border-t border-[#F2F4F7] first:border-t-0 hover:bg-app-surface-muted">
+                    <td className="px-4 py-3">
+                      <Link href={storeHref(store)} className="font-bold text-text-strong hover:text-brand-700 hover:underline">
+                        {store.name}
+                      </Link>
+                      {store.open_request_at ? (
+                        <span className="ml-2 rounded-full bg-status-dangerBg px-2 py-0.5 text-[11px] font-bold text-status-danger">
+                          Pidió pagar
+                        </span>
+                      ) : null}
+                    </td>
+                    <td className="max-w-[220px] px-4 py-3">
+                      <span className="block truncate text-text-body">{store.owner_name ?? "—"}</span>
+                      <span className="block truncate text-xs text-text-muted">{store.owner_email ?? ""}</span>
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-text-body">
+                      {store.billing_exempt ? "Sin cobro" : store.monthly_amount ? `${money(store.monthly_amount)}/mes` : "—"}
+                    </td>
+                    <td className="px-4 py-3">
+                      <StateBadge store={store} />
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-text-body">
+                      {store.last_payment ? `${shortDate(store.last_payment.paid_at)} · ${money(store.last_payment.amount)}` : "—"}
+                    </td>
+                    <td className="whitespace-nowrap px-4 py-3 text-text-muted">{ago(store.last_sale_at)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {total > LIMIT ? <Pagination basePath="/plataforma/tiendas" searchParams={search} total={total} limit={LIMIT} offset={offset} /> : null}
+        </>
+      )}
+    </div>
+  );
+}
+
+function StoreCard({ store }: { store: PlatformStoreItem }) {
+  return (
+    <Link
+      href={storeHref(store)}
+      className="flex min-h-[64px] items-center gap-3 rounded-[14px] border border-app-border bg-app-surface p-3 hover:bg-app-surface-muted"
+    >
+      <span className="min-w-0 flex-1">
+        <span className="flex items-center gap-2">
+          <span className="truncate text-[15px] font-bold text-text-strong">{store.name}</span>
+          {store.open_request_at ? <span className="h-2 w-2 shrink-0 rounded-full bg-status-danger" aria-label="Pidió pagar" /> : null}
+        </span>
+        <span className="mt-1 flex flex-wrap items-center gap-2">
+          <StateBadge store={store} />
+          <span className="truncate text-xs text-text-muted">
+            {store.billing_exempt ? "" : store.monthly_amount ? `${money(store.monthly_amount)}/mes` : ""}
+          </span>
+        </span>
+      </span>
+      <ChevronRight className="h-[18px] w-[18px] shrink-0 text-text-disabled" aria-hidden="true" />
+    </Link>
+  );
+}

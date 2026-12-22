@@ -72,6 +72,8 @@ from src.infrastructure.database.repositories.storefront_request_repository impo
 from src.infrastructure.database.repositories.store_location_repository import (
     StoreLocationRepository,
 )
+from src.infrastructure.database.queries.platform_queries import PlatformQueries
+from src.infrastructure.database.repositories.payment_request_repository import PaymentRequestRepository
 from src.infrastructure.database.repositories.platform_audit_log_repository import PlatformAuditLogRepository
 from src.infrastructure.database.repositories.store_repository import StoreRepository
 from src.infrastructure.database.repositories.sync_repository import SyncRepository
@@ -242,6 +244,16 @@ def get_billing_notifier(
     session: AsyncSession = Depends(get_db_session, scope="function"),
 ) -> BillingNotifier:
     return BillingNotifier(UserRepository(session), BillingNotificationRepository(session), build_email_sender())
+
+
+def get_platform_queries(session: AsyncSession = Depends(get_db_session, scope="function")) -> PlatformQueries:
+    return PlatformQueries(session)
+
+
+def get_payment_request_repo(
+    session: AsyncSession = Depends(get_db_session, scope="function"),
+) -> PaymentRequestRepository:
+    return PaymentRequestRepository(session)
 
 
 def get_platform_audit_log_repo(

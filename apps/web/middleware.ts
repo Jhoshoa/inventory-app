@@ -6,6 +6,6 @@ export function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/dashboard/:path*", "/api/:path*"],
+  matcher: ["/dashboard/:path*", "/plataforma/:path*", "/api/:path*"],
   runtime: "nodejs",
 };

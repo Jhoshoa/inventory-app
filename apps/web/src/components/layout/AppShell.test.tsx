@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FULL_ACCESS } from "@/features/subscription/access";
 import type { Session } from "@/lib/auth/session";
@@ -36,8 +36,11 @@ const status: ShellStatus = {
   cash: { isOpen: true, openedAt: "2026-11-11T12:02:00Z", expectedCash: "862.00" },
 };
 
-function nav(name: "sidebar" | "rail" | "tabs") {
-  const element = document.querySelector<HTMLElement>(`[data-nav="${name}"]`);
+function nav(name: "sidebar" | "rail" | "tabs" | "sidebar-block") {
+  const element =
+    name === "sidebar-block"
+      ? document.querySelector<HTMLElement>('aside[aria-label="Menú"]')
+      : document.querySelector<HTMLElement>(`[data-nav="${name}"]`);
   if (!element) throw new Error(`nav ${name} not rendered`);
   return within(element);
 }
@@ -123,6 +126,20 @@ describe("AppShell", () => {
 
     expect(screen.queryByText("Caja abierta")).not.toBeInTheDocument();
     expect(nav("tabs").getByRole("link", { name: "Más" })).toBeInTheDocument();
+  });
+
+  it("only platform staff get the space switcher, with the platform panel in it", () => {
+    renderShell();
+    expect(screen.queryByRole("button", { name: /Mi tienda/ })).not.toBeInTheDocument();
+    cleanup();
+
+    renderShell(ownerSession, { ...status, platform: { role: "admin", openRequests: 3 } });
+    fireEvent.click(nav("sidebar-block").getByRole("button", { name: /Mi tienda/ }));
+
+    const sheet = screen.getByRole("dialog", { name: "Cambiar de espacio" });
+    expect(within(sheet).getByText("Mis negocios")).toBeInTheDocument();
+    expect(within(sheet).getByRole("link", { name: /Panel de plataforma/ })).toHaveAttribute("href", "/plataforma");
+    expect(within(sheet).getByText("Administrador · 3 por cobrar")).toBeInTheDocument();
   });
 
   it("goes to Vender with F2", () => {

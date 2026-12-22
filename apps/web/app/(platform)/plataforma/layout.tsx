@@ -1,0 +1,37 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { PlatformShell } from "@/features/platform/components/PlatformShell";
+import { getPlatformMe, listPaymentRequests } from "@/features/platform/api";
+import { requireSession } from "@/lib/auth/session";
+import { inter } from "@/lib/fonts";
+
+export const dynamic = "force-dynamic";
+
+export const metadata: Metadata = {
+  title: "Plataforma",
+  robots: { index: false, follow: false },
+};
+
+/**
+ * Plataforma no mira el plan de la tienda propia (PLAN §4): solo la sesión y el rol.
+ * Quien no tiene rol ve "no existe" (no se anuncia que hay un panel).
+ */
+export default async function PlatformLayout({ children }: { children: React.ReactNode }) {
+  const session = await requireSession();
+  const me = await getPlatformMe();
+  if (!me.ok) notFound();
+  const requests = await listPaymentRequests("open").catch(() => null);
+
+  return (
+    <div className={inter.variable}>
+      <PlatformShell
+        me={me.data}
+        storeName={session.storeName}
+        storeRoleText={session.role === "owner" ? "Dueño" : "Cajero"}
+        openRequests={requests?.ok ? requests.data.items.length : null}
+      >
+        {children}
+      </PlatformShell>
+    </div>
+  );
+}

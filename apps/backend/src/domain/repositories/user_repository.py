@@ -24,6 +24,10 @@ class IUserRepository(ABC):
     async def list_active_by_store(self, store_id: UUID) -> list[User]: ...
 
     @abstractmethod
+    async def list_platform_staff(self) -> list[User]:
+        """Personas activas con rol de plataforma."""
+
+    @abstractmethod
     async def save(self, user: User) -> User: ...
 
     @abstractmethod

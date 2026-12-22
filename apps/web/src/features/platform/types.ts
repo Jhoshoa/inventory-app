@@ -1,0 +1,151 @@
+// Respuestas de /api/v1/platform/* (backend: presentation/api/v1/platform.py).
+
+export type PlatformStoreState =
+  | "blocked"
+  | "archived"
+  | "exempt"
+  | "read_only"
+  | "grace"
+  | "trial"
+  | "due_soon"
+  | "active";
+
+export type PlatformPermission =
+  | "platform.stores.read"
+  | "platform.audit.read"
+  | "platform.payments.record"
+  | "platform.payments.void"
+  | "platform.grace.extend"
+  | "platform.grace.extend_short"
+  | "platform.billing.manage"
+  | "platform.features.manage"
+  | "platform.stores.block"
+  | "platform.plans.manage"
+  | "platform.team.manage";
+
+export interface PlatformMe {
+  id: string;
+  email: string;
+  full_name: string | null;
+  role: "admin" | "billing" | "support";
+  permissions: PlatformPermission[];
+}
+
+export interface LastPayment {
+  paid_at: string;
+  amount: string;
+  months: number;
+  method: string | null;
+}
+
+export interface PlatformStoreItem {
+  id: string;
+  name: string;
+  state: PlatformStoreState;
+  subscription_status: string;
+  access_level: string;
+  next_billing_date: string | null;
+  trial_expires_at: string | null;
+  grace_ends_at: string | null;
+  billing_exempt: boolean;
+  monthly_amount: string | null;
+  owner_name: string | null;
+  owner_email: string | null;
+  phone: string | null;
+  last_payment: LastPayment | null;
+  open_request_at: string | null;
+  last_sale_at: string | null;
+  users: number;
+  created_at: string | null;
+}
+
+export interface PlatformStoreList {
+  items: PlatformStoreItem[];
+  total: number;
+  counts: Record<string, number>;
+}
+
+export interface PlatformStoreDetail extends PlatformStoreItem {
+  owners: { full_name: string | null; email: string }[];
+  billing_email: string | null;
+  billing_nit: string | null;
+  billing_razon_social: string | null;
+  billing_exempt_reason: string | null;
+  read_only_since: string | null;
+  archive_at: string | null;
+  held_sales: number;
+  health: { products: number; sales_30d: number; users: number; last_sale_at: string | null };
+}
+
+export interface StorePayment {
+  id: string;
+  reference: string;
+  amount: string;
+  currency: string;
+  months: number;
+  paid_at: string;
+  method: string | null;
+  status: "confirmed" | "voided";
+  recorded_by_email: string;
+  internal_note: string | null;
+  voided_at: string | null;
+  voided_by_email: string | null;
+  void_reason: string | null;
+  can_void: boolean;
+}
+
+export interface StoreHistoryItem {
+  id: string;
+  created_at: string | null;
+  reason: string;
+  changed_by_email: string;
+  old_values: Record<string, unknown>;
+  new_values: Record<string, unknown>;
+}
+
+export interface PaymentRequestItem {
+  id: string;
+  store_id: string;
+  store_name: string;
+  requested_by_email: string;
+  requested_at: string;
+  status: "open" | "paid" | "dismissed";
+  subscription_status: string;
+  access_level: string;
+  next_billing_date: string | null;
+  suggested_monthly_amount: string | null;
+  note: string | null;
+}
+
+export interface PaymentPreview {
+  next_billing_date: string;
+  held_sales: number;
+  suggested_amount: string | null;
+  currently: PlatformStoreState;
+}
+
+export interface PlatformOverview {
+  counts: Record<string, number>;
+  open_requests: number;
+  oldest_request_at: string | null;
+  due_soon: { id: string; name: string; date: string | null }[];
+  archiving_soon: { id: string; name: string; date: string | null }[];
+  expected_monthly: string;
+  paying_stores: number;
+  collected_month: string;
+  collected_month_count: number;
+  trials_ended_30d: number;
+  trials_converted_30d: number;
+  recent: { created_at: string; actor_email: string; action: string; store_id: string | null; store_name: string | null }[];
+}
+
+export interface PlatformAuditEntry {
+  id: string;
+  created_at: string;
+  actor_email: string;
+  action: string;
+  store_id: string | null;
+  before: Record<string, unknown> | null;
+  after: Record<string, unknown> | null;
+  reason: string | null;
+}
