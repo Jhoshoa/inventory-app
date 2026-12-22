@@ -362,6 +362,9 @@ async def test_close_reports_do_not_leak_other_store_data(client, db_session):
             is_active=True,
         )
     )
+    # Sin relationship() SQLAlchemy no ordena los INSERT por clave foranea:
+    # en Postgres la jornada podia insertarse antes que su tienda.
+    await db_session.flush()
     db_session.add(
         StoreBusinessDayModel(
             id=other_business_day_id,
