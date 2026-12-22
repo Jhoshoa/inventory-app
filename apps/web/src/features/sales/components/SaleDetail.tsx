@@ -13,6 +13,7 @@ import type { ReceiptStoreInfo } from "./SaleReceipt";
 import { SaleStatusBadge } from "./SaleStatusBadge";
 import { SaleFacts, SaleLines, SaleTotals, SaleVoidedNote, saleSubtitle } from "./SaleSummary";
 import { VoidSaleDialog } from "./VoidSaleDialog";
+import { WriteAction } from "@/features/subscription/components/WriteAction";
 
 /**
  * Página de la venta (tablero P06 · Detalle): en el celular la abre la lista y lleva
@@ -91,9 +92,11 @@ export function SaleDetail({
           </Button>
         </div>
         {canVoid ? (
-          <Button variant="secondary" className="!text-status-danger sm:ml-auto" onClick={() => setVoidOpen(true)}>
-            Anular venta
-          </Button>
+          <WriteAction action="Anular venta" className="sm:ml-auto">
+            <Button variant="secondary" className="!text-status-danger" onClick={() => setVoidOpen(true)}>
+              Anular venta
+            </Button>
+          </WriteAction>
         ) : null}
       </div>
 

@@ -1,4 +1,6 @@
 import type { Session } from "@/lib/auth/session";
+import { AccessProvider } from "@/features/subscription/components/AccessProvider";
+import { SubscriptionBanner } from "@/features/subscription/components/SubscriptionBanner";
 import { TrialBanner } from "@/features/trial/components/TrialBanner";
 import { AppSidebar } from "./AppSidebar";
 import { ConnectionStrip } from "./ConnectionStrip";
@@ -17,22 +19,29 @@ export function AppShell({
   session: Session;
   status?: ShellStatus;
 }) {
+  const restricted = status.access.level !== "full";
   return (
     <div className="theme-app min-h-screen font-app">
-      <ShortcutKeys />
-      <AppSidebar session={session} status={status} />
-      <ShellFrame>
-        <div className="print-hidden mx-auto flex w-full max-w-7xl flex-col gap-2 px-4 pt-3 empty:hidden sm:px-6 lg:px-8">
-          <ConnectionStrip />
-          <TrialBanner
-            subscriptionStatus={session.subscriptionStatus}
-            daysUntilTrialEnds={session.daysUntilTrialEnds}
-            graceDaysRemaining={null}
-          />
-        </div>
-        <PageContainer>{children}</PageContainer>
-      </ShellFrame>
-      <MobileTabBar pendingOrders={status.pendingOrders} />
+      <AccessProvider initial={status.access} userId={session.userId}>
+        <ShortcutKeys />
+        <AppSidebar session={session} status={status} />
+        <ShellFrame>
+          <div className="print-hidden mx-auto flex w-full max-w-7xl flex-col gap-2 px-4 pt-3 empty:hidden sm:px-6 lg:px-8">
+            <ConnectionStrip />
+            <SubscriptionBanner />
+            {/* En consulta manda la franja nueva; la de prueba/gracia queda para avisar antes. */}
+            {restricted ? null : (
+              <TrialBanner
+                subscriptionStatus={session.subscriptionStatus}
+                daysUntilTrialEnds={session.daysUntilTrialEnds}
+                graceDaysRemaining={null}
+              />
+            )}
+          </div>
+          <PageContainer>{children}</PageContainer>
+        </ShellFrame>
+        <MobileTabBar pendingOrders={status.pendingOrders} />
+      </AccessProvider>
     </div>
   );
 }

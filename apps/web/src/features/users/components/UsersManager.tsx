@@ -24,6 +24,7 @@ import {
 } from "../list";
 import type { UserInvitationResponse, UserResponse } from "../types";
 import { InviteSheet } from "./InviteSheet";
+import { WriteAction } from "@/features/subscription/components/WriteAction";
 
 type Pending =
   | { kind: "role"; user: UserResponse; role: "owner" | "cashier" }
@@ -96,10 +97,12 @@ export function UsersManager({
   return (
     <div className="flex flex-col gap-4">
       <div className="flex justify-end max-sm:order-last">
-        <Button onClick={() => setInviteOpen(true)} className="max-sm:w-full">
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          Invitar persona
-        </Button>
+        <WriteAction action="Invitar personas" className="max-sm:w-full [&>button]:max-sm:w-full">
+          <Button onClick={() => setInviteOpen(true)} className="max-sm:w-full">
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Invitar persona
+          </Button>
+        </WriteAction>
       </div>
 
       {devLink ? (

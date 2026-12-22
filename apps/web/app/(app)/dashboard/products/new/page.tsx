@@ -9,6 +9,7 @@ import { getStore } from "@/features/settings/api";
 import { listStoreLocations } from "@/features/store-locations/api";
 import { canManageProducts } from "@/lib/auth/permissions";
 import { requireSession } from "@/lib/auth/session";
+import { RequireWriteAccess } from "@/features/subscription/components/ReadOnlyScreen";
 
 export const metadata: Metadata = { title: "Nuevo producto" };
 
@@ -39,13 +40,15 @@ export default async function NewProductPage({
   ]);
 
   return (
-    <ProductForm
-      mode="create"
-      categories={categories.ok ? categories.data.items : []}
-      storeLocations={locations.ok ? locations.data.items : []}
-      policy={store ? discountPolicyFromStore(store) : null}
-      defaultAlertDays={store?.default_alert_days ?? DEFAULT_ALERT_DAYS}
-      duplicateOf={source?.ok ? source.data : null}
-    />
+    <RequireWriteAccess verb="crear productos">
+      <ProductForm
+        mode="create"
+        categories={categories.ok ? categories.data.items : []}
+        storeLocations={locations.ok ? locations.data.items : []}
+        policy={store ? discountPolicyFromStore(store) : null}
+        defaultAlertDays={store?.default_alert_days ?? DEFAULT_ALERT_DAYS}
+        duplicateOf={source?.ok ? source.data : null}
+      />
+    </RequireWriteAccess>
   );
 }
