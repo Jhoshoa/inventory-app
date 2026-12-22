@@ -64,12 +64,13 @@ class CheckoutResponse(BaseModel):
 
 
 class BillingHistoryEntryResponse(BaseModel):
+    """Una linea del historial del dueno: sin motivos libres ni correos del personal."""
+
     id: UUID
-    reason: str
-    changed_by_email: str
-    old_values: dict = Field(default_factory=dict)
-    new_values: dict = Field(default_factory=dict)
+    kind: str
+    actor: Literal["store", "team", "system"]
     created_at: datetime
+    details: dict = Field(default_factory=dict)
 
     model_config = {"from_attributes": True}
 

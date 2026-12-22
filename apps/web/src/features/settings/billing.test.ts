@@ -50,12 +50,25 @@ describe("Plan y pagos", () => {
     });
   });
 
-  it("writes each history line", () => {
-    expect(
-      historyLine({ id: "1", reason: "trial_expired", changed_by_email: "system@scheduler", old_values: {}, new_values: {}, created_at: "2026-11-01T12:00:00Z" }),
-    ).toEqual({ date: "01/11", reason: "Terminó la prueba", who: "Sistema" });
-    expect(
-      historyLine({ id: "2", reason: "payment_requested", changed_by_email: "rosa@x.com", old_values: {}, new_values: {}, created_at: "2026-11-05T12:00:00Z" }),
-    ).toEqual({ date: "05/11", reason: "Pediste pagar por WhatsApp", who: "rosa@x.com" });
+  it("writes each history line with fixed texts", () => {
+    const line = (kind: string, actor: "store" | "team" | "system", details = {}) =>
+      historyLine({ id: "1", kind, actor, details, created_at: "2026-11-05T12:00:00Z" });
+    expect(line("trial_ended", "system")).toEqual({ date: "05/11", reason: "Terminó la prueba", who: "Sistema" });
+    expect(line("payment_requested", "store")).toEqual({ date: "05/11", reason: "Pediste pagar", who: "Tú" });
+    expect(line("payment_recorded", "team", { months: 1 }).reason).toBe("Pago registrado · 1 mes");
+    expect(line("payment_recorded", "team", { months: 3 })).toEqual({
+      date: "05/11",
+      reason: "Pago registrado · 3 meses",
+      who: "Equipo de Tu Tiendamiga",
+    });
+    expect(line("grace_extended", "team", { grace_ends_at: "2026-12-30T00:00:00Z" }).reason).toBe(
+      "Plazo extendido hasta el 30/12",
+    );
+    expect(line("grace_ended", "system").reason).toBe("Pasó a modo consulta");
+  });
+
+  it("never shows anything but the fixed text for unknown kinds", () => {
+    const line = historyLine({ id: "1", kind: "algo_nuevo", actor: "team", details: {}, created_at: "2026-11-05T12:00:00Z" });
+    expect(line).toEqual({ date: "05/11", reason: "Plan actualizado", who: "Equipo de Tu Tiendamiga" });
   });
 });

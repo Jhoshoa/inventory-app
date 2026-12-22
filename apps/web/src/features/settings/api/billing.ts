@@ -24,13 +24,13 @@ export async function getBillingStatus(): Promise<BillingStatus> {
   return result.data;
 }
 
+/** Una línea del historial del dueño: tipo de evento y fechas, nunca notas internas ni correos del personal. */
 export interface BillingHistoryEntry {
   id: string;
-  reason: string;
-  changed_by_email: string;
-  old_values: Record<string, unknown>;
-  new_values: Record<string, unknown>;
+  kind: string;
+  actor: "store" | "team" | "system";
   created_at: string;
+  details: { months?: number; next_billing_date?: string; grace_ends_at?: string };
 }
 
 export async function getBillingHistory(): Promise<BillingHistoryEntry[]> {

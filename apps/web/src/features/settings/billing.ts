@@ -82,19 +82,48 @@ export function planFacts(billing: BillingStatus) {
   return rows;
 }
 
-const REASON_TEXT: Record<string, string> = {
-  payment_requested: "Pediste pagar por WhatsApp",
-  trial_started: "Inicio de prueba",
-  trial_expired: "Terminó la prueba",
-  grace_period_expired: "Terminó el periodo de gracia",
-  payment_registered: "Pago registrado",
-  subscription_renewed: "Plan renovado",
+function shortDate(iso: string) {
+  const [, month, day] = iso.slice(0, 10).split("-");
+  return `${day}/${month}`;
+}
+
+const ACTOR_TEXT: Record<BillingHistoryEntry["actor"], string> = {
+  store: "Tú",
+  team: "Equipo de Tu Tiendamiga",
+  system: "Sistema",
 };
 
-/** "01/11 · Inicio de prueba · Sistema". */
+/** Texto fijo por tipo de evento: el dueño nunca ve el motivo que escribe el personal. */
+function historyText(entry: BillingHistoryEntry): string {
+  const { months, next_billing_date: until, grace_ends_at: grace } = entry.details;
+  switch (entry.kind) {
+    case "payment_requested":
+      return "Pediste pagar";
+    case "payment_recorded":
+      return months ? `Pago registrado · ${months} ${months === 1 ? "mes" : "meses"}` : "Pago registrado";
+    case "payment_voided":
+      return "Pago anulado";
+    case "payment_overdue":
+      return grace ? `Venció el pago · gracia hasta el ${shortDate(grace)}` : "Venció el pago";
+    case "grace_extended":
+      return grace ? `Plazo extendido hasta el ${shortDate(grace)}` : "Plazo extendido";
+    case "grace_ended":
+      return "Pasó a modo consulta";
+    case "trial_ended":
+      return "Terminó la prueba";
+    case "archived":
+      return "Tienda archivada";
+    case "exempt_on":
+      return "Sin cobro";
+    case "exempt_off":
+      return "Vuelve a tener cobro";
+    default:
+      return until ? `Plan actualizado · al día hasta el ${shortDate(until)}` : "Plan actualizado";
+  }
+}
+
+/** "01/11 · Terminó la prueba · Sistema". */
 export function historyLine(entry: BillingHistoryEntry) {
-  const [, month, day] = entry.created_at.slice(0, 10).split("-");
-  const reason = REASON_TEXT[entry.reason] ?? entry.reason.replace(/_/g, " ");
-  const who = entry.changed_by_email === "system@scheduler" || !entry.changed_by_email ? "Sistema" : entry.changed_by_email;
-  return { date: `${day}/${month}`, reason: reason.charAt(0).toUpperCase() + reason.slice(1), who };
+  const date = shortDate(entry.created_at);
+  return { date, reason: historyText(entry), who: ACTOR_TEXT[entry.actor] ?? "Sistema" };
 }
