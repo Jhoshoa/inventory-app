@@ -49,3 +49,7 @@ class IEmailSender(ABC):
     async def send_payment_request(self, *, to_email: str, store_name: str, requested_by: str) -> None:
         """Aviso al personal de cobro: un dueno pidio pagar (PLAN.md §6.4)."""
         raise NotImplementedError
+
+    async def send_platform_alert(self, *, to_email: str, title: str, lines: list[str]) -> None:
+        """Alerta a los admins de una accion sensible del personal (PLAN.md §9.1)."""
+        raise NotImplementedError

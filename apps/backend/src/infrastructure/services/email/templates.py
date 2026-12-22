@@ -355,6 +355,37 @@ def payment_request_email(
     return EmailContent(subject=f"Por cobrar: {store}", html=html, text=text)
 
 
+def platform_alert_email(
+    *,
+    title: str,
+    lines: list[str],
+    panel_url: str,
+    logo_url: str,
+    site_url: str,
+    brand_name: str = BRAND_NAME,
+) -> EmailContent:
+    """A los admins: alguien del personal hizo algo sensible. Si no lo reconocen, actuar ya."""
+    title = one_line(title) or "Acción sensible en Plataforma"
+    lines = [one_line(line) for line in lines if one_line(line)]
+    note = "Si no reconoces este cambio, quita el acceso de esa persona desde Equipo y revisa el Registro."
+    html = render_layout(
+        preheader=lines[0] if lines else title,
+        title=title,
+        intro_html="<br>".join(escape(line) for line in lines),
+        button_label="Abrir el Registro",
+        button_url=panel_url,
+        note_html=escape(note),
+        logo_url=logo_url,
+        site_url=site_url,
+        brand_name=brand_name,
+    )
+    text = render_text(
+        title=title, paragraphs=[*lines, note], button_label="Abrir el Registro", button_url=panel_url,
+        brand_name=brand_name,
+    )
+    return EmailContent(subject=f"Plataforma: {title}", html=html, text=text)
+
+
 # --- Supabase Auth -----------------------------------------------------------
 # Supabase llena estas plantillas con Go: {{ .ConfirmationURL }}, {{ .Email }},
 # {{ .NewEmail }} y {{ .SiteURL }} (la URL de la web, APP_URL).
