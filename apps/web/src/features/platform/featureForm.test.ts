@@ -17,6 +17,9 @@ const base: StoreFeature = {
   note: null,
   granted_by_email: null,
   granted_at: null,
+  expired_at: null,
+  expired_enabled: null,
+  expired_note: null,
 };
 const NOW = new Date("2026-12-23T16:00:00Z");
 
@@ -59,5 +62,17 @@ describe("featureForm", () => {
     expect(originLabel("manual")).toBe("A mano");
     expect(wouldHave({ ...base, in_plan: true }, "plan")).toBe(true);
     expect(wouldHave(base, "off")).toBe(false);
+  });
+});
+
+describe("featureForm · vencidas", () => {
+  it("tells when a manual row expired", async () => {
+    const { expiredText } = await import("./featureForm");
+    const date = (iso: string) => iso.slice(0, 10);
+    expect(expiredText({ ...base, expired_at: "2027-01-21T03:59:59Z", expired_enabled: true }, date)).toBe(
+      "Prendida a mano hasta 2027-01-21 (vencida)",
+    );
+    expect(expiredText({ ...base, origin: "manual", expired_at: "2027-01-21T03:59:59Z" }, date)).toBeNull();
+    expect(expiredText(base, date)).toBeNull();
   });
 });

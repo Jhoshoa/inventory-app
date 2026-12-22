@@ -234,6 +234,10 @@ export interface StoreFeature {
   note: string | null;
   granted_by_email: string | null;
   granted_at: string | null;
+  /** Última fila manual si ya venció: la tienda volvió a lo de su plan. */
+  expired_at: string | null;
+  expired_enabled: boolean | null;
+  expired_note: string | null;
 }
 
 export interface StoreFeatures {

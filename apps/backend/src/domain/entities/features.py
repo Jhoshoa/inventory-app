@@ -83,6 +83,8 @@ class FeatureState:
     limit: int | None = None
     expires_at: datetime | None = None
     manual: StoreFeature | None = None
+    # Fila manual que ya venció: no cuenta, pero se muestra ("prueba vencida el…").
+    expired: StoreFeature | None = None
 
     @property
     def active(self) -> bool:
@@ -115,6 +117,7 @@ def resolve_feature(
         entitled=in_plan,
         origin=PLAN if in_plan else None,
         global_on=global_on,
+        expired=row,
     )
 
 

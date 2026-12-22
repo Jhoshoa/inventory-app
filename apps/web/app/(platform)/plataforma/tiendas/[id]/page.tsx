@@ -4,7 +4,7 @@ import { ChevronLeft, Mail } from "lucide-react";
 import { DataFetchError } from "@/components/ui/DataFetchError";
 import { getPlatformMe, getPlatformStore, getStoreFeatures, getStoreHistory, listPlans, listStorePayments } from "@/features/platform/api";
 import { StoreFeatureButton } from "@/features/platform/components/StoreFeatureDialog";
-import { featureStatus, originLabel } from "@/features/platform/featureForm";
+import { expiredText, featureStatus, originLabel } from "@/features/platform/featureForm";
 import { StorePlanButton } from "@/features/platform/components/StorePlanDialog";
 import { RecordPaymentButton } from "@/features/platform/components/RecordPaymentButton";
 import {
@@ -322,6 +322,7 @@ async function FeaturesCard({ store: s, canEdit }: { store: PlatformStoreDetail;
   if (!result.ok) return <DataFetchError resource="las funciones" error={result.error.message} />;
   const items = result.data.items;
   const manualNotes = items.filter((f) => f.origin === "manual" && f.note);
+  const expired = items.filter((f) => expiredText(f, longDate));
   const globalOff = items.some((f) => f.entitled && !f.global_on);
 
   return (
@@ -338,6 +339,7 @@ async function FeaturesCard({ store: s, canEdit }: { store: PlatformStoreDetail;
                   {f.origin ? originLabel(f.origin) : null}
                   {f.limit ? ` · ${f.limit} ${f.limit_label}` : ""}
                   {f.expires_at ? ` · hasta ${longDate(f.expires_at)}` : ""}
+                  {f.origin !== "manual" && f.expired_at ? ` · venció ${longDate(f.expired_at)}` : ""}
                 </p>
               </div>
               {canEdit ? <StoreFeatureButton storeId={s.id} storeName={s.name} feature={f} /> : null}
@@ -368,7 +370,15 @@ async function FeaturesCard({ store: s, canEdit }: { store: PlatformStoreDetail;
                 </td>
                 <td className="py-3 pr-3 text-text-body">{originLabel(f.origin)}</td>
                 <td className="py-3 pr-3 text-text-body">{f.limit ? `${f.limit} ${f.limit_label}` : "—"}</td>
-                <td className="py-3 pr-3 text-text-body">{f.expires_at ? longDate(f.expires_at) : "—"}</td>
+                <td className="py-3 pr-3 text-text-body">
+                  {f.expires_at ? (
+                    longDate(f.expires_at)
+                  ) : f.expired_at ? (
+                    <span className="text-text-muted">Venció {longDate(f.expired_at)}</span>
+                  ) : (
+                    "—"
+                  )}
+                </td>
                 {canEdit ? (
                   <td className="py-3 text-right">
                     <StoreFeatureButton storeId={s.id} storeName={s.name} feature={f} />
@@ -387,6 +397,16 @@ async function FeaturesCard({ store: s, canEdit }: { store: PlatformStoreDetail;
               <strong className="text-text-body">{f.name}</strong> a mano: “{f.note}”
               {f.granted_by_email ? ` · ${f.granted_by_email}` : ""}
               {f.expires_at ? `. Al vencer vuelve a lo de su plan.` : ""}
+            </li>
+          ))}
+        </ul>
+      ) : null}
+      {expired.length ? (
+        <ul className="mt-3 flex flex-col gap-1 text-xs text-text-muted">
+          {expired.map((f) => (
+            <li key={f.key}>
+              <strong className="text-text-body">{f.name}</strong>: {expiredText(f, longDate)}
+              {f.expired_note ? ` · “${f.expired_note}”` : ""}. Volvió a lo de su plan.
             </li>
           ))}
         </ul>

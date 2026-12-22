@@ -501,6 +501,10 @@ class StoreFeatureResponse(BaseModel):
     note: str | None = None
     granted_by_email: str | None = None
     granted_at: datetime | None = None
+    # Última fila manual si ya venció: la tienda volvió a lo de su plan.
+    expired_at: datetime | None = None
+    expired_enabled: bool | None = None
+    expired_note: str | None = None
 
 
 class StoreFeaturesResponse(BaseModel):
@@ -509,7 +513,7 @@ class StoreFeaturesResponse(BaseModel):
 
 
 def _feature(state) -> StoreFeatureResponse:
-    manual = state.manual
+    manual, expired = state.manual, state.expired
     return StoreFeatureResponse(
         key=state.feature.key,
         name=state.feature.name,
@@ -525,6 +529,9 @@ def _feature(state) -> StoreFeatureResponse:
         note=manual.note if manual else None,
         granted_by_email=manual.granted_by_email if manual else None,
         granted_at=manual.granted_at if manual else None,
+        expired_at=expired.expires_at if expired else None,
+        expired_enabled=expired.enabled if expired else None,
+        expired_note=expired.note if expired else None,
     )
 
 
