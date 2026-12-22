@@ -136,7 +136,7 @@ export function PlatformShell({
         </div>
       </aside>
 
-      <div className="min-h-screen pb-24 sm:pb-0 lg:pl-60">
+      <div className="min-h-screen pb-28 lg:pb-0 lg:pl-60">
         {/* Franja fija: nunca se confunde "mi tienda" con "la tienda de otro". */}
         <div className="print-hidden sticky top-0 z-20 border-b border-app-border bg-app-surface/95 backdrop-blur">
           <div className="mx-auto flex h-12 w-full max-w-7xl items-center gap-2 px-4 sm:px-6 lg:px-8">
