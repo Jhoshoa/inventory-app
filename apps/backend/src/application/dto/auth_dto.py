@@ -109,5 +109,6 @@ class CurrentUserDTO(BaseModel):
     # full | read_only | archived: lo que la tienda puede hacer (store_access.py).
     access_level: str = "full"
     can_pay: bool = False
+    read_only_since: datetime | None = None
 
     model_config = {"from_attributes": True}
