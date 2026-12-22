@@ -1,3 +1,4 @@
+import logging
 from datetime import date
 from uuid import UUID
 
@@ -58,7 +59,9 @@ from src.infrastructure.database.repositories.store_business_day_repository impo
     StoreBusinessDayRepository,
 )
 from src.infrastructure.database.repositories.store_repository import StoreRepository
+from src.infrastructure.database.repositories.sync_repository import SyncRepository
 from src.presentation.dependencies import (
+    get_sync_repo,
     get_cash_movement_repo,
     get_sale_repo,
     get_store_business_day_event_repo,
@@ -67,6 +70,8 @@ from src.presentation.dependencies import (
     require_active_user,
     require_owner,
 )
+
+logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/store-day", tags=["store-day"])
 
@@ -101,8 +106,9 @@ async def open_store_day(
     store_repo: StoreRepository = Depends(get_store_repo),
     business_day_repo: StoreBusinessDayRepository = Depends(get_store_business_day_repo),
     event_repo: StoreBusinessDayEventRepository = Depends(get_store_business_day_event_repo),
+    sync_repo: SyncRepository = Depends(get_sync_repo),
 ):
-    return await OpenStoreDayUseCase(store_repo, business_day_repo, event_repo).execute(
+    opened = await OpenStoreDayUseCase(store_repo, business_day_repo, event_repo).execute(
         OpenStoreDayInput(
             store_id=UUID(str(user.store_id)),
             opened_by_user_id=UUID(str(user.id)),
@@ -110,6 +116,13 @@ async def open_store_day(
             opening_cash_amount=dto.opening_cash_amount if dto else None,
         )
     )
+    # Ventas sin conexion que quedaron en espera mientras la tienda estaba en
+    # consulta: necesitan jornada abierta, asi que entran aqui (PLAN.md §8).
+    try:
+        await sync_repo.apply_held_changes(UUID(str(user.store_id)))
+    except Exception:
+        logger.exception("No se pudieron aplicar las ventas en espera al abrir la jornada")
+    return opened
 
 
 @router.post("/close", response_model=StoreDayResponseDTO)

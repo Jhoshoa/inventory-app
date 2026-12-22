@@ -282,6 +282,7 @@ EXPECTED_IN_ARCHIVED = {
     "GET /api/v1/billing/history",
     "POST /api/v1/billing/checkout",
     "PATCH /api/v1/billing/admin/stores/{store_id}/billing",
+    "POST /api/v1/sync/push",
     "GET /api/v1/exports/products.csv",
     "GET /api/v1/exports/sales.csv",
     "GET /api/v1/exports/stock-movements.csv",

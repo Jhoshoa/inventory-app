@@ -5,6 +5,7 @@ import {
   computeEffectivePrice,
   discardPendingSale,
   flushPendingSales,
+  HELD_SALE_MESSAGE,
   isDiscountExpired,
   listConflictedSales,
   pullCatalog,
@@ -523,5 +524,122 @@ describe("pullCatalog en paralelo", () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+describe("ventas en espera (tienda en modo consulta)", () => {
+  function queueOne(quantity = 1) {
+    return queueSale({
+      items: [{ product_id: "product-1", product_name: "Arroz", quantity, unit_price: "10.00" }],
+      paymentMethod: "efectivo",
+      customerName: null,
+      discountType: null,
+      discountValue: "0",
+      discountSourceOverride: null,
+      totalEstimate: "10.00",
+    });
+  }
+
+  function respond(results: Array<{ id: string; status: string; error?: { code: string; detail: string } | null }>) {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        results: results.map(({ id, status, error = null }) => ({
+          client_change_id: id,
+          entity: "sale",
+          operation: "create",
+          entity_id: id,
+          status,
+          server_version: null,
+          server_updated_at: null,
+          error,
+        })),
+        server_time: new Date().toISOString(),
+      }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    return fetchMock;
+  }
+
+  it("marks a held sale as waiting, not as a conflict", async () => {
+    const db = getOfflineDb();
+    const sale = await queueOne();
+    respond([{ id: sale.id, status: "held" }]);
+
+    const result = await flushPendingSales();
+
+    expect(result).toEqual({ synced: 0, conflicts: 0, held: 1 });
+    const stored = await db.pendingSales.get(sale.id);
+    expect(stored?.status).toBe("held");
+    expect(stored?.errorMessage).toBe(HELD_SALE_MESSAGE);
+    expect(await listConflictedSales()).toEqual([]);
+  });
+
+  it("resends held sales so it learns when the server applied them", async () => {
+    const db = getOfflineDb();
+    const sale = await queueOne();
+    await db.pendingSales.update(sale.id, { status: "held", errorMessage: HELD_SALE_MESSAGE });
+    const fetchMock = respond([{ id: sale.id, status: "duplicate" }]);
+
+    const result = await flushPendingSales();
+
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body.changes.map((change: { client_change_id: string }) => change.client_change_id)).toEqual([sale.id]);
+    expect(result.synced).toBe(1);
+    expect((await db.pendingSales.get(sale.id))?.status).toBe("synced");
+  });
+
+  it("keeps held sales waiting when the network fails", async () => {
+    const db = getOfflineDb();
+    const sale = await queueOne();
+    await db.pendingSales.update(sale.id, { status: "held", errorMessage: HELD_SALE_MESSAGE });
+    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("network down")));
+
+    await flushPendingSales();
+
+    expect((await db.pendingSales.get(sale.id))?.status).toBe("held");
+  });
+
+  it("a held sale cannot be discarded and keeps its local stock", async () => {
+    const db = getOfflineDb();
+    await db.products.put({
+      id: "product-1",
+      name: "Arroz",
+      price: "10.00",
+      stock: 5,
+      unit: "unidad",
+      qr_code: null,
+      discount_type: null,
+      discount_value: "0",
+      effective_price: "10.00",
+      deleted: false,
+      serverUpdatedAt: new Date().toISOString(),
+    });
+    const sale = await queueOne(2);
+    await db.pendingSales.update(sale.id, { status: "held", errorMessage: HELD_SALE_MESSAGE });
+
+    await discardPendingSale(sale.id);
+
+    expect((await db.pendingSales.get(sale.id))?.status).toBe("held");
+    expect((await db.products.get("product-1"))?.stock).toBe(3);
+  });
+
+  it("a duplicate that the server recorded as failed is not marked as sent", async () => {
+    const db = getOfflineDb();
+    const sale = await queueOne();
+    respond([{ id: sale.id, status: "duplicate", error: { code: "conflict", detail: "La tienda esta cerrada" } }]);
+
+    const result = await flushPendingSales();
+
+    expect(result.conflicts).toBe(1);
+    const stored = await db.pendingSales.get(sale.id);
+    expect(stored?.status).toBe("conflict");
+    expect(stored?.errorMessage).toContain("cerrada");
+  });
+
+  it("nothing to send and nothing waiting: no request", async () => {
+    const fetchMock = respond([]);
+    await flushPendingSales();
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

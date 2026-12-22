@@ -1,4 +1,5 @@
 from dataclasses import dataclass
+from datetime import datetime
 from uuid import UUID
 
 from src.application.exceptions import StoreBlockedError, UnauthorizedError
@@ -20,6 +21,8 @@ class CurrentUserContext:
     is_platform_admin: bool = False
     # full | read_only | archived (store_access.AccessLevel).
     access_level: str = "full"
+    # Corte de las ventas sin conexion cuando no hay acceso completo.
+    read_only_since: datetime | None = None
 
 
 class GetCurrentUserContextUseCase:
@@ -40,6 +43,7 @@ class GetCurrentUserContextUseCase:
             raise UnauthorizedError("Usuario sin tienda asignada")
 
         access_level = AccessLevel.FULL.value
+        read_only_since = None
         if self._store_repo is not None:
             store = await self._store_repo.get_by_id(user.store_id)
             if store is None:
@@ -47,11 +51,14 @@ class GetCurrentUserContextUseCase:
 
             access = store.access()
             access_level = self._resolve_access_level(access)
+            read_only_since = access.since
 
         if not user.is_active:
             raise UnauthorizedError("Usuario inactivo")
 
-        return self._to_context(user, access_level)
+        context = self._to_context(user, access_level)
+        context.read_only_since = read_only_since
+        return context
 
     @staticmethod
     def _resolve_access_level(access: StoreAccess) -> str:

@@ -9,6 +9,7 @@ from src.domain.entities.store import Store
 from src.domain.entities.store_access import (
     AccessLevel,
     AccessReason,
+    OfflineCutoff,
     StoreAccess,
     access_denied_message,
     evaluate_store_access,
@@ -154,3 +155,63 @@ def test_trial_warning_window_comes_from_settings(monkeypatch):
     assert store.should_warn_trial_ending is False
     monkeypatch.setattr(settings, "TRIAL_WARN_DAYS", 10)
     assert store.should_warn_trial_ending is True
+
+
+# --- Corte de las ventas sin conexion (PLAN.md §7) ---------------------------
+
+
+def test_full_access_has_no_cutoff():
+    assert _access(subscription_status="active").since is None
+
+
+def test_trial_cutoff_is_when_the_trial_ended_not_when_the_job_ran():
+    ended = NOW - timedelta(hours=5)
+    assert _access(subscription_status="trial", trial_expires_at=ended).since == ended
+
+
+def test_grace_cutoff_is_when_grace_ended(monkeypatch):
+    monkeypatch.setattr(settings, "GRACE_PERIOD_DAYS", 7)
+    started = NOW - timedelta(days=9)
+    access = _access(subscription_status="past_due", grace_period_started_at=started)
+    assert access.since == started + timedelta(days=7)
+
+
+def test_suspended_store_uses_the_recorded_cutoff_first():
+    recorded = NOW - timedelta(days=3)
+    access = _access(
+        access_status="suspended",
+        is_active=False,
+        read_only_since=recorded,
+        suspended_at=NOW - timedelta(days=2),
+    )
+    assert access.since == recorded
+
+
+def test_suspended_store_without_recorded_cutoff_falls_back_to_suspended_at():
+    suspended = (NOW - timedelta(days=2)).replace(tzinfo=None)
+    access = _access(access_status="suspended", is_active=False, suspended_at=suspended)
+    assert access.since == suspended.replace(tzinfo=UTC)
+
+
+def test_cutoff_does_not_change_access_equality():
+    with_since = StoreAccess(AccessLevel.READ_ONLY, AccessReason.TRIAL_EXPIRED, NOW)
+    assert with_since == StoreAccess(AccessLevel.READ_ONLY, AccessReason.TRIAL_EXPIRED)
+
+
+@pytest.mark.parametrize(
+    ("made_at", "now", "accepted"),
+    [
+        (NOW - timedelta(hours=1), NOW + timedelta(days=1), True),  # antes del corte
+        (NOW + timedelta(minutes=15), NOW + timedelta(days=1), True),  # tolerancia de reloj
+        (NOW + timedelta(minutes=16), NOW + timedelta(days=1), False),  # despues del corte
+        (NOW - timedelta(hours=1), NOW + timedelta(days=7), True),  # ultimo dia de la ventana
+        (NOW - timedelta(hours=1), NOW + timedelta(days=7, seconds=1), False),  # ventana cerrada
+        ((NOW - timedelta(hours=1)).replace(tzinfo=None), NOW, True),  # fecha sin zona = UTC
+    ],
+)
+def test_offline_cutoff(made_at, now, accepted):
+    assert OfflineCutoff(since=NOW, now=now).accepts(made_at) is accepted
+
+
+def test_offline_cutoff_without_a_known_cutoff_holds_everything():
+    assert OfflineCutoff(since=None, now=NOW).accepts(NOW - timedelta(days=30)) is False

@@ -17,7 +17,7 @@ interface SyncChangeResult {
   entity: string;
   operation: string;
   entity_id: string;
-  status: "accepted" | "duplicate" | "rejected" | "conflict";
+  status: "accepted" | "duplicate" | "rejected" | "conflict" | "held";
   server_version: number | null;
   server_updated_at: string | null;
   error: { code: string; detail: string } | null;
@@ -204,9 +204,18 @@ export async function queueSale(input: QueueSaleInput): Promise<PendingSale> {
 // conexión y los dos sincronizan al volver internet. En paralelo, uno marcaba la venta
 // como enviada y el otro la devolvía a "pendiente" (el servidor no la duplica, pero
 // quedaba "enviando 1").
-let flushInFlight: Promise<{ synced: number; conflicts: number }> | null = null;
+export interface FlushResult {
+  synced: number;
+  conflicts: number;
+  held: number;
+}
 
-export function flushPendingSales(): Promise<{ synced: number; conflicts: number }> {
+/** Lo que ve quien vende mientras la venta espera en el servidor. */
+export const HELD_SALE_MESSAGE = "Se registrará cuando se renueve el plan";
+
+let flushInFlight: Promise<FlushResult> | null = null;
+
+export function flushPendingSales(): Promise<FlushResult> {
   if (!flushInFlight) {
     flushInFlight = flushPendingSalesOnce().finally(() => {
       flushInFlight = null;
@@ -215,17 +224,21 @@ export function flushPendingSales(): Promise<{ synced: number; conflicts: number
   return flushInFlight;
 }
 
-async function flushPendingSalesOnce(): Promise<{ synced: number; conflicts: number }> {
+async function flushPendingSalesOnce(): Promise<FlushResult> {
   const db = getOfflineDb();
   const pending = await db.pendingSales.where("status").equals("pending").toArray();
-  if (pending.length === 0) return { synced: 0, conflicts: 0 };
+  // Las ventas en espera se reenvían con cada envío (no con el reintento de 30 s):
+  // así el equipo se entera cuando el servidor ya las aplicó. Reenviarlas no
+  // las duplica.
+  const held = await db.pendingSales.where("status").equals("held").toArray();
+  if (pending.length === 0 && held.length === 0) return { synced: 0, conflicts: 0, held: 0 };
 
   await db.pendingSales
     .where("id")
     .anyOf(pending.map((sale) => sale.id))
     .modify({ status: "syncing" });
 
-  const changes: SyncChangePayload[] = pending.map((sale) => ({
+  const changes: SyncChangePayload[] = [...pending, ...held].map((sale) => ({
     client_change_id: sale.id,
     entity: "sale",
     operation: "create",
@@ -254,7 +267,7 @@ async function flushPendingSalesOnce(): Promise<{ synced: number; conflicts: num
       .where("id")
       .anyOf(pending.map((sale) => sale.id))
       .modify({ status: "pending" });
-    return { synced: 0, conflicts: 0 };
+    return { synced: 0, conflicts: 0, held: 0 };
   }
 
   if (!response.ok) {
@@ -262,27 +275,33 @@ async function flushPendingSalesOnce(): Promise<{ synced: number; conflicts: num
       .where("id")
       .anyOf(pending.map((sale) => sale.id))
       .modify({ status: "pending" });
-    return { synced: 0, conflicts: 0 };
+    return { synced: 0, conflicts: 0, held: 0 };
   }
 
   const data = (await response.json()) as SyncPushResponse;
   let synced = 0;
   let conflicts = 0;
+  let heldCount = 0;
 
   for (const result of data.results) {
-    if (result.status === "accepted" || result.status === "duplicate") {
+    if (result.status === "held") {
+      await db.pendingSales.update(result.client_change_id, { status: "held", errorMessage: HELD_SALE_MESSAGE });
+      heldCount += 1;
+    } else if ((result.status === "accepted" || result.status === "duplicate") && !result.error) {
       await db.pendingSales.update(result.client_change_id, { status: "synced", errorMessage: null });
       synced += 1;
     } else {
+      // Un "duplicate" con error es un cambio que el servidor ya registró como
+      // fallido: no se marca enviado (eso perdía la venta sin aviso).
       await db.pendingSales.update(result.client_change_id, {
-        status: result.status === "conflict" ? "conflict" : "rejected",
+        status: result.status === "conflict" || result.error?.code === "conflict" ? "conflict" : "rejected",
         errorMessage: result.error?.detail ?? "No se pudo sincronizar la venta",
       });
       conflicts += 1;
     }
   }
 
-  return { synced, conflicts };
+  return { synced, conflicts, held: heldCount };
 }
 
 export async function runFullSync(): Promise<void> {
@@ -310,7 +329,9 @@ export async function discardPendingSale(saleId: string): Promise<void> {
   const db = getOfflineDb();
   await db.transaction("rw", db.pendingSales, db.products, async () => {
     const sale = await db.pendingSales.get(saleId);
-    if (!sale) return;
+    // Una venta en espera ya está guardada en el servidor y se registrará al
+    // renovar: descartarla aquí solo desordenaría el stock local.
+    if (!sale || sale.status === "held") return;
     for (const item of sale.items) {
       const product = await db.products.get(item.product_id);
       if (product) {

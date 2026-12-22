@@ -6,6 +6,7 @@ from sqlalchemy import select
 
 from src.infrastructure.database.models.stock_movement_model import StockMovementModel
 from src.infrastructure.database.models.store_model import StoreModel
+from src.infrastructure.database.models.sync_change_model import SyncChangeModel
 from src.main import app
 from src.presentation import dependencies
 
@@ -472,3 +473,64 @@ async def test_sync_pull_product_payload_includes_discount_fields(client, db_ses
     assert without_discount["discount_type"] is None
     assert float(without_discount["discount_value"]) == 0
     assert without_discount["discount_ends_at"] is None
+
+
+async def test_retrying_a_conflicted_sale_applies_it_once_the_problem_is_fixed(client, db_session):
+    """Antes el reintento respondia "duplicate" (el conflicto ya estaba registrado),
+    la web la marcaba enviada y la venta se perdia sin aviso."""
+    product_response = await client.post("/api/v1/products", json={"name": "Fideo", "price": "4.00", "stock": 5})
+    product_id = product_response.json()["id"]
+    sale_id = str(uuid4())
+    body = {
+        "device_id": "device-retry",
+        "changes": [
+            _change(
+                client_change_id="sale-retry-1",
+                entity="sale",
+                operation="create",
+                entity_id=sale_id,
+                payload={"payment_method": "efectivo", "items": [{"product_id": product_id, "quantity": 2}]},
+            )
+        ],
+    }
+
+    closed = await client.post("/api/v1/sync/push", json=body)
+    assert closed.json()["results"][0]["status"] == "conflict"
+
+    await client.post("/api/v1/store-day/open")
+    retried = await client.post("/api/v1/sync/push", json=body)
+    again = await client.post("/api/v1/sync/push", json=body)
+
+    assert retried.json()["results"][0]["status"] == "accepted"
+    assert again.json()["results"][0]["status"] == "duplicate"
+    assert (await client.get(f"/api/v1/products/{product_id}")).json()["stock"] == 3
+    log = (
+        await db_session.execute(select(SyncChangeModel).where(SyncChangeModel.client_change_id == "sale-retry-1"))
+    ).scalar_one()
+    assert log.status == "accepted"
+    assert log.error_code is None
+
+
+async def test_retrying_a_still_conflicted_sale_stays_a_conflict(client):
+    product_response = await client.post("/api/v1/products", json={"name": "Te", "price": "4.00", "stock": 5})
+    body = {
+        "device_id": "device-retry-2",
+        "changes": [
+            _change(
+                client_change_id="sale-retry-2",
+                entity="sale",
+                operation="create",
+                entity_id=str(uuid4()),
+                payload={
+                    "payment_method": "efectivo",
+                    "items": [{"product_id": product_response.json()["id"], "quantity": 1}],
+                },
+            )
+        ],
+    }
+
+    first = await client.post("/api/v1/sync/push", json=body)
+    second = await client.post("/api/v1/sync/push", json=body)
+
+    assert first.json()["results"][0]["status"] == "conflict"
+    assert second.json()["results"][0]["status"] == "conflict"

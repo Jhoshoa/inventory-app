@@ -1,8 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { RefreshCw, TriangleAlert, WifiOff } from "lucide-react";
+import { Clock, RefreshCw, TriangleAlert, WifiOff } from "lucide-react";
 import { useConnectionStatus } from "@/lib/offline/useConnectionStatus";
+import { HELD_SALE_MESSAGE } from "@/lib/offline/syncEngine";
 import { SyncConflictsDialog } from "./SyncConflictsDialog";
 
 function plural(count: number, one: string, many: string) {
@@ -10,16 +11,31 @@ function plural(count: number, one: string, many: string) {
 }
 
 /**
- * Franja arriba de todas las páginas (tablero P14): sin conexión, sincronizando
- * o ventas por revisar. Con conexión y nada pendiente no se muestra.
+ * Franja arriba de todas las páginas (tablero P14): sin conexión, sincronizando,
+ * ventas por revisar o ventas en espera (tienda en modo consulta). Con conexión
+ * y nada pendiente no se muestra.
  */
 export function ConnectionStrip() {
-  const { isOnline, isSyncing, pendingCount, conflictCount, syncNow, refreshCounts } = useConnectionStatus();
+  const { isOnline, isSyncing, pendingCount, conflictCount, heldCount, syncNow, refreshCounts } =
+    useConnectionStatus();
   const [reviewOpen, setReviewOpen] = useState(false);
 
   const dialog = <SyncConflictsDialog open={reviewOpen} onOpenChange={setReviewOpen} onResolved={refreshCounts} />;
 
   if (isOnline && pendingCount === 0 && conflictCount === 0 && !isSyncing) {
+    if (heldCount > 0) {
+      // No es un error: las ventas ya están a salvo en el servidor.
+      return (
+        <div
+          role="status"
+          className="flex items-center gap-2 rounded-control border border-status-warningBorder bg-status-warningBg px-3 py-2 text-sm font-semibold text-status-warning"
+        >
+          <Clock className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span className="flex-1">{plural(heldCount, "venta en espera", "ventas en espera")}</span>
+          <span className="text-xs font-medium">{HELD_SALE_MESSAGE}.</span>
+        </div>
+      );
+    }
     return reviewOpen ? dialog : null;
   }
 
