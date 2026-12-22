@@ -1,9 +1,11 @@
+import os
 from collections.abc import AsyncGenerator
 
 import pytest
 from httpx import ASGITransport, AsyncClient
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
-from sqlalchemy.pool import StaticPool
+from sqlalchemy.pool import NullPool, StaticPool
 
 from src.config.settings import settings
 from src.infrastructure.auth.token_cache import access_token_cache
@@ -23,20 +25,51 @@ from src.infrastructure.services.rate_limit.in_memory_rate_limiter import (
 from src.main import app
 from src.presentation import dependencies
 
-TEST_DATABASE_URL = "sqlite+aiosqlite:///:memory:"
+# Por defecto SQLite en memoria (rapido, sin dependencias). El CI corre la suite
+# otra vez contra Postgres real (TEST_DATABASE_URL=postgresql+asyncpg://...) para
+# probar lo que SQLite no tiene: bloqueos, FOR UPDATE, indices parciales, tipos.
+TEST_DATABASE_URL = os.getenv("TEST_DATABASE_URL") or "sqlite+aiosqlite:///:memory:"
+IS_SQLITE = TEST_DATABASE_URL.startswith("sqlite")
 _ = _models
+
+
+def _create_test_engine():
+    if IS_SQLITE:
+        return create_async_engine(
+            TEST_DATABASE_URL,
+            echo=False,
+            connect_args={"check_same_thread": False},
+            poolclass=StaticPool,
+        )
+    return create_async_engine(TEST_DATABASE_URL, echo=False, poolclass=NullPool)
+
+
+_pg_schema_ready = False
+
+
+async def _prepare_schema(conn) -> None:
+    global _pg_schema_ready
+    if IS_SQLITE:
+        await conn.run_sync(Base.metadata.create_all)
+        return
+    if not _pg_schema_ready:
+        # Una vez por corrida: esquema desde cero aunque una corrida anterior
+        # se haya cortado a mitad.
+        await conn.run_sync(Base.metadata.drop_all)
+        await conn.run_sync(Base.metadata.create_all)
+        _pg_schema_ready = True
+        return
+    # Entre tests: vaciar las tablas (hijas primero). Con tablas casi vacias,
+    # DELETE es mucho mas rapido que TRUNCATE o que recrear el esquema.
+    for table in reversed(Base.metadata.sorted_tables):
+        await conn.execute(text(f'DELETE FROM "{table.name}"'))
 
 
 @pytest.fixture
 async def db_session() -> AsyncGenerator[AsyncSession, None]:
-    engine = create_async_engine(
-        TEST_DATABASE_URL,
-        echo=False,
-        connect_args={"check_same_thread": False},
-        poolclass=StaticPool,
-    )
+    engine = _create_test_engine()
     async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+        await _prepare_schema(conn)
 
     async_session = async_sessionmaker(engine, expire_on_commit=False)
     async with async_session() as session:
@@ -61,8 +94,9 @@ async def db_session() -> AsyncGenerator[AsyncSession, None]:
         await session.commit()
         yield session
 
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.drop_all)
+    if IS_SQLITE:
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.drop_all)
     await engine.dispose()
 
 

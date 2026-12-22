@@ -5,10 +5,8 @@ from typing import Any
 from uuid import UUID, uuid4
 
 from src.config.settings import settings
+from src.domain.entities.store_access import StoreAccess, evaluate_store_access
 
-TRIAL_DAYS = 30
-GRACE_PERIOD_DAYS = settings.GRACE_PERIOD_DAYS
-TRIAL_WARN_DAYS = 5
 
 
 @dataclass
@@ -80,7 +78,7 @@ class Store:
         remaining = self.days_until_trial_ends
         if remaining is None:
             return False
-        return 0 < remaining <= TRIAL_WARN_DAYS
+        return 0 < remaining <= settings.TRIAL_WARN_DAYS
 
     @property
     def days_until_next_billing(self) -> int | None:
@@ -94,26 +92,16 @@ class Store:
         if self.subscription_status != "past_due" or self.grace_period_started_at is None:
             return None
         elapsed = (datetime.now(UTC) - self.grace_period_started_at).days
-        return max(GRACE_PERIOD_DAYS - elapsed, 0)
+        return max(settings.GRACE_PERIOD_DAYS - elapsed, 0)
+
+    def access(self, now: datetime | None = None) -> StoreAccess:
+        """Nivel de acceso por la suscripcion (ver store_access.py)."""
+        return evaluate_store_access(self, now)
 
     @property
     def is_access_restricted(self) -> bool:
-        if not self.is_active:
-            return True
-        if self.access_status != "active":
-            return True
-        if self.subscription_status == "expired":
-            return True
-        if (self.subscription_status == "trial"
-                and self.trial_expires_at is not None
-                and datetime.now(UTC) >= self.trial_expires_at):
-            return True
-        if (self.subscription_status == "past_due"
-                and self.grace_period_started_at is not None
-                and datetime.now(UTC) >= self.grace_period_started_at + timedelta(days=GRACE_PERIOD_DAYS)):
-            return True
-        return False
+        return not self.access().is_full
 
     @staticmethod
     def calculate_trial_expiry() -> datetime:
-        return datetime.now(UTC) + timedelta(days=TRIAL_DAYS)
+        return datetime.now(UTC) + timedelta(days=settings.TRIAL_DAYS)

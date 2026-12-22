@@ -1,10 +1,10 @@
 name: Web CI
 
+# Corre en todos los PR: el trabajo `changes` decide si hay algo de la web que
+# probar. Asi `Web OK` siempre reporta un resultado y se puede exigir como check
+# obligatorio en la proteccion de `main`.
 on:
   pull_request:
-    paths:
-      - "apps/web/**"
-      - ".github/workflows/ci-web.yml"
   push:
     branches: [release/*]
     paths:
@@ -12,7 +12,32 @@ on:
       - ".github/workflows/ci-web.yml"
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      web: ${{ steps.filter.outputs.web }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: filter
+        name: Detect web changes
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "web=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
+          echo "$changed"
+          if echo "$changed" | grep -qE '^(apps/web/|\.github/workflows/ci-web\.yml$)'; then
+            echo "web=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "web=false" >> "$GITHUB_OUTPUT"
+          fi
+
   checks:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -45,6 +70,8 @@ jobs:
         run: corepack pnpm test
 
   e2e:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
     runs-on: ubuntu-latest
     # Imagen oficial de Playwright: trae Chromium y sus librerías, sin depender de la
     # versión de Ubuntu del runner. Debe coincidir con @playwright/test en pnpm-lock.yaml.
@@ -85,3 +112,21 @@ jobs:
           name: playwright-report
           path: apps/web/playwright-report
           if-no-files-found: ignore
+
+  # Unico check que se exige en la proteccion de `main`.
+  web-ok:
+    name: Web OK
+    needs: [changes, checks, e2e]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check results
+        run: |
+          echo "changes=${{ needs.changes.result }} checks=${{ needs.checks.result }} e2e=${{ needs.e2e.result }}"
+          if [ "${{ needs.changes.result }}" != "success" ]; then exit 1; fi
+          for result in "${{ needs.checks.result }}" "${{ needs.e2e.result }}"; do
+            case "$result" in
+              success|skipped) ;;
+              *) exit 1 ;;
+            esac
+          done

@@ -1,14 +1,42 @@
 name: CI Backend
 
+# Corre en todos los PR: el trabajo `changes` decide si hay algo del backend que
+# probar. Asi `Backend OK` siempre reporta un resultado y se puede exigir como
+# check obligatorio en la proteccion de `main` (un filtro de rutas a nivel del
+# workflow dejaria el check "esperando" para siempre en un PR sin backend).
 on:
   push:
     branches: [release/*]
-    paths: ["apps/backend/**"]
+    paths: ["apps/backend/**", ".github/workflows/ci-backend.yml"]
   pull_request:
-    paths: ["apps/backend/**"]
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      backend: ${{ steps.filter.outputs.backend }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: filter
+        name: Detect backend changes
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ]; then
+            echo "backend=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          changed=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
+          echo "$changed"
+          if echo "$changed" | grep -qE '^(apps/backend/|\.github/workflows/ci-backend\.yml$)'; then
+            echo "backend=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "backend=false" >> "$GITHUB_OUTPUT"
+          fi
+
   test:
+    needs: changes
+    if: needs.changes.outputs.backend == 'true'
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -44,7 +72,24 @@ jobs:
         run: python -m pip install -c constraints.txt -e ".[dev]"
       - name: Lint
         run: python -m ruff check src tests --no-cache
-      - name: Test
+      - name: Test (SQLite)
+        run: python -m pytest tests -q -p no:cacheprovider
+      # La misma suite contra Postgres real, en una base aparte de la de las
+      # migraciones: prueba lo que SQLite no tiene (claves foraneas estrictas,
+      # bloqueos, FOR UPDATE, indices parciales, tipos).
+      - name: Create test database
+        run: |
+          python - <<'EOF'
+          import asyncio, asyncpg
+          async def main():
+              conn = await asyncpg.connect("postgresql://inventory:inventory@localhost:5432/inventory_dev")
+              await conn.execute("CREATE DATABASE inventory_test")
+              await conn.close()
+          asyncio.run(main())
+          EOF
+      - name: Test (Postgres)
+        env:
+          TEST_DATABASE_URL: postgresql+asyncpg://inventory:inventory@localhost:5432/inventory_test
         run: python -m pytest tests -q -p no:cacheprovider
       - name: Migrate database
         run: python -m alembic upgrade head
@@ -52,3 +97,19 @@ jobs:
         run: python -m alembic current
       - name: Export OpenAPI
         run: python -m scripts.export_openapi
+
+  # Unico check que se exige en la proteccion de `main`.
+  backend-ok:
+    name: Backend OK
+    needs: [changes, test]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check results
+        run: |
+          echo "changes=${{ needs.changes.result }} test=${{ needs.test.result }}"
+          if [ "${{ needs.changes.result }}" != "success" ]; then exit 1; fi
+          case "${{ needs.test.result }}" in
+            success|skipped) exit 0 ;;
+            *) exit 1 ;;
+          esac
