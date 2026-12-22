@@ -57,6 +57,10 @@ class IStoreRepository(ABC):
     async def batch_archive(self, store_ids: list[UUID]) -> None: ...
 
     @abstractmethod
+    async def restore_billing_state(self, store_id: UUID, state: dict) -> None:
+        """state: subscription_status, access_status, is_active y fechas (billing_state.py)."""
+
+    @abstractmethod
     async def set_billing_exempt(
         self,
         store_id: UUID,

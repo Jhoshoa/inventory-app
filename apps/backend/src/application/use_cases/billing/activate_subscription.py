@@ -9,7 +9,8 @@ from src.application.exceptions import ApplicationError, ConflictError, NotFound
 from src.application.ports.email_sender import BillingNoticeKind
 from src.application.use_cases.billing.billing_notices import BillingNotifier, DueNotice
 from src.domain.entities.billing_audit_log import BillingAuditLogEntry
-from src.domain.entities.billing_payment import BillingPayment
+from src.application.use_cases.billing.billing_state import snapshot_billing_state
+from src.domain.entities.billing_payment import PAYMENT_METHODS, BillingPayment
 from src.domain.entities.store import Store
 from src.domain.entities.store_access import AccessLevel
 from src.domain.repositories.billing_audit_log_repository import IBillingAuditLogRepository
@@ -32,6 +33,8 @@ class ActivateSubscriptionInput:
     months: int = 1
     currency: str = "BOB"
     paid_at: datetime | None = None
+    method: str | None = None
+    internal_note: str | None = None
 
 
 @dataclass
@@ -102,8 +105,16 @@ class ActivateSubscriptionUseCase:
         if store is None:
             raise NotFoundError("Tienda no encontrada")
 
-        if await self._payment_repo.get_by_reference(store.id, reference) is not None:
+        existing = await self._payment_repo.get_by_reference(store.id, reference)
+        if existing is not None:
+            if existing.is_voided:
+                raise ConflictError(
+                    "Esa referencia es de un pago anulado. Registra el pago corregido con otra referencia "
+                    f"(por ejemplo {reference}-2)."
+                )
             return ActivateSubscriptionResult(already_applied=True, next_billing_date=store.next_billing_date)
+        if data.method is not None and data.method not in PAYMENT_METHODS:
+            raise ApplicationError("Metodo de pago no valido")
 
         if store.billing_exempt:
             raise ConflictError("La tienda esta exenta de cobro: quitale la exencion antes de registrar un pago")
@@ -122,6 +133,10 @@ class ActivateSubscriptionUseCase:
             paid_at=paid_at,
             recorded_by=data.recorded_by,
             recorded_by_email=data.recorded_by_email,
+            method=data.method,
+            internal_note=data.internal_note,
+            previous_next_billing_date=store.next_billing_date,
+            previous_state=snapshot_billing_state(store),
         )
         if not await self._payment_repo.add_if_new(payment):
             # Otro proceso registro el mismo pago al mismo tiempo.

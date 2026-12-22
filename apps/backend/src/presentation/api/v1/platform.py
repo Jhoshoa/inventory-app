@@ -29,6 +29,7 @@ from src.application.use_cases.billing.admin_update_billing import (
 )
 from src.application.use_cases.billing.billing_notices import BillingNotifier
 from src.application.use_cases.billing.extend_grace import ExtendGraceInput, ExtendGraceUseCase
+from src.application.use_cases.billing.void_payment import VoidPaymentInput, VoidPaymentUseCase
 from src.application.use_cases.billing.set_billing_exempt import (
     SetBillingExemptInput,
     SetBillingExemptUseCase,
@@ -169,6 +170,8 @@ async def record_payment(
             paid_at=dto.paid_at,
             recorded_by=actor.id,
             recorded_by_email=actor.email,
+            method=dto.method,
+            internal_note=dto.internal_note,
         )
     )
     if not result.already_applied:
@@ -184,7 +187,9 @@ async def record_payment(
                 "amount": dto.amount,
                 "currency": dto.currency,
                 "months": dto.months,
+                "method": dto.method,
             },
+            reason=dto.internal_note,
         )
     return RecordPaymentResponse(
         already_applied=result.already_applied,
@@ -238,6 +243,50 @@ async def update_store_plan(
         changed=result.changed,
         billing_exempt=result.billing_exempt,
         next_billing_date=result.next_billing_date,
+    )
+
+
+class VoidPaymentRequest(BaseModel):
+    reason: str = Field(min_length=3, max_length=500)
+
+
+class VoidPaymentResponse(BaseModel):
+    store_id: UUID
+    reference: str
+    next_billing_date: datetime | None = None
+    subscription_status: str
+
+
+@router.post("/payments/{payment_id}/void", response_model=VoidPaymentResponse)
+async def void_payment(
+    payment_id: UUID,
+    dto: VoidPaymentRequest,
+    actor: PlatformActor = Depends(require_platform_permission(P.PAYMENTS_VOID)),
+    store_repo: StoreRepository = Depends(get_store_repo),
+    audit_repo: BillingAuditLogRepository = Depends(get_billing_audit_log_repo),
+    payment_repo: BillingPaymentRepository = Depends(get_billing_payment_repo),
+    platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
+):
+    """Anula el ultimo pago de una tienda y la deja como estaba antes de ese pago."""
+    payment = await payment_repo.get_by_id(payment_id)
+    before = billing_snapshot(await store_repo.get_by_id(payment.store_id)) if payment else None
+    result = await VoidPaymentUseCase(store_repo, audit_repo, payment_repo).execute(
+        VoidPaymentInput(payment_id=payment_id, reason=dto.reason, admin_id=actor.id, admin_email=actor.email)
+    )
+    old, new = changed_only(before, billing_snapshot(await store_repo.get_by_id(result.store_id)))
+    await PlatformAuditor(platform_log).record(
+        actor,
+        PlatformAction.PAYMENT_VOIDED,
+        store_id=result.store_id,
+        before=old,
+        after={**(new or {}), "reference": result.reference, "payment_id": payment_id},
+        reason=dto.reason,
+    )
+    return VoidPaymentResponse(
+        store_id=result.store_id,
+        reference=result.reference,
+        next_billing_date=result.restored_next_billing_date,
+        subscription_status=result.restored_subscription_status,
     )
 
 

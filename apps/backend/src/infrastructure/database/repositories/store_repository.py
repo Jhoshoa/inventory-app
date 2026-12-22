@@ -278,6 +278,15 @@ class StoreRepository(IStoreRepository):
         )
         await self._session.flush()
 
+    async def restore_billing_state(self, store_id: UUID, state: dict) -> None:
+        """Vuelve el cobro y el acceso a una foto anterior (anular un pago)."""
+        values = {
+            key: (_naive_if_aware(value) if isinstance(value, datetime) else value)
+            for key, value in state.items()
+        }
+        await self._session.execute(update(StoreModel).where(StoreModel.id == store_id).values(**values))
+        await self._session.flush()
+
     async def set_billing_exempt(
         self,
         store_id: UUID,

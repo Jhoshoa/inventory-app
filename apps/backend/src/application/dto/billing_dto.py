@@ -31,6 +31,9 @@ class RecordPaymentRequest(BaseModel):
     currency: str = Field(default="BOB", min_length=3, max_length=3)
     months: int = Field(default=1, ge=1, le=12)
     paid_at: datetime | None = None
+    method: Literal["qr", "transfer", "cash", "other"] | None = None
+    # Nota interna (p. ej. por que el monto no coincide). El dueno no la ve.
+    internal_note: str | None = Field(default=None, max_length=500)
 
 
 class RecordPaymentResponse(BaseModel):

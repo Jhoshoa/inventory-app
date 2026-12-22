@@ -3,6 +3,10 @@ from datetime import UTC, datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
 
+PAYMENT_CONFIRMED = "confirmed"
+PAYMENT_VOIDED = "voided"
+PAYMENT_METHODS = ("qr", "transfer", "cash", "other")
+
 
 @dataclass
 class BillingPayment:
@@ -20,6 +24,22 @@ class BillingPayment:
     recorded_by: UUID | None
     recorded_by_email: str
     created_at: datetime | None = None
+    # qr | transfer | cash | other (lo elige quien registra).
+    method: str | None = None
+    # Nota interna del personal (p. ej. por que el monto no coincide). El dueno no la ve.
+    internal_note: str | None = None
+    status: str = PAYMENT_CONFIRMED
+    # Como estaba la tienda antes del pago, para poder anularlo (PLAN.md §6.5).
+    previous_next_billing_date: datetime | None = None
+    previous_state: dict | None = None
+    voided_at: datetime | None = None
+    voided_by: UUID | None = None
+    voided_by_email: str | None = None
+    void_reason: str | None = None
+
+    @property
+    def is_voided(self) -> bool:
+        return self.status == PAYMENT_VOIDED
 
     @staticmethod
     def create(
@@ -32,6 +52,10 @@ class BillingPayment:
         paid_at: datetime,
         recorded_by: UUID | None,
         recorded_by_email: str,
+        method: str | None = None,
+        internal_note: str | None = None,
+        previous_next_billing_date: datetime | None = None,
+        previous_state: dict | None = None,
     ) -> "BillingPayment":
         return BillingPayment(
             id=uuid4(),
@@ -44,4 +68,8 @@ class BillingPayment:
             recorded_by=recorded_by,
             recorded_by_email=recorded_by_email,
             created_at=datetime.now(UTC),
+            method=method,
+            internal_note=internal_note,
+            previous_next_billing_date=previous_next_billing_date,
+            previous_state=previous_state,
         )

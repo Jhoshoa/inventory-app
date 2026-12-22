@@ -1,7 +1,7 @@
-from datetime import UTC
+from datetime import UTC, datetime
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -45,11 +45,40 @@ class BillingPaymentRepository(IBillingPaymentRepository):
                         recorded_by=payment.recorded_by,
                         recorded_by_email=payment.recorded_by_email,
                         created_at=payment.created_at,
+                        method=payment.method,
+                        internal_note=payment.internal_note,
+                        status=payment.status,
+                        previous_next_billing_date=payment.previous_next_billing_date,
+                        previous_state=payment.previous_state,
                     )
                 )
         except IntegrityError:
             return False
         return True
+
+    async def get_by_id(self, payment_id: UUID) -> BillingPayment | None:
+        model = await self._session.get(BillingPaymentModel, payment_id)
+        return self._to_entity(model) if model else None
+
+    async def latest_confirmed(self, store_id: UUID) -> BillingPayment | None:
+        result = await self._session.execute(
+            select(BillingPaymentModel)
+            .where(BillingPaymentModel.store_id == store_id, BillingPaymentModel.status == "confirmed")
+            .order_by(BillingPaymentModel.created_at.desc())
+            .limit(1)
+        )
+        model = result.scalar_one_or_none()
+        return self._to_entity(model) if model else None
+
+    async def mark_voided(self, payment_id: UUID, *, by: UUID, by_email: str, reason: str, at: datetime) -> bool:
+        # Solo si sigue confirmado: dos anulaciones a la vez no pasan las dos.
+        result = await self._session.execute(
+            update(BillingPaymentModel)
+            .where(BillingPaymentModel.id == payment_id, BillingPaymentModel.status == "confirmed")
+            .values(status="voided", voided_at=at, voided_by=by, voided_by_email=by_email, void_reason=reason)
+        )
+        await self._session.flush()
+        return result.rowcount == 1
 
     async def list_by_store(self, store_id: UUID, limit: int = 20) -> list[BillingPayment]:
         result = await self._session.execute(
@@ -73,4 +102,13 @@ class BillingPaymentRepository(IBillingPaymentRepository):
             recorded_by=model.recorded_by,
             recorded_by_email=model.recorded_by_email,
             created_at=_aware(model.created_at),
+            method=model.method,
+            internal_note=model.internal_note,
+            status=model.status or "confirmed",
+            previous_next_billing_date=_aware(model.previous_next_billing_date),
+            previous_state=model.previous_state,
+            voided_at=_aware(model.voided_at),
+            voided_by=model.voided_by,
+            voided_by_email=model.voided_by_email,
+            void_reason=model.void_reason,
         )
