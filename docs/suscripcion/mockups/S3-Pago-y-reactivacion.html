@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>S3 · Plan y pagos, ventas en espera y reactivación</title><link rel="stylesheet" href="base.css"></head>
+<body><div class="board">
+<header><h1>S3 · Plan y pagos, ventas en espera y reactivación</h1>
+<p>Plan §7, §8 y §11. Pagar siempre está disponible. Las ventas hechas sin conexión después del corte quedan <b>en espera en el servidor</b> y se registran solas al pagar. El administrador reactiva con la referencia del pago o da más días de gracia.</p></header>
+
+<div class="row-frames">
+  <div class="fr"><div class="cap">A · Plan y pagos en modo consulta</div>
+    <div class="ph">
+      <div class="top"><span class="back">‹</span><h1 class="h1">Plan y pagos</h1></div>
+      <div class="strip bad">Modo consulta desde el 16/12</div>
+      <div class="body">
+        <div class="card sec"><div class="xs">Tu plan</div><div class="kpi">Estándar</div><div class="xs">Venció el 09/12 · gracia terminada el 16/12</div></div>
+        <div class="card sec">
+          <div class="h2">Renueva para volver a vender</div>
+          <div class="xs">✓ Se reactiva apenas confirmemos el pago<br>✓ No perdiste nada: productos, ventas y cierres siguen aquí<br>✓ Las ventas en espera se registran solas</div>
+          <div class="btn">Pagar por WhatsApp</div>
+        </div>
+        <div class="card list">
+          <div class="item"><div class="grow"><div class="t">Exportar mis datos</div><div class="xs">Productos, ventas · 1 vez por día</div></div><span class="chev-r">›</span></div>
+          <div class="item"><div class="grow"><div class="t">Historial de pagos</div></div><span class="chev-r">›</span></div>
+        </div>
+      </div>
+    </div></div>
+
+  <div class="fr"><div class="cap">B · Ventas en espera (sin conexión)</div>
+    <div class="ph">
+      <div class="top"><span class="back">‹</span><h1 class="h1">Ventas pendientes</h1></div>
+      <div class="strip bad">Modo consulta<span class="go">Pagar ahora</span></div>
+      <div class="body">
+        <div class="alert info">Estas ventas se hicieron sin conexión después del corte. Están guardadas y se registrarán cuando se renueve el plan.</div>
+        <div class="card list">
+          <div class="item"><div class="grow"><div class="t">Bs 42,00 · 3 productos</div><div class="xs">19/12 18:40 · Ana</div></div><span class="badge b-brand">En espera</span></div>
+          <div class="item"><div class="grow"><div class="t">Bs 14,00 · 1 producto</div><div class="xs">19/12 19:05 · Ana</div></div><span class="badge b-brand">En espera</span></div>
+          <div class="item"><div class="grow"><div class="t">Bs 120,50 · 9 productos</div><div class="xs">18/12 17:12 · Ana</div></div><span class="badge b-ok">Registrada</span></div>
+        </div>
+        <div class="note">Las ventas en espera <b>no se pueden descartar</b>: ya están a salvo en el servidor aunque se borre el navegador.</div>
+      </div>
+    </div></div>
+
+  <div class="fr"><div class="cap">C · Después de pagar</div>
+    <div class="ph">
+      <div class="top"><div class="av y">TL</div><div class="grow"><h1 class="h1">Inicio</h1><div class="xs">Tienda Local</div></div></div>
+            <div class="body">
+        <div class="alert info">Se registraron 2 ventas que estaban en espera (Bs 56,00).</div>
+        <div class="grid2">
+          <div class="card sec"><div class="xs">Ventas de hoy</div><div class="kpi">Bs 0</div></div>
+          <div class="card sec"><div class="xs">Caja</div><div class="kpi" style="color:var(--mu)">Cerrada</div></div>
+        </div>
+        <div class="btn">Abrir caja y vender</div>
+        <div class="note">Sin franja: estando al día no hace falta. Solo un <b>toast verde de una vez</b> (unos 6 s, al abrir la app tras el pago) y el correo de confirmación. El próximo pago se ve en Plan y pagos.</div>
+      </div>
+      <div class="toast ok">✓ Tu tienda está activa de nuevo</div>
+      <div class="tabbar"><div class="tab on"><span class="ic"></span>Inicio</div><div class="tab"><span class="ic"></span>Productos</div><div class="tab sell"><span class="ic"></span>Vender</div><div class="tab"><span class="ic"></span>Caja</div><div class="tab"><span class="ic"></span>Más</div></div>
+    </div></div>
+</div>
+
+<div class="row-frames">
+  <div class="fr"><div class="cap">D · Panel de administración: reactivar o dar más días</div>
+    <div class="desk">
+      <div class="side">
+        <div class="store"><div class="av">AD</div><div><div class="t" style="font-weight:700">Administración</div><div class="xs">Plataforma</div></div></div>
+        <div class="nav on"><span class="ic"></span>Tiendas</div>
+        <div class="nav"><span class="ic"></span>Pagos</div>
+      </div>
+      <div class="main">
+        <div style="display:flex;align-items:center;gap:10px"><h1 class="h1" style="flex:1">Tienda Local</h1><span class="badge b-bad">Modo consulta desde 16/12</span></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px">
+          <div class="card sec">
+            <div class="h2">Registrar pago y reactivar</div>
+            <div><span class="lb">Referencia del pago</span><div class="in">QR-20261222-0042</div></div>
+            <div class="grid2"><div><span class="lb">Monto</span><div class="in">Bs 150,00</div></div><div><span class="lb">Fecha</span><div class="in">22/12/2026</div></div></div>
+            <div class="xs">Pagó en modo consulta: el nuevo mes empieza hoy (próximo pago 22/01/2027). La misma referencia no se puede registrar dos veces.</div>
+            <div class="btn sm">Reactivar tienda</div>
+          </div>
+          <div class="card sec">
+            <div class="h2">Dar más días de gracia</div>
+            <div><span class="lb">Hasta</span><div class="in">29/12/2026</div></div>
+            <div><span class="lb">Motivo (obligatorio)</span><div class="in ph-t">p. ej. pago en camino, error nuestro…</div></div>
+            <div class="xs">Mientras dure, la tienda funciona completa con la franja naranja.</div>
+            <div class="btn2 sm">Dar más días</div>
+          </div>
+        </div>
+        <div class="card sec"><div class="h2">Historial</div><div class="xs">16/12 08:00 · Gracia terminada → modo consulta (automático)<br>09/12 08:00 · Pago vencido → en mora, 7 días de gracia (automático)<br>09/11 · Pago registrado QR-20261109-0017 · Bs 150 · admin@…</div></div>
+      </div>
+    </div></div>
+</div>
+</div></body></html>

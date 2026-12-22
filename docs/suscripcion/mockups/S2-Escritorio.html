@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>S2 · Modo consulta en la PC</title><link rel="stylesheet" href="base.css"></head>
+<body><div class="board">
+<header><h1>S2 · Modo consulta en la PC</h1>
+<p>Plan §10. Mismas reglas que en el celular: franja fija arriba, botones con candado (no escondidos) y un diálogo al tocarlos.</p></header>
+
+<div class="row-frames">
+  <div class="fr"><div class="cap">A · Productos en modo consulta</div>
+    <div class="desk">
+      <div class="side">
+        <div class="store"><div class="av y">TL</div><div><div class="t" style="font-weight:700">Tienda Local</div><div class="xs">Modo consulta</div></div></div>
+        <div class="nav"><span class="ic"></span>Inicio</div>
+        <div class="nav locked"><span class="ic"></span>Vender <span class="lk" style="margin-left:auto"></span></div>
+        <div class="nav on"><span class="ic"></span>Productos</div>
+        <div class="nav"><span class="ic"></span>Ventas</div>
+        <div class="nav"><span class="ic"></span>Caja</div>
+        <div class="nav"><span class="ic"></span>Reportes</div>
+        <div class="nav"><span class="ic"></span>Plan y pagos</div>
+      </div>
+      <div style="flex:1;display:flex;flex-direction:column;min-width:0">
+        <div class="strip bad">Tu tienda está en modo consulta desde el 16/12: puedes ver todo, pero no vender ni editar. No se borró nada.<span class="go">Pagar ahora</span></div>
+        <div class="main">
+          <div style="display:flex;align-items:center;gap:10px"><h1 class="h1" style="flex:1">Productos</h1>
+            <div class="btn2 sm locked"><span class="lk"></span>Importar CSV</div>
+            <div class="btn sm locked" style="background:var(--mu)"><span class="lk"></span>Nuevo producto</div></div>
+          <div class="card"><table class="t">
+            <tr><th>Producto</th><th>Categoría</th><th class="n">Precio</th><th class="n">Stock</th><th></th></tr>
+            <tr><td><b>Coca-Cola 2 L</b></td><td>Bebidas</td><td class="n">Bs 14,00</td><td class="n">18</td><td class="n"><span class="btn2 sm locked"><span class="lk"></span>Editar</span></td></tr>
+            <tr><td><b>Arroz 1 kg</b></td><td>Abarrotes</td><td class="n">Bs 9,50</td><td class="n">42</td><td class="n"><span class="btn2 sm locked"><span class="lk"></span>Editar</span></td></tr>
+            <tr><td><b>Galletas María</b></td><td>Snacks</td><td class="n">Bs 6,50</td><td class="n"><span class="badge b-warn">3</span></td><td class="n"><span class="btn2 sm locked"><span class="lk"></span>Editar</span></td></tr>
+            <tr><td><b>Leche PIL 1 L</b></td><td>Lácteos</td><td class="n">Bs 7,00</td><td class="n">25</td><td class="n"><span class="btn2 sm locked"><span class="lk"></span>Editar</span></td></tr>
+          </table></div>
+        </div>
+      </div>
+    </div></div>
+</div>
+
+<div class="row-frames">
+  <div class="fr"><div class="cap">B · Diálogo al tocar «Nuevo producto»</div>
+    <div class="desk" style="position:relative">
+      <div class="side">
+        <div class="store"><div class="av y">TL</div><div><div class="t" style="font-weight:700">Tienda Local</div><div class="xs">Modo consulta</div></div></div>
+        <div class="nav"><span class="ic"></span>Inicio</div>
+        <div class="nav on"><span class="ic"></span>Productos</div>
+        <div class="nav"><span class="ic"></span>Plan y pagos</div>
+      </div>
+      <div style="flex:1;display:flex;flex-direction:column">
+        <div class="strip bad">Modo consulta<span class="go">Pagar ahora</span></div>
+        <div class="main"><h1 class="h1">Productos</h1></div>
+      </div>
+      <div class="dlg-scrim"><div class="dlg">
+        <div class="h2">Crear productos no está disponible</div>
+        <div class="mu">Tu tienda está en modo consulta porque el plan no se renovó. Tus productos, ventas y cierres siguen aquí. Renueva el plan para volver a crear, editar y vender.</div>
+        <div style="display:flex;gap:8px;justify-content:flex-end"><div class="btn2">Entendido</div><div class="btn sm">Pagar ahora</div></div>
+      </div></div>
+    </div></div>
+</div>
+</div></body></html>
