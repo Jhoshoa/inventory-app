@@ -32,13 +32,21 @@ describe("proxyRequest", () => {
     );
     vi.stubGlobal("fetch", fetchMock);
 
-    const response = await proxyRequest(new Request("http://localhost:3010/api/platform/payments?format=csv"), {
-      path: ["platform", "payments"],
-    });
+    const response = await proxyRequest(
+      new Request("http://localhost:3010/api/platform/payments?format=csv", {
+        headers: { "user-agent": "Mozilla/5.0 (iPhone)", cookie: "sb=secret", "x-forwarded-for": "190.129.1.2" },
+      }),
+      { path: ["platform", "payments"] },
+    );
 
     expect(response.headers.get("content-disposition")).toBe('attachment; filename="pagos.csv"');
     expect(response.headers.get("content-type")).toBe("text/csv; charset=utf-8");
     expect(response.headers.get("set-cookie")).toBeNull();
-    expect(fetchMock.mock.calls[0][1].headers.get("authorization")).toBe("Bearer token-1");
+    const sent = fetchMock.mock.calls[0][1].headers as Headers;
+    expect(sent.get("authorization")).toBe("Bearer token-1");
+    // El equipo y la IP del navegador llegan al backend (registro de Plataforma); las cookies no.
+    expect(sent.get("user-agent")).toBe("Mozilla/5.0 (iPhone)");
+    expect(sent.get("x-forwarded-for")).toBe("190.129.1.2");
+    expect(sent.get("cookie")).toBeNull();
   });
 });

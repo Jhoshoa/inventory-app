@@ -2,7 +2,9 @@ import { getAuthToken } from "@/lib/auth/session";
 import { getBackendApiUrl } from "@/lib/env/server";
 import { clientIpFromHeaders, forwardedForHeaders } from "@/lib/http/clientIp";
 
-const FORWARDED_REQUEST_HEADERS = ["accept", "content-type"] as const;
+// user-agent: el registro de Plataforma guarda desde qué equipo se hizo cada acción
+// (sin esto llegaba el del servidor web, "node").
+const FORWARDED_REQUEST_HEADERS = ["accept", "content-type", "user-agent"] as const;
 // content-disposition: para descargar archivos (p. ej. CSV de pagos de Plataforma) con su nombre.
 const FORWARDED_RESPONSE_HEADERS = ["content-type", "content-disposition"] as const;
 
