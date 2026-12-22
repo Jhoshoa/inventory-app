@@ -95,3 +95,16 @@ async def test_only_admin_manages_the_team(client, team):
     assert (await client.get("/api/v1/platform/team")).status_code == 403
     body = {"email": "nueva@tienda.bo", "role": "admin", "reason": "Me subo"}
     assert (await client.post("/api/v1/platform/team", json=body)).status_code == 403
+
+
+async def test_staff_writes_are_rate_limited_per_person(client, team, monkeypatch):
+    from src.infrastructure.services.rate_limit import in_memory_rate_limiter as limits
+    from src.presentation import dependencies as deps
+
+    tight = limits.InMemoryRateLimiter(max_requests=2, window_seconds=60)
+    monkeypatch.setattr(deps, "platform_write_rate_limiter", tight)
+    body = {"role": "support", "reason": "abc"}
+    codes = [(await client.put(f"/api/v1/platform/team/{BILLING}", json=body)).status_code for _ in range(3)]
+    assert codes[:2] != [429, 429] and codes[2] == 429
+    # Las lecturas tienen su propio cupo.
+    assert (await client.get("/api/v1/platform/team")).status_code == 200

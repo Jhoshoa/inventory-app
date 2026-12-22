@@ -1,6 +1,11 @@
 from uuid import UUID
 
 from fastapi import Depends, HTTPException, Request
+
+from src.infrastructure.services.rate_limit.in_memory_rate_limiter import (
+    platform_read_rate_limiter,
+    platform_write_rate_limiter,
+)
 from fastapi.security import HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
@@ -377,7 +382,14 @@ async def get_platform_actor(
 def require_platform_permission(*permissions: PlatformPermission):
     """Exige al menos uno de los permisos. Toda ruta /platform/* lo usa."""
 
-    async def require_platform_permission(actor: PlatformActor = Depends(get_platform_actor)) -> PlatformActor:
+    async def require_platform_permission(
+        request: Request, actor: PlatformActor = Depends(get_platform_actor)
+    ) -> PlatformActor:
+        # Por persona (no por IP): en memoria de cada worker, como los demás límites.
+        writes = request.method not in ("GET", "HEAD", "OPTIONS")
+        limiter = platform_write_rate_limiter if writes else platform_read_rate_limiter
+        if not limiter.is_allowed(str(actor.id)):
+            raise HTTPException(status_code=429, detail="Demasiadas acciones seguidas. Espera un minuto.")
         if not any(actor.can(p) for p in permissions):
             raise ForbiddenError("Tu rol en la plataforma no permite esta accion")
         return actor
