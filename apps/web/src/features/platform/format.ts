@@ -1,0 +1,194 @@
+import { formatCurrency } from "@/lib/format/currency";
+import type { PlatformStoreItem, PlatformStoreState } from "./types";
+
+// Textos de Plataforma (mockups P2-P7): el estado siempre con fecha.
+
+export type Tone = "success" | "warning" | "danger" | "info" | "default";
+
+const TZ = "America/La_Paz";
+// Partes sueltas: algunas versiones de ICU escriben "22/1" aunque se pida 2 dígitos.
+const parts = new Intl.DateTimeFormat("en-US", { day: "2-digit", month: "2-digit", year: "numeric", timeZone: TZ });
+
+function dateParts(iso: string) {
+  const get = (type: string) => parts.formatToParts(new Date(iso)).find((p) => p.type === type)?.value ?? "";
+  return { day: get("day").padStart(2, "0"), month: get("month").padStart(2, "0"), year: get("year") };
+}
+const DAY = 86_400_000;
+
+/** "22/01" en hora de Bolivia. */
+export function shortDate(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const { day, month } = dateParts(iso);
+  return `${day}/${month}`;
+}
+
+/** "22/01/2027". */
+export function longDate(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const { day, month, year } = dateParts(iso);
+  return `${day}/${month}/${year}`;
+}
+
+export function money(value: string | number | null | undefined): string {
+  return value === null || value === undefined ? "—" : formatCurrency(value);
+}
+
+function daysLeft(iso: string, now: Date): number {
+  return Math.max(Math.ceil((new Date(iso).getTime() - now.getTime()) / DAY), 0);
+}
+
+/** "hace 2 días", "hace 5 horas", "hace 10 min", "recién". */
+export function ago(iso: string | null | undefined, now = new Date()): string {
+  if (!iso) return "—";
+  const minutes = Math.floor((now.getTime() - new Date(iso).getTime()) / 60_000);
+  if (minutes < 1) return "recién";
+  if (minutes < 60) return `hace ${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `hace ${hours} ${hours === 1 ? "hora" : "horas"}`;
+  const days = Math.floor(hours / 24);
+  return `hace ${days} ${days === 1 ? "día" : "días"}`;
+}
+
+type StateFields = Pick<
+  PlatformStoreItem,
+  "state" | "next_billing_date" | "grace_ends_at" | "trial_expires_at"
+> & { read_only_since?: string | null };
+
+/** Etiqueta y color del estado: "Al día hasta 22/01", "Gracia hasta 30/12", "Consulta desde 16/12"... */
+export function stateBadge(store: StateFields, now = new Date()): { label: string; tone: Tone } {
+  switch (store.state) {
+    case "blocked":
+      return { label: "Bloqueada", tone: "danger" };
+    case "archived":
+      return { label: "Archivada", tone: "default" };
+    case "exempt":
+      return { label: "Sin cobro", tone: "default" };
+    case "read_only": {
+      const since = store.read_only_since ?? store.grace_ends_at;
+      return { label: since ? `Consulta desde ${shortDate(since)}` : "En consulta", tone: "danger" };
+    }
+    case "grace":
+      return { label: store.grace_ends_at ? `Gracia hasta ${shortDate(store.grace_ends_at)}` : "En gracia", tone: "warning" };
+    case "trial": {
+      if (!store.trial_expires_at) return { label: "Prueba", tone: "info" };
+      const left = daysLeft(store.trial_expires_at, now);
+      return { label: `Prueba · ${left} ${left === 1 ? "día" : "días"}`, tone: "info" };
+    }
+    case "due_soon":
+      return { label: `Vence ${shortDate(store.next_billing_date)}`, tone: "warning" };
+    default:
+      return {
+        label: store.next_billing_date ? `Al día hasta ${shortDate(store.next_billing_date)}` : "Al día",
+        tone: "success",
+      };
+  }
+}
+
+export const STATE_FILTERS: { key: PlatformStoreState | "requested"; label: string }[] = [
+  { key: "requested", label: "Pidieron pagar" },
+  { key: "due_soon", label: "Vencen en 7 días" },
+  { key: "grace", label: "En gracia" },
+  { key: "read_only", label: "En consulta" },
+  { key: "trial", label: "Prueba" },
+  { key: "active", label: "Al día" },
+  { key: "exempt", label: "Sin cobro" },
+  { key: "archived", label: "Archivadas" },
+  { key: "blocked", label: "Bloqueadas" },
+];
+
+const METHOD: Record<string, string> = { qr: "QR", transfer: "Transferencia", cash: "Efectivo", other: "Otro" };
+
+export function methodLabel(method: string | null | undefined): string {
+  return method ? (METHOD[method] ?? method) : "—";
+}
+
+export function monthsLabel(months: number): string {
+  return `${months} ${months === 1 ? "mes" : "meses"}`;
+}
+
+const ACTION: Record<string, string> = {
+  "payment.recorded": "Pago registrado",
+  "payment.voided": "Pago anulado",
+  "grace.extended": "Plazo extendido",
+  "billing.updated": "Datos de cobro",
+  "store.exempt_changed": "Sin cobro",
+  "payment_request.dismissed": "Solicitud descartada",
+  "store.blocked": "Tienda bloqueada",
+  "store.unblocked": "Tienda desbloqueada",
+};
+
+export function actionLabel(action: string): string {
+  return ACTION[action] ?? action;
+}
+
+const REASON: Record<string, string> = {
+  payment_requested: "Pidió pagar",
+  payment_confirmed: "Pago registrado",
+  payment_registered: "Pago registrado",
+  payment_voided: "Pago anulado",
+  payment_overdue: "Venció el pago",
+  grace_period_expired: "Pasó a modo consulta",
+  trial_expired: "Terminó la prueba",
+  suspended_store_archived: "Tienda archivada",
+  billing_exempt_on: "Marcada sin cobro",
+  billing_exempt_off: "Vuelve a tener cobro",
+  store_blocked: "Tienda bloqueada",
+  store_unblocked: "Tienda desbloqueada",
+};
+
+/** Historial interno: los motivos fijos con texto; el motivo libre del personal se muestra tal cual. */
+export function historyReason(reason: string): { label: string; isNote: boolean } {
+  const known = REASON[reason];
+  return known ? { label: known, isNote: false } : { label: reason, isNote: true };
+}
+
+function asDate(value: unknown): string | null {
+  return typeof value === "string" && /^\d{4}-\d{2}-\d{2}/.test(value) ? shortDate(value) : null;
+}
+
+const CHANGE_FIELDS: [string, string][] = [
+  ["next_billing_date", "vence"],
+  ["grace_ends_at", "gracia"],
+  ["subscription_status", "estado"],
+  ["access_status", "acceso"],
+  ["billing_exempt", "sin cobro"],
+  ["billing_nit", "NIT"],
+];
+
+function show(value: unknown): string {
+  if (value === null || value === undefined || value === "") return "—";
+  if (typeof value === "boolean") return value ? "sí" : "no";
+  return asDate(value) ?? String(value);
+}
+
+/** "vence 22/12 → 22/01 · estado past_due → active". */
+export function changeSummary(before: Record<string, unknown> | null, after: Record<string, unknown> | null): string {
+  if (!after) return "";
+  const parts: string[] = [];
+  for (const [key, label] of CHANGE_FIELDS) {
+    if (!(key in after)) continue;
+    const from = before && key in before ? show(before[key]) : null;
+    parts.push(from !== null ? `${label} ${from} → ${show(after[key])}` : `${label} ${show(after[key])}`);
+  }
+  if (typeof after.reference === "string") parts.push(String(after.reference));
+  return parts.join(" · ");
+}
+
+/** wa.me con el mensaje escrito. Números de 8 dígitos se toman de Bolivia (+591). */
+export function whatsappUrl(phone: string | null | undefined, text: string): string | null {
+  const digits = (phone ?? "").replace(/\D/g, "");
+  if (digits.length < 7) return null;
+  const full = digits.length === 8 ? `591${digits}` : digits;
+  return `https://wa.me/${full}?text=${encodeURIComponent(text)}`;
+}
+
+export function paymentMessage(store: { name: string; owner_name?: string | null }, amount: string | null, months = 1): string {
+  const hello = store.owner_name ? `Hola ${store.owner_name.split(" ")[0]}` : "Hola";
+  const howMuch = amount ? ` son ${money(Number(amount) * months)} (${monthsLabel(months)})` : "";
+  return `${hello}, para renovar ${store.name}${howMuch}. Te paso los datos para pagar.`;
+}
+
+export function trialConversion(converted: number, ended: number): string {
+  if (!ended) return "—";
+  return `${converted} de ${ended}`;
+}

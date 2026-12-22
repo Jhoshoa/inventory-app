@@ -1,7 +1,8 @@
 import { listStorefrontRequests } from "@/features/storefront-requests/api";
 import { getCurrentClosingPreview, getCurrentStoreDay } from "@/features/store-day/api";
 import { FULL_ACCESS, type AccessState } from "@/features/subscription/access";
-import { getAccess } from "@/features/subscription/api";
+import { getMe } from "@/features/subscription/api";
+import { listPaymentRequests } from "@/features/platform/api";
 import { canOpenCloseStore } from "@/lib/auth/permissions";
 import type { UserRole } from "@/lib/auth/types";
 
@@ -16,14 +17,21 @@ export interface ShellStatus {
     // Solo el dueño ve montos de caja.
     expectedCash: string | null;
   } | null;
+  /** Personal de plataforma: el selector "Cambiar" suma "Panel de plataforma" (PLAN de plataforma §4). */
+  platform?: { role: string; openRequests: number | null } | null;
 }
 
-export const EMPTY_SHELL_STATUS: ShellStatus = { access: FULL_ACCESS, pendingOrders: null, cash: null };
+export const EMPTY_SHELL_STATUS: ShellStatus = {
+  access: FULL_ACCESS,
+  pendingOrders: null,
+  cash: null,
+  platform: null,
+};
 
 /** Nunca falla: si la API no responde, el marco se muestra sin esos datos. */
 export async function loadShellStatus(role: UserRole): Promise<ShellStatus> {
-  const [access, requests, storeDay] = await Promise.all([
-    getAccess(),
+  const [me, requests, storeDay] = await Promise.all([
+    getMe(),
     listStorefrontRequests(1, 0).catch(() => null),
     getCurrentStoreDay().catch(() => null),
   ]);
@@ -33,8 +41,13 @@ export async function loadShellStatus(role: UserRole): Promise<ShellStatus> {
     const preview = await getCurrentClosingPreview().catch(() => null);
     expectedCash = preview?.ok ? preview.data.expected_cash_amount : null;
   }
+  // Solo para el personal: cuántos pidieron pagar (una llamada más, nadie más la hace).
+  const platformRequests = me.platformRole ? await listPaymentRequests("open").catch(() => null) : null;
   return {
-    access,
+    access: me.access,
+    platform: me.platformRole
+      ? { role: me.platformRole, openRequests: platformRequests?.ok ? platformRequests.data.items.length : null }
+      : null,
     pendingOrders: requests?.ok ? requests.data.pending_count : null,
     cash:
       storeDay?.ok && isOpen !== null

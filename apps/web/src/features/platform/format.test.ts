@@ -1,0 +1,62 @@
+import { describe, expect, it } from "vitest";
+import { formatCurrency } from "@/lib/format/currency";
+import { ago, changeSummary, historyReason, paymentMessage, shortDate, stateBadge, whatsappUrl } from "./format";
+
+const now = new Date("2026-12-22T15:00:00Z");
+const base = { next_billing_date: null, grace_ends_at: null, trial_expires_at: null };
+
+describe("Plataforma · textos", () => {
+  it("always shows the state with its date", () => {
+    expect(stateBadge({ ...base, state: "active", next_billing_date: "2027-01-22T12:00:00Z" })).toEqual({
+      label: "Al día hasta 22/01",
+      tone: "success",
+    });
+    expect(stateBadge({ ...base, state: "due_soon", next_billing_date: "2026-12-24T12:00:00Z" }).label).toBe("Vence 24/12");
+    expect(stateBadge({ ...base, state: "grace", grace_ends_at: "2026-12-30T12:00:00Z" })).toEqual({
+      label: "Gracia hasta 30/12",
+      tone: "warning",
+    });
+    expect(stateBadge({ ...base, state: "read_only", read_only_since: "2026-12-16T12:00:00Z" })).toEqual({
+      label: "Consulta desde 16/12",
+      tone: "danger",
+    });
+    expect(stateBadge({ ...base, state: "trial", trial_expires_at: "2027-01-09T15:00:00Z" }, now).label).toBe("Prueba · 18 días");
+    expect(stateBadge({ ...base, state: "exempt" }).label).toBe("Sin cobro");
+    expect(stateBadge({ ...base, state: "blocked" }).tone).toBe("danger");
+  });
+
+  it("uses Bolivia time for dates", () => {
+    // 02:00 UTC del 23 es todavía 22 en La Paz.
+    expect(shortDate("2026-12-23T02:00:00Z")).toBe("22/12");
+  });
+
+  it("says how long ago", () => {
+    expect(ago("2026-12-22T14:55:00Z", now)).toBe("hace 5 min");
+    expect(ago("2026-12-22T10:00:00Z", now)).toBe("hace 5 horas");
+    expect(ago("2026-12-20T15:00:00Z", now)).toBe("hace 2 días");
+  });
+
+  it("summarizes changes in the log", () => {
+    expect(
+      changeSummary(
+        { next_billing_date: "2026-12-22T12:00:00Z" },
+        { next_billing_date: "2027-01-22T12:00:00Z", reference: "QR-88213" },
+      ),
+    ).toBe("vence 22/12 → 22/01 · QR-88213");
+    expect(changeSummary({ billing_exempt: false }, { billing_exempt: true })).toBe("sin cobro no → sí");
+  });
+
+  it("labels fixed reasons and keeps staff notes as notes", () => {
+    expect(historyReason("payment_confirmed")).toEqual({ label: "Pago registrado", isNote: false });
+    expect(historyReason("Acuerdo con el cliente")).toEqual({ label: "Acuerdo con el cliente", isNote: true });
+  });
+
+  it("builds a WhatsApp link with the message", () => {
+    expect(whatsappUrl("700 12345", "hola")).toBe("https://wa.me/59170012345?text=hola");
+    expect(whatsappUrl("+591 70012345", "hola")).toBe("https://wa.me/59170012345?text=hola");
+    expect(whatsappUrl(null, "hola")).toBeNull();
+    expect(paymentMessage({ name: "Ferretería López", owner_name: "Juan López" }, "70.00")).toBe(
+      `Hola Juan, para renovar Ferretería López son ${formatCurrency(70)} (1 mes). Te paso los datos para pagar.`,
+    );
+  });
+});

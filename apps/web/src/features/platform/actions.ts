@@ -1,0 +1,86 @@
+"use client";
+
+import type { PaymentPreview } from "./types";
+
+// Acciones del panel desde el navegador, por el proxy /api/platform/* (cookie de sesión).
+// La API decide permisos y escribe el registro; aquí solo se manda y se muestra el error.
+
+export type ActionResult<T = unknown> = { ok: true; data: T } | { ok: false; status: number; message: string };
+
+const FALLBACK = "No se pudo completar. Prueba de nuevo.";
+
+/** Texto del error de FastAPI: `detail` como texto, como lista de validación o como objeto con `message`. */
+export function errorMessage(body: unknown): string {
+  if (!body || typeof body !== "object") return FALLBACK;
+  const detail = (body as { detail?: unknown }).detail;
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail) && detail.length) {
+    const first = detail[0] as { msg?: unknown };
+    return typeof first?.msg === "string" ? first.msg.replace(/^Value error, /, "") : FALLBACK;
+  }
+  if (detail && typeof detail === "object" && typeof (detail as { message?: unknown }).message === "string") {
+    return (detail as { message: string }).message;
+  }
+  return FALLBACK;
+}
+
+async function call<T>(method: "GET" | "POST" | "PATCH", path: string, body?: unknown): Promise<ActionResult<T>> {
+  try {
+    const response = await fetch(`/api/platform/${path}`, {
+      method,
+      headers: body === undefined ? undefined : { "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok) return { ok: false, status: response.status, message: errorMessage(data) };
+    return { ok: true, data: data as T };
+  } catch {
+    return { ok: false, status: 0, message: "Sin conexión. Revisa tu internet y prueba de nuevo." };
+  }
+}
+
+const id = (value: string) => encodeURIComponent(value);
+
+export interface RecordPaymentInput {
+  reference: string;
+  amount: string;
+  months: number;
+  method: "qr" | "transfer" | "cash" | "other";
+  internal_note?: string | null;
+  /** Fecha del pago (YYYY-MM-DD); se guarda al mediodía de Bolivia. */
+  paid_on?: string;
+}
+
+export function recordPayment(storeId: string, { paid_on, ...input }: RecordPaymentInput) {
+  const paid_at = paid_on ? `${paid_on}T12:00:00-04:00` : undefined;
+  return call("POST", `stores/${id(storeId)}/payments`, { ...input, paid_at });
+}
+
+export const previewPayment = (storeId: string, months: number) =>
+  call<PaymentPreview>("GET", `stores/${id(storeId)}/payment-preview?months=${months}`);
+
+export const voidPayment = (paymentId: string, reason: string) => call("POST", `payments/${id(paymentId)}/void`, { reason });
+
+export const extendGrace = (storeId: string, days: number, reason: string) =>
+  call("POST", `stores/${id(storeId)}/grace`, { days, reason });
+
+export const dismissRequest = (requestId: string, note: string) =>
+  call("POST", `payment-requests/${id(requestId)}/dismiss`, { note });
+
+export const blockStore = (storeId: string, reason: string, confirmName: string) =>
+  call("POST", `stores/${id(storeId)}/block`, { reason, confirm_name: confirmName });
+
+export const unblockStore = (storeId: string, reason: string) => call("POST", `stores/${id(storeId)}/unblock`, { reason });
+
+/** "70" → "70.00"; "70,5" → "70.50". Vacío si no es un monto. */
+export function normalizeAmount(text: string): string {
+  const match = /^\s*(\d{1,10})(?:[.,](\d{1,2}))?\s*$/.exec(text);
+  if (!match) return "";
+  return `${match[1]}.${(match[2] ?? "").padEnd(2, "0")}`;
+}
+
+/** El monto no es el esperado: aviso amarillo y nota obligatoria (PLAN §6.5). */
+export function amountMismatch(amount: string, monthly: string | null, months: number): boolean {
+  if (!monthly || !amount) return false;
+  return Math.abs(Number(amount) - Number(monthly) * months) >= 0.01;
+}

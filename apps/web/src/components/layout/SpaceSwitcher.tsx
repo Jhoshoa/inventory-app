@@ -1,0 +1,140 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { Check, ChevronDown, ChevronRight } from "lucide-react";
+import { Dialog, DialogBody, DialogTitle } from "@/components/ui/Dialog";
+import { BrandMark } from "@/features/marketing/components/BrandLogo";
+
+export const PLATFORM_ROLE_TEXT: Record<string, string> = {
+  admin: "Administrador",
+  billing: "Cobros",
+  support: "Soporte",
+};
+
+export function initials(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  return ((words[0]?.[0] ?? "") + (words[1]?.[0] ?? "")).toUpperCase() || "T";
+}
+
+export interface SpaceSwitcherProps {
+  storeName: string;
+  storeRoleText: string;
+  platform: { role: string; openRequests: number | null } | null;
+  /** Dónde está la persona ahora: en su tienda o en Plataforma. */
+  current: "store" | "platform";
+}
+
+/**
+ * Hoja "Cambiar de espacio" (mockup P1): Mis negocios y, al final, Plataforma solo para
+ * quien tiene rol de plataforma. Con el plan de sucursales se listan aquí todos los negocios.
+ */
+export function SpaceSwitcherSheet({
+  open,
+  onOpenChange,
+  storeName,
+  storeRoleText,
+  platform,
+  current,
+}: SpaceSwitcherProps & { open: boolean; onOpenChange: (open: boolean) => void }) {
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} position="sheet" size="sm">
+      <DialogTitle close>Cambiar de espacio</DialogTitle>
+      <DialogBody className="flex flex-col gap-2 pb-5">
+        <p className="mt-2 text-xs font-bold uppercase tracking-wide text-text-muted">Mis negocios</p>
+        <SpaceRow
+          href="/dashboard"
+          badge={<span className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-brand-50 text-sm font-extrabold text-brand-700">{initials(storeName)}</span>}
+          title={storeName}
+          subtitle={storeRoleText}
+          active={current === "store"}
+          onNavigate={() => onOpenChange(false)}
+        />
+        {platform ? (
+          <>
+            <p className="mt-3 text-xs font-bold uppercase tracking-wide text-text-muted">Plataforma</p>
+            <SpaceRow
+              href="/plataforma"
+              badge={<BrandMark size={40} />}
+              title="Panel de plataforma"
+              subtitle={`${PLATFORM_ROLE_TEXT[platform.role] ?? platform.role}${
+                platform.openRequests ? ` · ${platform.openRequests} por cobrar` : ""
+              }`}
+              count={platform.openRequests}
+              active={current === "platform"}
+              onNavigate={() => onOpenChange(false)}
+            />
+          </>
+        ) : null}
+      </DialogBody>
+    </Dialog>
+  );
+}
+
+function SpaceRow({
+  href,
+  badge,
+  title,
+  subtitle,
+  count,
+  active,
+  onNavigate,
+}: {
+  href: string;
+  badge: React.ReactNode;
+  title: string;
+  subtitle: string;
+  count?: number | null;
+  active: boolean;
+  onNavigate: () => void;
+}) {
+  return (
+    <Link
+      href={href}
+      onClick={onNavigate}
+      aria-current={active ? "page" : undefined}
+      className={`flex min-h-[60px] items-center gap-3 rounded-[14px] border p-2.5 ${
+        active ? "border-brand-600 bg-brand-50" : "border-app-border hover:bg-app-surface-muted"
+      }`}
+    >
+      {badge}
+      <span className="min-w-0 flex-1">
+        <span className="block truncate text-[15px] font-bold text-text-strong">{title}</span>
+        <span className="block truncate text-[13px] text-text-muted">{subtitle}</span>
+      </span>
+      {count ? (
+        <span className="min-w-6 rounded-full bg-status-danger px-1.5 text-center text-xs font-bold leading-6 text-text-inverse">
+          {count}
+        </span>
+      ) : null}
+      {active ? (
+        <Check className="h-5 w-5 text-brand-700" aria-label="Estás aquí" />
+      ) : (
+        <ChevronRight className="h-[18px] w-[18px] text-text-disabled" aria-hidden="true" />
+      )}
+    </Link>
+  );
+}
+
+/** Botón "Cambiar ▾" que abre la hoja. Sin rol de plataforma (y sin sucursales) no hay a dónde cambiar. */
+export function SpaceSwitcherButton({
+  className = "",
+  children,
+  ...props
+}: SpaceSwitcherProps & { className?: string; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        aria-haspopup="dialog"
+        className={`flex items-center gap-1 text-left ${className}`}
+      >
+        {children}
+        <ChevronDown className="h-4 w-4 shrink-0 text-text-muted" aria-hidden="true" />
+      </button>
+      <SpaceSwitcherSheet open={open} onOpenChange={setOpen} {...props} />
+    </>
+  );
+}

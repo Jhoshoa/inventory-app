@@ -1,0 +1,245 @@
+"use client";
+
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/Button";
+import { Chip } from "@/components/ui/Chip";
+import { Dialog, DialogBody, DialogFooter, DialogTitle } from "@/components/ui/Dialog";
+import { Input } from "@/components/ui/Input";
+import { Label } from "@/components/ui/Label";
+import { Textarea } from "@/components/ui/Textarea";
+import { blockStore, dismissRequest, extendGrace, unblockStore, voidPayment, type ActionResult } from "../actions";
+import { money } from "../format";
+
+/** Toda acción del personal lleva motivo (PLAN §9.2). La ventana es la misma; cambia lo de arriba. */
+function ReasonDialog({
+  open,
+  onOpenChange,
+  title,
+  description,
+  reasonLabel = "Motivo",
+  placeholder,
+  confirmLabel,
+  danger = false,
+  extraReady = true,
+  children,
+  onSubmit,
+  success,
+}: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  description?: React.ReactNode;
+  reasonLabel?: string;
+  placeholder?: string;
+  confirmLabel: string;
+  danger?: boolean;
+  extraReady?: boolean;
+  children?: React.ReactNode;
+  onSubmit: (reason: string) => Promise<ActionResult>;
+  success: string;
+}) {
+  const router = useRouter();
+  const [reason, setReason] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const ready = reason.trim().length >= 3 && extraReady;
+
+  async function submit(event: React.FormEvent) {
+    event.preventDefault();
+    if (!ready || saving) return;
+    setSaving(true);
+    setError(null);
+    const result = await onSubmit(reason.trim());
+    setSaving(false);
+    if (!result.ok) {
+      setError(result.message);
+      return;
+    }
+    toast.success(success);
+    setReason("");
+    onOpenChange(false);
+    router.refresh();
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange} position="sheet" size="sm">
+      <form onSubmit={submit}>
+        <DialogTitle close>{title}</DialogTitle>
+        <DialogBody className="flex flex-col gap-4">
+          {description ? <div className="text-sm text-text-muted">{description}</div> : null}
+          {children}
+          <div className="space-y-2">
+            <Label htmlFor="action-reason">{reasonLabel}</Label>
+            <Textarea
+              id="action-reason"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+              rows={2}
+              maxLength={500}
+              placeholder={placeholder}
+            />
+            <p className="text-xs text-text-muted">Queda en el registro de la plataforma. El dueño no lo ve.</p>
+          </div>
+          {error ? (
+            <p role="alert" className="text-sm font-semibold text-status-danger">
+              {error}
+            </p>
+          ) : null}
+        </DialogBody>
+        <DialogFooter className="flex-col-reverse sm:flex-row">
+          <Button variant="secondary" className="w-full sm:w-auto" onClick={() => onOpenChange(false)}>
+            Cancelar
+          </Button>
+          <Button type="submit" variant={danger ? "danger" : "primary"} className="w-full sm:w-auto" disabled={!ready || saving}>
+            {saving ? "Guardando…" : confirmLabel}
+          </Button>
+        </DialogFooter>
+      </form>
+    </Dialog>
+  );
+}
+
+function useOpen() {
+  const [open, setOpen] = useState(false);
+  return { open, setOpen };
+}
+
+export function VoidPaymentButton({ payment }: { payment: { id: string; reference: string; amount: string } }) {
+  const { open, setOpen } = useOpen();
+  return (
+    <>
+      <Button variant="ghost" className="h-9 px-2 text-status-danger hover:text-status-danger" onClick={() => setOpen(true)}>
+        Anular
+      </Button>
+      <ReasonDialog
+        open={open}
+        onOpenChange={setOpen}
+        title="Anular pago"
+        description={
+          <>
+            {payment.reference} · {money(payment.amount)}. La tienda vuelve a la fecha de cobro que tenía antes. El pago no se
+            borra: queda como anulado.
+          </>
+        }
+        placeholder="Ej.: la referencia era de otra tienda"
+        confirmLabel="Anular pago"
+        danger
+        onSubmit={(reason) => voidPayment(payment.id, reason)}
+        success={`Pago ${payment.reference} anulado`}
+      />
+    </>
+  );
+}
+
+export function DismissRequestButton({ request }: { request: { id: string; store_name: string } }) {
+  const { open, setOpen } = useOpen();
+  return (
+    <>
+      <Button variant="ghost" className="h-11 px-3" onClick={() => setOpen(true)}>
+        Descartar
+      </Button>
+      <ReasonDialog
+        open={open}
+        onOpenChange={setOpen}
+        title="Descartar solicitud"
+        description={`${request.store_name} sale de Por cobrar. Si vuelve a tocar "Pagar ahora", aparece de nuevo.`}
+        reasonLabel="Nota"
+        placeholder="Ej.: pagará el lunes"
+        confirmLabel="Descartar"
+        onSubmit={(note) => dismissRequest(request.id, note)}
+        success="Solicitud descartada"
+      />
+    </>
+  );
+}
+
+export function ExtendGraceButton({ store, maxDays }: { store: { id: string; name: string }; maxDays: number }) {
+  const { open, setOpen } = useOpen();
+  const options = [3, 7, 15, 30].filter((value) => value <= maxDays);
+  const [days, setDays] = useState(options[0] ?? 3);
+  return (
+    <>
+      <Button variant="secondary" onClick={() => setOpen(true)}>
+        Extender plazo
+      </Button>
+      <ReasonDialog
+        open={open}
+        onOpenChange={setOpen}
+        title="Extender plazo"
+        description={`${store.name} sigue vendiendo estos días más, desde hoy.`}
+        placeholder="Ej.: pagará el viernes, lo confirmó por WhatsApp"
+        confirmLabel={`Dar ${days} días`}
+        onSubmit={(reason) => extendGrace(store.id, days, reason)}
+        success={`Plazo extendido ${days} días`}
+      >
+        <div className="flex flex-wrap gap-2" role="group" aria-label="Días">
+          {options.map((value) => (
+            <Chip key={value} pressed={days === value} onClick={() => setDays(value)}>
+              {value} días
+            </Chip>
+          ))}
+        </div>
+      </ReasonDialog>
+    </>
+  );
+}
+
+export function BlockStoreButton({ store }: { store: { id: string; name: string } }) {
+  const { open, setOpen } = useOpen();
+  const [typed, setTyped] = useState("");
+  const matches = typed.trim().toLowerCase() === store.name.trim().toLowerCase();
+  return (
+    <>
+      <Button variant="danger" onClick={() => setOpen(true)}>
+        Bloquear tienda
+      </Button>
+      <ReasonDialog
+        open={open}
+        onOpenChange={(next) => {
+          setOpen(next);
+          if (!next) setTyped("");
+        }}
+        title="Bloquear tienda"
+        description="Nadie de esa tienda podrá entrar hasta que la desbloquees. No se borra nada."
+        placeholder="Ej.: datos falsos, pedido del dueño"
+        confirmLabel="Bloquear"
+        danger
+        extraReady={matches}
+        onSubmit={(reason) => blockStore(store.id, reason, typed.trim())}
+        success={`${store.name} bloqueada`}
+      >
+        <div className="space-y-2">
+          <Label htmlFor="block-name">
+            Escribe <span className="font-bold text-text-strong">{store.name}</span> para confirmar
+          </Label>
+          <Input id="block-name" value={typed} onChange={(e) => setTyped(e.target.value)} autoComplete="off" />
+        </div>
+      </ReasonDialog>
+    </>
+  );
+}
+
+export function UnblockStoreButton({ store }: { store: { id: string; name: string } }) {
+  const { open, setOpen } = useOpen();
+  return (
+    <>
+      <Button variant="secondary" onClick={() => setOpen(true)}>
+        Desbloquear
+      </Button>
+      <ReasonDialog
+        open={open}
+        onOpenChange={setOpen}
+        title="Desbloquear tienda"
+        description={`${store.name} vuelve a entrar con el estado de cobro que tenía.`}
+        placeholder="Ej.: datos verificados"
+        confirmLabel="Desbloquear"
+        onSubmit={(reason) => unblockStore(store.id, reason)}
+        success={`${store.name} desbloqueada`}
+      >
+        {null}
+      </ReasonDialog>
+    </>
+  );
+}
