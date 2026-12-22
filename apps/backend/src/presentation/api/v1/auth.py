@@ -31,6 +31,7 @@ from src.application.use_cases.trials.expire_trials import ExpireTrialsUseCase
 from src.application.use_cases.trials.trial_status import BillingStatusUseCase
 from src.config.settings import settings
 from src.domain.entities.store import Store
+from src.domain.entities.store_access import access_denied_message
 from src.infrastructure.auth.password import hash_password, verify_password
 from src.infrastructure.auth.supabase_client import get_supabase_admin_client, get_supabase_client
 from src.infrastructure.auth.token_cache import access_token_cache
@@ -117,6 +118,15 @@ def _auth_response(
             "access_status": access_status,
         },
     )
+
+
+def _ensure_store_access(store: Store | None) -> None:
+    """Corta el login/refresh si la tienda no tiene acceso completo (store_access.py)."""
+    if store is None:
+        return
+    access = store.access()
+    if not access.is_full:
+        raise UnauthorizedError(access_denied_message(access))
 
 
 def _enrich_with_trial(response: AuthResponseDTO, store: Store | None) -> None:
@@ -232,32 +242,7 @@ async def login(
         )
     )
     store = await store_repo.get_by_id(local_user.store_id)
-    if store is not None:
-        now = datetime.now(timezone.utc)
-        if not store.is_active or store.access_status != "active":
-            raise HTTPException(status_code=401, detail="Tu cuenta ha sido suspendida. Contacta a soporte.")
-        if (store.subscription_status == "trial"
-                and store.trial_expires_at is not None
-                and now >= store.trial_expires_at):
-            raise HTTPException(
-                status_code=401,
-                detail="Tu periodo de prueba ha expirado. "
-                "Adquiere un plan para continuar usando la aplicacion.",
-            )
-        if (store.subscription_status == "past_due"
-                and store.grace_period_started_at is not None
-                and now >= store.grace_period_started_at + timedelta(days=settings.GRACE_PERIOD_DAYS)):
-            raise HTTPException(
-                status_code=401,
-                detail="Tu suscripcion ha sido suspendida por falta de pago. "
-                "Contacta a soporte para reactivar.",
-            )
-        if store.subscription_status == "expired":
-            raise HTTPException(
-                status_code=401,
-                detail="Tu suscripcion ha expirado. "
-                "Contacta a soporte para reactivar.",
-            )
+    _ensure_store_access(store)
     if not local_user.is_active:
         raise UnauthorizedError("Usuario inactivo")
     return _auth_response(
@@ -388,8 +373,7 @@ async def refresh_token(
         raise UnauthorizedError("Usuario inactivo")
 
     store = await store_repo.get_by_id(local_user.store_id)
-    if store is not None and (not store.is_active or store.access_status != "active"):
-        raise UnauthorizedError("Tu cuenta ha sido suspendida. Contacta a soporte.")
+    _ensure_store_access(store)
 
     return _auth_response(
         auth_response.access_token,
@@ -589,8 +573,7 @@ async def oauth_callback(
             raise UnauthorizedError("Usuario inactivo")
 
         store = await store_repo.get_by_id(local_user.store_id)
-        if store is not None and (not store.is_active or store.access_status != "active"):
-            raise UnauthorizedError("Tu cuenta ha sido suspendida. Contacta a soporte.")
+        _ensure_store_access(store)
 
         return _auth_response(
             supabase_session.access_token,

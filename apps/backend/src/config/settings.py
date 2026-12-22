@@ -34,8 +34,8 @@ class Settings(BaseSettings):
     PURCHASE_URL: str = "https://tusitio.com/planes"
 
     # Cron interno (APScheduler) que expira trials y periodos de gracia vencidos.
-    # En despliegues con varios workers (ver WORKERS), dejar esto en true solo en
-    # UN worker/proceso para evitar ejecuciones duplicadas del mismo dia.
+    # Con varios workers (ver WORKERS) cada uno arranca su scheduler, pero cada
+    # trabajo toma un bloqueo de Postgres y corre una sola vez (advisory_lock.py).
     ENABLE_SCHEDULER: bool = True
 
     # Correo transaccional (invitaciones) por SMTP: sirve cualquier proveedor

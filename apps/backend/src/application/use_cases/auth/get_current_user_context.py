@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from src.application.exceptions import UnauthorizedError
+from src.domain.entities.store_access import access_denied_message
 from src.domain.entities.user import User
 from src.domain.repositories.store_repository import IStoreRepository
 from src.domain.repositories.user_repository import IUserRepository
@@ -40,8 +41,9 @@ class GetCurrentUserContextUseCase:
             if store is None:
                 raise UnauthorizedError("Tienda no encontrada")
 
-            if not store.is_active or store.access_status != "active":
-                raise UnauthorizedError("Tu cuenta ha sido suspendida. Contacta a soporte.")
+            access = store.access()
+            if not access.is_full:
+                raise UnauthorizedError(access_denied_message(access))
 
         if not user.is_active:
             raise UnauthorizedError("Usuario inactivo")

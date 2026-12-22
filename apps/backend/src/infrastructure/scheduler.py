@@ -1,6 +1,8 @@
 import logging
+from collections.abc import Awaitable, Callable
 
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.application.use_cases.trials.archive_stores import ArchiveStoresUseCase
 from src.application.use_cases.trials.expire_trials import ExpireTrialsUseCase
@@ -8,6 +10,7 @@ from src.application.use_cases.trials.process_grace_period import (
     ProcessGracePeriodUseCase,
 )
 from src.config.database import AsyncSessionLocal
+from src.infrastructure.database.advisory_lock import try_transaction_lock
 from src.infrastructure.database.repositories.billing_audit_log_repository import (
     BillingAuditLogRepository,
 )
@@ -18,43 +21,57 @@ logger = logging.getLogger(__name__)
 scheduler = AsyncIOScheduler(timezone="UTC")
 
 
-async def _run_expire_trials() -> None:
-    async with AsyncSessionLocal() as session:
+JobFactory = Callable[[AsyncSession], Awaitable[int]]
+
+
+async def run_locked_job(
+    name: str,
+    job: JobFactory,
+    session_factory: Callable[[], AsyncSession] = AsyncSessionLocal,
+) -> int | None:
+    """Corre `job` en su propia transaccion si este proceso toma el bloqueo.
+
+    Devuelve lo que devuelve el trabajo, o None si otro worker ya lo estaba
+    corriendo (o si fallo: el error queda en el log y se hace rollback).
+    """
+    async with session_factory() as session:
         try:
-            store_repo = StoreRepository(session)
-            audit_repo = BillingAuditLogRepository(session)
-            count = await ExpireTrialsUseCase(store_repo, audit_repo).execute()
+            if not await try_transaction_lock(session, f"scheduler:{name}"):
+                logger.info("scheduler.%s skipped: another worker holds the lock", name)
+                await session.rollback()
+                return None
+            count = await job(session)
             await session.commit()
-            logger.info("scheduler.expire_trials suspended_count=%s", count)
+            logger.info("scheduler.%s count=%s", name, count)
+            return count
         except Exception:
             await session.rollback()
-            logger.exception("scheduler.expire_trials failed")
+            logger.exception("scheduler.%s failed", name)
+            return None
+
+
+async def _expire_trials(session: AsyncSession) -> int:
+    return await ExpireTrialsUseCase(StoreRepository(session), BillingAuditLogRepository(session)).execute()
+
+
+async def _process_grace_period(session: AsyncSession) -> int:
+    return await ProcessGracePeriodUseCase(StoreRepository(session), BillingAuditLogRepository(session)).execute()
+
+
+async def _archive_stores(session: AsyncSession) -> int:
+    return await ArchiveStoresUseCase(StoreRepository(session), BillingAuditLogRepository(session)).execute()
+
+
+async def _run_expire_trials() -> None:
+    await run_locked_job("expire_trials", _expire_trials)
 
 
 async def _run_process_grace_period() -> None:
-    async with AsyncSessionLocal() as session:
-        try:
-            store_repo = StoreRepository(session)
-            audit_repo = BillingAuditLogRepository(session)
-            count = await ProcessGracePeriodUseCase(store_repo, audit_repo).execute()
-            await session.commit()
-            logger.info("scheduler.process_grace_period suspended_count=%s", count)
-        except Exception:
-            await session.rollback()
-            logger.exception("scheduler.process_grace_period failed")
+    await run_locked_job("process_grace_period", _process_grace_period)
 
 
 async def _run_archive_stores() -> None:
-    async with AsyncSessionLocal() as session:
-        try:
-            store_repo = StoreRepository(session)
-            audit_repo = BillingAuditLogRepository(session)
-            count = await ArchiveStoresUseCase(store_repo, audit_repo).execute()
-            await session.commit()
-            logger.info("scheduler.archive_stores archived_count=%s", count)
-        except Exception:
-            await session.rollback()
-            logger.exception("scheduler.archive_stores failed")
+    await run_locked_job("archive_stores", _archive_stores)
 
 
 def start_scheduler() -> None:

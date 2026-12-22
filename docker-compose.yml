@@ -27,8 +27,8 @@ services:
       FRONTEND_URL: ${FRONTEND_URL:-${APP_URL:?APP_URL is required — public web URL, e.g. https://app.midominio.com}}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-${APP_URL}}
       WORKERS: ${WORKERS:-2}
-      # Jobs diarios (trial, mora, archivado). Con WORKERS>1 corren duplicados
-      # (son idempotentes). Dejalo true en UN solo proceso si quieres control.
+      # Jobs diarios (trial, mora, archivado). Cada worker arranca su scheduler,
+      # pero un bloqueo de Postgres hace que cada trabajo corra una sola vez.
       ENABLE_SCHEDULER: ${ENABLE_SCHEDULER:-true}
       # Correo por SMTP (ver .env.example): la misma cuenta que usa Auth.
       EMAIL_ENABLED: ${EMAIL_ENABLED:-true}
