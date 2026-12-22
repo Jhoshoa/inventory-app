@@ -12,6 +12,8 @@ export interface BillingStatus {
   is_trial: boolean;
   is_expired: boolean;
   should_warn: boolean;
+  /** Sin cobro (la tienda no paga plan). */
+  billing_exempt?: boolean;
 }
 
 export async function getBillingStatus(): Promise<BillingStatus> {

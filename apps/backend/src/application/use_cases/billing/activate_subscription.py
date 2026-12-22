@@ -105,6 +105,9 @@ class ActivateSubscriptionUseCase:
         if await self._payment_repo.get_by_reference(store.id, reference) is not None:
             return ActivateSubscriptionResult(already_applied=True, next_billing_date=store.next_billing_date)
 
+        if store.billing_exempt:
+            raise ConflictError("La tienda esta exenta de cobro: quitale la exencion antes de registrar un pago")
+
         paid_at = data.paid_at or datetime.now(UTC)
         access = store.access(paid_at)
         if access.level is AccessLevel.BLOCKED:

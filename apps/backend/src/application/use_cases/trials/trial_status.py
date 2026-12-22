@@ -19,6 +19,7 @@ class BillingStatusResult:
     access_level: str = "full"
     grace_ends_at: str | None = None
     read_only_since: str | None = None
+    billing_exempt: bool = False
 
 
 class BillingStatusUseCase:
@@ -55,4 +56,5 @@ class BillingStatusUseCase:
             access_level=access.level.value,
             grace_ends_at=store.grace_deadline.isoformat() if store.grace_deadline else None,
             read_only_since=access.since.isoformat() if access.since else None,
+            billing_exempt=store.billing_exempt,
         )

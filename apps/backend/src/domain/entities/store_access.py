@@ -71,6 +71,9 @@ def evaluate_store_access(store: "Store", now: datetime | None = None) -> StoreA
     recorded = _first(store.read_only_since, store.suspended_at, store.archived_at)
     if store.access_status == "archived" or store.archived_at is not None:
         return StoreAccess(AccessLevel.ARCHIVED, AccessReason.ARCHIVED, recorded)
+    if getattr(store, "billing_exempt", False):
+        # Exenta: el cobro nunca la limita (solo el bloqueo o el archivo).
+        return _FULL
     if store.access_status != "active" or not store.is_active:
         return StoreAccess(AccessLevel.READ_ONLY, AccessReason.SUSPENDED, recorded)
     if store.subscription_status == "expired":

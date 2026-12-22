@@ -9,7 +9,7 @@ from uuid import UUID
 from datetime import datetime
 
 from fastapi import APIRouter, Depends, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from src.application.dto.billing_dto import (
     ExtendGraceRequest,
@@ -29,6 +29,10 @@ from src.application.use_cases.billing.admin_update_billing import (
 )
 from src.application.use_cases.billing.billing_notices import BillingNotifier
 from src.application.use_cases.billing.extend_grace import ExtendGraceInput, ExtendGraceUseCase
+from src.application.use_cases.billing.set_billing_exempt import (
+    SetBillingExemptInput,
+    SetBillingExemptUseCase,
+)
 from src.application.use_cases.platform.audit import (
     PlatformAction,
     PlatformAuditor,
@@ -186,6 +190,54 @@ async def record_payment(
         already_applied=result.already_applied,
         next_billing_date=result.next_billing_date,
         held_sales_applied=result.held_sales_applied,
+    )
+
+
+class UpdateStorePlanRequest(BaseModel):
+    """Plan de cobro de una tienda. Por ahora solo la exencion; plan y precio
+    especial llegan en la Fase A2."""
+
+    billing_exempt: bool
+    reason: str = Field(min_length=3, max_length=500)
+    # Al quitar la exencion: proxima fecha de cobro (por defecto en un mes).
+    next_billing_date: datetime | None = None
+
+
+class UpdateStorePlanResponse(BaseModel):
+    changed: bool
+    billing_exempt: bool
+    next_billing_date: datetime | None = None
+
+
+@router.patch("/stores/{store_id}/plan", response_model=UpdateStorePlanResponse)
+async def update_store_plan(
+    store_id: UUID,
+    dto: UpdateStorePlanRequest,
+    actor: PlatformActor = Depends(require_platform_permission(P.BILLING_MANAGE)),
+    store_repo: StoreRepository = Depends(get_store_repo),
+    audit_repo: BillingAuditLogRepository = Depends(get_billing_audit_log_repo),
+    platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
+):
+    before = billing_snapshot(await store_repo.get_by_id(store_id))
+    result = await SetBillingExemptUseCase(store_repo, audit_repo).execute(
+        SetBillingExemptInput(
+            store_id=store_id,
+            exempt=dto.billing_exempt,
+            reason=dto.reason,
+            admin_id=actor.id,
+            admin_email=actor.email,
+            next_billing_date=dto.next_billing_date,
+        )
+    )
+    if result.changed:
+        old, new = changed_only(before, billing_snapshot(await store_repo.get_by_id(store_id)))
+        await PlatformAuditor(platform_log).record(
+            actor, PlatformAction.EXEMPT_CHANGED, store_id=store_id, before=old, after=new, reason=dto.reason
+        )
+    return UpdateStorePlanResponse(
+        changed=result.changed,
+        billing_exempt=result.billing_exempt,
+        next_billing_date=result.next_billing_date,
     )
 
 

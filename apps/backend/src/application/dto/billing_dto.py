@@ -21,6 +21,8 @@ class BillingStatusResponse(BaseModel):
     access_level: str = "full"
     grace_ends_at: str | None = None
     read_only_since: str | None = None
+    # Sin cobro: la web muestra "Sin cobro" en lugar de fechas.
+    billing_exempt: bool = False
 
 
 class RecordPaymentRequest(BaseModel):

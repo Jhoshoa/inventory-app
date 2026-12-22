@@ -57,6 +57,16 @@ class IStoreRepository(ABC):
     async def batch_archive(self, store_ids: list[UUID]) -> None: ...
 
     @abstractmethod
+    async def set_billing_exempt(
+        self,
+        store_id: UUID,
+        *,
+        exempt: bool,
+        reason: str | None,
+        next_billing_date: datetime | None,
+    ) -> None: ...
+
+    @abstractmethod
     async def update_subscription(
         self,
         store_id: UUID,

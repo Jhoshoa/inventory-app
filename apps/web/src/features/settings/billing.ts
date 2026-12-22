@@ -16,6 +16,15 @@ function days(count: number) {
 /** Título, cifra grande, explicación y color de la tarjeta del plan. */
 export function planCard(billing: BillingStatus): { title: string; headline: string; detail: string; tone: PlanTone; canPay: boolean } {
   const status = billing.subscription_status;
+  if (billing.billing_exempt) {
+    return {
+      title: "Activo",
+      headline: "Sin cobro",
+      detail: "Tu tienda no paga plan. Puedes usar todo con normalidad.",
+      tone: "success",
+      canPay: false,
+    };
+  }
   if (status === "trial") {
     const left = Math.max(billing.days_until_trial_ends ?? 0, 0);
     const end = billing.trial_expires_at ? dayMonthYear(billing.trial_expires_at) : null;
@@ -77,6 +86,10 @@ export function planFacts(billing: BillingStatus) {
     ["Suscripción", SUBSCRIPTION_TEXT[billing.subscription_status] ?? billing.subscription_status],
     ["Acceso", ACCESS_TEXT[billing.access_status] ?? billing.access_status],
   ];
+  if (billing.billing_exempt) {
+    rows.push(["Cobro", "Sin cobro"]);
+    return rows;
+  }
   if (billing.subscription_status === "trial") rows.push(["Fin de la prueba", billing.trial_expires_at ? dayMonthYear(billing.trial_expires_at) : "—"]);
   rows.push(["Próxima facturación", billing.next_billing_date ? dayMonthYear(billing.next_billing_date) : "—"]);
   return rows;

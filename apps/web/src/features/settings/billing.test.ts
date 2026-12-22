@@ -50,6 +50,16 @@ describe("Plan y pagos", () => {
     });
   });
 
+  it("shows an exempt store without dates or a pay button", () => {
+    const exempt = { ...base, subscription_status: "active", next_billing_date: "2099-12-31", billing_exempt: true };
+    expect(planCard(exempt)).toMatchObject({ title: "Activo", headline: "Sin cobro", tone: "success", canPay: false });
+    expect(planFacts(exempt)).toEqual([
+      ["Suscripción", "Activo"],
+      ["Acceso", "Activo"],
+      ["Cobro", "Sin cobro"],
+    ]);
+  });
+
   it("writes each history line with fixed texts", () => {
     const line = (kind: string, actor: "store" | "team" | "system", details = {}) =>
       historyLine({ id: "1", kind, actor, details, created_at: "2026-11-05T12:00:00Z" });

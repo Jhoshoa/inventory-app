@@ -60,6 +60,8 @@ class StoreRepository(IStoreRepository):
         model.billing_email = store.billing_email
         model.billing_nit = store.billing_nit
         model.billing_razon_social = store.billing_razon_social
+        model.billing_exempt = store.billing_exempt
+        model.billing_exempt_reason = store.billing_exempt_reason
         model.allow_percentage_discount = store.allow_percentage_discount
         model.max_percentage_discount = store.max_percentage_discount
         model.allow_manual_discount = store.allow_manual_discount
@@ -126,6 +128,7 @@ class StoreRepository(IStoreRepository):
                 StoreModel.trial_expires_at.isnot(None),
                 StoreModel.trial_expires_at < _naive_if_aware(cutoff),
                 StoreModel.access_status == "active",
+                StoreModel.billing_exempt.is_(False),
             )
         )
         result = await self._session.execute(stmt)
@@ -136,6 +139,7 @@ class StoreRepository(IStoreRepository):
         stmt = select(StoreModel).where(
             StoreModel.subscription_status == "past_due",
             StoreModel.access_status == "active",
+            StoreModel.billing_exempt.is_(False),
         )
         result = await self._session.execute(stmt)
         return [self._to_entity(row) for row in result.scalars()]
@@ -145,6 +149,7 @@ class StoreRepository(IStoreRepository):
         stmt = select(StoreModel).where(
             StoreModel.access_status.in_(("active", "suspended")),
             StoreModel.archived_at.is_(None),
+            StoreModel.billing_exempt.is_(False),
         )
         result = await self._session.execute(stmt)
         return [self._to_entity(row) for row in result.scalars()]
@@ -156,6 +161,7 @@ class StoreRepository(IStoreRepository):
             StoreModel.access_status == "active",
             StoreModel.next_billing_date.isnot(None),
             StoreModel.next_billing_date <= _naive_if_aware(now),
+            StoreModel.billing_exempt.is_(False),
         )
         result = await self._session.execute(stmt)
         return [self._to_entity(row) for row in result.scalars()]
@@ -168,6 +174,7 @@ class StoreRepository(IStoreRepository):
                 StoreModel.grace_period_started_at.isnot(None),
                 StoreModel.grace_period_started_at < _naive_if_aware(cutoff),
                 StoreModel.access_status == "active",
+                StoreModel.billing_exempt.is_(False),
             )
         )
         result = await self._session.execute(stmt)
@@ -217,6 +224,7 @@ class StoreRepository(IStoreRepository):
             StoreModel.access_status == "suspended",
             StoreModel.suspended_at.isnot(None),
             StoreModel.suspended_at < _naive_if_aware(cutoff),
+            StoreModel.billing_exempt.is_(False),
         )
         result = await self._session.execute(stmt)
         return [self._to_entity(row) for row in result.scalars()]
@@ -270,6 +278,27 @@ class StoreRepository(IStoreRepository):
         )
         await self._session.flush()
 
+    async def set_billing_exempt(
+        self,
+        store_id: UUID,
+        *,
+        exempt: bool,
+        reason: str | None,
+        next_billing_date: datetime | None,
+    ) -> None:
+        """Marca o quita la exencion. Exenta: al dia, sin gracia ni fecha de
+        cobro. Al quitarla vuelve a tener fecha de cobro."""
+        values: dict = {
+            "billing_exempt": exempt,
+            "billing_exempt_reason": reason if exempt else None,
+            "subscription_status": "active",
+            "grace_period_started_at": None,
+            "grace_ends_at": None,
+            "next_billing_date": _naive_if_aware(next_billing_date),
+        }
+        await self._session.execute(update(StoreModel).where(StoreModel.id == store_id).values(**values))
+        await self._session.flush()
+
     @staticmethod
     def _to_entity(model: StoreModel) -> Store:
         return Store(
@@ -293,6 +322,8 @@ class StoreRepository(IStoreRepository):
             billing_email=model.billing_email,
             billing_nit=model.billing_nit,
             billing_razon_social=model.billing_razon_social,
+            billing_exempt=bool(model.billing_exempt),
+            billing_exempt_reason=model.billing_exempt_reason,
             allow_percentage_discount=bool(model.allow_percentage_discount),
             max_percentage_discount=model.max_percentage_discount or Decimal(0),
             allow_manual_discount=bool(model.allow_manual_discount),
