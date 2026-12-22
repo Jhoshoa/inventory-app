@@ -24,7 +24,7 @@ export function errorMessage(body: unknown): string {
   return FALLBACK;
 }
 
-async function call<T>(method: "GET" | "POST" | "PATCH", path: string, body?: unknown): Promise<ActionResult<T>> {
+async function call<T>(method: "GET" | "POST" | "PATCH" | "PUT", path: string, body?: unknown): Promise<ActionResult<T>> {
   try {
     const response = await fetch(`/api/platform/${path}`, {
       method,
@@ -71,6 +71,29 @@ export const blockStore = (storeId: string, reason: string, confirmName: string)
   call("POST", `stores/${id(storeId)}/block`, { reason, confirm_name: confirmName });
 
 export const unblockStore = (storeId: string, reason: string) => call("POST", `stores/${id(storeId)}/unblock`, { reason });
+
+export interface UpdatePlanInput {
+  monthly_price?: string;
+  extra_branch_price?: string | null;
+  is_public?: boolean;
+  description?: string;
+  keep_current_prices?: boolean;
+  reason: string;
+}
+
+export const updatePlan = (code: string, input: UpdatePlanInput) =>
+  call<{ changed: boolean; kept_stores: number }>("PUT", `plans/${id(code)}`, input);
+
+export interface UpdateStorePlanInput {
+  plan_code?: string;
+  /** Un monto pone precio especial; null lo quita; sin la clave no se toca. */
+  custom_price?: string | null;
+  billing_exempt?: boolean;
+  reason: string;
+}
+
+export const updateStorePlan = (storeId: string, input: UpdateStorePlanInput) =>
+  call<{ changed: boolean }>("PATCH", `stores/${id(storeId)}/plan`, input);
 
 /** "70" → "70.00"; "70,5" → "70.50". Vacío si no es un monto. */
 export function normalizeAmount(text: string): string {

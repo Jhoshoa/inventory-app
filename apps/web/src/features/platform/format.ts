@@ -116,6 +116,8 @@ const ACTION: Record<string, string> = {
   "payment_request.dismissed": "Solicitud descartada",
   "store.blocked": "Tienda bloqueada",
   "store.unblocked": "Tienda desbloqueada",
+  "plan.updated": "Precio de plan",
+  "store.plan_changed": "Plan o precio de tienda",
 };
 
 export function actionLabel(action: string): string {
@@ -135,6 +137,7 @@ const REASON: Record<string, string> = {
   billing_exempt_off: "Vuelve a tener cobro",
   store_blocked: "Tienda bloqueada",
   store_unblocked: "Tienda desbloqueada",
+  plan_changed: "Plan o precio cambiado",
 };
 
 /** Historial interno: los motivos fijos con texto; el motivo libre del personal se muestra tal cual. */
@@ -154,9 +157,17 @@ const CHANGE_FIELDS: [string, string][] = [
   ["access_status", "acceso"],
   ["billing_exempt", "sin cobro"],
   ["billing_nit", "NIT"],
+  ["plan_code", "plan"],
+  ["custom_price", "precio especial"],
+  ["monthly_price", "precio"],
+  ["extra_branch_price", "sucursal extra"],
+  ["is_public", "a la venta"],
+  ["kept_stores", "tiendas con precio anterior"],
 ];
 
 const VALUE_TEXT: Record<string, string> = {
+  standard: "Estándar",
+  multi_branch: "Multi-sucursal",
   trial: "prueba",
   active: "activo",
   past_due: "vencido",
@@ -211,4 +222,23 @@ export function paymentMessage(store: { name: string; owner_name?: string | null
 export function trialConversion(converted: number, ended: number): string {
   if (!ended) return "—";
   return `${converted} de ${ended}`;
+}
+
+/** "Estándar · Bs 70/mes", "Precio especial · Bs 50/mes" o "Sin cobro". */
+export function priceLabel(store: {
+  billing_exempt: boolean;
+  monthly_amount: string | null;
+  plan_name?: string | null;
+  custom_price?: string | null;
+}): string {
+  if (store.billing_exempt) return "Sin cobro";
+  if (!store.monthly_amount) return store.plan_name ?? "—";
+  const who = store.custom_price ? "Precio especial" : (store.plan_name ?? "Plan");
+  return `${who} · ${money(store.monthly_amount)}/mes`;
+}
+
+/** Primer y último día del mes en curso en Bolivia, como YYYY-MM-DD. */
+export function currentMonth(now = new Date()): { from: string; to: string } {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(now);
+  return { from: `${today.slice(0, 8)}01`, to: today };
 }

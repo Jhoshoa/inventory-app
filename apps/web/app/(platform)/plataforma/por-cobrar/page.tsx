@@ -1,17 +1,26 @@
 import Link from "next/link";
 import { DataFetchError } from "@/components/ui/DataFetchError";
-import { getPlatformMe, listPaymentRequests, listPlatformStores } from "@/features/platform/api";
+import { Download } from "lucide-react";
+import { getPlatformMe, listPaymentRequests, listPlatformPayments, listPlatformStores } from "@/features/platform/api";
 import { RecordPaymentButton } from "@/features/platform/components/RecordPaymentButton";
 import { DismissRequestButton } from "@/features/platform/components/ReasonActions";
 import { PageTitle, StateBadge, WhatsAppLink } from "@/features/platform/components/parts";
-import { ago, longDate, money, paymentMessage } from "@/features/platform/format";
+import { ago, currentMonth, dateTime, longDate, money, paymentMessage } from "@/features/platform/format";
 import type { PlatformStoreItem } from "@/features/platform/types";
 
 const VIEWS = [
   { key: "open", label: "Por cobrar" },
   { key: "paid", label: "Pagadas" },
   { key: "dismissed", label: "Descartadas" },
+  { key: "payments", label: "Pagos" },
 ] as const;
+
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const METHOD_TEXT: Record<string, string> = { qr: "QR", transfer: "Transferencia", cash: "Efectivo", other: "Otro" };
+
+function one(value: string | string[] | undefined) {
+  return Array.isArray(value) ? value[0] : value;
+}
 
 /** Por cobrar (PLAN §6.4, mockup P5): una fila por solicitud; "Registrar pago" en 3 toques. */
 export default async function PaymentRequestsPage({
@@ -19,8 +28,16 @@ export default async function PaymentRequestsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const raw = (await searchParams).status;
+  const params = await searchParams;
+  const raw = one(params.status);
   const view = VIEWS.find((v) => v.key === raw)?.key ?? "open";
+  const tabs = <Tabs view={view} />;
+  if (view === "payments") {
+    const month = currentMonth();
+    const from = DAY.test(one(params.from) ?? "") ? one(params.from)! : month.from;
+    const to = DAY.test(one(params.to) ?? "") ? one(params.to)! : month.to;
+    return <PaymentsView tabs={tabs} from={from} to={to} />;
+  }
   const [requests, stores, me] = await Promise.all([
     listPaymentRequests(view),
     view === "open" ? listPlatformStores({ requested: true, limit: 200 }) : null,
@@ -35,20 +52,7 @@ export default async function PaymentRequestsPage({
   return (
     <div className="flex flex-col gap-4">
       <PageTitle title="Por cobrar" description="Dueños que tocaron “Pagar ahora”. Al registrar el pago, la solicitud se cierra sola." />
-      <nav aria-label="Solicitudes" className="flex gap-1 border-b border-app-border">
-        {VIEWS.map((v) => (
-          <Link
-            key={v.key}
-            href={v.key === "open" ? "/plataforma/por-cobrar" : `/plataforma/por-cobrar?status=${v.key}`}
-            aria-current={view === v.key ? "page" : undefined}
-            className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-semibold ${
-              view === v.key ? "border-brand-700 text-text-strong" : "border-transparent text-text-muted hover:text-text-strong"
-            }`}
-          >
-            {v.label}
-          </Link>
-        ))}
-      </nav>
+      {tabs}
 
       {items.length === 0 ? (
         <p className="rounded-card border border-app-border bg-app-surface p-6 text-center text-sm text-text-muted">
@@ -75,7 +79,7 @@ export default async function PaymentRequestsPage({
                 </div>
                 <div className="text-left md:text-right">
                   <p className="text-xl font-extrabold text-text-strong">{monthly ? money(monthly) : "—"}</p>
-                  <p className="text-xs text-text-muted">{monthly ? "al mes (último pago)" : "sin pagos anteriores"}</p>
+                  <p className="text-xs text-text-muted">{monthly ? "al mes" : "sin precio"}</p>
                 </div>
                 {view === "open" ? (
                   <div className="grid grid-cols-2 gap-2 md:flex md:flex-wrap">
@@ -90,6 +94,110 @@ export default async function PaymentRequestsPage({
             );
           })}
         </ul>
+      )}
+    </div>
+  );
+}
+
+function Tabs({ view }: { view: string }) {
+  return (
+    <nav aria-label="Por cobrar" className="flex gap-1 overflow-x-auto border-b border-app-border [scrollbar-width:none]">
+      {VIEWS.map((v) => (
+        <Link
+          key={v.key}
+          href={v.key === "open" ? "/plataforma/por-cobrar" : `/plataforma/por-cobrar?status=${v.key}`}
+          aria-current={view === v.key ? "page" : undefined}
+          className={`-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 text-sm font-semibold ${
+            view === v.key ? "border-brand-700 text-text-strong" : "border-transparent text-text-muted hover:text-text-strong"
+          }`}
+        >
+          {v.label}
+        </Link>
+      ))}
+    </nav>
+  );
+}
+
+/** Todos los pagos del periodo con su total, y CSV para contabilidad (PLAN §6.4). */
+async function PaymentsView({ tabs, from, to }: { tabs: React.ReactNode; from: string; to: string }) {
+  const result = await listPlatformPayments({ from, to });
+  const csv = `/api/platform/payments?${new URLSearchParams({ from, to, format: "csv" })}`;
+  return (
+    <div className="flex flex-col gap-4">
+      <PageTitle title="Por cobrar" description="Pagos registrados de todas las tiendas. Fechas de Bolivia." />
+      {tabs}
+      <form className="flex flex-wrap items-end gap-3" action="/plataforma/por-cobrar">
+        <input type="hidden" name="status" value="payments" />
+        <label className="flex flex-col gap-1 text-xs font-semibold text-text-muted">
+          Desde
+          <input type="date" name="from" defaultValue={from} className="h-11 rounded-control border border-app-border bg-app-surface px-3 text-sm text-text-strong" />
+        </label>
+        <label className="flex flex-col gap-1 text-xs font-semibold text-text-muted">
+          Hasta
+          <input type="date" name="to" defaultValue={to} className="h-11 rounded-control border border-app-border bg-app-surface px-3 text-sm text-text-strong" />
+        </label>
+        <button type="submit" className="h-11 rounded-control border border-app-border bg-app-surface px-4 text-sm font-semibold text-text-strong hover:bg-app-surface-muted">
+          Ver
+        </button>
+        <a
+          href={csv}
+          download
+          className="inline-flex h-11 items-center gap-2 rounded-control bg-brand-700 px-4 text-sm font-semibold text-white hover:bg-brand-800"
+        >
+          <Download className="h-4 w-4" aria-hidden="true" />
+          Exportar CSV
+        </a>
+      </form>
+
+      {!result.ok ? (
+        <DataFetchError resource="los pagos" error={result.error.message} />
+      ) : (
+        <>
+          <div className="grid grid-cols-2 gap-3 md:max-w-xl">
+            <div className="rounded-card border border-app-border bg-app-surface p-4">
+              <p className="text-xs font-semibold text-text-muted">Cobrado en el periodo</p>
+              <p className="text-2xl font-extrabold text-text-strong">{money(result.data.total_amount)}</p>
+            </div>
+            <div className="rounded-card border border-app-border bg-app-surface p-4">
+              <p className="text-xs font-semibold text-text-muted">Pagos</p>
+              <p className="text-2xl font-extrabold text-text-strong">{result.data.confirmed_count}</p>
+              {result.data.voided_count ? (
+                <p className="text-xs text-text-muted">
+                  + {result.data.voided_count} {result.data.voided_count === 1 ? "anulado" : "anulados"} (no suman)
+                </p>
+              ) : null}
+            </div>
+          </div>
+
+          {result.data.items.length === 0 ? (
+            <p className="rounded-card border border-app-border bg-app-surface p-6 text-center text-sm text-text-muted">
+              Ningún pago en estas fechas.
+            </p>
+          ) : (
+            <ul className="overflow-hidden rounded-card border border-app-border bg-app-surface">
+              {result.data.items.map((p) => {
+                const voided = p.status === "voided";
+                return (
+                  <li key={p.id} className="flex items-center gap-3 border-t border-[#F2F4F7] px-4 py-3 first:border-t-0">
+                    <div className="min-w-0 flex-1">
+                      <Link href={`/plataforma/tiendas/${p.store_id}?tab=pagos`} className="font-bold text-text-strong hover:text-brand-700 hover:underline">
+                        {p.store_name}
+                      </Link>
+                      <p className="truncate text-xs text-text-muted">
+                        {dateTime(p.paid_at)} · {p.months} {p.months === 1 ? "mes" : "meses"}
+                        {p.method ? ` · ${METHOD_TEXT[p.method] ?? p.method}` : ""} · {p.reference}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className={`font-extrabold ${voided ? "text-text-muted line-through" : "text-text-strong"}`}>{money(p.amount)}</p>
+                      {voided ? <p className="text-xs font-semibold text-status-danger">Anulado</p> : null}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </>
       )}
     </div>
   );

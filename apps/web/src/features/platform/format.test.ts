@@ -74,3 +74,18 @@ describe("Plataforma · plazo", () => {
     expect(newGraceEnd(null, 7, now)).toBe("2026-12-29T15:00:00.000Z");
   });
 });
+
+describe("Plataforma · precios", () => {
+  it("labels the price with the plan or the special price", async () => {
+    const { priceLabel, currentMonth } = await import("./format");
+    const { formatCurrency } = await import("@/lib/format/currency");
+    expect(priceLabel({ billing_exempt: false, monthly_amount: "70.00", plan_name: "Estándar", custom_price: null })).toBe(
+      `Estándar · ${formatCurrency(70)}/mes`,
+    );
+    expect(priceLabel({ billing_exempt: false, monthly_amount: "50.00", plan_name: "Estándar", custom_price: "50.00" })).toBe(
+      `Precio especial · ${formatCurrency(50)}/mes`,
+    );
+    expect(priceLabel({ billing_exempt: true, monthly_amount: null })).toBe("Sin cobro");
+    expect(currentMonth(new Date("2026-12-01T02:00:00Z"))).toEqual({ from: "2026-11-01", to: "2026-11-30" });
+  });
+});
