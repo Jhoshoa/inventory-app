@@ -1,8 +1,9 @@
 from dataclasses import dataclass
 from uuid import UUID
 
-from src.application.exceptions import UnauthorizedError
-from src.domain.entities.store_access import access_denied_message
+from src.application.exceptions import StoreBlockedError, UnauthorizedError
+from src.config.settings import settings
+from src.domain.entities.store_access import AccessLevel, StoreAccess, access_denied_message
 from src.domain.entities.user import User
 from src.domain.repositories.store_repository import IStoreRepository
 from src.domain.repositories.user_repository import IUserRepository
@@ -17,6 +18,8 @@ class CurrentUserContext:
     role: str
     is_active: bool
     is_platform_admin: bool = False
+    # full | read_only | archived (store_access.AccessLevel).
+    access_level: str = "full"
 
 
 class GetCurrentUserContextUseCase:
@@ -36,21 +39,37 @@ class GetCurrentUserContextUseCase:
         if user.store_id is None:
             raise UnauthorizedError("Usuario sin tienda asignada")
 
+        access_level = AccessLevel.FULL.value
         if self._store_repo is not None:
             store = await self._store_repo.get_by_id(user.store_id)
             if store is None:
                 raise UnauthorizedError("Tienda no encontrada")
 
             access = store.access()
-            if not access.is_full:
-                raise UnauthorizedError(access_denied_message(access))
+            access_level = self._resolve_access_level(access)
 
         if not user.is_active:
             raise UnauthorizedError("Usuario inactivo")
 
-        return self._to_context(user)
+        return self._to_context(user, access_level)
 
-    def _to_context(self, user: User) -> CurrentUserContext:
+    @staticmethod
+    def _resolve_access_level(access: StoreAccess) -> str:
+        """Nivel con el que entra la persona, o error si no puede entrar.
+
+        Sin el modo consulta activado se mantiene lo de antes: sin acceso
+        completo no se entra. Con el modo consulta, entra en consulta o
+        archivada y cada ruta decide (subscription_policy.py).
+        """
+        if access.is_full:
+            return AccessLevel.FULL.value
+        if access.level is AccessLevel.BLOCKED:
+            raise StoreBlockedError(access_denied_message(access))
+        if not settings.READ_ONLY_MODE_ENABLED:
+            raise UnauthorizedError(access_denied_message(access))
+        return access.level.value
+
+    def _to_context(self, user: User, access_level: str = AccessLevel.FULL.value) -> CurrentUserContext:
         return CurrentUserContext(
             id=user.id,
             email=user.email,
@@ -59,4 +78,5 @@ class GetCurrentUserContextUseCase:
             role=user.role,
             is_active=user.is_active,
             is_platform_admin=user.is_platform_admin,
+            access_level=access_level,
         )

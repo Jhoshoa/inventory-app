@@ -1,6 +1,6 @@
 from datetime import UTC, date, datetime, time, timedelta
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 
 from src.application.use_cases.exports.export_cash_movements_csv import (
@@ -23,6 +23,9 @@ from src.infrastructure.database.repositories.sale_repository import SaleReposit
 from src.infrastructure.database.repositories.stock_movement_repository import (
     StockMovementRepository,
 )
+from src.infrastructure.services.rate_limit.in_memory_rate_limiter import (
+    restricted_export_rate_limiter,
+)
 from src.presentation.dependencies import (
     get_cash_movement_repo,
     get_product_repo,
@@ -30,8 +33,24 @@ from src.presentation.dependencies import (
     get_stock_movement_repo,
     require_owner,
 )
+from src.presentation.subscription_policy import allow_in_archived
 
 router = APIRouter(prefix="/exports", tags=["exports"])
+
+
+async def restricted_export_quota(request: Request, user=Depends(require_owner)):
+    """Exportar es un derecho del dueno aunque no este al dia (sus datos son suyos),
+    pero en consulta o archivada se limita por tipo y por dia: cada exportacion
+    recorre toda la tienda. El contador es por proceso (aprox. con varios workers).
+    """
+    if user.access_level != "full":
+        key = f"{user.store_id}:{request.url.path}"
+        if not restricted_export_rate_limiter.is_allowed(key):
+            raise HTTPException(
+                status_code=429,
+                detail="Ya exportaste este archivo hoy. Podras volver a hacerlo mañana o al renovar tu plan.",
+            )
+    return user
 
 
 def _csv_response(content: str, filename: str) -> Response:
@@ -43,8 +62,9 @@ def _csv_response(content: str, filename: str) -> Response:
 
 
 @router.get("/products.csv")
+@allow_in_archived
 async def export_products_csv(
-    user=Depends(require_owner),
+    user=Depends(restricted_export_quota),
     repo: ProductRepository = Depends(get_product_repo),
 ):
     content = await ExportProductsCsvUseCase(repo).execute(user.store_id)
@@ -52,12 +72,13 @@ async def export_products_csv(
 
 
 @router.get("/sales.csv")
+@allow_in_archived
 async def export_sales_csv(
     from_date: datetime | None = Query(default=None, alias="from"),
     to_date: datetime | None = Query(default=None, alias="to"),
     from_business_date: date | None = Query(default=None, alias="from_date"),
     to_business_date: date | None = Query(default=None, alias="to_date"),
-    user=Depends(require_owner),
+    user=Depends(restricted_export_quota),
     repo: SaleRepository = Depends(get_sale_repo),
 ):
     from_date, to_date = _resolve_export_range(from_date, to_date, from_business_date, to_business_date)
@@ -66,12 +87,13 @@ async def export_sales_csv(
 
 
 @router.get("/stock-movements.csv")
+@allow_in_archived
 async def export_stock_movements_csv(
     from_date: datetime | None = Query(default=None, alias="from"),
     to_date: datetime | None = Query(default=None, alias="to"),
     from_business_date: date | None = Query(default=None, alias="from_date"),
     to_business_date: date | None = Query(default=None, alias="to_date"),
-    user=Depends(require_owner),
+    user=Depends(restricted_export_quota),
     repo: StockMovementRepository = Depends(get_stock_movement_repo),
 ):
     from_date, to_date = _resolve_export_range(from_date, to_date, from_business_date, to_business_date)
@@ -80,13 +102,14 @@ async def export_stock_movements_csv(
 
 
 @router.get("/cash-movements.csv")
+@allow_in_archived
 async def export_cash_movements_csv(
     from_date: datetime | None = Query(default=None, alias="from"),
     to_date: datetime | None = Query(default=None, alias="to"),
     from_business_date: date | None = Query(default=None, alias="from_date"),
     to_business_date: date | None = Query(default=None, alias="to_date"),
     movement_type: str | None = Query(default=None, alias="type", max_length=30),
-    user=Depends(require_owner),
+    user=Depends(restricted_export_quota),
     repo: CashMovementRepository = Depends(get_cash_movement_repo),
 ):
     from_date, to_date = _resolve_export_range(from_date, to_date, from_business_date, to_business_date)

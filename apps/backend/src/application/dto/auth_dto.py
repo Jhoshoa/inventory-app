@@ -106,5 +106,8 @@ class CurrentUserDTO(BaseModel):
     days_until_trial_ends: int | None = None
     subscription_status: str = "trial"
     access_status: str = "active"
+    # full | read_only | archived: lo que la tienda puede hacer (store_access.py).
+    access_level: str = "full"
+    can_pay: bool = False
 
     model_config = {"from_attributes": True}

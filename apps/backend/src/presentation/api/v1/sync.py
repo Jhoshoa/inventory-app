@@ -12,11 +12,14 @@ from src.application.use_cases.sync.sync_pull import SyncPullInput, SyncPullUseC
 from src.application.use_cases.sync.sync_push import SyncPushInput, SyncPushUseCase
 from src.infrastructure.database.repositories.sync_repository import SyncRepository
 from src.presentation.dependencies import get_sync_repo, require_active_user
+from src.presentation.subscription_policy import allow_in_read_only
 
 router = APIRouter(prefix="/sync", tags=["sync"])
 
 
+# En modo consulta solo entran las ventas de antes del corte (PLAN.md §7).
 @router.post("/push", response_model=SyncPushResponseDTO)
+@allow_in_read_only
 async def sync_push(
     dto: SyncPushDTO,
     user=Depends(require_active_user),
@@ -36,7 +39,9 @@ async def sync_push(
     return SyncPushResponseDTO(results=results, server_time=server_time)
 
 
+# Es POST pero solo lee: en modo consulta el celular sigue bajando el catalogo.
 @router.post("/pull", response_model=SyncPullResponseDTO)
+@allow_in_read_only
 async def sync_pull(
     dto: SyncPullDTO,
     user=Depends(require_active_user),

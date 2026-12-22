@@ -1,6 +1,6 @@
 from uuid import UUID
 
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPBearer
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
@@ -72,6 +72,7 @@ from src.infrastructure.services.cloudinary.photo_storage import (
 )
 from src.infrastructure.services.email.noop_email_sender import NoopEmailSender
 from src.infrastructure.services.email.smtp_email_sender import SmtpConfig, SmtpEmailSender
+from src.presentation.subscription_policy import enforce_subscription_policy
 
 security_scheme = HTTPBearer(auto_error=False)
 DEV_ACCESS_TOKEN = "dev-token-123"
@@ -226,9 +227,21 @@ def get_billing_audit_log_repo(
 
 
 async def get_current_user_context(
+    request: Request,
     raw_user: dict = Depends(get_current_user),
     user_repo: UserRepository = Depends(get_user_repo),
     store_repo: StoreRepository = Depends(get_store_repo),
+) -> CurrentUserContext:
+    context = await _resolve_user_context(raw_user, user_repo, store_repo)
+    # Modo consulta: bloqueo por defecto de escrituras (subscription_policy.py).
+    enforce_subscription_policy(request, access_level=context.access_level, role=context.role)
+    return context
+
+
+async def _resolve_user_context(
+    raw_user: dict,
+    user_repo: UserRepository,
+    store_repo: StoreRepository,
 ) -> CurrentUserContext:
     try:
         use_case = GetCurrentUserContextUseCase(
