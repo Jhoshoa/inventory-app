@@ -184,6 +184,7 @@ class Overview:
     counts: dict[str, int]
     open_requests: int
     oldest_request_at: datetime | None
+    stale_requests: int
     due_soon: list[StoreSummary]
     archiving_soon: list[tuple[StoreSummary, datetime]]
     expected_monthly: Decimal
@@ -193,6 +194,9 @@ class Overview:
     trials_ended_30d: int
     trials_converted_30d: int
     recent: list = field(default_factory=list)
+
+
+STALE_REQUEST_DAYS = 7
 
 
 class PlatformOverviewUseCase:
@@ -245,6 +249,8 @@ class PlatformOverviewUseCase:
         return Overview(
             counts=counts,
             open_requests=len(requests),
+            # D-P6: no se cierran solas; las de 7 días o más se marcan en la bandeja.
+            stale_requests=sum(1 for at in requests if now - at >= timedelta(days=STALE_REQUEST_DAYS)),
             oldest_request_at=requests[0] if requests else None,
             due_soon=due_soon[:10],
             archiving_soon=archiving[:10],

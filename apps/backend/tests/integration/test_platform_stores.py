@@ -197,6 +197,7 @@ async def test_overview_numbers(client, world):
     assert response.status_code == 200
     body = response.json()
     assert body["open_requests"] == 1
+    assert body["stale_requests"] == 0  # la solicitud tiene 5 horas
     assert body["counts"]["grace"] == 1 and body["counts"]["read_only"] == 1
     assert [s["name"] for s in body["archiving_soon"]] == ["Minimarket El Sol"]
     # Pagan: Bazar Sofia y Libreria Andes (en gracia), las dos con el precio del plan.
@@ -247,3 +248,15 @@ async def test_billing_role_cannot_block(client, world):
     )
     assert response.status_code == 403
     assert (await client.get("/api/v1/platform/stores")).status_code == 200
+
+
+async def test_requests_waiting_a_week_are_flagged_not_closed(client, world, db_session):
+    # D-P6: queda en la bandeja con aviso; ningun proceso la cierra.
+    db_session.add(PaymentRequestModel(id=uuid4(), store_id=DUE_ID, requested_by_email="rosa@sofia.bo",
+                                       requested_at=NOW - timedelta(days=8)))
+    await db_session.commit()
+
+    body = (await client.get("/api/v1/platform/overview")).json()
+    assert (body["open_requests"], body["stale_requests"]) == (2, 1)
+    items = (await client.get("/api/v1/platform/payment-requests", params={"status": "open"})).json()["items"]
+    assert [i["store_name"] for i in items] == ["Bazar Sofia", "Libreria Andes"]  # la mas antigua primero

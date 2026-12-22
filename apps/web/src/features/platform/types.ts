@@ -133,6 +133,7 @@ export interface PlatformOverview {
   counts: Record<string, number>;
   open_requests: number;
   oldest_request_at: string | null;
+  stale_requests: number;
   due_soon: { id: string; name: string; date: string | null }[];
   archiving_soon: { id: string; name: string; date: string | null }[];
   expected_monthly: string;

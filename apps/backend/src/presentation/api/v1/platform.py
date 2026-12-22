@@ -1176,6 +1176,7 @@ class OverviewResponse(BaseModel):
     counts: dict[str, int]
     open_requests: int
     oldest_request_at: datetime | None = None
+    stale_requests: int = 0
     due_soon: list[OverviewStoreResponse]
     archiving_soon: list[OverviewStoreResponse]
     expected_monthly: Decimal
@@ -1205,6 +1206,7 @@ async def overview(
         counts=data.counts,
         open_requests=data.open_requests,
         oldest_request_at=data.oldest_request_at,
+        stale_requests=data.stale_requests,
         due_soon=[OverviewStoreResponse(id=s.store.id, name=s.store.name, date=s.store.next_billing_date) for s in data.due_soon],
         archiving_soon=[OverviewStoreResponse(id=s.store.id, name=s.store.name, date=at) for s, at in data.archiving_soon],
         expected_monthly=data.expected_monthly,
