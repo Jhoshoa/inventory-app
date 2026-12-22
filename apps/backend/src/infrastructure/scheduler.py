@@ -4,6 +4,7 @@ from collections.abc import Awaitable, Callable
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.application.use_cases.billing.billing_notices import BillingNotifier, SendBillingNoticesUseCase
 from src.application.use_cases.billing.mark_past_due import MarkPastDueUseCase
 from src.application.use_cases.trials.archive_stores import ArchiveStoresUseCase
 from src.application.use_cases.trials.expire_trials import ExpireTrialsUseCase
@@ -15,7 +16,12 @@ from src.infrastructure.database.advisory_lock import try_transaction_lock
 from src.infrastructure.database.repositories.billing_audit_log_repository import (
     BillingAuditLogRepository,
 )
+from src.infrastructure.database.repositories.billing_notification_repository import (
+    BillingNotificationRepository,
+)
 from src.infrastructure.database.repositories.store_repository import StoreRepository
+from src.infrastructure.database.repositories.user_repository import UserRepository
+from src.infrastructure.services.email.factory import build_email_sender
 
 logger = logging.getLogger(__name__)
 
@@ -65,6 +71,15 @@ async def _process_grace_period(session: AsyncSession) -> int:
 
 async def _archive_stores(session: AsyncSession) -> int:
     return await ArchiveStoresUseCase(StoreRepository(session), BillingAuditLogRepository(session)).execute()
+
+
+async def _send_billing_notices(session: AsyncSession) -> int:
+    notifier = BillingNotifier(UserRepository(session), BillingNotificationRepository(session), build_email_sender())
+    return await SendBillingNoticesUseCase(StoreRepository(session), notifier).execute()
+
+
+async def _run_send_billing_notices() -> None:
+    await run_locked_job("send_billing_notices", _send_billing_notices)
 
 
 async def _run_expire_trials() -> None:
@@ -126,6 +141,16 @@ def start_scheduler() -> None:
         hour=8,
         minute=10,
         id="archive_stores",
+        misfire_grace_time=3600,
+        replace_existing=True,
+    )
+    # Despues de todos los cambios de estado del dia, para avisar con el estado final.
+    scheduler.add_job(
+        _run_send_billing_notices,
+        "cron",
+        hour=8,
+        minute=15,
+        id="send_billing_notices",
         misfire_grace_time=3600,
         replace_existing=True,
     )

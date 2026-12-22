@@ -140,6 +140,15 @@ class StoreRepository(IStoreRepository):
         result = await self._session.execute(stmt)
         return [self._to_entity(row) for row in result.scalars()]
 
+    async def list_for_billing_notices(self) -> list[Store]:
+        """Tiendas que pueden recibir avisos de cobro: ni bloqueadas ni archivadas."""
+        stmt = select(StoreModel).where(
+            StoreModel.access_status.in_(("active", "suspended")),
+            StoreModel.archived_at.is_(None),
+        )
+        result = await self._session.execute(stmt)
+        return [self._to_entity(row) for row in result.scalars()]
+
     async def list_overdue_active(self, now: datetime) -> list[Store]:
         """Suscripciones pagadas cuya fecha de cobro ya paso (pasan a mora)."""
         stmt = select(StoreModel).where(

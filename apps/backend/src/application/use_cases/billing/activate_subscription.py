@@ -6,6 +6,8 @@ from decimal import Decimal
 from uuid import UUID
 
 from src.application.exceptions import ApplicationError, ConflictError, NotFoundError
+from src.application.ports.email_sender import BillingNoticeKind
+from src.application.use_cases.billing.billing_notices import BillingNotifier, DueNotice
 from src.domain.entities.billing_audit_log import BillingAuditLogEntry
 from src.domain.entities.billing_payment import BillingPayment
 from src.domain.entities.store import Store
@@ -79,11 +81,13 @@ class ActivateSubscriptionUseCase:
         audit_repo: IBillingAuditLogRepository,
         payment_repo: IBillingPaymentRepository,
         sync_repo: ISyncRepository | None = None,
+        notifier: BillingNotifier | None = None,
     ):
         self._store_repo = store_repo
         self._audit_repo = audit_repo
         self._payment_repo = payment_repo
         self._sync_repo = sync_repo
+        self._notifier = notifier
 
     async def execute(self, data: ActivateSubscriptionInput) -> ActivateSubscriptionResult:
         reference = data.reference.strip()
@@ -163,6 +167,15 @@ class ActivateSubscriptionUseCase:
                 held = await self._sync_repo.apply_held_changes(store.id)
             except Exception:
                 logger.exception("No se pudieron aplicar las ventas en espera al reactivar %s", store.id)
+
+        if self._notifier is not None:
+            # "Tu tienda esta activa de nuevo", uno por pago. Si el correo falla, el pago sigue.
+            try:
+                await self._notifier.notify(
+                    store, DueNotice(BillingNoticeKind.REACTIVATED, f"payment:{reference}", next_billing_date)
+                )
+            except Exception:
+                logger.exception("No se pudo enviar el correo de reactivacion a %s", store.id)
 
         return ActivateSubscriptionResult(
             already_applied=False, next_billing_date=next_billing_date, held_sales_applied=held

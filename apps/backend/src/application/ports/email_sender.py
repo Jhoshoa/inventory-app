@@ -1,4 +1,28 @@
 from abc import ABC, abstractmethod
+from dataclasses import dataclass
+from datetime import datetime
+from enum import StrEnum
+
+
+class BillingNoticeKind(StrEnum):
+    """Correos del ciclo de cobro (PLAN.md §9)."""
+
+    TRIAL_ENDING_SOON = "trial_ending_soon"  # faltan 7 dias
+    TRIAL_ENDS_TOMORROW = "trial_ends_tomorrow"  # falta 1 dia
+    PAYMENT_OVERDUE = "payment_overdue"  # empezo la gracia
+    GRACE_ENDS_TOMORROW = "grace_ends_tomorrow"  # 1 dia antes del corte
+    READ_ONLY = "read_only"  # paso a modo consulta
+    ARCHIVE_SOON = "archive_soon"  # a 7 dias de archivar
+    REACTIVATED = "reactivated"  # activa de nuevo
+
+
+@dataclass(frozen=True)
+class BillingNotice:
+    kind: BillingNoticeKind
+    store_name: str
+    # La fecha que importa en cada aviso: fin de la prueba, corte, archivo o
+    # proximo cobro (reactivada).
+    date: datetime | None = None
 
 
 class IEmailSender(ABC):
@@ -18,3 +42,6 @@ class IEmailSender(ABC):
         role: str,
         expires_in_days: int,
     ) -> None: ...
+
+    async def send_billing_notice(self, *, to_email: str, notice: BillingNotice) -> None:
+        raise NotImplementedError

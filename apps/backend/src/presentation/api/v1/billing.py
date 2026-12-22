@@ -16,6 +16,7 @@ from src.application.use_cases.billing.activate_subscription import (
     ActivateSubscriptionInput,
     ActivateSubscriptionUseCase,
 )
+from src.application.use_cases.billing.billing_notices import BillingNotifier
 from src.application.use_cases.billing.extend_grace import ExtendGraceInput, ExtendGraceUseCase
 from src.application.use_cases.billing.admin_update_billing import (
     AdminUpdateBillingInput,
@@ -40,6 +41,7 @@ from src.infrastructure.database.repositories.store_repository import StoreRepos
 from src.infrastructure.database.repositories.sync_repository import SyncRepository
 from src.presentation.dependencies import (
     get_billing_audit_log_repo,
+    get_billing_notifier,
     get_billing_payment_repo,
     get_store_repo,
     get_sync_repo,
@@ -152,10 +154,11 @@ async def record_payment(
     audit_repo: BillingAuditLogRepository = Depends(get_billing_audit_log_repo),
     payment_repo: BillingPaymentRepository = Depends(get_billing_payment_repo),
     sync_repo: SyncRepository = Depends(get_sync_repo),
+    notifier: BillingNotifier = Depends(get_billing_notifier),
 ):
     """Registra un pago confirmado y reactiva la tienda. Repetirlo con la misma
     referencia no cambia nada (already_applied=true)."""
-    result = await ActivateSubscriptionUseCase(store_repo, audit_repo, payment_repo, sync_repo).execute(
+    result = await ActivateSubscriptionUseCase(store_repo, audit_repo, payment_repo, sync_repo, notifier).execute(
         ActivateSubscriptionInput(
             store_id=store_id,
             reference=dto.reference,

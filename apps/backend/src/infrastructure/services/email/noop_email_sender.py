@@ -1,6 +1,6 @@
 import logging
 
-from src.application.ports.email_sender import IEmailSender
+from src.application.ports.email_sender import BillingNotice, IEmailSender
 
 logger = logging.getLogger(__name__)
 
@@ -31,3 +31,6 @@ class NoopEmailSender(IEmailSender):
             invited_by,
             invite_url,
         )
+
+    async def send_billing_notice(self, *, to_email: str, notice: BillingNotice) -> None:
+        logger.info("Correo desactivado (EMAIL_ENABLED=false): aviso %s para %s", notice.kind, to_email)

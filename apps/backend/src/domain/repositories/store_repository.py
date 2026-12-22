@@ -31,6 +31,9 @@ class IStoreRepository(ABC):
     async def list_past_due(self) -> list[Store]: ...
 
     @abstractmethod
+    async def list_for_billing_notices(self) -> list[Store]: ...
+
+    @abstractmethod
     async def list_overdue_active(self, now: datetime) -> list[Store]: ...
 
     @abstractmethod
