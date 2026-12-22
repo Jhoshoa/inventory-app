@@ -1,0 +1,262 @@
+"""Lecturas y acciones de Plataforma sobre las tiendas (PLAN.md §6.1-§6.3, §6.5).
+
+La lista se arma en memoria: decenas o cientos de tiendas, y el estado sale de
+la misma regla de acceso que usa la app (no se duplica en SQL).
+"""
+
+from dataclasses import dataclass, field
+from datetime import UTC, datetime, timedelta
+from decimal import Decimal
+from uuid import UUID
+from zoneinfo import ZoneInfo
+
+from src.application.exceptions import ApplicationError, ConflictError, NotFoundError
+from src.application.ports.platform_queries import IPlatformQueries, PlatformStoreRow, StoreHealth
+from src.application.use_cases.billing.activate_subscription import MAX_MONTHS, add_months, billing_period_start
+from src.application.use_cases.platform.payment_requests import monthly_amount
+from src.config.settings import settings
+from src.domain.entities.billing_audit_log import BillingAuditLogEntry
+from src.domain.entities.platform_store_state import PlatformStoreState, platform_state
+from src.domain.repositories.billing_audit_log_repository import IBillingAuditLogRepository
+from src.domain.repositories.platform_audit_log_repository import IPlatformAuditLogRepository
+from src.domain.repositories.store_repository import IStoreRepository
+
+BILLING_TZ = ZoneInfo("America/La_Paz")
+PAYING_STATES = {PlatformStoreState.ACTIVE, PlatformStoreState.DUE_SOON, PlatformStoreState.GRACE}
+
+
+@dataclass
+class StoreSummary:
+    row: PlatformStoreRow
+    state: PlatformStoreState
+    monthly_amount: Decimal | None
+
+    @property
+    def store(self):
+        return self.row.store
+
+
+def summarize(row: PlatformStoreRow, now: datetime) -> StoreSummary:
+    last = row.last_payment
+    return StoreSummary(
+        row=row,
+        state=platform_state(row.store, now),
+        monthly_amount=monthly_amount(last.amount, last.months) if last else None,
+    )
+
+
+def _matches(summary: StoreSummary, q: str) -> bool:
+    store = summary.store
+    haystack = [store.name, store.phone, store.billing_nit, store.billing_email, store.billing_razon_social]
+    for owner in summary.row.owners:
+        haystack += [owner.email, owner.full_name]
+    return any(q in (value or "").lower() for value in haystack)
+
+
+class ListPlatformStoresUseCase:
+    def __init__(self, queries: IPlatformQueries):
+        self._queries = queries
+
+    async def execute(
+        self,
+        *,
+        q: str | None = None,
+        state: str | None = None,
+        requested: bool = False,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> tuple[list[StoreSummary], int, dict[str, int]]:
+        now = datetime.now(UTC)
+        summaries = [summarize(row, now) for row in await self._queries.store_rows()]
+        counts: dict[str, int] = {s.value: 0 for s in PlatformStoreState}
+        for summary in summaries:
+            counts[summary.state.value] += 1
+        counts["requested"] = sum(1 for s in summaries if s.row.open_request_at)
+
+        if q and q.strip():
+            needle = q.strip().lower()
+            summaries = [s for s in summaries if _matches(s, needle)]
+        if state:
+            summaries = [s for s in summaries if s.state.value == state]
+        if requested:
+            summaries = [s for s in summaries if s.row.open_request_at]
+        # Lo que pide atencion primero: pidio pagar, luego por fecha que vence.
+        far = datetime.max.replace(tzinfo=UTC)
+        summaries.sort(
+            key=lambda s: (
+                s.row.open_request_at is None,
+                s.store.next_billing_date or s.store.trial_expires_at or far,
+                s.store.name.lower(),
+            )
+        )
+        return summaries[offset : offset + limit], len(summaries), counts
+
+
+@dataclass
+class StoreDetail:
+    summary: StoreSummary
+    health: StoreHealth
+    held_sales: int
+    archive_at: datetime | None
+
+
+class GetPlatformStoreUseCase:
+    def __init__(self, queries: IPlatformQueries):
+        self._queries = queries
+
+    async def execute(self, store_id: UUID) -> StoreDetail:
+        rows = await self._queries.store_rows(store_id)
+        if not rows:
+            raise NotFoundError("Tienda no encontrada")
+        summary = summarize(rows[0], datetime.now(UTC))
+        store = summary.store
+        archive_at = None
+        if summary.state is PlatformStoreState.READ_ONLY:
+            since = store.access().since or store.suspended_at
+            if since is not None:
+                archive_at = since + timedelta(days=settings.STORE_ARCHIVE_AFTER_SUSPENDED_DAYS)
+        return StoreDetail(
+            summary=summary,
+            health=await self._queries.store_health(store_id),
+            held_sales=await self._queries.held_sales(store_id),
+            archive_at=archive_at,
+        )
+
+
+@dataclass
+class PaymentPreview:
+    next_billing_date: datetime
+    held_sales: int
+    suggested_amount: Decimal | None
+    currently: str
+
+
+class PreviewPaymentUseCase:
+    """Lo que pasara al registrar el pago, antes de confirmarlo (PLAN.md §6.5)."""
+
+    def __init__(self, store_repo: IStoreRepository, queries: IPlatformQueries):
+        self._stores = store_repo
+        self._queries = queries
+
+    async def execute(self, store_id: UUID, months: int, paid_at: datetime | None = None) -> PaymentPreview:
+        if not 1 <= months <= MAX_MONTHS:
+            raise ApplicationError(f"Los meses pagados deben estar entre 1 y {MAX_MONTHS}")
+        store = await self._stores.get_by_id(store_id)
+        if store is None:
+            raise NotFoundError("Tienda no encontrada")
+        if store.billing_exempt:
+            raise ConflictError("La tienda esta exenta de cobro")
+        paid_at = paid_at or datetime.now(UTC)
+        rows = await self._queries.store_rows(store_id)
+        last = rows[0].last_payment if rows else None
+        return PaymentPreview(
+            next_billing_date=add_months(billing_period_start(store, paid_at), months),
+            held_sales=await self._queries.held_sales(store_id),
+            suggested_amount=monthly_amount(last.amount, last.months) * months if last else None,
+            currently=platform_state(store, paid_at).value,
+        )
+
+
+@dataclass
+class Overview:
+    counts: dict[str, int]
+    open_requests: int
+    oldest_request_at: datetime | None
+    due_soon: list[StoreSummary]
+    archiving_soon: list[tuple[StoreSummary, datetime]]
+    expected_monthly: Decimal
+    paying_stores: int
+    collected_month: Decimal
+    collected_month_count: int
+    trials_ended_30d: int
+    trials_converted_30d: int
+    recent: list = field(default_factory=list)
+
+
+class PlatformOverviewUseCase:
+    def __init__(self, queries: IPlatformQueries, platform_log: IPlatformAuditLogRepository):
+        self._queries = queries
+        self._log = platform_log
+
+    async def execute(self) -> Overview:
+        now = datetime.now(UTC)
+        summaries = [summarize(row, now) for row in await self._queries.store_rows()]
+        counts: dict[str, int] = {s.value: 0 for s in PlatformStoreState}
+        for summary in summaries:
+            counts[summary.state.value] += 1
+
+        requests = sorted(s.row.open_request_at for s in summaries if s.row.open_request_at)
+        due_soon = sorted(
+            (s for s in summaries if s.state is PlatformStoreState.DUE_SOON),
+            key=lambda s: s.store.next_billing_date,
+        )
+        archiving: list[tuple[StoreSummary, datetime]] = []
+        for summary in summaries:
+            if summary.state is PlatformStoreState.READ_ONLY:
+                since = summary.store.access(now).since or summary.store.suspended_at
+                if since is not None:
+                    at = since + timedelta(days=settings.STORE_ARCHIVE_AFTER_SUSPENDED_DAYS)
+                    if at - now <= timedelta(days=7):
+                        archiving.append((summary, at))
+        archiving.sort(key=lambda item: item[1])
+
+        paying = [s for s in summaries if s.state in PAYING_STATES and s.monthly_amount is not None]
+        local = now.astimezone(BILLING_TZ)
+        month_start = local.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+        next_month = add_months(month_start, 1)
+        collected = await self._queries.payments_between(month_start, next_month)
+
+        # Pruebas que terminaron en los ultimos 30 dias y cuantas pagaron.
+        ended = [
+            s for s in summaries
+            if s.store.trial_expires_at is not None and now - timedelta(days=30) <= s.store.trial_expires_at <= now
+        ]
+        converted = [s for s in ended if s.row.last_payment is not None]
+
+        return Overview(
+            counts=counts,
+            open_requests=len(requests),
+            oldest_request_at=requests[0] if requests else None,
+            due_soon=due_soon[:10],
+            archiving_soon=archiving[:10],
+            expected_monthly=sum((s.monthly_amount for s in paying), Decimal("0.00")),
+            paying_stores=len(paying),
+            collected_month=collected.amount,
+            collected_month_count=collected.count,
+            trials_ended_30d=len(ended),
+            trials_converted_30d=len(converted),
+            recent=await self._log.list(limit=10),
+        )
+
+
+class SetStoreBlockedUseCase:
+    """Bloquear es por fraude o abuso, no por falta de pago (eso ya lo hace el
+    modo consulta). Pide escribir el nombre de la tienda para confirmar."""
+
+    def __init__(self, store_repo: IStoreRepository, audit_repo: IBillingAuditLogRepository):
+        self._stores = store_repo
+        self._audit = audit_repo
+
+    async def execute(
+        self, store_id: UUID, *, blocked: bool, reason: str, confirm_name: str | None, admin_id: UUID, admin_email: str
+    ):
+        store = await self._stores.get_by_id(store_id)
+        if store is None:
+            raise NotFoundError("Tienda no encontrada")
+        is_blocked = store.access_status == "blocked"
+        if blocked == is_blocked:
+            raise ConflictError("La tienda ya esta bloqueada" if blocked else "La tienda no esta bloqueada")
+        if blocked and (confirm_name or "").strip().lower() != store.name.strip().lower():
+            raise ApplicationError("Escribe el nombre exacto de la tienda para confirmar el bloqueo")
+        await self._stores.update_access_status(store.id, "blocked" if blocked else "active")
+        await self._audit.save(
+            BillingAuditLogEntry.create(
+                store_id=store.id,
+                changed_by=admin_id,
+                changed_by_email=admin_email,
+                reason="store_blocked" if blocked else "store_unblocked",
+                old_values={"access_status": store.access_status},
+                new_values={"access_status": "blocked" if blocked else "active"},
+            )
+        )
+        return store

@@ -43,6 +43,14 @@ from src.application.use_cases.platform.audit import (
     changed_only,
 )
 from src.application.use_cases.platform.get_platform_actor import PlatformActor
+from src.application.use_cases.platform.stores import (
+    GetPlatformStoreUseCase,
+    ListPlatformStoresUseCase,
+    PlatformOverviewUseCase,
+    PreviewPaymentUseCase,
+    SetStoreBlockedUseCase,
+    StoreSummary,
+)
 from src.application.use_cases.platform.payment_requests import (
     DismissPaymentRequestUseCase,
     ListPaymentRequestsUseCase,
@@ -50,6 +58,7 @@ from src.application.use_cases.platform.payment_requests import (
 from src.domain.entities.platform_access import SUPPORT_MAX_GRACE_DAYS, PlatformPermission
 from src.infrastructure.database.repositories.billing_audit_log_repository import BillingAuditLogRepository
 from src.infrastructure.database.repositories.billing_payment_repository import BillingPaymentRepository
+from src.infrastructure.database.queries.platform_queries import PlatformQueries
 from src.infrastructure.database.repositories.payment_request_repository import PaymentRequestRepository
 from src.infrastructure.database.repositories.platform_audit_log_repository import PlatformAuditLogRepository
 from src.infrastructure.database.repositories.store_repository import StoreRepository
@@ -60,6 +69,7 @@ from src.presentation.dependencies import (
     get_billing_payment_repo,
     get_platform_actor,
     get_payment_request_repo,
+    get_platform_queries,
     get_platform_audit_log_repo,
     get_store_repo,
     get_sync_repo,
@@ -399,3 +409,366 @@ async def platform_audit(
             for e in entries
         ]
     )
+
+
+# --- Lecturas del panel (PLAN.md §6.1-§6.3) ----------------------------------------
+
+
+class LastPaymentResponse(BaseModel):
+    paid_at: datetime
+    amount: Decimal
+    months: int
+    method: str | None = None
+
+
+class StoreListItemResponse(BaseModel):
+    id: UUID
+    name: str
+    state: str
+    subscription_status: str
+    access_level: str
+    next_billing_date: datetime | None = None
+    trial_expires_at: datetime | None = None
+    grace_ends_at: datetime | None = None
+    billing_exempt: bool = False
+    monthly_amount: Decimal | None = None
+    owner_name: str | None = None
+    owner_email: str | None = None
+    phone: str | None = None
+    last_payment: LastPaymentResponse | None = None
+    open_request_at: datetime | None = None
+    last_sale_at: datetime | None = None
+    users: int = 0
+    created_at: datetime | None = None
+
+
+def _list_item(summary: StoreSummary) -> StoreListItemResponse:
+    store, row = summary.store, summary.row
+    owner = row.owners[0] if row.owners else None
+    last = row.last_payment
+    return StoreListItemResponse(
+        id=store.id,
+        name=store.name,
+        state=summary.state.value,
+        subscription_status=store.subscription_status,
+        access_level=store.access().level.value,
+        next_billing_date=store.next_billing_date,
+        trial_expires_at=store.trial_expires_at,
+        grace_ends_at=store.grace_deadline,
+        billing_exempt=store.billing_exempt,
+        monthly_amount=summary.monthly_amount,
+        owner_name=owner.full_name if owner else None,
+        owner_email=owner.email if owner else None,
+        phone=store.phone,
+        last_payment=(
+            LastPaymentResponse(paid_at=last.paid_at, amount=last.amount, months=last.months, method=last.method)
+            if last
+            else None
+        ),
+        open_request_at=row.open_request_at,
+        last_sale_at=row.last_sale_at,
+        users=row.users,
+        created_at=row.created_at,
+    )
+
+
+class StoreListResponse(BaseModel):
+    items: list[StoreListItemResponse]
+    total: int
+    counts: dict[str, int]
+
+
+@router.get("/stores", response_model=StoreListResponse)
+async def list_stores(
+    q: str | None = Query(default=None, max_length=100),
+    state: Literal["blocked", "archived", "exempt", "read_only", "grace", "trial", "due_soon", "active"] | None = None,
+    requested: bool = False,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    _actor: PlatformActor = Depends(require_platform_permission(P.STORES_READ)),
+    queries: PlatformQueries = Depends(get_platform_queries),
+):
+    items, total, counts = await ListPlatformStoresUseCase(queries).execute(
+        q=q, state=state, requested=requested, limit=limit, offset=offset
+    )
+    return StoreListResponse(items=[_list_item(s) for s in items], total=total, counts=counts)
+
+
+class OwnerResponse(BaseModel):
+    full_name: str | None = None
+    email: str
+
+
+class StoreHealthResponse(BaseModel):
+    products: int
+    sales_30d: int
+    users: int
+    last_sale_at: datetime | None = None
+
+
+class StoreDetailResponse(StoreListItemResponse):
+    owners: list[OwnerResponse]
+    billing_email: str | None = None
+    billing_nit: str | None = None
+    billing_razon_social: str | None = None
+    billing_exempt_reason: str | None = None
+    read_only_since: datetime | None = None
+    archive_at: datetime | None = None
+    held_sales: int = 0
+    health: StoreHealthResponse
+
+
+@router.get("/stores/{store_id}", response_model=StoreDetailResponse)
+async def get_store(
+    store_id: UUID,
+    _actor: PlatformActor = Depends(require_platform_permission(P.STORES_READ)),
+    queries: PlatformQueries = Depends(get_platform_queries),
+):
+    """Ficha de la tienda: cobro, duenos y conteos. Sin datos del negocio."""
+    detail = await GetPlatformStoreUseCase(queries).execute(store_id)
+    store = detail.summary.store
+    return StoreDetailResponse(
+        **_list_item(detail.summary).model_dump(),
+        owners=[OwnerResponse(full_name=o.full_name, email=o.email) for o in detail.summary.row.owners],
+        billing_email=store.billing_email,
+        billing_nit=store.billing_nit,
+        billing_razon_social=store.billing_razon_social,
+        billing_exempt_reason=store.billing_exempt_reason,
+        read_only_since=store.access().since if store.access().level.value != "full" else None,
+        archive_at=detail.archive_at,
+        held_sales=detail.held_sales,
+        health=StoreHealthResponse(**vars(detail.health)),
+    )
+
+
+class StorePaymentResponse(BaseModel):
+    id: UUID
+    reference: str
+    amount: Decimal
+    currency: str
+    months: int
+    paid_at: datetime
+    method: str | None = None
+    status: str
+    recorded_by_email: str
+    internal_note: str | None = None
+    voided_at: datetime | None = None
+    voided_by_email: str | None = None
+    void_reason: str | None = None
+    can_void: bool = False
+
+
+class StorePaymentsResponse(BaseModel):
+    items: list[StorePaymentResponse]
+
+
+@router.get("/stores/{store_id}/payments", response_model=StorePaymentsResponse)
+async def list_store_payments(
+    store_id: UUID,
+    limit: int = Query(default=50, ge=1, le=200),
+    _actor: PlatformActor = Depends(require_platform_permission(P.STORES_READ)),
+    payment_repo: BillingPaymentRepository = Depends(get_billing_payment_repo),
+):
+    payments = await payment_repo.list_by_store(store_id, limit=limit)
+    latest = await payment_repo.latest_confirmed(store_id)
+    return StorePaymentsResponse(
+        items=[
+            StorePaymentResponse(
+                id=p.id,
+                reference=p.reference,
+                amount=p.amount,
+                currency=p.currency,
+                months=p.months,
+                paid_at=p.paid_at,
+                method=p.method,
+                status=p.status,
+                recorded_by_email=p.recorded_by_email,
+                internal_note=p.internal_note,
+                voided_at=p.voided_at,
+                voided_by_email=p.voided_by_email,
+                void_reason=p.void_reason,
+                can_void=latest is not None and latest.id == p.id and p.previous_state is not None,
+            )
+            for p in payments
+        ]
+    )
+
+
+class StoreHistoryItemResponse(BaseModel):
+    id: UUID
+    created_at: datetime | None = None
+    reason: str
+    changed_by_email: str
+    old_values: dict
+    new_values: dict
+
+
+class StoreHistoryResponse(BaseModel):
+    items: list[StoreHistoryItemResponse]
+
+
+@router.get("/stores/{store_id}/history", response_model=StoreHistoryResponse)
+async def store_history(
+    store_id: UUID,
+    limit: int = Query(default=50, ge=1, le=200),
+    offset: int = Query(default=0, ge=0),
+    _actor: PlatformActor = Depends(require_platform_permission(P.AUDIT_READ)),
+    audit_repo: BillingAuditLogRepository = Depends(get_billing_audit_log_repo),
+):
+    """Historial interno de cobro (con motivos y personal: solo para Plataforma)."""
+    entries = await audit_repo.list_by_store(store_id, limit=limit, offset=offset)
+    return StoreHistoryResponse(
+        items=[
+            StoreHistoryItemResponse(
+                id=e.id,
+                created_at=e.created_at,
+                reason=e.reason,
+                changed_by_email=e.changed_by_email,
+                old_values=e.old_values or {},
+                new_values=e.new_values or {},
+            )
+            for e in entries
+        ]
+    )
+
+
+class PaymentPreviewResponse(BaseModel):
+    next_billing_date: datetime
+    held_sales: int
+    suggested_amount: Decimal | None = None
+    currently: str
+
+
+@router.get("/stores/{store_id}/payment-preview", response_model=PaymentPreviewResponse)
+async def payment_preview(
+    store_id: UUID,
+    months: int = Query(default=1, ge=1, le=12),
+    paid_at: datetime | None = None,
+    _actor: PlatformActor = Depends(require_platform_permission(P.PAYMENTS_RECORD)),
+    store_repo: StoreRepository = Depends(get_store_repo),
+    queries: PlatformQueries = Depends(get_platform_queries),
+):
+    """Hasta cuando queda al dia y cuantas ventas en espera se aplican, antes de confirmar."""
+    preview = await PreviewPaymentUseCase(store_repo, queries).execute(store_id, months, paid_at)
+    return PaymentPreviewResponse(**vars(preview))
+
+
+class OverviewStoreResponse(BaseModel):
+    id: UUID
+    name: str
+    date: datetime | None = None
+
+
+class OverviewActivityResponse(BaseModel):
+    created_at: datetime
+    actor_email: str
+    action: str
+    store_id: UUID | None = None
+    store_name: str | None = None
+
+
+class OverviewResponse(BaseModel):
+    counts: dict[str, int]
+    open_requests: int
+    oldest_request_at: datetime | None = None
+    due_soon: list[OverviewStoreResponse]
+    archiving_soon: list[OverviewStoreResponse]
+    expected_monthly: Decimal
+    paying_stores: int
+    collected_month: Decimal
+    collected_month_count: int
+    trials_ended_30d: int
+    trials_converted_30d: int
+    recent: list[OverviewActivityResponse]
+
+
+@router.get("/overview", response_model=OverviewResponse)
+async def overview(
+    _actor: PlatformActor = Depends(require_platform_permission(P.STORES_READ)),
+    queries: PlatformQueries = Depends(get_platform_queries),
+    platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
+    store_repo: StoreRepository = Depends(get_store_repo),
+):
+    data = await PlatformOverviewUseCase(queries, platform_log).execute()
+    names: dict[UUID, str] = {}
+    for entry in data.recent:
+        if entry.store_id and entry.store_id not in names:
+            store = await store_repo.get_by_id(entry.store_id)
+            names[entry.store_id] = store.name if store else "—"
+    return OverviewResponse(
+        counts=data.counts,
+        open_requests=data.open_requests,
+        oldest_request_at=data.oldest_request_at,
+        due_soon=[OverviewStoreResponse(id=s.store.id, name=s.store.name, date=s.store.next_billing_date) for s in data.due_soon],
+        archiving_soon=[OverviewStoreResponse(id=s.store.id, name=s.store.name, date=at) for s, at in data.archiving_soon],
+        expected_monthly=data.expected_monthly,
+        paying_stores=data.paying_stores,
+        collected_month=data.collected_month,
+        collected_month_count=data.collected_month_count,
+        trials_ended_30d=data.trials_ended_30d,
+        trials_converted_30d=data.trials_converted_30d,
+        recent=[
+            OverviewActivityResponse(
+                created_at=e.created_at,
+                actor_email=e.actor_email,
+                action=e.action,
+                store_id=e.store_id,
+                store_name=names.get(e.store_id) if e.store_id else None,
+            )
+            for e in data.recent
+        ],
+    )
+
+
+# --- Zona de cuidado (PLAN.md §6.3, §9.2) ------------------------------------------
+
+
+class BlockStoreRequest(BaseModel):
+    reason: str = Field(min_length=3, max_length=500)
+    # Bloquear pide escribir el nombre de la tienda.
+    confirm_name: str | None = Field(default=None, max_length=200)
+
+
+async def _set_blocked(
+    store_id: UUID, dto: BlockStoreRequest, blocked: bool, actor, store_repo, audit_repo, platform_log
+):
+    before = billing_snapshot(await store_repo.get_by_id(store_id))
+    await SetStoreBlockedUseCase(store_repo, audit_repo).execute(
+        store_id, blocked=blocked, reason=dto.reason, confirm_name=dto.confirm_name,
+        admin_id=actor.id, admin_email=actor.email,
+    )
+    old, new = changed_only(before, billing_snapshot(await store_repo.get_by_id(store_id)))
+    await PlatformAuditor(platform_log).record(
+        actor,
+        PlatformAction.STORE_BLOCKED if blocked else PlatformAction.STORE_UNBLOCKED,
+        store_id=store_id,
+        before=old,
+        after=new,
+        reason=dto.reason,
+    )
+    return {"ok": True}
+
+
+@router.post("/stores/{store_id}/block")
+async def block_store(
+    store_id: UUID,
+    dto: BlockStoreRequest,
+    actor: PlatformActor = Depends(require_platform_permission(P.STORES_BLOCK)),
+    store_repo: StoreRepository = Depends(get_store_repo),
+    audit_repo: BillingAuditLogRepository = Depends(get_billing_audit_log_repo),
+    platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
+):
+    """Nadie de la tienda puede entrar. Para fraude o abuso, no por falta de pago."""
+    return await _set_blocked(store_id, dto, True, actor, store_repo, audit_repo, platform_log)
+
+
+@router.post("/stores/{store_id}/unblock")
+async def unblock_store(
+    store_id: UUID,
+    dto: BlockStoreRequest,
+    actor: PlatformActor = Depends(require_platform_permission(P.STORES_BLOCK)),
+    store_repo: StoreRepository = Depends(get_store_repo),
+    audit_repo: BillingAuditLogRepository = Depends(get_billing_audit_log_repo),
+    platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
+):
+    return await _set_blocked(store_id, dto, False, actor, store_repo, audit_repo, platform_log)

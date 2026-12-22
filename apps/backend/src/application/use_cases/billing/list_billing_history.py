@@ -27,6 +27,8 @@ class HistoryKind(StrEnum):
     ARCHIVED = "archived"
     EXEMPT_ON = "exempt_on"
     EXEMPT_OFF = "exempt_off"
+    BLOCKED = "blocked"
+    UNBLOCKED = "unblocked"
     PLAN_UPDATED = "plan_updated"
 
 
@@ -49,6 +51,8 @@ _KNOWN_REASONS: dict[str, HistoryKind] = {
     "suspended_store_archived": HistoryKind.ARCHIVED,
     "billing_exempt_on": HistoryKind.EXEMPT_ON,
     "billing_exempt_off": HistoryKind.EXEMPT_OFF,
+    "store_blocked": HistoryKind.BLOCKED,
+    "store_unblocked": HistoryKind.UNBLOCKED,
 }
 
 _DETAIL_KEYS = ("months", "next_billing_date", "grace_ends_at")
