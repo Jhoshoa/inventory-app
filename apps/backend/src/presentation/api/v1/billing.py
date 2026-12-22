@@ -31,11 +31,13 @@ from src.presentation.dependencies import (
     require_owner,
     require_platform_admin,
 )
+from src.presentation.subscription_policy import allow_in_archived
 
 router = APIRouter(prefix="/billing", tags=["billing"])
 
 
 @router.get("/status", response_model=BillingStatusResponse)
+@allow_in_archived
 async def billing_status(
     user=Depends(require_owner),
     store_repo: StoreRepository = Depends(get_store_repo),
@@ -45,6 +47,7 @@ async def billing_status(
 
 
 @router.post("/checkout", response_model=CheckoutResponse)
+@allow_in_archived
 async def request_checkout(
     user=Depends(require_owner),
     store_repo: StoreRepository = Depends(get_store_repo),
@@ -61,6 +64,7 @@ async def request_checkout(
 
 
 @router.get("/history", response_model=BillingHistoryResponse)
+@allow_in_archived
 async def billing_history(
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
@@ -74,7 +78,9 @@ async def billing_history(
     return BillingHistoryResponse(items=items)
 
 
+# El administrador de la plataforma opera aunque su propia tienda no este al dia.
 @router.patch("/admin/stores/{store_id}/billing")
+@allow_in_archived
 async def update_billing(
     store_id: UUID,
     dto: UpdateBillingRequest,

@@ -26,11 +26,13 @@ from src.presentation.dependencies import (
     get_store_repo,
     require_owner,
 )
+from src.presentation.subscription_policy import allow_in_archived
 
 router = APIRouter(prefix="/store", tags=["store"])
 
 
 @router.get("", response_model=StoreResponseDTO)
+@allow_in_archived
 async def get_store(
     user: CurrentUserContext = Depends(require_active_user),
     repo: StoreRepository = Depends(get_store_repo),
