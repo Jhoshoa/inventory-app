@@ -311,3 +311,26 @@ async def test_people_tab_lists_who_uses_the_store_and_pending_invitations(clien
     assert [(p["email"], p["role"]) for p in body["people"]] == [("rosa@sofia.bo", "owner"), ("caja@sofia.bo", "cashier")]
     assert [i["email"] for i in body["invitations"]] == ["nuevo@sofia.bo"]
     assert (await client.get(f"/api/v1/platform/stores/{uuid4()}/people")).status_code == 404
+
+
+async def test_staff_can_send_the_reset_link_to_someone_of_the_store(client, world, monkeypatch):
+    from src.infrastructure.services.rate_limit.in_memory_rate_limiter import password_reset_rate_limiter
+    from src.presentation.api.v1 import platform as platform_api
+
+    password_reset_rate_limiter.reset()
+    sent: list[str] = []
+
+    async def fake_send(email):
+        sent.append(email)
+
+    monkeypatch.setattr(platform_api, "send_password_reset_email", fake_send)
+    url = f"/api/v1/platform/stores/{DUE_ID}/people/access-link"
+
+    ok = await client.post(url, json={"email": "Rosa@Sofia.bo", "reason": "Llamó: no puede entrar"})
+    assert ok.status_code == 204 and sent == ["rosa@sofia.bo"]
+    # Solo a personas de esa tienda.
+    other = await client.post(url, json={"email": "staff@platform.dev", "reason": "Prueba"})
+    assert other.status_code == 404 and sent == ["rosa@sofia.bo"]
+    log = (await client.get("/api/v1/platform/audit", params={"action": "store.access_link_sent"})).json()["items"]
+    assert log[0]["after"] == {"email": "rosa@sofia.bo"} and log[0]["reason"] == "Llamó: no puede entrar"
+    password_reset_rate_limiter.reset()

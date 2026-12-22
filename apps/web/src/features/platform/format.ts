@@ -136,6 +136,7 @@ const ACTION: Record<string, string> = {
   "plan.updated": "Precio de plan",
   "store.plan_changed": "Plan o precio de tienda",
   "store.feature_changed": "Función de tienda",
+  "store.access_link_sent": "Enlace de acceso enviado",
 };
 
 /** Tipos para el filtro del Registro, en orden alfabético. */

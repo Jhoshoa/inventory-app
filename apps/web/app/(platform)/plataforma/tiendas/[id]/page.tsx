@@ -16,6 +16,7 @@ import { expiredText, featureStatus, originLabel } from "@/features/platform/fea
 import { StorePlanButton } from "@/features/platform/components/StorePlanDialog";
 import { RecordPaymentButton } from "@/features/platform/components/RecordPaymentButton";
 import {
+  AccessLinkButton,
   BlockStoreButton,
   ExtendGraceButton,
   UnblockStoreButton,
@@ -284,10 +285,14 @@ async function People({ storeId }: { storeId: string }) {
               <span className="w-full text-xs text-text-muted sm:w-auto">
                 Última entrada: {person.last_login_at ? ago(person.last_login_at) : "nunca"}
               </span>
+              {person.is_active ? <AccessLinkButton storeId={storeId} email={person.email} /> : null}
             </li>
           ))}
         </ul>
       )}
+      <p className="mt-3 text-xs text-text-muted">
+        ¿Alguien perdió el acceso? También puede tocar “Olvidé mi contraseña” al iniciar sesión.
+      </p>
       {invitations.length ? (
         <div className="mt-4">
           <h3 className="text-sm font-bold text-text-strong">Invitaciones pendientes</h3>

@@ -9,7 +9,7 @@ import { Dialog, DialogBody, DialogFooter, DialogTitle } from "@/components/ui/D
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
 import { Textarea } from "@/components/ui/Textarea";
-import { blockStore, dismissRequest, extendGrace, unblockStore, voidPayment, type ActionResult } from "../actions";
+import { blockStore, dismissRequest, extendGrace, sendAccessLink, unblockStore, voidPayment, type ActionResult } from "../actions";
 import { longDate, money } from "../format";
 
 /** Igual que la API: los días se suman al plazo actual, o a hoy si ya pasó. */
@@ -135,6 +135,33 @@ export function VoidPaymentButton({ payment }: { payment: { id: string; referenc
         danger
         onSubmit={(reason) => voidPayment(payment.id, reason)}
         success={`Pago ${payment.reference} anulado`}
+      />
+    </>
+  );
+}
+
+/** Pestaña Personas: el enlace de "Olvidé mi contraseña" llega al correo de la persona. */
+export function AccessLinkButton({ storeId, email }: { storeId: string; email: string }) {
+  const { open, setOpen } = useOpen();
+  return (
+    <>
+      <Button variant="ghost" className="h-9 px-2 text-sm" onClick={() => setOpen(true)}>
+        Enviar enlace de acceso
+      </Button>
+      <ReasonDialog
+        open={open}
+        onOpenChange={setOpen}
+        title="Enviar enlace de acceso"
+        description={
+          <>
+            Le llega a <b className="text-text-strong">{email}</b> el mismo enlace de “Olvidé mi contraseña” para que elija una nueva.
+            Nadie del equipo ve ni pone su contraseña.
+          </>
+        }
+        placeholder="Ej.: llamó, no puede entrar"
+        confirmLabel="Enviar enlace"
+        onSubmit={(reason) => sendAccessLink(storeId, email, reason)}
+        success={`Enlace enviado a ${email}`}
       />
     </>
   );

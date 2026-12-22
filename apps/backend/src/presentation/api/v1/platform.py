@@ -73,6 +73,8 @@ from src.application.use_cases.platform.payment_requests import (
     ListPaymentRequestsUseCase,
 )
 from src.config.settings import settings
+from src.infrastructure.services.rate_limit.in_memory_rate_limiter import password_reset_rate_limiter
+from src.presentation.api.v1.auth_recovery import send_password_reset_email
 from src.domain.entities.features import CATALOG as FEATURE_CATALOG
 from src.domain.entities.platform_access import SUPPORT_MAX_GRACE_DAYS, PlatformPermission
 from src.infrastructure.database.repositories.billing_audit_log_repository import BillingAuditLogRepository
@@ -1207,6 +1209,35 @@ async def store_people(
     return StorePeopleResponse(
         people=[StorePersonResponse(**vars(p)) for p in people],
         invitations=[StoreInvitationResponse(**vars(i)) for i in invitations],
+    )
+
+
+class AccessLinkRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=255)
+    reason: str = Field(min_length=3, max_length=500)
+
+
+@router.post("/stores/{store_id}/people/access-link", status_code=204)
+async def send_access_link(
+    store_id: UUID,
+    body: AccessLinkRequest,
+    actor: PlatformActor = Depends(require_platform_permission(P.STORES_READ)),
+    queries: PlatformQueries = Depends(get_platform_queries),
+    platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
+):
+    """Quien perdió el acceso: le llega el enlace de "Olvidé mi contraseña" a su propio correo.
+
+    Solo a personas de esa tienda; nadie del personal ve ni pone la contraseña.
+    """
+    email = body.email.strip().lower()
+    people, _ = await queries.store_people(store_id)
+    if not any(p.email.lower() == email for p in people):
+        raise HTTPException(status_code=404, detail="Esa persona no es de esta tienda")
+    if not password_reset_rate_limiter.is_allowed(f"platform:{email}"):
+        raise HTTPException(status_code=429, detail="Ya se enviaron varios enlaces: espera unos minutos")
+    await send_password_reset_email(email)
+    await PlatformAuditor(platform_log).record(
+        actor, PlatformAction.ACCESS_LINK_SENT, store_id=store_id, after={"email": email}, reason=body.reason.strip()
     )
 
 
