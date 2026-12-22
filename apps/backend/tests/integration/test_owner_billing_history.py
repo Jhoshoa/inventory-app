@@ -65,7 +65,9 @@ async def test_owner_history_has_fixed_kinds_and_no_internal_text(client, db_ses
     raw = response.text
     assert SECRET_NOTE not in raw
     assert ADMIN_EMAIL not in raw
-    assert "QR-77" not in raw and "210" not in raw
+    # El monto exacto ("210.00"): "210" solo aparece tambien en horas como 21:01.
+    assert "QR-77" not in raw
+    assert "210.00" not in raw
     items = response.json()["items"]
     assert [i["kind"] for i in items] == ["plan_updated", "payment_recorded", "grace_extended", "payment_requested"]
     assert [i["actor"] for i in items] == ["team", "team", "team", "store"]
