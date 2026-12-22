@@ -40,6 +40,24 @@ class StoreHealth:
 
 
 @dataclass
+class StorePerson:
+    full_name: str | None
+    email: str
+    role: str
+    is_active: bool
+    last_login_at: datetime | None
+    created_at: datetime | None
+
+
+@dataclass
+class StoreInvitation:
+    email: str
+    role: str
+    sent_at: datetime | None
+    expires_at: datetime
+
+
+@dataclass
 class PaymentTotals:
     count: int
     amount: Decimal
@@ -65,6 +83,10 @@ class IPlatformQueries(ABC):
 
     @abstractmethod
     async def store_health(self, store_id: UUID) -> StoreHealth: ...
+
+    @abstractmethod
+    async def store_people(self, store_id: UUID) -> tuple[list[StorePerson], list[StoreInvitation]]:
+        """Quiénes usan la tienda y con qué rol, más las invitaciones pendientes (solo ver)."""
 
     @abstractmethod
     async def held_sales(self, store_id: UUID) -> int:

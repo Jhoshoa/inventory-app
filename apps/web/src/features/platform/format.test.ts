@@ -133,3 +133,12 @@ describe("solicitudes atrasadas", () => {
     expect(waitingDays("2026-12-12T11:00:00Z", now)).toBe(10);
   });
 });
+
+describe("storeRoleLabel", () => {
+  it("names store roles in Spanish", async () => {
+    const { storeRoleLabel } = await import("./format");
+    expect(storeRoleLabel("owner")).toBe("Dueño");
+    expect(storeRoleLabel("cashier")).toBe("Cajero");
+    expect(storeRoleLabel("other")).toBe("other");
+  });
+});

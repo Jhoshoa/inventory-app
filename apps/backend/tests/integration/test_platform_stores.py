@@ -292,3 +292,22 @@ async def test_store_list_filters_by_feature_and_inactivity_and_exports_csv(clie
     assert total > 1 and len(lines) == 1 + total  # todas, sin paginar (limit no cuenta)
     sofia = next(line for line in lines if line.startswith("Bazar Sofia"))
     assert "Vence pronto" in sofia and "rosa@sofia.bo" in sofia and "4512398" in sofia
+
+
+async def test_people_tab_lists_who_uses_the_store_and_pending_invitations(client, world, db_session):
+    from src.infrastructure.database.models.user_invitation_model import UserInvitationModel
+
+    db_session.add(UserInvitationModel(
+        id=uuid4(), store_id=DUE_ID, email="nuevo@sofia.bo", role="cashier", token_hash="h1",
+        expires_at=NOW + timedelta(days=3), invited_by_user_id=UUID(int=7201),
+    ))
+    db_session.add(UserInvitationModel(
+        id=uuid4(), store_id=DUE_ID, email="vencida@sofia.bo", role="cashier", token_hash="h2",
+        expires_at=NOW - timedelta(days=1), invited_by_user_id=UUID(int=7201),
+    ))
+    await db_session.commit()
+
+    body = (await client.get(f"/api/v1/platform/stores/{DUE_ID}/people")).json()
+    assert [(p["email"], p["role"]) for p in body["people"]] == [("rosa@sofia.bo", "owner"), ("caja@sofia.bo", "cashier")]
+    assert [i["email"] for i in body["invitations"]] == ["nuevo@sofia.bo"]
+    assert (await client.get(f"/api/v1/platform/stores/{uuid4()}/people")).status_code == 404

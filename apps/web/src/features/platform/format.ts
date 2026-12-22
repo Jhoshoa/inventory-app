@@ -49,6 +49,12 @@ export function ago(iso: string | null | undefined, now = new Date()): string {
   return `hace ${days} ${days === 1 ? "día" : "días"}`;
 }
 
+const STORE_ROLE: Record<string, string> = { owner: "Dueño", manager: "Encargado", cashier: "Cajero" };
+
+export function storeRoleLabel(role: string): string {
+  return STORE_ROLE[role] ?? role;
+}
+
 /** D-P6: una solicitud abierta 7 días o más se marca (no se cierra sola). */
 export const STALE_REQUEST_DAYS = 7;
 

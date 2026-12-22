@@ -2,7 +2,15 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ChevronLeft, Mail } from "lucide-react";
 import { DataFetchError } from "@/components/ui/DataFetchError";
-import { getPlatformMe, getPlatformStore, getStoreFeatures, getStoreHistory, listPlans, listStorePayments } from "@/features/platform/api";
+import {
+  getPlatformMe,
+  getPlatformStore,
+  getStoreFeatures,
+  getStoreHistory,
+  getStorePeople,
+  listPlans,
+  listStorePayments,
+} from "@/features/platform/api";
 import { StoreFeatureButton } from "@/features/platform/components/StoreFeatureDialog";
 import { expiredText, featureStatus, originLabel } from "@/features/platform/featureForm";
 import { StorePlanButton } from "@/features/platform/components/StorePlanDialog";
@@ -25,6 +33,7 @@ import {
   monthsLabel,
   paymentMessage,
   priceLabel,
+  storeRoleLabel,
 } from "@/features/platform/format";
 import type { PlatformPermission, PlatformStoreDetail } from "@/features/platform/types";
 
@@ -32,6 +41,7 @@ const TABS = [
   { key: "resumen", label: "Resumen" },
   { key: "pagos", label: "Pagos" },
   { key: "plan", label: "Plan y funciones" },
+  { key: "personas", label: "Personas" },
   { key: "historial", label: "Historial", permission: "platform.audit.read" as PlatformPermission },
 ];
 
@@ -107,6 +117,7 @@ export default async function PlatformStorePage({
           <FeaturesCard store={s} canEdit={can("platform.features.manage")} />
         </div>
       ) : null}
+      {tab === "personas" ? <People storeId={s.id} /> : null}
       {tab === "historial" ? <History storeId={s.id} /> : null}
     </div>
   );
@@ -243,6 +254,53 @@ async function Payments({ storeId, canVoid }: { storeId: string; canVoid: boolea
         })}
       </ul>
       <p className="mt-2 text-xs text-text-muted">Solo se puede anular el último pago. Un pago anulado no se borra.</p>
+    </Card>
+  );
+}
+
+/** Personas (§6.3): quiénes y con qué rol. Solo ver: lo administra el dueño desde su tienda. */
+async function People({ storeId }: { storeId: string }) {
+  const result = await getStorePeople(storeId);
+  if (!result.ok) return <DataFetchError resource="las personas" error={result.error.message} />;
+  const { people, invitations } = result.data;
+  return (
+    <Card title="Personas" action={<span className="text-xs text-text-muted">Solo ver · las administra el dueño</span>}>
+      {people.length === 0 ? (
+        <p className="text-sm text-text-muted">Nadie todavía.</p>
+      ) : (
+        <ul className="flex flex-col divide-y divide-app-border">
+          {people.map((person) => (
+            <li key={person.email} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-3">
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-semibold text-text-strong">{person.full_name || person.email}</p>
+                {person.full_name ? <p className="truncate text-xs text-text-muted">{person.email}</p> : null}
+              </div>
+              <span className="rounded-full bg-app-surface-muted px-2 py-0.5 text-xs font-semibold text-text-body">
+                {storeRoleLabel(person.role)}
+              </span>
+              {person.is_active ? null : (
+                <span className="rounded-full bg-status-dangerBg px-2 py-0.5 text-xs font-semibold text-status-danger">Desactivada</span>
+              )}
+              <span className="w-full text-xs text-text-muted sm:w-auto">
+                Última entrada: {person.last_login_at ? ago(person.last_login_at) : "nunca"}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {invitations.length ? (
+        <div className="mt-4">
+          <h3 className="text-sm font-bold text-text-strong">Invitaciones pendientes</h3>
+          <ul className="mt-2 flex flex-col gap-1 text-sm text-text-body">
+            {invitations.map((invitation) => (
+              <li key={invitation.email}>
+                {invitation.email} · {storeRoleLabel(invitation.role)} · enviada {ago(invitation.sent_at)} · vence{" "}
+                {longDate(invitation.expires_at)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
     </Card>
   );
 }

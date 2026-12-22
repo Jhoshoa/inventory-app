@@ -145,6 +145,18 @@ export interface PlatformOverview {
   recent: { created_at: string; actor_email: string; action: string; store_id: string | null; store_name: string | null }[];
 }
 
+export interface StorePeople {
+  people: {
+    full_name: string | null;
+    email: string;
+    role: string;
+    is_active: boolean;
+    last_login_at: string | null;
+    created_at: string | null;
+  }[];
+  invitations: { email: string; role: string; sent_at: string | null; expires_at: string }[];
+}
+
 export interface PlatformAuditEntry {
   id: string;
   created_at: string;

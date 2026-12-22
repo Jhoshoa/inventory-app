@@ -1173,6 +1173,43 @@ class StoreHistoryResponse(BaseModel):
     items: list[StoreHistoryItemResponse]
 
 
+class StorePersonResponse(BaseModel):
+    full_name: str | None = None
+    email: str
+    role: str
+    is_active: bool
+    last_login_at: datetime | None = None
+    created_at: datetime | None = None
+
+
+class StoreInvitationResponse(BaseModel):
+    email: str
+    role: str
+    sent_at: datetime | None = None
+    expires_at: datetime
+
+
+class StorePeopleResponse(BaseModel):
+    people: list[StorePersonResponse]
+    invitations: list[StoreInvitationResponse]
+
+
+@router.get("/stores/{store_id}/people", response_model=StorePeopleResponse)
+async def store_people(
+    store_id: UUID,
+    _actor: PlatformActor = Depends(require_platform_permission(P.STORES_READ)),
+    queries: PlatformQueries = Depends(get_platform_queries),
+):
+    """Pestaña Personas (§6.3): quiénes y con qué rol. Solo ver."""
+    if not await queries.store_rows(store_id):
+        raise HTTPException(status_code=404, detail="Tienda no encontrada")
+    people, invitations = await queries.store_people(store_id)
+    return StorePeopleResponse(
+        people=[StorePersonResponse(**vars(p)) for p in people],
+        invitations=[StoreInvitationResponse(**vars(i)) for i in invitations],
+    )
+
+
 @router.get("/stores/{store_id}/history", response_model=StoreHistoryResponse)
 async def store_history(
     store_id: UUID,

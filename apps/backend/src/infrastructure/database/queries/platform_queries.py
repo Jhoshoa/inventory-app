@@ -9,6 +9,8 @@ from src.application.ports.platform_queries import (
     IPlatformQueries,
     PaymentListRow,
     PaymentSummary,
+    StoreInvitation,
+    StorePerson,
     PaymentTotals,
     PlatformStoreRow,
     StoreHealth,
@@ -23,6 +25,7 @@ from src.infrastructure.database.models import (
     StoreModel,
     UserModel,
 )
+from src.infrastructure.database.models.user_invitation_model import UserInvitationModel
 from src.infrastructure.database.repositories.billing_payment_repository import BillingPaymentRepository
 from src.infrastructure.database.repositories.store_repository import StoreRepository
 
@@ -124,6 +127,44 @@ class PlatformQueries(IPlatformQueries):
             )
         )
         return StoreHealth(int(products or 0), int(sales or 0), int(users or 0), _aware(last_sale))
+
+    async def store_people(self, store_id: UUID) -> tuple[list[StorePerson], list[StoreInvitation]]:
+        users = await self._session.execute(
+            select(UserModel).where(UserModel.store_id == store_id).order_by(UserModel.created_at)
+        )
+        people = [
+            StorePerson(
+                full_name=u.full_name,
+                email=u.email,
+                role=u.role or "cashier",
+                is_active=bool(u.is_active),
+                last_login_at=_aware(u.last_login_at),
+                created_at=_aware(u.created_at),
+            )
+            for u in users.scalars()
+        ]
+        now = _naive(datetime.now(UTC))
+        pending = await self._session.execute(
+            select(UserInvitationModel)
+            .where(
+                UserInvitationModel.store_id == store_id,
+                UserInvitationModel.status == "pending",
+                UserInvitationModel.expires_at > now,
+            )
+            .order_by(UserInvitationModel.created_at)
+        )
+        invitations = [
+            StoreInvitation(
+                email=i.email,
+                role=i.role,
+                sent_at=_aware(i.last_sent_at or i.created_at),
+                expires_at=_aware(i.expires_at),
+            )
+            for i in pending.scalars()
+        ]
+        # Primero el dueño, después el resto en orden de llegada.
+        people.sort(key=lambda p: p.role != "owner")
+        return people, invitations
 
     async def held_sales(self, store_id: UUID) -> int:
         count = await self._session.scalar(
