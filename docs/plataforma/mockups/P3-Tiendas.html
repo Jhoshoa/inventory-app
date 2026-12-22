@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>P3 · Tiendas</title><link rel="stylesheet" href="base.css"></head>
+<body><div class="board">
+<header><h1>P3 · Tiendas</h1>
+<p>Plan §6.2. Todas las tiendas con estado, plan, precio, vencimiento, último pago y salud. Buscar por negocio, dueño, correo, teléfono o NIT. <b>No</b> se ven productos, ventas ni clientes de las tiendas: solo datos de cobro y conteos (Plan §9.4).</p></header>
+<div class="row-frames">
+  <div class="fr"><div class="cap">A · PC: tabla con filtros</div>
+    <div class="desk">
+      <div class="side dark">
+        <div class="store"><div class="av" style="width:34px;height:34px;background:var(--sun);color:#111">TT</div><div style="flex:1;min-width:0"><div style="font-weight:800;font-size:14px;color:#fff">Plataforma</div><div class="xs">Administrador ▾</div></div></div>
+        <div class="nav"><span class="ic"></span>Resumen</div>
+        <div class="nav on"><span class="ic"></span>Tiendas</div>
+        <div class="nav"><span class="ic"></span>Por cobrar <span class="count" style="margin-left:auto">3</span></div>
+        <div class="sect">Catálogo</div>
+        <div class="nav"><span class="ic"></span>Planes y precios</div>
+        <div class="nav"><span class="ic"></span>Funciones</div>
+        <div class="sect">Control</div>
+        <div class="nav"><span class="ic"></span>Registro</div>
+        <div class="nav"><span class="ic"></span>Equipo</div>
+        <div style="margin-top:auto" class="nav"><span class="ic"></span>← Volver a Tienda Local</div>
+      </div>
+      <div class="main">
+        <div style="display:flex;align-items:flex-end;gap:12px"><div><span class="plat-badge">PLATAFORMA</span><h1 class="h1" style="font-size:26px;margin-top:6px">Tiendas <span class="mu" style="font-size:15px;font-weight:600">32</span></h1></div><a class="btn2 sm" style="margin-left:auto">Exportar CSV</a></div>
+        <div style="display:flex;gap:10px;align-items:center"><div class="in ph-t" style="flex:1;height:40px">Buscar negocio, dueño, correo, teléfono o NIT…</div></div>
+        <div class="chips"><span class="chip on">Todas</span><span class="chip">Pidieron pagar · 3</span><span class="chip">Vencen en 7 días · 2</span><span class="chip">En gracia</span><span class="chip">En consulta</span><span class="chip">Prueba</span><span class="chip">Exentas</span><span class="chip">Plan ▾</span><span class="chip">Función ▾</span></div>
+        <div class="card" style="overflow:hidden">
+        <table class="t">
+          <tr><th>Negocio</th><th>Dueño</th><th>Plan</th><th class="n">Precio</th><th>Estado</th><th>Último pago</th><th class="n">Suc.</th><th>Actividad</th></tr>
+          <tr><td><b>Ferretería López</b> <span class="badge b-bad">Pidió pagar</span></td><td>Juan López</td><td>Estándar</td><td class="n">Bs 70</td><td><span class="badge b-bad">Consulta desde 16/12</span></td><td>15/11 · QR</td><td class="n">1</td><td>Hoy</td></tr>
+          <tr><td><b>Tienda Lupita</b></td><td>Lupe Mamani</td><td>Estándar</td><td class="n">Bs 70</td><td><span class="badge b-ok">Al día hasta 22/01</span></td><td>Hoy · QR</td><td class="n">1</td><td>Hoy</td></tr>
+          <tr><td><b>Bazar Sofía</b></td><td>Sofía Rojas</td><td>Multi-sucursal</td><td class="n">Bs 150</td><td><span class="badge b-warn">Vence 24/12</span></td><td>24/11 · Transf.</td><td class="n">3</td><td>Ayer</td></tr>
+          <tr><td><b>Librería Andes</b></td><td>Carlos Quispe</td><td>Estándar</td><td class="n">Bs 60 <span class="badge b-brand">especial</span></td><td><span class="badge b-warn">Gracia hasta 30/12</span></td><td>20/10 · Efectivo</td><td class="n">1</td><td>Hace 3 días</td></tr>
+          <tr><td><b>Minimarket El Sol</b></td><td>Rosa Flores</td><td>Estándar</td><td class="n">Bs 70</td><td><span class="badge b-bad">Consulta desde 23/09</span></td><td>23/08 · QR</td><td class="n">1</td><td><span style="color:var(--warn)">Hace 40 días</span></td></tr>
+          <tr><td><b>Kiosko Nuevo</b></td><td>Ana Vargas</td><td>Estándar</td><td class="n">—</td><td><span class="badge b-brand">Prueba · 18 días</span></td><td>—</td><td class="n">1</td><td>Hoy</td></tr>
+          <tr><td><b>Tienda Local</b></td><td>Tú</td><td>Estándar</td><td class="n">—</td><td><span class="badge b-mu">Exenta</span></td><td>—</td><td class="n">1</td><td>Hoy</td></tr>
+        </table></div>
+      </div>
+    </div></div>
+</div>
+<div class="row-frames">
+  <div class="fr"><div class="cap">B · Celular: tarjetas</div>
+    <div class="ph">
+      <div class="pstrip"><span class="plat-badge">PLATAFORMA</span>Administrador<a>Volver a mi tienda</a></div>
+      <div class="top"><h1 class="h1">Tiendas</h1><span class="mu" style="margin-left:auto">32</span></div>
+      <div class="body">
+        <div class="in ph-t">Buscar negocio, dueño o NIT…</div>
+        <div class="chips" style="flex-wrap:nowrap;overflow:hidden"><span class="chip on">Todas</span><span class="chip">Pidieron pagar · 3</span><span class="chip">Vencen · 2</span><span class="chip">Consulta</span></div>
+        <div class="card list">
+          <div class="item"><div class="av" style="background:#fef0c7;color:#b54708">FL</div><div class="grow"><div class="t">Ferretería López</div><div class="xs"><span style="color:var(--bad);font-weight:700">Consulta desde 16/12</span> · pidió pagar</div></div><span class="chev-r">›</span></div>
+          <div class="item"><div class="av">TL</div><div class="grow"><div class="t">Tienda Lupita</div><div class="xs"><span style="color:var(--ok);font-weight:700">Al día hasta 22/01</span> · Bs 70</div></div><span class="chev-r">›</span></div>
+          <div class="item"><div class="av" style="background:#ecfdf3;color:#067647">BS</div><div class="grow"><div class="t">Bazar Sofía</div><div class="xs"><span style="color:var(--warn);font-weight:700">Vence 24/12</span> · Multi · 3 suc.</div></div><span class="chev-r">›</span></div>
+          <div class="item"><div class="av" style="background:#f4ebff;color:#6941c6">LA</div><div class="grow"><div class="t">Librería Andes</div><div class="xs"><span style="color:var(--warn);font-weight:700">Gracia hasta 30/12</span> · Bs 60</div></div><span class="chev-r">›</span></div>
+          <div class="item"><div class="av" style="background:#fef3f2;color:#d92d20">ME</div><div class="grow"><div class="t">Minimarket El Sol</div><div class="xs"><span style="color:var(--bad);font-weight:700">Consulta desde 23/09</span> · sin actividad 40 días</div></div><span class="chev-r">›</span></div>
+        </div>
+      </div>
+      <div class="tabbar dark"><div class="tab"><span class="ic"></span>Resumen</div><div class="tab on"><span class="ic"></span>Tiendas</div><div class="tab"><span class="ic"></span>Por cobrar</div><div class="tab"><span class="ic"></span>Más</div></div>
+    </div></div>
+  <div class="note"><b>El estado siempre con fecha</b> ("al día hasta", "consulta desde"): es lo que el admin necesita para decidir. Colores: verde al día, naranja gracia/por vencer, rojo consulta, azul prueba, gris exenta o archivada. Precio "especial" cuando la tienda tiene un precio distinto al del plan.</div>
+</div>
+</div></body></html>

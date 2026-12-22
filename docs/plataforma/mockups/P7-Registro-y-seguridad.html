@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>P7 · Registro, zona de cuidado y seguridad</title><link rel="stylesheet" href="base.css"></head>
+<body><div class="board">
+<header><h1>P7 · Registro, zona de cuidado y seguridad</h1>
+<p>Plan §6.8, §7 y §9. Todo lo que hace el personal queda en el <b>registro</b> (antes, después, motivo, IP). Las acciones de riesgo piden motivo y confirmación. Entrar a Plataforma pide <b>verificación en dos pasos</b>. Y el dueño de la tienda <b>nunca</b> ve las notas internas ni los correos del personal.</p></header>
+<div class="row-frames">
+  <div class="fr"><div class="cap">A · PC: Registro</div>
+    <div class="desk">
+      <div class="side dark">
+        <div class="store"><div class="av" style="width:34px;height:34px;background:var(--sun);color:#111">TT</div><div style="flex:1;min-width:0"><div style="font-weight:800;font-size:14px;color:#fff">Plataforma</div><div class="xs">Administrador ▾</div></div></div>
+        <div class="nav"><span class="ic"></span>Resumen</div>
+        <div class="nav"><span class="ic"></span>Tiendas</div>
+        <div class="nav"><span class="ic"></span>Por cobrar <span class="count" style="margin-left:auto">3</span></div>
+        <div class="sect">Catálogo</div>
+        <div class="nav"><span class="ic"></span>Planes y precios</div>
+        <div class="nav"><span class="ic"></span>Funciones</div>
+        <div class="sect">Control</div>
+        <div class="nav on"><span class="ic"></span>Registro</div>
+        <div class="nav"><span class="ic"></span>Equipo</div>
+        <div style="margin-top:auto" class="nav"><span class="ic"></span>← Volver a Tienda Local</div>
+      </div>
+      <div class="main">
+        <div><span class="plat-badge">PLATAFORMA</span><h1 class="h1" style="font-size:26px;margin-top:6px">Registro</h1><div class="mu">Solo se agrega: nadie puede editarlo ni borrarlo desde la app.</div></div>
+        <div class="chips"><span class="chip on">Todo</span><span class="chip">Pagos</span><span class="chip">Plazos</span><span class="chip">Planes y precios</span><span class="chip">Funciones</span><span class="chip">Bloqueos</span><span class="chip">Equipo</span><span class="chip">Persona ▾</span><span class="chip">Tienda ▾</span></div>
+        <div class="card" style="overflow:hidden"><table class="t">
+          <tr><th>Cuándo</th><th>Quién</th><th>Acción</th><th>Tienda</th><th>Cambio</th><th>Motivo</th></tr>
+          <tr><td>Hoy 10:12</td><td>admin@…</td><td>Pago registrado</td><td>Tienda Lupita</td><td>vence 22/12 → 22/01</td><td>QR-88213</td></tr>
+          <tr><td>Hoy 09:58</td><td>admin@…</td><td>Pago anulado</td><td>Bazar Lima</td><td>vence 05/02 → 05/01</td><td>Tienda equivocada</td></tr>
+          <tr><td>Ayer 18:40</td><td>admin@…</td><td>Plazo extendido</td><td>Librería Andes</td><td>gracia 25/12 → 30/12</td><td>Acuerdo con el cliente</td></tr>
+          <tr><td>Ayer 11:05</td><td>admin@…</td><td>Función prendida</td><td>Bazar Sofía</td><td>consolidated_reports hasta 21/01</td><td>Evaluando plan anual</td></tr>
+          <tr><td>20/12 16:30</td><td>admin@…</td><td>Tienda bloqueada</td><td>Tienda Fantasma</td><td>active → blocked</td><td>Registro con datos falsos</td></tr>
+        </table></div>
+      </div>
+    </div></div>
+</div>
+<div class="row-frames">
+  <div class="fr"><div class="cap">B · Celular: zona de cuidado (final de la ficha)</div>
+    <div class="ph">
+      <div class="pstrip"><span class="plat-badge">PLATAFORMA</span>Administrador<a>Volver a mi tienda</a></div>
+      <div class="top"><span class="back">‹</span><h1 class="h1">Ferretería López</h1></div>
+      <div class="body">
+        <div class="danger-zone sec">
+          <div class="h2">Zona de cuidado</div>
+          <div class="item" style="padding:0"><div class="grow"><div class="t">Dar más días de plazo</div><div class="xs">Vuelve al acceso completo hasta la nueva fecha</div></div><a class="btn2 sm">Extender</a></div>
+          <div class="item" style="padding:0"><div class="grow"><div class="t">Bloquear tienda</div><div class="xs">Nadie puede entrar. Para fraude o abuso, no por falta de pago</div></div><a class="btn2 sm btn-danger">Bloquear</a></div>
+        </div>
+      </div>
+      <div class="scrim"><div class="sheet">
+        <div class="grab"></div>
+        <div class="h2" style="font-size:17px;color:#b42318">¿Bloquear Ferretería López?</div>
+        <div class="mu">Las 3 personas de la tienda no podrán entrar, ni en modo consulta. Los datos no se borran.</div>
+        <div><label class="lb">Motivo (obligatorio)</label><div class="in ph-t">Por qué se bloquea…</div></div>
+        <div><label class="lb">Escribe el nombre de la tienda para confirmar</label><div class="in ph-t">Ferretería López</div></div>
+        <a class="btn" style="background:var(--bad);opacity:.5">Bloquear tienda</a>
+        <div class="xs">Se avisará por correo a los demás administradores.</div>
+      </div></div>
+    </div></div>
+  <div class="note"><b>Separado y en rojo</b>, al final. Bloquear es para fraude o abuso: la falta de pago ya la maneja el modo consulta. El botón se habilita al escribir el nombre exacto. Acciones sensibles avisan por correo a todos los admins (Plan §9.1).</div>
+
+  <div class="fr"><div class="cap">C · Celular: entrar a Plataforma sin 2FA</div>
+    <div class="ph">
+      <div class="top"><span class="back">‹</span><h1 class="h1">Plataforma</h1></div>
+      <div class="body center" style="justify-content:center">
+        <div class="big-ic" style="background:var(--brand-soft);color:var(--brand)">🔒</div>
+        <h2 class="h1" style="font-size:20px">Activa la verificación en dos pasos</h2>
+        <div class="mu">Para entrar a Plataforma necesitas un código de tu app de autenticación además de tu contraseña. Tu tienda sigue funcionando igual.</div>
+        <a class="btn" style="width:100%">Activar ahora</a>
+        <a class="btn2" style="width:100%">Volver a mi tienda</a>
+      </div>
+    </div></div>
+</div>
+<div class="row-frames">
+  <div class="fr"><div class="cap">D · Lo que ve el dueño en "Plan y pagos": hoy vs. después</div>
+    <div style="display:flex;gap:18px">
+      <div class="card" style="width:400px"><div class="sec"><div class="h2">Hoy <span class="badge b-bad">se filtra</span></div>
+        <div class="card list">
+          <div class="item"><div class="grow"><div class="t">Cliente moroso, segunda vez</div><div class="xs">20/12 · admin@tutiendamiga…</div></div></div>
+          <div class="item"><div class="grow"><div class="t">Payment confirmed</div><div class="xs">15/11 · admin@tutiendamiga…</div></div></div>
+        </div></div></div>
+      <div class="card" style="width:400px"><div class="sec"><div class="h2">Después <span class="badge b-ok">textos fijos</span></div>
+        <div class="card list">
+          <div class="item"><div class="grow"><div class="t">Plazo extendido hasta el 30/12</div><div class="xs">20/12 · Equipo de Tu Tiendamiga</div></div></div>
+          <div class="item"><div class="grow"><div class="t">Pago registrado · 1 mes · Bs 70,00</div><div class="xs">15/11 · Equipo de Tu Tiendamiga</div></div></div>
+        </div></div></div>
+    </div></div>
+  <div class="note"><b>Fase A0.</b> Hoy el historial del dueño muestra el motivo libre y el correo del admin (<code>historyLine</code>). Después: un texto fijo por tipo de acción, "Equipo de Tu Tiendamiga" como autor; las notas quedan solo en Plataforma.</div>
+</div>
+</div></body></html>
