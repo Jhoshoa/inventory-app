@@ -40,6 +40,8 @@ export function listPlatformStores(params: {
   state?: string;
   requested?: boolean;
   plan?: string;
+  feature?: string;
+  inactive?: boolean;
   limit?: number;
   offset?: number;
 }) {

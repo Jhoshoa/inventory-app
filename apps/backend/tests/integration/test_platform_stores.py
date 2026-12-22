@@ -260,3 +260,35 @@ async def test_requests_waiting_a_week_are_flagged_not_closed(client, world, db_
     assert (body["open_requests"], body["stale_requests"]) == (2, 1)
     items = (await client.get("/api/v1/platform/payment-requests", params={"status": "open"})).json()["items"]
     assert [i["store_name"] for i in items] == ["Bazar Sofia", "Libreria Andes"]  # la mas antigua primero
+
+
+async def test_store_list_filters_by_feature_and_inactivity_and_exports_csv(client, world, db_session):
+    from sqlalchemy import update
+
+    from src.infrastructure.database.models import StoreFeatureModel
+
+    # Libreria Andes: multi_branch prendida a mano; vieja y sin ventas -> sin actividad.
+    db_session.add(StoreFeatureModel(id=uuid4(), store_id=GRACE_ID, feature="multi_branch", enabled=True))
+    await db_session.execute(
+        update(StoreModel).where(StoreModel.id == GRACE_ID).values(created_at=NOW - timedelta(days=60))
+    )
+    await db_session.commit()
+
+    by_feature = (await client.get("/api/v1/platform/stores", params={"feature": "multi_branch"})).json()
+    assert [i["name"] for i in by_feature["items"]] == ["Libreria Andes"]
+    assert (await client.get("/api/v1/platform/stores", params={"feature": "nope"})).status_code == 400
+
+    inactive = (await client.get("/api/v1/platform/stores", params={"inactive": "true"})).json()
+    names = {i["name"] for i in inactive["items"]}
+    assert "Libreria Andes" in names and "Bazar Sofia" not in names  # vendio ayer
+    assert inactive["counts"]["inactive"] == len(names)
+
+    exported = await client.get("/api/v1/platform/stores", params={"format": "csv", "limit": 1})
+    assert exported.status_code == 200
+    assert "tiendas-" in exported.headers["content-disposition"]
+    lines = exported.text.lstrip("\ufeff").strip().splitlines()
+    assert lines[0].startswith("Tienda,Estado,Plan")
+    total = (await client.get("/api/v1/platform/stores")).json()["total"]
+    assert total > 1 and len(lines) == 1 + total  # todas, sin paginar (limit no cuenta)
+    sofia = next(line for line in lines if line.startswith("Bazar Sofia"))
+    assert "Vence pronto" in sofia and "rosa@sofia.bo" in sofia and "4512398" in sofia

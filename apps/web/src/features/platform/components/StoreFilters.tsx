@@ -5,7 +5,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Search } from "lucide-react";
 import { Chip } from "@/components/ui/Chip";
 import { Input } from "@/components/ui/Input";
-import { STATE_FILTERS } from "../format";
+import { FEATURE_NAMES, STATE_FILTERS } from "../format";
 
 /** Buscar y filtrar por estado (PLAN §6.2). Todo vive en la URL: se puede compartir y volver atrás. */
 export function StoreFilters({ counts }: { counts: Record<string, number> }) {
@@ -82,6 +82,30 @@ export function StoreFilters({ counts }: { counts: Record<string, number> }) {
             </Chip>
           );
         })}
+      </div>
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Más filtros">
+        <Chip
+          pressed={params.get("inactive") === "true"}
+          onClick={() => go({ inactive: params.get("inactive") === "true" ? null : "true" })}
+        >
+          Sin actividad 14 días
+          {counts.inactive ? <span className="ml-1.5 opacity-70">{counts.inactive}</span> : null}
+        </Chip>
+        <label className="flex items-center gap-2 text-sm text-text-muted">
+          Con la función
+          <select
+            value={params.get("feature") ?? ""}
+            onChange={(event) => go({ feature: event.target.value || null })}
+            className="h-9 rounded-control border border-app-border bg-app-surface px-2 text-sm text-text-body"
+          >
+            <option value="">Cualquiera</option>
+            {Object.entries(FEATURE_NAMES).map(([key, name]) => (
+              <option key={key} value={key}>
+                {name}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
     </div>
   );
