@@ -46,6 +46,13 @@ class PaymentTotals:
 
 
 @dataclass
+class PaymentSummary:
+    confirmed_count: int
+    total_amount: Decimal
+    voided_count: int
+
+
+@dataclass
 class PaymentListRow:
     payment: BillingPayment
     store_name: str
@@ -65,6 +72,10 @@ class IPlatformQueries(ABC):
 
     @abstractmethod
     async def payments_between(self, start: datetime, end: datetime) -> PaymentTotals: ...
+
+    @abstractmethod
+    async def payment_summary(self, start: datetime, end: datetime) -> PaymentSummary:
+        """Totales del periodo en SQL: exactos aunque la lista se corte."""
 
     @abstractmethod
     async def store_names(self, ids: set[UUID]) -> dict[UUID, str]: ...

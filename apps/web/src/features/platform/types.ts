@@ -200,6 +200,8 @@ export interface PlatformPaymentList {
   total_amount: string;
   confirmed_count: number;
   voided_count: number;
+  /** La lista se cortó (hasta 500); los totales son del periodo completo. */
+  truncated: boolean;
   start: string;
   end: string;
 }

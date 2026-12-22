@@ -620,10 +620,14 @@ class PlatformPaymentListResponse(BaseModel):
     total_amount: Decimal
     confirmed_count: int
     voided_count: int
+    # La lista muestra hasta PAYMENT_LIST_LIMIT; los totales son siempre del periodo completo.
+    truncated: bool = False
     start: datetime
     end: datetime
 
 
+PAYMENT_LIST_LIMIT = 500
+PAYMENT_CSV_LIMIT = 20000
 CSV_HEADER = ["Fecha", "Tienda", "Referencia", "Monto", "Moneda", "Meses", "Metodo", "Estado", "Registrado por", "Nota"]
 METHOD_TEXT = {"qr": "QR", "transfer": "Transferencia", "cash": "Efectivo", "other": "Otro"}
 
@@ -652,10 +656,14 @@ async def list_payments(
         raise HTTPException(status_code=400, detail="Elige un periodo de hasta 13 meses")
     window_start = datetime.combine(start_day, time.min, tzinfo=BILLING_TZ)
     window_end = datetime.combine(end_day + timedelta(days=1), time.min, tzinfo=BILLING_TZ)
-    rows = await queries.payment_list(window_start, window_end)
-    confirmed = [r for r in rows if r.payment.status != "voided"]
-
     if format == "csv":
+        rows = await queries.payment_list(window_start, window_end, limit=PAYMENT_CSV_LIMIT + 1)
+        if len(rows) > PAYMENT_CSV_LIMIT:
+            # Nunca un CSV incompleto para contabilidad.
+            raise HTTPException(
+                status_code=400,
+                detail=f"Hay más de {PAYMENT_CSV_LIMIT:,} pagos en ese periodo: elige uno más corto".replace(",", "."),
+            )
         buffer = io.StringIO()
         writer = csv.writer(buffer)
         writer.writerow(CSV_HEADER)
@@ -683,6 +691,10 @@ async def list_payments(
             headers={"content-disposition": f'attachment; filename="{filename}"'},
         )
 
+    summary = await queries.payment_summary(window_start, window_end)
+    rows = await queries.payment_list(window_start, window_end, limit=PAYMENT_LIST_LIMIT + 1)
+    truncated = len(rows) > PAYMENT_LIST_LIMIT
+    rows = rows[:PAYMENT_LIST_LIMIT]
     return PlatformPaymentListResponse(
         items=[
             PlatformPaymentResponse(
@@ -701,9 +713,10 @@ async def list_payments(
             )
             for r in rows
         ],
-        total_amount=sum((r.payment.amount for r in confirmed), Decimal("0.00")),
-        confirmed_count=len(confirmed),
-        voided_count=len(rows) - len(confirmed),
+        total_amount=summary.total_amount,
+        confirmed_count=summary.confirmed_count,
+        voided_count=summary.voided_count,
+        truncated=truncated,
         start=window_start,
         end=window_end,
     )
