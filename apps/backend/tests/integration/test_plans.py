@@ -228,3 +228,22 @@ async def test_payments_period_validation(client, world):
     assert (await client.get("/api/v1/platform/payments", params={"from": "2026-12-10", "to": "2026-12-01"})).status_code == 400
     assert (await client.get("/api/v1/platform/payments", params={"from": "2024-01-01", "to": "2026-12-01"})).status_code == 400
     assert (await client.get("/api/v1/platform/payments")).status_code == 200
+
+
+async def test_payment_totals_are_exact_even_when_the_list_is_cut(client, world, db_session, monkeypatch):
+    from src.presentation.api.v1 import platform as platform_api
+
+    monkeypatch.setattr(platform_api, "PAYMENT_LIST_LIMIT", 2)
+    monkeypatch.setattr(platform_api, "PAYMENT_CSV_LIMIT", 3)
+    db_session.add_all([_pay(A, f"QR-{i}", "10.00", 1) for i in range(3)] + [_pay(B, "QR-V", "99.00", 1, status="voided")])
+    await db_session.commit()
+    params = {"from": (NOW - timedelta(days=5)).date().isoformat(), "to": NOW.date().isoformat()}
+
+    body = (await client.get("/api/v1/platform/payments", params=params)).json()
+    assert len(body["items"]) == 2
+    assert body["truncated"] is True
+    assert (body["total_amount"], body["confirmed_count"], body["voided_count"]) == ("30.00", 3, 1)
+
+    too_many = await client.get("/api/v1/platform/payments", params={**params, "format": "csv"})
+    assert too_many.status_code == 400
+    assert "más de 3 pagos" in too_many.json()["detail"]

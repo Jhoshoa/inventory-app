@@ -39,6 +39,8 @@ def test_expired_row_falls_back_to_the_plan():
     still = _row(True, expires_at=NOW + timedelta(days=1))
     assert resolve_feature(MULTI, set(), expired, True, NOW).entitled is False
     assert resolve_feature(MULTI, set(), expired, True, NOW).manual is None
+    assert resolve_feature(MULTI, set(), expired, True, NOW).expired is expired
+    assert resolve_feature(MULTI, set(), still, True, NOW).expired is None
     assert resolve_feature(MULTI, set(), still, True, NOW).entitled is True
 
 

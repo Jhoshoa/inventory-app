@@ -125,6 +125,9 @@ async def test_expired_gift_falls_back_to_the_plan(client, world, db_session):
     _, items = await _features(client, BASIC)
     assert items["consolidated_reports"]["entitled"] is False
     assert items["consolidated_reports"]["origin"] is None
+    # Se muestra que tuvo una prueba y cuándo venció.
+    assert items["consolidated_reports"]["expired_enabled"] is True
+    assert datetime.fromisoformat(items["consolidated_reports"]["expired_at"]) < NOW
 
     # "Según el plan" limpia la fila vencida sin registrar un cambio que no existió.
     cleanup = await _put(client, BASIC, "consolidated_reports", mode="plan")

@@ -69,3 +69,9 @@ export function featureStatus(feature: Pick<StoreFeature, "entitled" | "active">
 export function originLabel(origin: StoreFeature["origin"]): string {
   return origin === "plan" ? "Plan" : origin === "manual" ? "A mano" : "—";
 }
+
+/** "Prendida a mano hasta 21/01/2027 (vencida)" para la ficha; null si no hubo nada vencido. */
+export function expiredText(feature: Pick<StoreFeature, "origin" | "expired_at" | "expired_enabled">, date: (iso: string) => string): string | null {
+  if (feature.origin === "manual" || !feature.expired_at) return null;
+  return `${feature.expired_enabled ? "Prendida" : "Apagada"} a mano hasta ${date(feature.expired_at)} (vencida)`;
+}

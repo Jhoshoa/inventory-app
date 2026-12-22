@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.application.ports.platform_queries import (
     IPlatformQueries,
     PaymentListRow,
+    PaymentSummary,
     PaymentTotals,
     PlatformStoreRow,
     StoreHealth,
@@ -143,6 +144,30 @@ class PlatformQueries(IPlatformQueries):
             )
         ).one()
         return PaymentTotals(int(row[0]), Decimal(str(row[1])).quantize(Decimal("0.01")))
+
+    async def payment_summary(self, start: datetime, end: datetime) -> PaymentSummary:
+        result = await self._session.execute(
+            select(
+                BillingPaymentModel.status,
+                func.count(),
+                func.coalesce(func.sum(BillingPaymentModel.amount), 0),
+            )
+            .where(BillingPaymentModel.paid_at >= _naive(start), BillingPaymentModel.paid_at < _naive(end))
+            .group_by(BillingPaymentModel.status)
+        )
+        counts = {status: (int(n), Decimal(str(total))) for status, n, total in result.all()}
+        voided = counts.pop("voided", (0, Decimal(0)))[0]
+        return PaymentSummary(
+            confirmed_count=sum(n for n, _ in counts.values()),
+            total_amount=sum((t for _, t in counts.values()), Decimal(0)).quantize(Decimal("0.01")),
+            voided_count=voided,
+        )
+
+    async def store_names(self, ids: set[UUID]) -> dict[UUID, str]:
+        if not ids:
+            return {}
+        result = await self._session.execute(select(StoreModel.id, StoreModel.name).where(StoreModel.id.in_(ids)))
+        return {store_id: name for store_id, name in result.all()}
 
     async def payment_list(self, start: datetime, end: datetime, limit: int = 2000) -> list[PaymentListRow]:
         result = await self._session.execute(

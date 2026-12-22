@@ -1,7 +1,19 @@
 # Panel de plataforma: administrar tiendas, planes, pagos y funciones — plan
 
-> Estado: **propuesta para revisar**. No hay código todavía. Mockups en
+> Estado: **A0–A3 hechos** (PR #16, #18, #19, #20 y ajustes posteriores). Faltan **A4**
+> (seguridad reforzada), **A5** (opcional) y **A6** (pasarela, plan aparte). Mockups en
 > [`mockups/`](mockups/) (se abren en el navegador, celular y PC). Fecha: 2026-12-22.
+>
+> | Fase | Estado | Notas |
+> |---|---|---|
+> | A0 · Base segura | Hecha | `platform_role`, `platform_audit_log`, exenta, anular pago, historial del dueño con textos fijos |
+> | A1 · Panel para cobrar | Hecha | Resumen, Tiendas, Ficha, Por cobrar, Registro |
+> | A2 · Planes y precios | Hecha | `plans` (migración 052), precio especial, pagos del periodo y CSV |
+> | A3 · Funciones | Hecha | `store_features` y `plans.features` (migración 053), `MULTI_BRANCH_RELEASED`. Ninguna pantalla de la tienda las usa todavía: llega con el plan de sucursales |
+> | Ajustes | Hechos | Registro con filtros, IP y equipo (solo admin); funciones vencidas visibles; totales de pagos exactos |
+> | A4 · Seguridad reforzada | Pendiente | 2FA, alertas por correo, Equipo, límites en `/platform/*`, quitar las rutas viejas `/billing/admin/*` (nada las usa) |
+> | A5 · Acceso de soporte | Opcional | — |
+> | A6 · Pasarela | Plan aparte | `docs/pasarela-pagos/` |
 >
 > Se apoya en el plan de [suscripción](../suscripcion/PLAN.md) (ya en producción) y encaja
 > con el de [negocios y sucursales](../negocio-sucursales/PLAN.md): usa su selector de

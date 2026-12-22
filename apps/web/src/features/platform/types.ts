@@ -150,6 +150,9 @@ export interface PlatformAuditEntry {
   actor_email: string;
   action: string;
   store_id: string | null;
+  store_name: string | null;
+  ip: string | null;
+  user_agent: string | null;
   before: Record<string, unknown> | null;
   after: Record<string, unknown> | null;
   reason: string | null;
@@ -197,6 +200,8 @@ export interface PlatformPaymentList {
   total_amount: string;
   confirmed_count: number;
   voided_count: number;
+  /** La lista se cortó (hasta 500); los totales son del periodo completo. */
+  truncated: boolean;
   start: string;
   end: string;
 }
@@ -231,6 +236,10 @@ export interface StoreFeature {
   note: string | null;
   granted_by_email: string | null;
   granted_at: string | null;
+  /** Última fila manual si ya venció: la tienda volvió a lo de su plan. */
+  expired_at: string | null;
+  expired_enabled: boolean | null;
+  expired_note: string | null;
 }
 
 export interface StoreFeatures {

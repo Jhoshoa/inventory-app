@@ -127,7 +127,8 @@ async def test_support_reads_the_log_and_filters_by_store(client, db_session):
     [item] = response.json()["items"]
     assert item["action"] == "payment.recorded"
     assert item["actor_email"] == "cobros@platform.dev"
-    assert "ip" not in item
+    # IP y equipo del personal solo los ve admin.
+    assert item.get("ip") is None and item.get("user_agent") is None
     assert other.json()["items"] == []
 
 

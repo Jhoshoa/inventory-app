@@ -1,7 +1,13 @@
 # Negocios, sucursales y personas en varios negocios — plan (v2)
 
-> Estado: **propuesta para revisar**. No hay código todavía. Mockups en
-> [`mockups/`](mockups/) (se abren en el navegador).
+> Estado: **propuesta para revisar**. Mockups en [`mockups/`](mockups/) (se abren en el
+> navegador). **Ya existe** (lo hizo el panel de plataforma, fase A3, 2026-12-22):
+> la tabla `store_features` (migración 053, tal como §4.2), `plans.features`, el
+> interruptor `MULTI_BRANCH_RELEASED` (por defecto `false`) y el panel para prender o
+> apagar funciones por tienda con límite y fecha de fin
+> ([plan de plataforma](../plataforma/PLAN.md) §6.7 y §8). **No se crean de nuevo**: la
+> Fase 1 los reutiliza y solo agrega `features.has` / `features.limit` en
+> `CurrentContext` y su uso en las pantallas.
 > v1: 2026-11-13. **v2: 2026-12-22** — revisada contra el código: activación por negocio
 > (`store_features`), protección de lo ya probado, datos de producción, sincronización del
 > stock, escritura doble, integridad en la base, lotes en transferencias y escalabilidad.
@@ -128,6 +134,10 @@ Un negocio tiene una función solo si **el interruptor global está encendido Y 
 la tiene activada**.
 
 ### 4.2 La tabla `store_features`
+
+> **Hecha** (migración 053). La regla vive en `apps/backend/src/domain/entities/features.py`
+> (`resolve_feature`): global encendido y (fila manual vigente, si no el plan). Los cambios
+> van a `billing_audit_log` y a `platform_audit_log`.
 
 ```
 store_features
@@ -473,6 +483,11 @@ Cosas baratas ahora que evitan rehacer después:
 - Auditoría de cambios de rol, membresías y funciones.
 
 ## 14. Fases
+
+> Partes ya hechas por el panel de plataforma (A3): en la Fase 1, `store_features` y el
+> interruptor global; en la Fase 3, el panel de funciones; en la Fase 5, las pruebas por
+> tiempo (fecha de fin) y las funciones de cada plan. Falta el precio por sucursal extra en
+> el cobro (hoy se calcula con 0 sucursales extra).
 
 | Fase | Qué | Visible para el usuario | Estimado |
 |---|---|---|---|

@@ -16,6 +16,8 @@ const VIEWS = [
 ] as const;
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
+// Igual que PAYMENT_CSV_LIMIT del backend: más que eso no se exporta (nunca un CSV incompleto).
+const CSV_LIMIT = 20000;
 const METHOD_TEXT: Record<string, string> = { qr: "QR", transfer: "Transferencia", cash: "Efectivo", other: "Otro" };
 
 function one(value: string | string[] | undefined) {
@@ -122,6 +124,7 @@ function Tabs({ view }: { view: string }) {
 async function PaymentsView({ tabs, from, to }: { tabs: React.ReactNode; from: string; to: string }) {
   const result = await listPlatformPayments({ from, to });
   const csv = `/api/platform/payments?${new URLSearchParams({ from, to, format: "csv" })}`;
+  const tooBigForCsv = result.ok && result.data.confirmed_count + result.data.voided_count > CSV_LIMIT;
   return (
     <div className="flex flex-col gap-4">
       <PageTitle title="Por cobrar" description="Pagos registrados de todas las tiendas. Fechas de Bolivia." />
@@ -139,14 +142,20 @@ async function PaymentsView({ tabs, from, to }: { tabs: React.ReactNode; from: s
         <button type="submit" className="h-11 rounded-control border border-app-border bg-app-surface px-4 text-sm font-semibold text-text-strong hover:bg-app-surface-muted">
           Ver
         </button>
-        <a
-          href={csv}
-          download
-          className="inline-flex h-11 items-center gap-2 rounded-control bg-brand-700 px-4 text-sm font-semibold text-white hover:bg-brand-800"
-        >
-          <Download className="h-4 w-4" aria-hidden="true" />
-          Exportar CSV
-        </a>
+        {tooBigForCsv ? (
+          <span className="inline-flex h-11 items-center text-sm text-text-muted">
+            Más de {CSV_LIMIT.toLocaleString("es-BO")} pagos: elige un periodo más corto para exportar
+          </span>
+        ) : (
+          <a
+            href={csv}
+            download
+            className="inline-flex h-11 items-center gap-2 rounded-control bg-brand-700 px-4 text-sm font-semibold text-white hover:bg-brand-800"
+          >
+            <Download className="h-4 w-4" aria-hidden="true" />
+            Exportar CSV
+          </a>
+        )}
       </form>
 
       {!result.ok ? (
@@ -169,6 +178,12 @@ async function PaymentsView({ tabs, from, to }: { tabs: React.ReactNode; from: s
             </div>
           </div>
 
+          {result.data.truncated ? (
+            <p className="rounded-card border border-status-warningBorder bg-status-warningBg p-3 text-sm text-status-warning">
+              Se muestran los {result.data.items.length} pagos más recientes. Los totales son de todo el periodo; para verlos
+              todos, exporta el CSV o elige menos días.
+            </p>
+          ) : null}
           {result.data.items.length === 0 ? (
             <p className="rounded-card border border-app-border bg-app-surface p-6 text-center text-sm text-text-muted">
               Ningún pago en estas fechas.

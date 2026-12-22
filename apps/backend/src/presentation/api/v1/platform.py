@@ -501,6 +501,10 @@ class StoreFeatureResponse(BaseModel):
     note: str | None = None
     granted_by_email: str | None = None
     granted_at: datetime | None = None
+    # Última fila manual si ya venció: la tienda volvió a lo de su plan.
+    expired_at: datetime | None = None
+    expired_enabled: bool | None = None
+    expired_note: str | None = None
 
 
 class StoreFeaturesResponse(BaseModel):
@@ -509,7 +513,7 @@ class StoreFeaturesResponse(BaseModel):
 
 
 def _feature(state) -> StoreFeatureResponse:
-    manual = state.manual
+    manual, expired = state.manual, state.expired
     return StoreFeatureResponse(
         key=state.feature.key,
         name=state.feature.name,
@@ -525,6 +529,9 @@ def _feature(state) -> StoreFeatureResponse:
         note=manual.note if manual else None,
         granted_by_email=manual.granted_by_email if manual else None,
         granted_at=manual.granted_at if manual else None,
+        expired_at=expired.expires_at if expired else None,
+        expired_enabled=expired.enabled if expired else None,
+        expired_note=expired.note if expired else None,
     )
 
 
@@ -613,10 +620,14 @@ class PlatformPaymentListResponse(BaseModel):
     total_amount: Decimal
     confirmed_count: int
     voided_count: int
+    # La lista muestra hasta PAYMENT_LIST_LIMIT; los totales son siempre del periodo completo.
+    truncated: bool = False
     start: datetime
     end: datetime
 
 
+PAYMENT_LIST_LIMIT = 500
+PAYMENT_CSV_LIMIT = 20000
 CSV_HEADER = ["Fecha", "Tienda", "Referencia", "Monto", "Moneda", "Meses", "Metodo", "Estado", "Registrado por", "Nota"]
 METHOD_TEXT = {"qr": "QR", "transfer": "Transferencia", "cash": "Efectivo", "other": "Otro"}
 
@@ -645,10 +656,14 @@ async def list_payments(
         raise HTTPException(status_code=400, detail="Elige un periodo de hasta 13 meses")
     window_start = datetime.combine(start_day, time.min, tzinfo=BILLING_TZ)
     window_end = datetime.combine(end_day + timedelta(days=1), time.min, tzinfo=BILLING_TZ)
-    rows = await queries.payment_list(window_start, window_end)
-    confirmed = [r for r in rows if r.payment.status != "voided"]
-
     if format == "csv":
+        rows = await queries.payment_list(window_start, window_end, limit=PAYMENT_CSV_LIMIT + 1)
+        if len(rows) > PAYMENT_CSV_LIMIT:
+            # Nunca un CSV incompleto para contabilidad.
+            raise HTTPException(
+                status_code=400,
+                detail=f"Hay más de {PAYMENT_CSV_LIMIT:,} pagos en ese periodo: elige uno más corto".replace(",", "."),
+            )
         buffer = io.StringIO()
         writer = csv.writer(buffer)
         writer.writerow(CSV_HEADER)
@@ -676,6 +691,10 @@ async def list_payments(
             headers={"content-disposition": f'attachment; filename="{filename}"'},
         )
 
+    summary = await queries.payment_summary(window_start, window_end)
+    rows = await queries.payment_list(window_start, window_end, limit=PAYMENT_LIST_LIMIT + 1)
+    truncated = len(rows) > PAYMENT_LIST_LIMIT
+    rows = rows[:PAYMENT_LIST_LIMIT]
     return PlatformPaymentListResponse(
         items=[
             PlatformPaymentResponse(
@@ -694,9 +713,10 @@ async def list_payments(
             )
             for r in rows
         ],
-        total_amount=sum((r.payment.amount for r in confirmed), Decimal("0.00")),
-        confirmed_count=len(confirmed),
-        voided_count=len(rows) - len(confirmed),
+        total_amount=summary.total_amount,
+        confirmed_count=summary.confirmed_count,
+        voided_count=summary.voided_count,
+        truncated=truncated,
         start=window_start,
         end=window_end,
     )
@@ -808,9 +828,13 @@ class PlatformAuditEntryResponse(BaseModel):
     actor_email: str
     action: str
     store_id: UUID | None = None
+    store_name: str | None = None
     before: dict | None = None
     after: dict | None = None
     reason: str | None = None
+    # Desde dónde se hizo (para investigar una cuenta robada).
+    ip: str | None = None
+    user_agent: str | None = None
 
 
 class PlatformAuditResponse(BaseModel):
@@ -822,14 +846,29 @@ async def platform_audit(
     store_id: UUID | None = None,
     actor_id: UUID | None = None,
     action: str | None = Query(default=None, max_length=60),
+    start: date | None = Query(default=None, alias="from"),
+    end: date | None = Query(default=None, alias="to"),
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
-    _actor: PlatformActor = Depends(require_platform_permission(P.AUDIT_READ)),
+    actor: PlatformActor = Depends(require_platform_permission(P.AUDIT_READ)),
     platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
+    queries: PlatformQueries = Depends(get_platform_queries),
 ):
+    """Filtros por tienda, persona, tipo y fechas de Bolivia (ambas incluidas).
+    IP y equipo del personal: solo para admin (mínimo privilegio, decisión de A0)."""
+    sees_origin = actor.can(P.TEAM_MANAGE)
+    if start and end and end < start:
+        raise HTTPException(status_code=400, detail="La fecha final es anterior a la inicial")
     entries = await platform_log.list(
-        store_id=store_id, actor_id=actor_id, action=action, limit=limit, offset=offset
+        store_id=store_id,
+        actor_id=actor_id,
+        action=action,
+        start=datetime.combine(start, time.min, tzinfo=BILLING_TZ) if start else None,
+        end=datetime.combine(end + timedelta(days=1), time.min, tzinfo=BILLING_TZ) if end else None,
+        limit=limit,
+        offset=offset,
     )
+    names = await queries.store_names({e.store_id for e in entries if e.store_id})
     return PlatformAuditResponse(
         items=[
             PlatformAuditEntryResponse(
@@ -838,13 +877,30 @@ async def platform_audit(
                 actor_email=e.actor_email,
                 action=e.action,
                 store_id=e.store_id,
+                store_name=names.get(e.store_id) if e.store_id else None,
                 before=e.before,
                 after=e.after,
                 reason=e.reason,
+                ip=e.ip if sees_origin else None,
+                user_agent=e.user_agent if sees_origin else None,
             )
             for e in entries
         ]
     )
+
+
+class PlatformAuditActorResponse(BaseModel):
+    id: UUID
+    email: str
+
+
+@router.get("/audit/actors", response_model=list[PlatformAuditActorResponse])
+async def platform_audit_actors(
+    _actor: PlatformActor = Depends(require_platform_permission(P.AUDIT_READ)),
+    platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
+):
+    """Personas que aparecen en el registro, para el filtro."""
+    return [PlatformAuditActorResponse(id=i, email=e) for i, e in await platform_log.actors()]
 
 
 # --- Lecturas del panel (PLAN.md §6.1-§6.3) ----------------------------------------
