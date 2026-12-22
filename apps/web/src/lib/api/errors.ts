@@ -1,6 +1,8 @@
 export type ApiErrorCode =
   | "bad_request"
   | "unauthorized"
+  /** 402: la tienda está en modo consulta o archivada (la sesión sigue válida). */
+  | "payment_required"
   | "forbidden"
   | "not_found"
   | "conflict"
@@ -35,6 +37,7 @@ export class ApiError extends Error {
 
 export function codeFromStatus(status: number): ApiErrorCode {
   if (status === 401) return "unauthorized";
+  if (status === 402) return "payment_required";
   if (status === 403) return "forbidden";
   if (status === 404) return "not_found";
   if (status === 409) return "conflict";

@@ -148,6 +148,7 @@ async def test_me_reports_the_access_level(client, db_session, read_only_mode, r
 
     assert body["access_level"] == "read_only"
     assert body["can_pay"] is True
+    assert body["read_only_since"] is not None
 
 
 async def test_full_store_reports_full_access_and_can_write(client, db_session, read_only_mode, real_store_checks):

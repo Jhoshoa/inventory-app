@@ -9,6 +9,8 @@ import type { MouseEvent } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { Menu, MenuItem } from "@/components/ui/Menu";
 import { canAdjustStock, canDeleteProduct, canManageProducts } from "@/lib/auth/permissions";
+import { useWriteGuard } from "@/features/subscription/components/AccessProvider";
+import { WriteAction } from "@/features/subscription/components/WriteAction";
 import type { UserRole } from "@/lib/auth/types";
 import { formatCurrency } from "@/lib/format/currency";
 import {
@@ -48,6 +50,7 @@ export function ProductTable({
 }) {
   const router = useRouter();
   const [deleting, setDeleting] = useState<Product | null>(null);
+  const { guard } = useWriteGuard();
   const [showingQr, setShowingQr] = useState<Product | null>(null);
   const owner = canManageProducts(role);
   const adjust = canAdjustStock(role);
@@ -130,12 +133,14 @@ export function ProductTable({
                   <td className="whitespace-nowrap px-3 py-2.5 text-right">
                     <div className="inline-flex items-center gap-1.5">
                       {adjust ? (
-                        <ProductStockDialog
-                          productId={product.id}
-                          productName={product.name}
-                          currentStock={product.stock}
-                          trigger="compact"
-                        />
+                        <WriteAction action="Ajustar stock">
+                          <ProductStockDialog
+                            productId={product.id}
+                            productName={product.name}
+                            currentStock={product.stock}
+                            trigger="compact"
+                          />
+                        </WriteAction>
                       ) : null}
                       <Menu label={`Más acciones de ${product.name}`} trigger="⋯" triggerClassName="h-[34px] w-[34px] rounded-[10px]">
                         <MenuItem href={`/dashboard/products/${product.id}`}>Ver detalle</MenuItem>
@@ -143,7 +148,7 @@ export function ProductTable({
                         <MenuItem href={`/dashboard/products/${product.id}#donde-esta`}>Dónde está</MenuItem>
                         {product.qr_code ? <MenuItem onSelect={() => setShowingQr(product)}>Ver código QR</MenuItem> : null}
                         {remove ? (
-                          <MenuItem tone="danger" onSelect={() => setDeleting(product)}>
+                          <MenuItem tone="danger" onSelect={guard("Eliminar", () => setDeleting(product))}>
                             Eliminar…
                           </MenuItem>
                         ) : null}

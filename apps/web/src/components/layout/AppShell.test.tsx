@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { FULL_ACCESS } from "@/features/subscription/access";
 import type { Session } from "@/lib/auth/session";
 import { AppShell } from "./AppShell";
 import type { ShellStatus } from "./shellStatus";
@@ -30,6 +31,7 @@ const ownerSession: Session = {
 };
 const cashierSession: Session = { ...ownerSession, role: "cashier", email: "cashier@example.com", fullName: null };
 const status: ShellStatus = {
+  access: FULL_ACCESS,
   pendingOrders: 2,
   cash: { isOpen: true, openedAt: "2026-11-11T12:02:00Z", expectedCash: "862.00" },
 };
@@ -117,7 +119,7 @@ describe("AppShell", () => {
   });
 
   it("works without shell data when the API does not answer", () => {
-    renderShell(ownerSession, { pendingOrders: null, cash: null });
+    renderShell(ownerSession, { access: FULL_ACCESS, pendingOrders: null, cash: null });
 
     expect(screen.queryByText("Caja abierta")).not.toBeInTheDocument();
     expect(nav("tabs").getByRole("link", { name: "Más" })).toBeInTheDocument();
@@ -136,5 +138,34 @@ describe("AppShell", () => {
     renderShell();
 
     expect(document.querySelector('[data-nav="tabs"]')).toBeNull();
+  });
+
+  describe("modo consulta", () => {
+    const readOnly = { level: "read_only" as const, canPay: true, readOnlySince: "2026-12-16T12:00:00Z" };
+
+    it("shows the fixed banner with Pagar ahora for the owner and hides the trial banner", () => {
+      renderShell(ownerSession, { ...status, access: readOnly });
+
+      const banner = screen.getByTestId("subscription-banner");
+      expect(banner).toHaveTextContent("Modo consulta: no puedes vender ni editar.");
+      expect(within(banner).getByRole("link", { name: "Pagar ahora" })).toHaveAttribute(
+        "href",
+        "/dashboard/settings/billing",
+      );
+      expect(screen.queryByText(/periodo de prueba termina/)).not.toBeInTheDocument();
+    });
+
+    it("the cashier is asked to tell the owner, with no pay button", () => {
+      renderShell(cashierSession, { ...status, access: { ...readOnly, canPay: false } });
+
+      const banner = screen.getByTestId("subscription-banner");
+      expect(banner).toHaveTextContent("pídele al dueño que renueve el plan");
+      expect(within(banner).queryByRole("link")).not.toBeInTheDocument();
+    });
+
+    it("no banner with full access", () => {
+      renderShell();
+      expect(screen.queryByTestId("subscription-banner")).not.toBeInTheDocument();
+    });
   });
 });
