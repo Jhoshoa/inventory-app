@@ -11,6 +11,11 @@ class User:
     full_name: str | None = None
     role: str = "cashier"
     is_active: bool = True
-    is_platform_admin: bool = False
+    # Rol del personal de la plataforma (admin | billing | support) o None.
+    platform_role: str | None = None
     last_login_at: datetime | None = None
     updated_at: datetime | None = None
+
+    @property
+    def is_platform_admin(self) -> bool:
+        return self.platform_role == "admin"

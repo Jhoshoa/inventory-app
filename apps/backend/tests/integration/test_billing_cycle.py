@@ -249,7 +249,7 @@ async def _as_platform_admin(db_session):
             role="owner",
             store_id=dependencies.DEV_STORE_ID,
             is_active=True,
-            is_platform_admin=True,
+            platform_role="admin",
         )
     )
     await db_session.commit()

@@ -14,12 +14,17 @@ from src.application.use_cases.auth.ensure_local_user import (
     EnsureLocalUserInput,
     EnsureLocalUserUseCase,
 )
+from src.application.use_cases.platform.get_platform_actor import (
+    GetPlatformActorUseCase,
+    PlatformActor,
+)
 from src.application.use_cases.auth.get_current_user_context import (
     CurrentUserContext,
     GetCurrentUserContextUseCase,
 )
 from src.config.dev_constants import DEV_CASHIER_USER_ID, DEV_STORE_ID, DEV_USER_ID
 from src.config.settings import settings
+from src.domain.entities.platform_access import PlatformPermission
 from src.domain.entities.store import Store
 from src.infrastructure.auth.supabase_auth import verify_jwt
 from src.infrastructure.auth.token_cache import access_token_cache
@@ -318,12 +323,37 @@ async def require_owner(user: CurrentUserContext = Depends(require_active_user))
     return user
 
 
-async def require_platform_admin(
-    user: CurrentUserContext = Depends(require_active_user),
-) -> CurrentUserContext:
-    if not user.is_platform_admin:
-        raise ForbiddenError("Permiso requerido: administrador de plataforma")
-    return user
+def _client_ip(request: Request) -> str | None:
+    # La API no tiene puerto publico: solo llega por el proxy de la web, que
+    # reenvia la IP del navegador. Es un dato de auditoria, no de seguridad.
+    forwarded = request.headers.get("x-forwarded-for")
+    if forwarded:
+        return forwarded.split(",")[0].strip()[:64] or None
+    return request.client.host if request.client else None
+
+
+async def get_platform_actor(
+    request: Request,
+    raw_user: dict = Depends(get_current_user),
+    user_repo: UserRepository = Depends(get_user_repo),
+) -> PlatformActor:
+    """Personal de la plataforma. No evalua la tienda propia (PLAN.md §9.3)."""
+    return await GetPlatformActorUseCase(user_repo).execute(
+        UUID(str(raw_user["id"])),
+        ip=_client_ip(request),
+        user_agent=request.headers.get("user-agent"),
+    )
+
+
+def require_platform_permission(*permissions: PlatformPermission):
+    """Exige al menos uno de los permisos. Toda ruta /platform/* lo usa."""
+
+    async def require_platform_permission(actor: PlatformActor = Depends(get_platform_actor)) -> PlatformActor:
+        if not any(actor.can(p) for p in permissions):
+            raise ForbiddenError("Tu rol en la plataforma no permite esta accion")
+        return actor
+
+    return require_platform_permission
 
 
 def get_photo_storage() -> IPhotoStorage:

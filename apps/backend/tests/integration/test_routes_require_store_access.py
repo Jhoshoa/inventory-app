@@ -90,6 +90,10 @@ def test_every_authenticated_route_goes_through_the_user_context():
     for route in app.routes:
         if not isinstance(route, APIRoute) or route.path.startswith(PUBLIC_PREFIXES):
             continue
-        if "get_current_user_context" not in _dependency_names(route.dependant):
+        deps = _dependency_names(route.dependant)
+        # Plataforma usa su propia puerta (test_platform_access.py).
+        if "get_platform_actor" in deps:
+            continue
+        if "get_current_user_context" not in deps:
             offenders.append(f"{sorted(route.methods)} {route.path}")
     assert offenders == [], "Rutas sin contexto de usuario: " + ", ".join(offenders)

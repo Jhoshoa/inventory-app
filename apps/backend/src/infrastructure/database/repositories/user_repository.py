@@ -146,7 +146,7 @@ class UserRepository(IUserRepository):
             full_name=model.full_name,
             role=model.role,
             is_active=model.is_active,
-            is_platform_admin=bool(model.is_platform_admin),
+            platform_role=model.platform_role,
             last_login_at=model.last_login_at,
             updated_at=model.updated_at,
         )
