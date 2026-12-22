@@ -25,6 +25,9 @@ from src.infrastructure.auth.token_cache import access_token_cache
 from src.infrastructure.database.repositories.billing_audit_log_repository import (
     BillingAuditLogRepository,
 )
+from src.infrastructure.database.repositories.billing_payment_repository import (
+    BillingPaymentRepository,
+)
 from src.infrastructure.database.repositories.cash_movement_repository import (
     CashMovementRepository,
 )
@@ -218,6 +221,12 @@ def get_storefront_request_repo(
     session: AsyncSession = Depends(get_db_session, scope="function"),
 ) -> StorefrontRequestRepository:
     return StorefrontRequestRepository(session)
+
+
+def get_billing_payment_repo(
+    session: AsyncSession = Depends(get_db_session, scope="function"),
+) -> BillingPaymentRepository:
+    return BillingPaymentRepository(session)
 
 
 def get_billing_audit_log_repo(

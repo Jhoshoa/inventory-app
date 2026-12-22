@@ -1,4 +1,5 @@
 from datetime import datetime
+from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
@@ -20,6 +21,20 @@ class BillingStatusResponse(BaseModel):
     access_level: str = "full"
     grace_ends_at: str | None = None
     read_only_since: str | None = None
+
+
+class RecordPaymentRequest(BaseModel):
+    reference: str = Field(min_length=3, max_length=120)
+    amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
+    currency: str = Field(default="BOB", min_length=3, max_length=3)
+    months: int = Field(default=1, ge=1, le=12)
+    paid_at: datetime | None = None
+
+
+class RecordPaymentResponse(BaseModel):
+    already_applied: bool
+    next_billing_date: datetime | None = None
+    held_sales_applied: int = 0
 
 
 class ExtendGraceRequest(BaseModel):
