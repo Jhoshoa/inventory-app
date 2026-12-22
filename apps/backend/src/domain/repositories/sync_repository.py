@@ -18,4 +18,10 @@ class ISyncRepository(ABC):
         changes: list[Any],
         user_id: UUID | None = None,
         user_role: str | None = None,
+        *,
+        cutoff: Any = None,
     ) -> list[Any]: ...
+
+    @abstractmethod
+    async def apply_held_changes(self, store_id: UUID) -> int:
+        """Aplica en orden las ventas en espera; devuelve cuantas resolvio."""

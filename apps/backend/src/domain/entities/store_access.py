@@ -9,7 +9,7 @@ de que el trabajo diario haya corrido.
 Ver docs/suscripcion/PLAN.md §4.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from enum import StrEnum
 from typing import TYPE_CHECKING
@@ -41,6 +41,9 @@ class AccessReason(StrEnum):
 class StoreAccess:
     level: AccessLevel
     reason: AccessReason
+    # Desde cuando la tienda no tiene acceso completo (corte de las ventas sin
+    # conexion). None si tiene acceso completo o si no hay fecha registrada.
+    since: datetime | None = field(default=None, compare=False)
 
     @property
     def is_full(self) -> bool:
@@ -65,25 +68,31 @@ def evaluate_store_access(store: "Store", now: datetime | None = None) -> StoreA
 
     if store.access_status == "blocked":
         return StoreAccess(AccessLevel.BLOCKED, AccessReason.BLOCKED)
+    recorded = _first(store.read_only_since, store.suspended_at, store.archived_at)
     if store.access_status == "archived" or store.archived_at is not None:
-        return StoreAccess(AccessLevel.ARCHIVED, AccessReason.ARCHIVED)
+        return StoreAccess(AccessLevel.ARCHIVED, AccessReason.ARCHIVED, recorded)
     if store.access_status != "active" or not store.is_active:
-        return StoreAccess(AccessLevel.READ_ONLY, AccessReason.SUSPENDED)
+        return StoreAccess(AccessLevel.READ_ONLY, AccessReason.SUSPENDED, recorded)
     if store.subscription_status == "expired":
-        return StoreAccess(AccessLevel.READ_ONLY, AccessReason.SUBSCRIPTION_EXPIRED)
+        return StoreAccess(AccessLevel.READ_ONLY, AccessReason.SUBSCRIPTION_EXPIRED, recorded)
     if (
         store.subscription_status == "trial"
         and store.trial_expires_at is not None
         and now >= _aware(store.trial_expires_at)
     ):
-        return StoreAccess(AccessLevel.READ_ONLY, AccessReason.TRIAL_EXPIRED)
-    if (
-        store.subscription_status == "past_due"
-        and store.grace_period_started_at is not None
-        and now >= _aware(store.grace_period_started_at) + timedelta(days=settings.GRACE_PERIOD_DAYS)
-    ):
-        return StoreAccess(AccessLevel.READ_ONLY, AccessReason.GRACE_EXPIRED)
+        return StoreAccess(AccessLevel.READ_ONLY, AccessReason.TRIAL_EXPIRED, _aware(store.trial_expires_at))
+    if store.subscription_status == "past_due" and store.grace_period_started_at is not None:
+        grace_ends_at = _aware(store.grace_period_started_at) + timedelta(days=settings.GRACE_PERIOD_DAYS)
+        if now >= grace_ends_at:
+            return StoreAccess(AccessLevel.READ_ONLY, AccessReason.GRACE_EXPIRED, grace_ends_at)
     return _FULL
+
+
+def _first(*values: datetime | None) -> datetime | None:
+    for value in values:
+        if value is not None:
+            return _aware(value)
+    return None
 
 
 _DENIED_MESSAGES = {
@@ -102,3 +111,30 @@ _DENIED_MESSAGES = {
 
 def access_denied_message(access: StoreAccess) -> str:
     return _DENIED_MESSAGES.get(access.reason, _DENIED_MESSAGES[AccessReason.SUSPENDED])
+
+
+# Ventas sin conexion de una tienda en consulta (PLAN.md §7).
+CLOCK_TOLERANCE = timedelta(minutes=15)
+BACKDATE_WINDOW = timedelta(days=7)
+
+
+@dataclass(frozen=True)
+class OfflineCutoff:
+    """Decide si un cambio sin conexion entra normal o queda en espera.
+
+    Entra normal lo hecho antes del corte (con tolerancia de reloj), y solo
+    durante los 7 dias siguientes al corte: la fecha la pone el celular, asi
+    nadie puede "fechar atras" ventas para seguir vendiendo.
+    Sin corte conocido nada entra normal (las ventas quedan en espera, a salvo).
+    """
+
+    since: datetime | None
+    now: datetime
+
+    def accepts(self, client_created_at: datetime) -> bool:
+        if self.since is None:
+            return False
+        since = _aware(self.since)
+        if _aware(self.now) > since + BACKDATE_WINDOW:
+            return False
+        return _aware(client_created_at) <= since + CLOCK_TOLERANCE

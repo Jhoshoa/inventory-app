@@ -22,6 +22,7 @@ class Store:
     access_status: str = "active"
     suspended_at: datetime | None = None
     archived_at: datetime | None = None
+    read_only_since: datetime | None = None
     subscription_status: str = "trial"
     next_billing_date: datetime | None = None
     grace_period_started_at: datetime | None = None

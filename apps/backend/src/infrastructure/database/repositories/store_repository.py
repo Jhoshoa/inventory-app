@@ -22,6 +22,16 @@ def _aware_if_naive(dt: datetime | None) -> datetime | None:
     return dt
 
 
+
+def _access_change_values(access_status: str) -> dict:
+    now = datetime.now(UTC).replace(tzinfo=None)
+    if access_status == "suspended":
+        # El corte no se mueve si ya estaba (p. ej. lo fijo el trabajo diario).
+        return {"suspended_at": now, "read_only_since": func.coalesce(StoreModel.read_only_since, now)}
+    if access_status == "active":
+        return {"suspended_at": None, "archived_at": None, "read_only_since": None}
+    return {}
+
 class StoreRepository(IStoreRepository):
     def __init__(self, session: AsyncSession):
         self._session = session
@@ -41,6 +51,7 @@ class StoreRepository(IStoreRepository):
         model.access_status = store.access_status
         model.suspended_at = _naive_if_aware(store.suspended_at)
         model.archived_at = _naive_if_aware(store.archived_at)
+        model.read_only_since = _naive_if_aware(store.read_only_since)
         model.subscription_status = store.subscription_status
         model.next_billing_date = _naive_if_aware(store.next_billing_date)
         model.grace_period_started_at = _naive_if_aware(store.grace_period_started_at)
@@ -137,11 +148,7 @@ class StoreRepository(IStoreRepository):
             "access_status": access_status,
             "is_active": (access_status == "active"),
         }
-        if access_status == "suspended":
-            values["suspended_at"] = datetime.now(UTC).replace(tzinfo=None)
-        elif access_status == "active":
-            values["suspended_at"] = None
-            values["archived_at"] = None
+        values.update(_access_change_values(access_status))
         await self._session.execute(
             update(StoreModel).where(StoreModel.id == store_id).values(**values)
         )
@@ -160,13 +167,18 @@ class StoreRepository(IStoreRepository):
             "subscription_status": subscription_status,
             "is_active": (access_status == "active"),
         }
-        if access_status == "suspended":
-            values["suspended_at"] = datetime.now(UTC).replace(tzinfo=None)
-        elif access_status == "active":
-            values["suspended_at"] = None
-            values["archived_at"] = None
+        values.update(_access_change_values(access_status))
         await self._session.execute(
             update(StoreModel).where(StoreModel.id.in_(store_ids)).values(**values)
+        )
+        await self._session.flush()
+
+    async def mark_read_only_since(self, store_id: UUID, since: datetime) -> None:
+        """Guarda el corte exacto si la tienda aun no tiene uno (no lo mueve)."""
+        await self._session.execute(
+            update(StoreModel)
+            .where(StoreModel.id == store_id, StoreModel.read_only_since.is_(None))
+            .values(read_only_since=_naive_if_aware(since))
         )
         await self._session.flush()
 
@@ -237,6 +249,7 @@ class StoreRepository(IStoreRepository):
             access_status=model.access_status,
             suspended_at=_aware_if_naive(model.suspended_at),
             archived_at=_aware_if_naive(model.archived_at),
+            read_only_since=_aware_if_naive(model.read_only_since),
             subscription_status=model.subscription_status,
             next_billing_date=_aware_if_naive(model.next_billing_date),
             grace_period_started_at=_aware_if_naive(model.grace_period_started_at),

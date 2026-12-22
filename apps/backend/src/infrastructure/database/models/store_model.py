@@ -21,6 +21,9 @@ class StoreModel(Base):
     access_status = Column(String(20), nullable=False, default="active")
     suspended_at = Column(DateTime(timezone=True), nullable=True)
     archived_at = Column(DateTime(timezone=True), nullable=True)
+    # Momento en que la tienda dejo de tener acceso completo: el corte de las
+    # ventas sin conexion (docs/suscripcion/PLAN.md §7).
+    read_only_since = Column(DateTime(timezone=True), nullable=True)
     subscription_status = Column(String(20), nullable=False, default="trial")
     next_billing_date = Column(DateTime(timezone=True), nullable=True)
     grace_period_started_at = Column(DateTime(timezone=True), nullable=True)

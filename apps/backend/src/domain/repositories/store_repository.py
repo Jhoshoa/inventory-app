@@ -31,6 +31,9 @@ class IStoreRepository(ABC):
     async def update_access_status(self, store_id: UUID, access_status: str) -> None: ...
 
     @abstractmethod
+    async def mark_read_only_since(self, store_id: UUID, since: datetime) -> None: ...
+
+    @abstractmethod
     async def batch_update_expired(
         self,
         store_ids: list[UUID],

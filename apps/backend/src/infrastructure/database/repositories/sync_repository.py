@@ -25,7 +25,9 @@ from src.application.use_cases.sales.create_sale import (
     CreateSaleUseCase,
     SaleItemInput,
 )
+from src.domain.entities.store_access import OfflineCutoff
 from src.domain.repositories.sync_repository import ISyncRepository
+from src.infrastructure.database.models.held_sync_change_model import HeldSyncChangeModel
 from src.infrastructure.database.models.product_model import ProductModel
 from src.infrastructure.database.models.sale_model import SaleModel
 from src.infrastructure.database.models.stock_movement_model import StockMovementModel
@@ -173,12 +175,23 @@ class SyncRepository(ISyncRepository):
         changes: list[SyncChangeDTO],
         user_id: UUID | None = None,
         user_role: str | None = None,
+        *,
+        cutoff: OfflineCutoff | None = None,
     ) -> list[SyncChangeResultDTO]:
         results: list[SyncChangeResultDTO] = []
         for change in changes:
             duplicate = await self._get_processed_change(store_id, device_id, change.client_change_id)
             if duplicate is not None:
                 results.append(self._duplicate_result(change, duplicate))
+                continue
+
+            if await self._get_held_change(store_id, device_id, change.client_change_id) is not None:
+                # Ya esta a salvo en espera: se aplica al reactivar, no ahora.
+                results.append(self._result(change, SyncResultStatus.HELD, None, None))
+                continue
+
+            if cutoff is not None and not cutoff.accepts(change.client_created_at):
+                results.append(await self._hold_or_reject(store_id, device_id, user_id, user_role, change))
                 continue
 
             result = await self._apply_change(store_id, device_id, user_id, user_role, change)
@@ -381,6 +394,97 @@ class SyncRepository(ISyncRepository):
                 reason=payload.movement_type,
             )
         return movement.created_at
+
+    async def _hold_or_reject(
+        self,
+        store_id: UUID,
+        device_id: str,
+        user_id: UUID | None,
+        user_role: str | None,
+        change: SyncChangeDTO,
+    ) -> SyncChangeResultDTO:
+        """Cambio hecho despues del corte de una tienda en consulta.
+
+        Una venta se guarda completa y queda en espera (no toca stock ni caja).
+        Cualquier otro cambio (catalogo, stock) se rechaza sin registrarlo, asi
+        el celular puede reenviarlo cuando la tienda se reactive.
+        """
+        if change.entity == SyncEntity.SALE and change.operation == SyncOperation.CREATE:
+            self._session.add(
+                HeldSyncChangeModel(
+                    store_id=store_id,
+                    device_id=device_id,
+                    client_change_id=change.client_change_id,
+                    entity=change.entity.value,
+                    operation=change.operation.value,
+                    entity_id=change.entity_id,
+                    payload=change.model_dump(mode="json")["payload"],
+                    client_created_at=change.client_created_at,
+                    user_id=user_id,
+                    user_role=user_role,
+                )
+            )
+            await self._session.flush()
+            return self._result(change, SyncResultStatus.HELD, None, None)
+        return self._error_result(
+            change,
+            SyncResultStatus.REJECTED,
+            "subscription_read_only",
+            "La tienda esta en modo consulta: este cambio se podra enviar al renovar el plan.",
+        )
+
+    async def apply_held_changes(self, store_id: UUID) -> int:
+        """Aplica en orden las ventas en espera de una tienda con acceso completo.
+
+        Necesita una jornada abierta (igual que cualquier venta): si no hay,
+        siguen en espera y se aplican en el proximo envio o al abrir la jornada.
+        Una venta que falla (p. ej. producto borrado) queda como conflicto para
+        revisar, como cualquier venta sin conexion; nunca se borra.
+        """
+        held_rows = list(
+            (
+                await self._session.execute(
+                    select(HeldSyncChangeModel)
+                    .where(HeldSyncChangeModel.store_id == store_id, HeldSyncChangeModel.status == "held")
+                    .order_by(HeldSyncChangeModel.client_created_at, HeldSyncChangeModel.created_at)
+                )
+            ).scalars()
+        )
+        if not held_rows:
+            return 0
+        if await StoreBusinessDayRepository(self._session).get_open_by_store(store_id) is None:
+            return 0
+
+        for row in held_rows:
+            change = SyncChangeDTO(
+                client_change_id=row.client_change_id,
+                entity=SyncEntity(row.entity),
+                operation=SyncOperation(row.operation),
+                entity_id=row.entity_id,
+                client_created_at=row.client_created_at,
+                payload=row.payload,
+            )
+            async with self._session.begin_nested():
+                result = await self._apply_change(store_id, row.device_id, row.user_id, row.user_role, change)
+            await self._record_processed_change(store_id, row.device_id, change, result)
+            row.status = "applied" if result.status == SyncResultStatus.ACCEPTED else "conflict"
+            row.error_detail = result.error.detail if result.error else None
+            row.resolved_at = datetime.now(timezone.utc)
+        await self._session.flush()
+        return len(held_rows)
+
+    async def _get_held_change(
+        self, store_id: UUID, device_id: str, client_change_id: str
+    ) -> HeldSyncChangeModel | None:
+        result = await self._session.execute(
+            select(HeldSyncChangeModel).where(
+                HeldSyncChangeModel.store_id == store_id,
+                HeldSyncChangeModel.device_id == device_id,
+                HeldSyncChangeModel.client_change_id == client_change_id,
+                HeldSyncChangeModel.status == "held",
+            )
+        )
+        return result.scalar_one_or_none()
 
     async def _get_processed_change(
         self,
