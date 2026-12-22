@@ -20,6 +20,7 @@ describe("Plataforma · textos", () => {
       label: "Consulta desde 16/12",
       tone: "danger",
     });
+    expect(stateBadge({ ...base, state: "read_only", trial_expires_at: "2026-11-12T12:00:00Z" }).label).toBe("Consulta desde 12/11");
     expect(stateBadge({ ...base, state: "trial", trial_expires_at: "2027-01-09T15:00:00Z" }, now).label).toBe("Prueba · 18 días");
     expect(stateBadge({ ...base, state: "exempt" }).label).toBe("Sin cobro");
     expect(stateBadge({ ...base, state: "blocked" }).tone).toBe("danger");
@@ -44,6 +45,9 @@ describe("Plataforma · textos", () => {
       ),
     ).toBe("vence 22/12 → 22/01 · QR-88213");
     expect(changeSummary({ billing_exempt: false }, { billing_exempt: true })).toBe("sin cobro no → sí");
+    expect(
+      changeSummary({ subscription_status: "active", access_status: "active" }, { subscription_status: "past_due", access_status: "active" }),
+    ).toBe("estado activo → vencido");
   });
 
   it("labels fixed reasons and keeps staff notes as notes", () => {
@@ -58,5 +62,15 @@ describe("Plataforma · textos", () => {
     expect(paymentMessage({ name: "Ferretería López", owner_name: "Juan López" }, "70.00")).toBe(
       `Hola Juan, para renovar Ferretería López son ${formatCurrency(70)} (1 mes). Te paso los datos para pagar.`,
     );
+  });
+});
+
+describe("Plataforma · plazo", () => {
+  it("adds the days to the current deadline, or to today when it already passed", async () => {
+    const { newGraceEnd } = await import("./components/ReasonActions");
+    const now = new Date("2026-12-22T15:00:00Z");
+    expect(newGraceEnd("2026-12-27T15:00:00Z", 3, now)).toBe("2026-12-30T15:00:00.000Z");
+    expect(newGraceEnd("2026-12-20T15:00:00Z", 3, now)).toBe("2026-12-25T15:00:00.000Z");
+    expect(newGraceEnd(null, 7, now)).toBe("2026-12-29T15:00:00.000Z");
   });
 });

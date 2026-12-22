@@ -95,7 +95,8 @@ export function RecordPaymentDialog({
       amount: normalized,
       months,
       method,
-      paid_on: paidOn,
+      // Hoy: la API pone la hora del registro. Otro día: mediodía de Bolivia de esa fecha.
+      paid_on: paidOn === todayInBolivia() ? undefined : paidOn,
       internal_note: note.trim() || null,
     });
     setSaving(false);

@@ -14,6 +14,7 @@ import { Card, StateBadge, WhatsAppLink, storeHref } from "@/features/platform/c
 import {
   ago,
   changeSummary,
+  dateTime,
   historyReason,
   longDate,
   methodLabel,
@@ -78,7 +79,7 @@ export default async function PlatformStorePage({
         </div>
       </div>
 
-      <nav aria-label="Secciones de la ficha" className="-mx-4 flex gap-1 overflow-x-auto border-b border-app-border px-4 sm:mx-0 sm:px-0">
+      <nav aria-label="Secciones de la ficha" className="-mx-4 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-app-border px-4 sm:mx-0 sm:px-0">
         {tabs.map((t) => (
           <Link
             key={t.key}
@@ -255,7 +256,7 @@ async function History({ storeId }: { storeId: string }) {
               </p>
               {summary ? <p className="text-xs text-text-body">{summary}</p> : null}
               <p className="text-xs text-text-muted">
-                {entry.changed_by_email} · {entry.created_at ? longDate(entry.created_at) : ""}
+                {entry.changed_by_email} · {dateTime(entry.created_at)}
               </p>
             </li>
           );

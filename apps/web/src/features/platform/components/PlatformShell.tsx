@@ -145,7 +145,11 @@ export function PlatformShell({
               className="ml-auto inline-flex min-h-9 items-center gap-1 rounded-[10px] px-2 text-[13px] font-bold text-brand-700 hover:bg-brand-50"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-              Volver a mi tienda
+              <span className="whitespace-nowrap">
+                <span className="hidden sm:inline">Volver a mi tienda</span>
+                <span className="sm:hidden" aria-hidden="true">Mi tienda</span>
+                <span className="sr-only sm:hidden">Volver a mi tienda</span>
+              </span>
             </Link>
           </div>
         </div>

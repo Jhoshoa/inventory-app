@@ -64,7 +64,8 @@ export function stateBadge(store: StateFields, now = new Date()): { label: strin
     case "exempt":
       return { label: "Sin cobro", tone: "default" };
     case "read_only": {
-      const since = store.read_only_since ?? store.grace_ends_at;
+      // Desde cuándo: lo guardado, o el fin de la gracia, o el fin de la prueba (prueba que no pagó).
+      const since = store.read_only_since ?? store.grace_ends_at ?? store.trial_expires_at;
       return { label: since ? `Consulta desde ${shortDate(since)}` : "En consulta", tone: "danger" };
     }
     case "grace":
@@ -155,10 +156,27 @@ const CHANGE_FIELDS: [string, string][] = [
   ["billing_nit", "NIT"],
 ];
 
+const VALUE_TEXT: Record<string, string> = {
+  trial: "prueba",
+  active: "activo",
+  past_due: "vencido",
+  expired: "expirado",
+  suspended: "consulta",
+  archived: "archivada",
+  blocked: "bloqueada",
+};
+
 function show(value: unknown): string {
   if (value === null || value === undefined || value === "") return "—";
   if (typeof value === "boolean") return value ? "sí" : "no";
-  return asDate(value) ?? String(value);
+  return asDate(value) ?? VALUE_TEXT[String(value)] ?? String(value);
+}
+
+/** "22/12/2026 18:47" en hora de Bolivia. */
+export function dateTime(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const time = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: TZ }).format(new Date(iso));
+  return `${longDate(iso)} ${time}`;
 }
 
 /** "vence 22/12 → 22/01 · estado past_due → active". */
@@ -168,7 +186,9 @@ export function changeSummary(before: Record<string, unknown> | null, after: Rec
   for (const [key, label] of CHANGE_FIELDS) {
     if (!(key in after)) continue;
     const from = before && key in before ? show(before[key]) : null;
-    parts.push(from !== null ? `${label} ${from} → ${show(after[key])}` : `${label} ${show(after[key])}`);
+    const to = show(after[key]);
+    if (from === to) continue;
+    parts.push(from !== null ? `${label} ${from} → ${to}` : `${label} ${to}`);
   }
   if (typeof after.reference === "string") parts.push(String(after.reference));
   return parts.join(" · ");

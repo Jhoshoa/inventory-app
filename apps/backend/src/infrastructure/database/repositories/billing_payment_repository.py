@@ -84,7 +84,8 @@ class BillingPaymentRepository(IBillingPaymentRepository):
         result = await self._session.execute(
             select(BillingPaymentModel)
             .where(BillingPaymentModel.store_id == store_id)
-            .order_by(BillingPaymentModel.paid_at.desc())
+            # Orden en que se registraron: el primero es el "último pago", el único que se puede anular.
+            .order_by(BillingPaymentModel.created_at.desc(), BillingPaymentModel.id.desc())
             .limit(limit)
         )
         return [self._to_entity(model) for model in result.scalars()]

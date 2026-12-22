@@ -61,7 +61,7 @@ export function StoreFilters({ counts }: { counts: Record<string, number> }) {
           maxLength={100}
         />
       </form>
-      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:px-0" role="group" aria-label="Filtrar">
+      <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0" role="group" aria-label="Filtrar">
         <Chip pressed={!active} onClick={() => go({ state: null, requested: null })}>
           Todas
         </Chip>

@@ -155,13 +155,16 @@ async def test_store_detail_has_counts_but_no_business_data(client, world):
 async def test_store_payments_mark_only_the_voidable_one(client, world, db_session):
     # Un pago registrado por la app guarda la foto previa: ese se puede anular.
     paid = await client.post(
-        f"/api/v1/platform/stores/{DUE_ID}/payments", json={"reference": "QR-9", "amount": "70.00", "months": 1}
+        f"/api/v1/platform/stores/{DUE_ID}/payments",
+        json={"reference": "QR-9", "amount": "70.00", "months": 1, "paid_at": (NOW - timedelta(days=50)).isoformat()},
     )
     assert paid.status_code == 200
 
     items = (await client.get(f"/api/v1/platform/stores/{DUE_ID}/payments")).json()["items"]
     voidable = {i["reference"]: i["can_void"] for i in items}
     assert voidable == {"QR-9": True, "QR-1": False, "QR-0": False}
+    # El que se registró último va primero, aunque su fecha de pago sea anterior.
+    assert [i["reference"] for i in items] == ["QR-9", "QR-1", "QR-0"]
 
     andes = (await client.get(f"/api/v1/platform/stores/{GRACE_ID}/payments")).json()["items"]
     voided = next(i for i in andes if i["reference"] == "QR-6")

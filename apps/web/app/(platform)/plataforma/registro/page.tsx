@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { DataFetchError } from "@/components/ui/DataFetchError";
 import { getPlatformAudit, getPlatformMe } from "@/features/platform/api";
 import { Card, PageTitle } from "@/features/platform/components/parts";
-import { actionLabel, changeSummary, longDate } from "@/features/platform/format";
+import { actionLabel, changeSummary, dateTime } from "@/features/platform/format";
 
 const LIMIT = 50;
 
@@ -43,7 +43,7 @@ export default async function PlatformAuditPage({
                   {summary ? <p className="text-xs text-text-body">{summary}</p> : null}
                   {entry.reason ? <p className="text-xs text-text-body">“{entry.reason}”</p> : null}
                   <p className="text-xs text-text-muted">
-                    {entry.actor_email} · {longDate(entry.created_at)}
+                    {entry.actor_email} · {dateTime(entry.created_at)}
                   </p>
                 </li>
               );

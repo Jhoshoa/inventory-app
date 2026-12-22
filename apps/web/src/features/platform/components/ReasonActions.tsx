@@ -10,7 +10,14 @@ import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
 import { Textarea } from "@/components/ui/Textarea";
 import { blockStore, dismissRequest, extendGrace, unblockStore, voidPayment, type ActionResult } from "../actions";
-import { money } from "../format";
+import { longDate, money } from "../format";
+
+/** Igual que la API: los días se suman al plazo actual, o a hoy si ya pasó. */
+export function newGraceEnd(graceEndsAt: string | null | undefined, days: number, now = new Date()): string {
+  const current = graceEndsAt ? new Date(graceEndsAt) : null;
+  const base = current && current > now ? current : now;
+  return new Date(base.getTime() + days * 86_400_000).toISOString();
+}
 
 /** Toda acción del personal lleva motivo (PLAN §9.2). La ventana es la misma; cambia lo de arriba. */
 function ReasonDialog({
@@ -155,7 +162,14 @@ export function DismissRequestButton({ request }: { request: { id: string; store
   );
 }
 
-export function ExtendGraceButton({ store, maxDays }: { store: { id: string; name: string }; maxDays: number }) {
+export function ExtendGraceButton({
+  store,
+  maxDays,
+}: {
+  store: { id: string; name: string; grace_ends_at?: string | null; subscription_status?: string };
+  maxDays: number;
+}) {
+  const current = store.subscription_status === "past_due" ? store.grace_ends_at : null;
   const { open, setOpen } = useOpen();
   const options = [3, 7, 15, 30].filter((value) => value <= maxDays);
   const [days, setDays] = useState(options[0] ?? 3);
@@ -168,9 +182,14 @@ export function ExtendGraceButton({ store, maxDays }: { store: { id: string; nam
         open={open}
         onOpenChange={setOpen}
         title="Extender plazo"
-        description={`${store.name} sigue vendiendo estos días más, desde hoy.`}
+        description={
+          <>
+            Se suman al plazo que tiene ahora (o a hoy, si ya venció).{" "}
+            <span className="font-semibold text-text-strong">Nuevo plazo: {longDate(newGraceEnd(current, days))}</span>
+          </>
+        }
         placeholder="Ej.: pagará el viernes, lo confirmó por WhatsApp"
-        confirmLabel={`Dar ${days} días`}
+        confirmLabel={`Dar ${days} días más`}
         onSubmit={(reason) => extendGrace(store.id, days, reason)}
         success={`Plazo extendido ${days} días`}
       >
