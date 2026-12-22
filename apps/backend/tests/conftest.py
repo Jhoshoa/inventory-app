@@ -60,6 +60,7 @@ def seed_plans():
                   description="Todo lo de hoy · 1 sucursal", effective_from=since, created_by_email="system"),
         PlanModel(code="multi_branch", name="Multi-sucursal", monthly_price=Decimal("100.00"),
                   extra_branch_price=Decimal("25.00"), is_public=False, effective_from=since,
+                  features=["multi_branch", "transfers", "branch_manager_role", "consolidated_reports"],
                   created_by_email="system"),
     ]
 

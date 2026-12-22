@@ -1,0 +1,131 @@
+"""Funciones por tienda (PLAN de plataforma §6.7 y §8; plan de sucursales §4).
+
+Una tienda tiene una función si el interruptor global del despliegue está encendido
+y (su plan la incluye o tiene una fila manual prendida y vigente). La fila manual
+gana sobre el plan: sirve para regalar o quitar algo a una tienda puntual. Una fila
+vencida no cuenta: la tienda vuelve a lo de su plan sin que nadie haga nada.
+"""
+
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from uuid import UUID, uuid4
+
+MANUAL = "manual"
+PLAN = "plan"
+
+
+@dataclass(frozen=True)
+class FeatureDef:
+    key: str
+    name: str
+    description: str
+    # Variable de entorno que la enciende para todo el despliegue (se cambia en Dokploy).
+    global_setting: str
+    # Unidad del límite ("sucursales") o None si la función no tiene límite.
+    limit_label: str | None = None
+
+
+CATALOG: tuple[FeatureDef, ...] = (
+    FeatureDef(
+        "multi_branch",
+        "Multi-sucursal",
+        "Más de una sucursal con su propio stock y caja.",
+        "MULTI_BRANCH_RELEASED",
+        limit_label="sucursales",
+    ),
+    FeatureDef("transfers", "Transferencias", "Mover stock entre sucursales.", "MULTI_BRANCH_RELEASED"),
+    FeatureDef(
+        "branch_manager_role",
+        "Rol encargado",
+        "Una persona a cargo de una sucursal, sin ver las demás.",
+        "MULTI_BRANCH_RELEASED",
+    ),
+    FeatureDef(
+        "consolidated_reports",
+        "Reportes consolidados",
+        "Reportes de todas las sucursales juntas.",
+        "MULTI_BRANCH_RELEASED",
+    ),
+)
+CATALOG_BY_KEY: dict[str, FeatureDef] = {f.key: f for f in CATALOG}
+MAX_LIMIT = 50
+
+
+@dataclass
+class StoreFeature:
+    """Fila manual (o, más adelante, escrita por el cobro: source="plan")."""
+
+    store_id: UUID
+    feature: str
+    enabled: bool
+    limit_value: int | None = None
+    source: str = MANUAL
+    granted_by: UUID | None = None
+    granted_by_email: str | None = None
+    granted_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+    expires_at: datetime | None = None
+    note: str | None = None
+    id: UUID = field(default_factory=uuid4)
+
+    def in_effect(self, now: datetime) -> bool:
+        return self.expires_at is None or self.expires_at > now
+
+
+@dataclass
+class FeatureState:
+    feature: FeatureDef
+    in_plan: bool
+    # Le corresponde (por plan o fila manual), sin mirar el global.
+    entitled: bool
+    # Origen de lo que manda: "plan", "manual" o None (no la tiene).
+    origin: str | None
+    global_on: bool
+    limit: int | None = None
+    expires_at: datetime | None = None
+    manual: StoreFeature | None = None
+
+    @property
+    def active(self) -> bool:
+        """Lo que de verdad funciona en la tienda."""
+        return self.entitled and self.global_on
+
+
+def resolve_feature(
+    feature: FeatureDef,
+    plan_features: set[str] | frozenset[str],
+    row: StoreFeature | None,
+    global_on: bool,
+    now: datetime,
+) -> FeatureState:
+    in_plan = feature.key in plan_features
+    if row is not None and row.in_effect(now):
+        return FeatureState(
+            feature=feature,
+            in_plan=in_plan,
+            entitled=row.enabled,
+            origin=MANUAL,
+            global_on=global_on,
+            limit=row.limit_value if row.enabled else None,
+            expires_at=row.expires_at,
+            manual=row,
+        )
+    return FeatureState(
+        feature=feature,
+        in_plan=in_plan,
+        entitled=in_plan,
+        origin=PLAN if in_plan else None,
+        global_on=global_on,
+    )
+
+
+def resolve_features(
+    plan_features: set[str] | frozenset[str],
+    rows: list[StoreFeature],
+    globals_on: dict[str, bool],
+    now: datetime | None = None,
+) -> list[FeatureState]:
+    now = now or datetime.now(UTC)
+    by_key = {r.feature: r for r in rows}
+    return [
+        resolve_feature(f, plan_features, by_key.get(f.key), globals_on.get(f.key, False), now) for f in CATALOG
+    ]

@@ -1,7 +1,7 @@
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import Boolean, Column, DateTime, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Column, DateTime, Numeric, String, Text, UniqueConstraint
 
 from src.infrastructure.database.models.product_model import Base
 from src.infrastructure.database.types import GUID
@@ -22,6 +22,7 @@ class PlanModel(Base):
     currency = Column(String(3), nullable=False, default="BOB")
     is_public = Column(Boolean, nullable=False, default=True)
     description = Column(Text, nullable=True)
+    features = Column(JSON, nullable=False, default=list, server_default="[]")
     effective_from = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(UTC))
     created_by_email = Column(String(255), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(UTC))

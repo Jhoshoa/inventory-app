@@ -13,6 +13,7 @@ from uuid import UUID
 
 from src.application.exceptions import ApplicationError, NotFoundError
 from src.domain.entities.billing_audit_log import BillingAuditLogEntry
+from src.domain.entities.features import CATALOG, CATALOG_BY_KEY
 from src.domain.entities.plan import Plan
 from src.domain.repositories.billing_audit_log_repository import IBillingAuditLogRepository
 from src.domain.repositories.plan_repository import IPlanRepository
@@ -72,6 +73,8 @@ class UpdatePlanInput:
     clear_extra_branch_price: bool = False
     is_public: bool | None = None
     description: str | None = None
+    # Claves de funciones incluidas; None = no cambiar.
+    features: list[str] | None = None
     keep_current_prices: bool = False
 
 
@@ -100,6 +103,13 @@ class UpdatePlanUseCase:
             extra = None
         elif data.extra_branch_price is not None:
             extra = _money(data.extra_branch_price)
+        features = list(current.features)
+        if data.features is not None:
+            unknown = sorted(set(data.features) - set(CATALOG_BY_KEY))
+            if unknown:
+                raise ApplicationError(f"Funciones desconocidas: {', '.join(unknown)}")
+            # En el orden del catálogo, sin repetir.
+            features = [f.key for f in CATALOG if f.key in set(data.features)]
 
         now = datetime.now(UTC)
         new = replace(
@@ -109,13 +119,22 @@ class UpdatePlanUseCase:
             extra_branch_price=extra,
             is_public=current.is_public if data.is_public is None else data.is_public,
             description=current.description if data.description is None else (data.description.strip() or None),
+            features=features,
         )
-        same = (new.name, new.monthly_price, new.extra_branch_price, new.is_public, new.description) == (
+        same = (
+            new.name,
+            new.monthly_price,
+            new.extra_branch_price,
+            new.is_public,
+            new.description,
+            set(new.features),
+        ) == (
             current.name,
             current.monthly_price,
             current.extra_branch_price,
             current.is_public,
             current.description,
+            set(current.features),
         )
         if same:
             return UpdatePlanResult(False, current, current)
@@ -138,6 +157,7 @@ class UpdatePlanUseCase:
                 currency=new.currency,
                 is_public=new.is_public,
                 description=new.description,
+                features=new.features,
                 effective_from=now,
                 created_by_email=data.actor_email,
                 created_at=now,
