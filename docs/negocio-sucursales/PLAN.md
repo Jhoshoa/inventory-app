@@ -505,7 +505,7 @@ Cosas baratas ahora que evitan rehacer después:
 | Fase | Qué | Visible para el usuario | Estimado |
 |---|---|---|---|
 | **0. Preparación** ✅ | Base sin conexión por negocio/sucursal con migración local; ventas pendientes con persona; `CurrentContext` y cabeceras; tests de contrato y capturas "antes"; script de ensayo con el backup real | Nada | 3 días |
-| **1. Jerarquía base** | En 4 PRs, cada uno desplegado y observado antes del siguiente: **1a** ✅ `branches` + Principal, `branch_id` con FK compuestas, jornada por sucursal; **1b** ✅ `product_stock` con escritura doble, conciliación y `STOCK_READ_SOURCE`; **1c** ✅ membresías con escritura doble, permisos, contexto desde membresías con `MEMBERSHIP_READ_SOURCE`, sucursal de la petición, autor de la venta sin conexión (`synced_by`); **1d** sincronización dividida, compatibilidad con apps viejas, base sin conexión con sucursal | Nada: con 1 sucursal todo igual | 7 días |
+| **1. Jerarquía base** | En 4 PRs, cada uno desplegado y observado antes del siguiente: **1a** ✅ `branches` + Principal, `branch_id` con FK compuestas, jornada por sucursal; **1b** ✅ `product_stock` con escritura doble, conciliación y `STOCK_READ_SOURCE`; **1c** ✅ membresías con escritura doble, permisos, contexto desde membresías con `MEMBERSHIP_READ_SOURCE`, sucursal de la petición, autor de la venta sin conexión (`synced_by`); **1d** ✅ sincronización dividida, compatibilidad con apps viejas, base sin conexión con sucursal | Nada: con 1 sucursal todo igual | 7 días |
 | **2. Varios negocios por persona** | Selector al entrar, cambio de negocio, invitar a cuentas existentes, franja de contexto | Solo quien está en 2+ negocios | 3 días |
 | **3. Multi-sucursal** | Panel admin de funciones, sucursales, encargado, sucursal activa en Vender/Caja, stock por sucursal, reportes, pedidos, CSV con `sucursal` | Solo negocios con la función | 6 días |
 | **4. Transferencias** | Documento, lotes, enviar/recibir/cancelar idempotentes, diferencias, aviso en Inicio | Solo negocios con la función | 6 días |
@@ -777,6 +777,81 @@ conexión del cajero enviada después desde la sesión del dueño: quedó a nomb
 con "Enviada por" el dueño. Sin errores en el log. `docker-compose.yml` pasa a
 `MEMBERSHIP_READ_SOURCE=membership` por defecto (PR aparte); `legacy` sigue disponible
 como vuelta atrás con solo definir la variable.
+
+### 14.5 Fase 1d: sincronización por sucursal (2026-12-23)
+
+Sin migración de base de datos ni variables nuevas. Con 1 sucursal no cambia nada visible.
+
+- **Sucursal con la que se entra**: el login y la renovación de la sesión devuelven
+  `user.branch_id` (la misma que usa la API sin cabecera: la Principal o la primera donde
+  trabaja la persona; `default_branch.py`). La web la guarda en la cookie de sesión, así
+  que también la tiene **sin internet**. Si no se puede saber, no se manda y nunca corta
+  el login.
+- **Base sin conexión por negocio y sucursal** (`tiendastock-<negocio>-<sucursal>`). Cada
+  venta guarda `branchId`. Con una sesión de antes (sin sucursal) se sigue usando la base
+  por negocio hasta que la sesión se renueva (cada hora, sola).
+- **Migración en el equipo**: al abrir la base de la sucursal, las ventas sin enviar o por
+  revisar de la base por negocio se copian **tal cual, sin sucursal** (la API las registra
+  donde siempre, la Principal: no se adivina en el equipo), y el catálogo si la base nueva
+  está vacía. Después se sacan de la vieja las copiadas (comprobadas una por una) y se
+  borra solo si quedó sin ventas. Se puede repetir sin duplicar.
+- **Envío agrupado por la sucursal de cada venta** (`X-Branch-Id`), no por la de la sesión.
+  Si la API responde 409 `branch_context_mismatch` (la persona ya no trabaja ahí), esas
+  ventas quedan **por revisar** con un mensaje claro, nunca se borran (antes se habrían
+  reintentado para siempre). El proxy de Next reenvía la cabecera.
+- **En la API, todo lo del envío va a la sucursal de la petición** (`use_branch` en
+  `branch_defaults.py`), aunque el negocio tenga varias (antes no se sabía dónde
+  guardarlo). Las ventas en espera (modo consulta) se aplican en la sucursal del envío en
+  que quedaron guardadas. El autor de una venta (`sold_by`) tiene que trabajar **en esa
+  sucursal**.
+- **Una venta o un ajuste de una sucursal que no es la Principal** queda en conflicto
+  `branch_not_ready` (por revisar en el equipo): hasta la Fase 3 el stock vive en
+  `products.stock` (= la Principal) y se descontaría en el lugar equivocado. Hoy no hay
+  otras sucursales: es una defensa.
+- **Stock dividido**: `product.upsert` sin `stock` ya **no toca el stock** (antes lo ponía
+  en 0); un producto nuevo empieza en 0. Una app anterior que manda `stock` se convierte en
+  un cambio (+/−) contra la Principal, registrado como movimiento `sync_stock_set`
+  ("Ajuste desde el celular") con una línea en el log (`sync.legacy_stock_set`).
+  `stock_movement.create` acepta `branch_id` (tiene que ser la del envío) y devuelve la
+  versión del stock de la sucursal (`product_stock.version`).
+- **Descarga por sucursal**: el `stock` y `min_stock` de cada producto son los de la
+  sucursal de la petición (con `STOCK_READ_SOURCE=branch`; en `legacy`, `products.stock`),
+  con `branch_id` y `stock_version` nuevos en el producto. Un producto llega también si
+  **solo cambió su stock** ahí. Ventas y movimientos, solo de esa sucursal.
+- **Cursor de la descarga**: la próxima empieza **2 minutos antes** del inicio de esta (un
+  cambio de una transacción que empezó antes y terminó durante la descarga tiene una hora
+  anterior y se perdía) y nunca antes de lo que pidió el equipo. Repetir lo de 2 minutos no
+  cambia nada en el equipo.
+
+**Riesgos encontrados al implementar y cómo quedaron:**
+
+| Riesgo | Mitigación |
+|---|---|
+| Un cajero podía ajustar el stock por la sincronización (`stock_movement.create` no pedía permiso) | Pide `stock.adjust`, igual que el resto de la API (probado) |
+| Un `product.upsert` sin `stock` ponía el stock en 0 | Sin el campo no se toca (probado) |
+| La descarga perdía un cambio guardado justo mientras corría (hora de la transacción anterior al cursor) | Cursor 2 minutos antes; nunca retrocede de lo pedido (probado) |
+| Con 2 sucursales activas, una venta sin conexión no tenía dónde guardarse | La sucursal de la petición, en un solo lugar (`use_branch`) |
+| Una venta de otra sucursal descontaría el stock de la Principal | Conflicto "por revisar" hasta la Fase 3; no se aplica nada (probado) |
+| Una sucursal que ya no es de quien envía: reintento infinito | Las ventas quedan por revisar con mensaje claro (probado) |
+| Sesiones de antes sin sucursal: la web no sabe qué base abrir | Sigue con la base por negocio; al renovarse la sesión, la migración en el equipo |
+| Una pestaña vieja guarda una venta en la base por negocio mientras se migra | Se sacan solo las copiadas y la base se borra solo vacía; la próxima carga copia el resto (probado) |
+| Adivinar en el equipo la sucursal de ventas viejas | Se mandan sin sucursal: decide la API (la Principal) |
+| Apps viejas (pestañas con la versión anterior) | Sin cabecera ni campos nuevos siguen igual (probado); los campos de la respuesta solo se suman |
+
+**Pruebas**: suite completa sin cambiar ningún test existente, en SQLite, en Postgres (885)
+y con `STOCK_READ_SOURCE=branch` + `MEMBERSHIP_READ_SOURCE=membership` (871). Tests nuevos
+del backend (`test_sync_branch_1d.py`, 20) y de la web (`branchDb.test.ts`, 11). Stack local:
+la sesión trae la Principal (dueño y cajera); con la sesión de antes, la base por negocio se
+mudó sola a la de la sucursal; una venta sin conexión del dueño quedó en la base nueva con
+su sucursal y al volver internet llegó a la Principal con su movimiento de stock; la
+descarga trae stock y versión iguales a la base; la cajera vende con cabecera y sin ella,
+no puede ajustar stock por sync, y una sucursal inventada da 409 sin aplicar nada.
+
+**Despliegue de la 1d**: no hay migración ni variables. Desplegar API y web juntas
+(compose). Las sesiones abiertas siguen con la base por negocio hasta renovarse. Vuelta
+atrás: la imagen anterior funciona igual; si un equipo ya movió sus ventas a la base por
+sucursal y se vuelve atrás, esas ventas esperan en el equipo hasta volver a esta versión
+(no se pierden).
 
 ## 15. Cómo se prueba
 

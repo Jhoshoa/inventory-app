@@ -1,4 +1,6 @@
 import logging
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
@@ -29,10 +31,12 @@ from src.application.use_cases.sales.create_sale import (
 )
 from src.domain.entities.store_access import OfflineCutoff
 from src.domain.repositories.sync_repository import ISyncRepository
+from src.infrastructure.database.branch_defaults import use_branch
 from src.infrastructure.database.models.branch_model import BranchModel
 from src.infrastructure.database.models.held_sync_change_model import HeldSyncChangeModel
 from src.infrastructure.database.models.membership_model import MembershipBranchModel, MembershipModel
 from src.infrastructure.database.models.product_model import ProductModel
+from src.infrastructure.database.models.product_stock_model import ProductStockModel
 from src.infrastructure.database.models.sale_model import SaleModel
 from src.infrastructure.database.models.stock_movement_model import StockMovementModel
 from src.infrastructure.database.models.sync_change_model import SyncChangeModel
@@ -46,11 +50,25 @@ from src.infrastructure.database.repositories.store_location_repository import (
     StoreLocationRepository,
 )
 from src.infrastructure.database.repositories.store_repository import StoreRepository
-from src.infrastructure.database.stock_source import min_stock_column, stock_column
+from src.infrastructure.database.stock_source import (
+    min_stock_column,
+    stock_changed_since,
+    stock_column,
+    stock_version_column,
+)
 
 
 
 # Estados finales: reenviar el mismo cambio no lo aplica de nuevo.
+# Hasta la Fase 3 el stock se escribe en `products.stock` (= la Principal, trigger de la
+# 057). Una venta o un ajuste de otra sucursal descontaría el stock de la Principal: se
+# guarda "por revisar" en el equipo, nunca se pierde. Hoy no hay otras sucursales.
+BRANCH_NOT_READY_DETAIL = (
+    "Esta sucursal todavía no puede registrar ventas ni stock sin conexión. "
+    "La venta queda guardada en el equipo."
+)
+LEGACY_STOCK_REASON = "Stock fijado desde una app anterior"
+
 _APPLIED_STATUSES = frozenset({SyncResultStatus.ACCEPTED.value, SyncResultStatus.DUPLICATE.value})
 
 logger = logging.getLogger(__name__)
@@ -58,26 +76,59 @@ logger = logging.getLogger(__name__)
 class SyncRepository(ISyncRepository):
     def __init__(self, session: AsyncSession):
         self._session = session
+        # Sucursal del envío en curso (Fase 1d); None = la regla de siempre (la única).
+        self._branch_id: UUID | None = None
+        self._branch_is_primary = True
+
+    @asynccontextmanager
+    async def _in_branch(self, store_id: UUID, branch_id: UUID | None) -> AsyncIterator[None]:
+        """Lo que se guarde mientras dure el bloque es de `branch_id` (branch_defaults)."""
+        previous = (self._branch_id, self._branch_is_primary)
+        self._branch_id = branch_id
+        self._branch_is_primary = await self._is_primary(store_id, branch_id)
+        try:
+            with use_branch(self._session, store_id, branch_id):
+                yield
+        finally:
+            self._branch_id, self._branch_is_primary = previous
+
+    async def _is_primary(self, store_id: UUID, branch_id: UUID | None) -> bool:
+        if branch_id is None:
+            return True
+        row = (
+            await self._session.execute(
+                select(BranchModel.is_primary).where(BranchModel.id == branch_id, BranchModel.store_id == store_id)
+            )
+        ).first()
+        return bool(row and row[0])
 
     async def get_updates_since(
-        self, store_id: UUID, since: datetime, *, include_cost: bool = True
+        self,
+        store_id: UUID,
+        since: datetime,
+        *,
+        include_cost: bool = True,
+        branch_id: UUID | None = None,
     ) -> list[SyncPullChangeDTO]:
         changes: list[SyncPullChangeDTO] = []
 
+        # Fase 1d: el stock es el de la sucursal de la petición, y un producto llega también
+        # si solo cambió su stock ahí (product_stock.updated_at), no solo el catálogo.
         product_result = await self._session.execute(
             select(
                 ProductModel,
-                stock_column().label("current_stock"),
-                min_stock_column().label("current_min_stock"),
+                stock_column(branch_id).label("current_stock"),
+                min_stock_column(branch_id).label("current_min_stock"),
+                stock_version_column(branch_id).label("stock_version"),
             ).where(
                 ProductModel.store_id == store_id,
-                ProductModel.updated_at > since,
+                (ProductModel.updated_at > since) | stock_changed_since(since, branch_id),
             )
         )
         # Stock de la fuente elegida (STOCK_READ_SOURCE, stock_source.py).
         rows = product_result.all()
         products = [row[0] for row in rows]
-        current_stock = {row[0].id: (row[1], row[2]) for row in rows}
+        current_stock = {row[0].id: (row[1], row[2], row[3]) for row in rows}
         # El POS sin conexion muestra donde esta cada producto.
         locations = await StoreLocationRepository(self._session).for_products(
             store_id, [product.id for product in products if product.deleted_at is None]
@@ -109,6 +160,9 @@ class SyncRepository(ISyncRepository):
                         "discount_value": str(product.discount_value or 0),
                         "discount_ends_at": product.discount_ends_at,
                         "deleted_at": product.deleted_at,
+                        # Fase 1d: de qué sucursal es "stock" y su versión (sube con cada cambio).
+                        "branch_id": str(branch_id) if branch_id else None,
+                        "stock_version": current_stock[product.id][2],
                         "locations": [
                             {"label": link.location.label, "kind": link.kind.value}
                             for link in locations.get(product.id, [])
@@ -123,6 +177,7 @@ class SyncRepository(ISyncRepository):
                 SaleModel.store_id == store_id,
                 SaleModel.updated_at > since,
                 SaleModel.deleted_at.is_(None),
+                *([SaleModel.branch_id == branch_id] if branch_id else []),
             )
             .options(selectinload(SaleModel.items))
         )
@@ -160,6 +215,7 @@ class SyncRepository(ISyncRepository):
             select(StockMovementModel).where(
                 StockMovementModel.store_id == store_id,
                 StockMovementModel.created_at > since,
+                *([StockMovementModel.branch_id == branch_id] if branch_id else []),
             )
         )
         for movement in movement_result.scalars().all():
@@ -195,6 +251,19 @@ class SyncRepository(ISyncRepository):
         user_role: str | None = None,
         *,
         cutoff: OfflineCutoff | None = None,
+        branch_id: UUID | None = None,
+    ) -> list[SyncChangeResultDTO]:
+        async with self._in_branch(store_id, branch_id):
+            return await self._push_changes(store_id, device_id, changes, user_id, user_role, cutoff)
+
+    async def _push_changes(
+        self,
+        store_id: UUID,
+        device_id: str,
+        changes: list[SyncChangeDTO],
+        user_id: UUID | None,
+        user_role: str | None,
+        cutoff: OfflineCutoff | None,
     ) -> list[SyncChangeResultDTO]:
         results: list[SyncChangeResultDTO] = []
         for change in changes:
@@ -241,13 +310,24 @@ class SyncRepository(ISyncRepository):
                 "forbidden",
                 "Solo el propietario de la tienda puede editar el catálogo",
             )
+        # Lo mismo con el stock (Fase 1d): en el resto de la API ajustarlo pide
+        # `stock.adjust`; el envío sin conexión no puede ser otra puerta.
+        if change.entity == SyncEntity.STOCK_MOVEMENT and not role_can(user_role, StorePermission.STOCK_ADJUST):
+            return self._error_result(
+                change,
+                SyncResultStatus.REJECTED,
+                "forbidden",
+                "Solo el propietario de la tienda puede ajustar el stock",
+            )
+        if not self._branch_is_primary and change.entity in (SyncEntity.SALE, SyncEntity.STOCK_MOVEMENT):
+            return self._error_result(change, SyncResultStatus.CONFLICT, "branch_not_ready", BRANCH_NOT_READY_DETAIL)
         try:
             if change.entity == SyncEntity.PRODUCT and change.operation == SyncOperation.UPSERT:
                 # En un SAVEPOINT: si el nombre, SKU o codigo ya lo usa otro producto de la
                 # tienda, ese cambio queda en conflicto y el resto del envio sigue.
                 try:
                     async with self._session.begin_nested():
-                        version, updated_at = await self._apply_product_upsert(store_id, change)
+                        version, updated_at = await self._apply_product_upsert(store_id, device_id, change)
                 except IntegrityError:
                     return self._error_result(
                         change,
@@ -263,8 +343,8 @@ class SyncRepository(ISyncRepository):
                 version, updated_at = await self._apply_sale_create(store_id, device_id, user_id, change)
                 return self._result(change, SyncResultStatus.ACCEPTED, version, updated_at)
             if change.entity == SyncEntity.STOCK_MOVEMENT and change.operation == SyncOperation.CREATE:
-                updated_at = await self._apply_stock_movement_create(store_id, device_id, change)
-                return self._result(change, SyncResultStatus.ACCEPTED, None, updated_at)
+                version, updated_at = await self._apply_stock_movement_create(store_id, device_id, change)
+                return self._result(change, SyncResultStatus.ACCEPTED, version, updated_at)
         except ValidationError as exc:
             return self._error_result(change, SyncResultStatus.REJECTED, "invalid_payload", str(exc))
         except ValueError as exc:
@@ -277,7 +357,9 @@ class SyncRepository(ISyncRepository):
             f"{change.entity}.{change.operation} is not supported",
         )
 
-    async def _apply_product_upsert(self, store_id: UUID, change: SyncChangeDTO) -> tuple[int, datetime]:
+    async def _apply_product_upsert(
+        self, store_id: UUID, device_id: str, change: SyncChangeDTO
+    ) -> tuple[int, datetime]:
         payload = ProductSyncPayloadDTO.model_validate(change.payload)
         model = await self._session.get(ProductModel, change.entity_id)
         if model is not None and model.store_id != store_id:
@@ -288,12 +370,16 @@ class SyncRepository(ISyncRepository):
         if model is None:
             model = ProductModel(id=change.entity_id, store_id=store_id)
             self._session.add(model)
+            model.stock = payload.stock or 0
         else:
             previous_stock = model.stock or 0
+            # Catálogo sin stock (Fase 1d): no se toca. Con stock (app anterior): se fija
+            # contra la Principal y queda registrado como un cambio (+/−).
+            if payload.stock is not None:
+                model.stock = payload.stock
 
         model.name = payload.name
         model.price = payload.price
-        model.stock = payload.stock
         model.category = payload.category
         model.min_stock = payload.min_stock
         model.unit = payload.unit
@@ -306,18 +392,58 @@ class SyncRepository(ISyncRepository):
         model.version = (model.version or 0) + 1
         model.updated_at = now
         await self._session.flush()
-        if previous_stock is not None and payload.stock < previous_stock:
-            # El stock se fijo desde el dispositivo: lo que bajo sale de los
-            # lotes igual que una venta, y los lotes nunca suman mas que el stock.
-            await batch_ledger.consume(
-                self._session,
+        if previous_stock is not None and payload.stock is not None and payload.stock != previous_stock:
+            delta = payload.stock - previous_stock
+            movement = StockMovementModel(
+                id=uuid4(),
                 store_id=store_id,
                 product_id=model.id,
-                quantity=previous_stock - payload.stock,
+                movement_type="sync_stock_set",
+                quantity_delta=delta,
                 stock_after=payload.stock,
-                reason="sync_product_upsert",
+                reason=LEGACY_STOCK_REASON,
+                device_id=device_id,
             )
+            # Siempre de la Principal: el número que se fijó es `products.stock`.
+            if not self._branch_is_primary:
+                movement.branch_id = await self._primary_branch_id(store_id)
+            self._session.add(movement)
+            await self._session.flush()
+            logger.info(
+                "sync.legacy_stock_set store=%s product=%s delta=%s device=%s",
+                store_id, model.id, delta, device_id,
+            )
+            if delta < 0:
+                # Lo que bajó sale de los lotes igual que una venta, y los lotes nunca
+                # suman más que el stock.
+                await batch_ledger.consume(
+                    self._session,
+                    store_id=store_id,
+                    product_id=model.id,
+                    quantity=-delta,
+                    stock_after=payload.stock,
+                    movement_id=movement.id,
+                    reason="sync_product_upsert",
+                )
         return model.version, model.updated_at
+
+    async def _primary_branch_id(self, store_id: UUID) -> UUID | None:
+        return (
+            await self._session.execute(
+                select(BranchModel.id).where(BranchModel.store_id == store_id, BranchModel.is_primary.is_(True))
+            )
+        ).scalar_one_or_none()
+
+    async def _stock_version(self, store_id: UUID, product_id: UUID) -> int | None:
+        """Versión del stock del producto en la sucursal del envío (sin ella, la Principal)."""
+        query = select(ProductStockModel.version).where(ProductStockModel.product_id == product_id)
+        if self._branch_id is not None:
+            query = query.where(ProductStockModel.branch_id == self._branch_id)
+        else:
+            query = query.join(BranchModel, BranchModel.id == ProductStockModel.branch_id).where(
+                BranchModel.store_id == store_id, BranchModel.is_primary.is_(True)
+            )
+        return (await self._session.execute(query)).scalar_one_or_none()
 
     async def _apply_product_delete(self, store_id: UUID, change: SyncChangeDTO) -> tuple[int | None, datetime]:
         model = await self._session.get(ProductModel, change.entity_id)
@@ -395,8 +521,8 @@ class SyncRepository(ISyncRepository):
 
     async def _works_here(self, store_id: UUID, user_id: UUID) -> bool:
         """Tiene (o tuvo: pudo dejar de trabajar después de vender) membresía en el negocio
-        y puede vender en una sucursal activa. Hasta la 1d la venta va a la única sucursal
-        del negocio; en la 1d se compara con la sucursal de la venta."""
+        y puede vender en la sucursal de la venta (la del envío, Fase 1d) si está activa;
+        sin sucursal en el envío, en alguna sucursal activa."""
         membership = (
             await self._session.execute(
                 select(MembershipModel.id, MembershipModel.role).where(
@@ -411,15 +537,23 @@ class SyncRepository(ISyncRepository):
         branch = await self._session.execute(
             select(MembershipBranchModel.branch_id)
             .join(BranchModel, BranchModel.id == MembershipBranchModel.branch_id)
-            .where(MembershipBranchModel.membership_id == membership.id, BranchModel.is_active.is_(True))
+            .where(
+                MembershipBranchModel.membership_id == membership.id,
+                BranchModel.is_active.is_(True),
+                *([MembershipBranchModel.branch_id == self._branch_id] if self._branch_id else []),
+            )
             .limit(1)
         )
         return branch.first() is not None
 
-    async def _apply_stock_movement_create(self, store_id: UUID, device_id: str, change: SyncChangeDTO) -> datetime:
+    async def _apply_stock_movement_create(
+        self, store_id: UUID, device_id: str, change: SyncChangeDTO
+    ) -> tuple[int | None, datetime]:
         payload = StockMovementSyncPayloadDTO.model_validate(change.payload)
         if change.entity_id != payload.product_id:
             raise ValueError("entity_id debe coincidir con product_id")
+        if payload.branch_id is not None and payload.branch_id != (self._branch_id or await self._primary_branch_id(store_id)):
+            raise ValueError("El cambio de stock es de otra sucursal")
 
         product = await self._session.get(ProductModel, payload.product_id)
         if product is None or product.store_id != store_id or product.deleted_at is not None:
@@ -453,7 +587,7 @@ class SyncRepository(ISyncRepository):
                 movement_id=movement.id,
                 reason=payload.movement_type,
             )
-        return movement.created_at
+        return await self._stock_version(store_id, product.id), movement.created_at
 
     async def _hold_or_reject(
         self,
@@ -527,9 +661,11 @@ class SyncRepository(ISyncRepository):
                 client_created_at=row.client_created_at,
                 payload=row.payload,
             )
-            async with self._session.begin_nested():
-                result = await self._apply_change(store_id, row.device_id, row.user_id, row.user_role, change)
-            await self._record_processed_change(store_id, row.device_id, change, result)
+            # Cada venta en espera en su sucursal (la del envío en que quedó guardada).
+            async with self._in_branch(store_id, row.branch_id):
+                async with self._session.begin_nested():
+                    result = await self._apply_change(store_id, row.device_id, row.user_id, row.user_role, change)
+                await self._record_processed_change(store_id, row.device_id, change, result)
             row.status = "applied" if result.status == SyncResultStatus.ACCEPTED else "conflict"
             row.error_detail = result.error.detail if result.error else None
             row.resolved_at = datetime.now(timezone.utc)

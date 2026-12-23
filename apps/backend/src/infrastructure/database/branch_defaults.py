@@ -9,7 +9,10 @@ En vez de tocar cada caso de uso, esto se resuelve en un único lugar, antes de 
 2. **`branch_id` vacío = la única sucursal activa del negocio.** Si el negocio tiene
    varias sucursales activas **no se adivina**: se lanza `BranchRequiredError` (guardar
    una venta en otra sucursal es peor que no guardarla; la app sin conexión reintenta).
-3. Un negocio sin ninguna sucursal (solo posible si lo creó código anterior a la
+3. **Sucursal de la petición (Fase 1d):** dentro de `use_branch(...)` (hoy, cada envío de
+   la sincronización), lo vacío de ese negocio va a la sucursal que pidió la petición
+   (`X-Branch-Id`, ya validada en el contexto), sin adivinar.
+4. Un negocio sin ninguna sucursal (solo posible si lo creó código anterior a la
    migración 056 durante el despliegue) recibe su Principal en ese momento.
 
 En Postgres la migración 056 instala un trigger con la misma regla, para lo que no pasa
@@ -18,6 +21,8 @@ sucursal activa explícitamente, esto queda solo como red de seguridad.
 """
 
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from typing import Any
 
@@ -33,6 +38,8 @@ from src.infrastructure.database.models.store_model import StoreModel
 
 # Por sesión (una petición): negocio → su única sucursal activa. Se vacía al deshacer.
 _CACHE_KEY = "single_branch_by_store"
+# Por sesión: negocio → sucursal de la petición (use_branch).
+_REQUEST_KEY = "request_branch_by_store"
 # Id de la Principal que se insertará justo después de un negocio nuevo.
 _PENDING_ATTR = "_primary_branch_id"
 
@@ -97,6 +104,24 @@ def _single_active_branch(session: Session, store_id: Any, pending: dict[Any, An
     return values["id"]
 
 
+@contextmanager
+def use_branch(session: Any, store_id: Any, branch_id: Any | None) -> Iterator[None]:
+    """Lo que se guarde de `store_id` sin sucursal va a `branch_id` mientras dure el bloque.
+    Acepta la sesión async o la de SQLAlchemy. `branch_id` None = la regla de siempre."""
+    sync_session = getattr(session, "sync_session", session)
+    chosen: dict[Any, Any] = sync_session.info.setdefault(_REQUEST_KEY, {})
+    previous = chosen.get(store_id)
+    if branch_id is not None:
+        chosen[store_id] = branch_id
+    try:
+        yield
+    finally:
+        if previous is None:
+            chosen.pop(store_id, None)
+        else:
+            chosen[store_id] = previous
+
+
 @event.listens_for(Session, "before_flush")
 def assign_branches(session: Session, flush_context: Any, instances: Any) -> None:
     new_objects = list(session.new)
@@ -122,10 +147,14 @@ def assign_branches(session: Session, flush_context: Any, instances: Any) -> Non
                 setattr(obj, _PENDING_ATTR, branch_id)
                 pending[obj.id] = branch_id
 
+    chosen: dict[Any, Any] = session.info.get(_REQUEST_KEY, {})
     for obj in new_objects:
         if getattr(obj, "__tablename__", None) not in BRANCH_SCOPED_TABLES:
             continue
         if obj.branch_id is not None or obj.store_id is None:
+            continue
+        if obj.store_id in chosen:
+            obj.branch_id = chosen[obj.store_id]
             continue
         obj.branch_id = _single_active_branch(session, obj.store_id, pending)
 

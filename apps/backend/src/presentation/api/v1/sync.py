@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 from fastapi import APIRouter, Depends
 
@@ -17,6 +17,11 @@ from src.presentation.dependencies import get_sync_repo, require_active_user
 from src.presentation.subscription_policy import allow_in_archived, allow_in_read_only
 
 router = APIRouter(prefix="/sync", tags=["sync"])
+
+# La próxima descarga empieza un poco antes de esta (Fase 1d): un cambio guardado por una
+# transacción que empezó antes pero terminó durante la descarga tiene una hora anterior y
+# se perdería. Repetir lo de los últimos 2 minutos no cambia nada en el equipo.
+PULL_OVERLAP = timedelta(minutes=2)
 
 
 # En consulta o archivada entra lo de antes del corte; las ventas posteriores
@@ -41,6 +46,7 @@ async def sync_push(
             cutoff=None
             if user.access_level == "full"
             else OfflineCutoff(since=user.read_only_since, now=server_time),
+            branch_id=user.branch_id,
         )
     )
     return SyncPushResponseDTO(results=results, server_time=server_time)
@@ -55,6 +61,7 @@ async def sync_pull(
     repo: SyncRepository = Depends(get_sync_repo),
 ):
     use_case = SyncPullUseCase(repo)
+    started_at = datetime.now(timezone.utc)
     changes = await use_case.execute(
         SyncPullInput(
             store_id=user.store_id,
@@ -62,6 +69,10 @@ async def sync_pull(
             since=dto.since,
             # El costo es solo del dueno.
             include_cost=user.can(StorePermission.CATALOG_VIEW_COST),
+            branch_id=user.branch_id,
         )
     )
-    return SyncPullResponseDTO(changes=changes, server_time=datetime.now(timezone.utc))
+    # Nunca antes de lo que pidió el equipo (no retrocede si el reloj del servidor salta).
+    since = dto.since if dto.since.tzinfo else dto.since.replace(tzinfo=timezone.utc)
+    next_since = max(started_at - PULL_OVERLAP, since)
+    return SyncPullResponseDTO(changes=changes, server_time=next_since)

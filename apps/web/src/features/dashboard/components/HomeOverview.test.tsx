@@ -15,6 +15,7 @@ const session: Session = {
   userId: "u-1",
   email: "rosa@example.com",
   storeId: "s-1",
+  branchId: null,
   storeName: "Tienda Local",
   fullName: "Rosa Quispe",
   role: "owner",

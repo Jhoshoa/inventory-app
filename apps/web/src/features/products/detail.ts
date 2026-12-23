@@ -62,6 +62,7 @@ const MOVEMENT_LABEL: Record<string, string> = {
   sale_void: "Anulación de venta",
   manual_adjustment: "Ajuste",
   import: "Importación",
+  sync_stock_set: "Ajuste desde el celular",
 };
 
 /** "Ajuste: Envase roto", "Venta", "Anulación de venta". */

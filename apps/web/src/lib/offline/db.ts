@@ -48,6 +48,9 @@ export interface PendingSale {
    * Fase 0 los reciben al pasar a la base por negocio. */
   storeId?: string;
   userId?: string;
+  /** Sucursal de la venta (Fase 1d): se envía a esa sucursal aunque después se entre con
+   * otra. Sin ella (guardadas antes), la API usa la de siempre (la Principal). */
+  branchId?: string;
 }
 
 export interface SyncMetaRow {
@@ -75,10 +78,13 @@ export const LAST_PULLED_AT_KEY = "lastPulledAt";
 /** La base de antes de la Fase 0: una sola por equipo, sin negocio ni persona. */
 export const LEGACY_DB_NAME = "tiendastock-offline";
 
-/** Negocio y persona de la sesión: de quién son los datos sin conexión de esta pestaña. */
+/** Negocio, sucursal y persona de la sesión: de quién son los datos sin conexión de esta
+ * pestaña. Sin sucursal (sesión de antes de la 1d, hasta que se renueve), la base por
+ * negocio, como antes. */
 export interface OfflineScope {
   storeId: string;
   userId: string;
+  branchId?: string | null;
 }
 
 let scope: OfflineScope | null = null;
@@ -87,15 +93,25 @@ const ready = new Map<string, Promise<void>>();
 
 const SAFE_ID = /^[0-9a-zA-Z-]{1,64}$/;
 
-/** Una base por negocio (en la Fase 1 se suma la sucursal). */
-export function offlineDbName(storeId: string): string {
-  return `tiendastock-${storeId}`;
+/** Una base por negocio y sucursal (Fase 1d); sin sucursal, la base por negocio (Fase 0). */
+export function offlineDbName(storeId: string, branchId?: string | null): string {
+  return branchId ? `tiendastock-${storeId}-${branchId}` : `tiendastock-${storeId}`;
+}
+
+/** Las bases de un negocio en este equipo: la de la Fase 0 y las de cada sucursal. */
+export function isOfflineDbOfStore(name: string, storeId: string): boolean {
+  return name === offlineDbName(storeId) || name.startsWith(`${offlineDbName(storeId)}-`);
 }
 
 /** La fija el marco de la app con la sesión, antes de que corra cualquier efecto. */
 export function setOfflineScope(next: OfflineScope | null): void {
   if (next && (!SAFE_ID.test(next.storeId) || !SAFE_ID.test(next.userId))) {
     scope = null;
+    return;
+  }
+  // Una sucursal rara no deja sin vender: se usa la base por negocio.
+  if (next && next.branchId && !SAFE_ID.test(next.branchId)) {
+    scope = { storeId: next.storeId, userId: next.userId, branchId: null };
     return;
   }
   scope = next;
@@ -113,7 +129,7 @@ export function getOfflineDb(): OfflineDatabase {
   if (!scope) {
     throw new Error("No hay una tienda activa para los datos sin conexión");
   }
-  const name = offlineDbName(scope.storeId);
+  const name = offlineDbName(scope.storeId, scope.branchId);
   let instance = instances.get(name);
   if (!instance) {
     instance = new OfflineDatabase(name);
@@ -145,6 +161,7 @@ export async function openOfflineDb(): Promise<OfflineDatabase> {
 
 async function prepare(db: OfflineDatabase, current: OfflineScope): Promise<void> {
   await migrateLegacyDb(db, current);
+  if (current.branchId) await migrateStoreDb(db, current);
   // Una venta queda "enviando" si la página se cerró a mitad del envío: nunca se
   // reenviaba. Reenviarla no la duplica (el servidor reconoce su id).
   await db.pendingSales.where("status").equals("syncing").modify({ status: "pending" });
@@ -192,6 +209,65 @@ export async function migrateLegacyDb(db: OfflineDatabase, current: OfflineScope
   }
   // Sin esperar: si otra pestaña con la versión anterior la tiene abierta, se borra al cerrarla.
   void Dexie.delete(LEGACY_DB_NAME).catch(() => undefined);
+  return moved;
+}
+
+/**
+ * Pasa la base por negocio (Fase 0) a la de la sucursal de la sesión (Fase 1d, plan §7).
+ * - Las ventas sin enviar o por revisar se copian **tal cual**: sin sucursal, así la API
+ *   las registra donde siempre (la Principal). No se adivina en el equipo.
+ * - El catálogo se copia solo si la base nueva está vacía (para vender sin internet); sin la
+ *   marca de la última descarga, la próxima es completa y trae el stock de la sucursal.
+ * - Después se sacan de la base vieja las ventas copiadas (comprobadas una por una) y se
+ *   borra solo si quedó sin ventas. Si una pestaña vieja guarda otra venta ahí en el medio,
+ *   queda en la base vieja y se copia en la próxima carga. Se puede repetir sin duplicar.
+ */
+export async function migrateStoreDb(db: OfflineDatabase, current: OfflineScope): Promise<number> {
+  const oldName = offlineDbName(current.storeId);
+  if (oldName === db.name || !(await Dexie.exists(oldName))) return 0;
+  const old = instances.get(oldName) ?? new OfflineDatabase(oldName);
+  let moved = 0;
+  let remaining = 1;
+  try {
+    const sales = (await old.pendingSales.toArray()).filter(isUnsent);
+    const products = await old.products.toArray();
+
+    await db.transaction("rw", db.pendingSales, db.products, async () => {
+      const existing = new Set(
+        (await db.pendingSales.bulkGet(sales.map((sale) => sale.id))).filter(Boolean).map((sale) => sale!.id),
+      );
+      const toAdd = sales
+        .filter((sale) => !existing.has(sale.id))
+        .map((sale) => ({
+          ...sale,
+          status: sale.status === "syncing" ? ("pending" as const) : sale.status,
+          storeId: sale.storeId ?? current.storeId,
+          userId: sale.userId ?? current.userId,
+        }));
+      if (toAdd.length > 0) await db.pendingSales.bulkAdd(toAdd);
+      moved = toAdd.length;
+      if (products.length > 0 && (await db.products.count()) === 0) {
+        await db.products.bulkPut(products);
+      }
+    });
+
+    const copied = await db.pendingSales.bulkGet(sales.map((sale) => sale.id));
+    if (copied.some((sale) => !sale)) {
+      throw new Error("No se copiaron todas las ventas sin conexión");
+    }
+    await old.transaction("rw", old.pendingSales, old.products, old.meta, async () => {
+      await old.pendingSales.bulkDelete(sales.map((sale) => sale.id));
+      await old.pendingSales.where("status").equals("synced").delete();
+      await old.products.clear();
+      await old.meta.clear();
+      remaining = await old.pendingSales.count();
+    });
+  } finally {
+    old.close();
+    instances.delete(oldName);
+    ready.delete(oldName);
+  }
+  if (remaining === 0) void Dexie.delete(oldName).catch(() => undefined);
   return moved;
 }
 
