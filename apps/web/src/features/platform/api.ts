@@ -1,6 +1,7 @@
 import { apiRequest, type ApiResult } from "@/lib/api/client";
 import { getAuthToken } from "@/lib/auth/session";
 import type {
+  CapabilityCatalog,
   FeatureCatalogItem,
   PaymentRequestItem,
   PlanItem,
@@ -89,3 +90,5 @@ export const getStoreFeatures = (storeId: string) =>
   get<StoreFeatures>(`/platform/stores/${encodeURIComponent(storeId)}/features`);
 
 export const listTeam = () => get<{ items: TeamMember[] }>("/platform/team");
+
+export const listCapabilities = () => get<CapabilityCatalog>("/platform/capabilities");

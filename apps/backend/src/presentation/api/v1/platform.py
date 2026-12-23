@@ -78,6 +78,8 @@ from src.application.use_cases.platform.payment_requests import (
 from src.config.settings import settings
 from src.infrastructure.services.rate_limit.in_memory_rate_limiter import password_reset_rate_limiter
 from src.presentation.api.v1.auth_recovery import send_password_reset_email
+from src.domain.entities.capabilities import AREAS as CAPABILITY_AREAS
+from src.domain.entities.capabilities import CAPABILITIES
 from src.domain.entities.features import CATALOG as FEATURE_CATALOG
 from src.domain.entities.platform_access import SUPPORT_MAX_GRACE_DAYS, PlatformPermission
 from src.infrastructure.database.repositories.billing_audit_log_repository import BillingAuditLogRepository
@@ -519,6 +521,60 @@ async def update_plan(
 def feature_globals() -> dict[str, bool]:
     """Interruptores globales del despliegue (variables de entorno, se cambian en Dokploy)."""
     return {f.key: bool(getattr(settings, f.global_setting, False)) for f in FEATURE_CATALOG}
+
+
+class CapabilityResponse(BaseModel):
+    key: str
+    name: str
+    description: str
+    who: list[str]
+    kind: str
+    feature: str | None = None
+    # Solo opcionales: interruptor global y planes que la incluyen.
+    global_on: bool | None = None
+    plans: list[str] = []
+
+
+class CapabilityAreaResponse(BaseModel):
+    name: str
+    items: list[CapabilityResponse]
+
+
+class CapabilityListResponse(BaseModel):
+    areas: list[CapabilityAreaResponse]
+    plans: list[str]
+
+
+@router.get("/capabilities", response_model=CapabilityListResponse)
+async def list_capabilities(
+    _actor: PlatformActor = Depends(require_platform_permission(P.STORES_READ)),
+    plan_repo: PlanRepository = Depends(get_plan_repo),
+):
+    """Catálogo de funcionalidades (Planes v2 §3.2): básicas en todos los planes, opcionales por plan."""
+    plans = list((await plan_repo.current()).values())
+    globals_on = feature_globals()
+    areas = []
+    for area in CAPABILITY_AREAS:
+        items = []
+        for c in CAPABILITIES:
+            if c.area != area:
+                continue
+            optional = c.feature is not None
+            items.append(
+                CapabilityResponse(
+                    key=c.key,
+                    name=c.name,
+                    description=c.description,
+                    who=list(c.who),
+                    kind=c.kind,
+                    feature=c.feature,
+                    global_on=globals_on.get(c.feature, False) if optional else None,
+                    plans=[p.name for p in plans if c.feature in p.features] if optional else [p.name for p in plans],
+                )
+            )
+        if items:
+            areas.append(CapabilityAreaResponse(name=area, items=items))
+    return CapabilityListResponse(areas=areas, plans=[p.name for p in plans])
 
 
 class FeatureCatalogItemResponse(BaseModel):

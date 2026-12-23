@@ -24,7 +24,7 @@ const ITEMS: Item[] = [
   { key: "tiendas", href: "/plataforma/tiendas", label: "Tiendas", icon: Store },
   { key: "por-cobrar", href: "/plataforma/por-cobrar", label: "Por cobrar", icon: HandCoins },
   { key: "planes", href: "/plataforma/planes", label: "Planes y precios", icon: Tags },
-  { key: "funciones", href: "/plataforma/funciones", label: "Funciones", icon: ToggleRight },
+  { key: "funciones", href: "/plataforma/funciones", label: "Funcionalidades", icon: ToggleRight },
   { key: "registro", href: "/plataforma/registro", label: "Registro", icon: ScrollText, permission: "platform.audit.read" },
   { key: "equipo", href: "/plataforma/equipo", label: "Equipo", icon: Users, permission: "platform.team.manage" },
 ];
