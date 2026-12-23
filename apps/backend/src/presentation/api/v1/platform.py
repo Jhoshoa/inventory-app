@@ -73,6 +73,8 @@ from src.application.use_cases.platform.payment_requests import (
     ListPaymentRequestsUseCase,
 )
 from src.config.settings import settings
+from src.infrastructure.services.rate_limit.in_memory_rate_limiter import password_reset_rate_limiter
+from src.presentation.api.v1.auth_recovery import send_password_reset_email
 from src.domain.entities.features import CATALOG as FEATURE_CATALOG
 from src.domain.entities.platform_access import SUPPORT_MAX_GRACE_DAYS, PlatformPermission
 from src.infrastructure.database.repositories.billing_audit_log_repository import BillingAuditLogRepository
@@ -977,22 +979,84 @@ class StoreListResponse(BaseModel):
     counts: dict[str, int]
 
 
+STATE_TEXT = {
+    "blocked": "Bloqueada",
+    "archived": "Archivada",
+    "exempt": "Sin cobro",
+    "read_only": "En consulta",
+    "grace": "En gracia",
+    "trial": "En prueba",
+    "due_soon": "Vence pronto",
+    "active": "Al día",
+}
+STORES_CSV_HEADER = [
+    "Tienda", "Estado", "Plan", "Precio al mes (Bs)", "Vence", "Dueño", "Correo", "Teléfono",
+    "NIT", "Razón social", "Último pago", "Monto último pago", "Última venta", "Creada",
+]
+
+
+def _day(value: datetime | None) -> str:
+    return value.astimezone(BILLING_TZ).strftime("%Y-%m-%d") if value else ""
+
+
 @router.get("/stores", response_model=StoreListResponse)
 async def list_stores(
     q: str | None = Query(default=None, max_length=100),
     state: Literal["blocked", "archived", "exempt", "read_only", "grace", "trial", "due_soon", "active"] | None = None,
     requested: bool = False,
     plan: str | None = Query(default=None, max_length=40),
+    feature: str | None = Query(default=None, max_length=40),
+    inactive: bool = False,
+    format: Literal["json", "csv"] = "json",
     limit: int = Query(default=50, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
     _actor: PlatformActor = Depends(require_platform_permission(P.STORES_READ)),
     queries: PlatformQueries = Depends(get_platform_queries),
     plan_repo: PlanRepository = Depends(get_plan_repo),
+    feature_repo: StoreFeatureRepository = Depends(get_store_feature_repo),
 ):
-    items, total, counts = await ListPlatformStoresUseCase(queries, plan_repo).execute(
-        q=q, state=state, requested=requested, plan=plan, limit=limit, offset=offset
+    if feature and feature not in {f.key for f in FEATURE_CATALOG}:
+        raise HTTPException(status_code=400, detail="Función desconocida")
+    csv_wanted = format == "csv"
+    items, total, counts = await ListPlatformStoresUseCase(queries, plan_repo, feature_repo).execute(
+        q=q, state=state, requested=requested, plan=plan, feature=feature, inactive=inactive,
+        # El CSV lleva todas las tiendas del filtro, sin paginar.
+        limit=None if csv_wanted else limit, offset=0 if csv_wanted else offset,
     )
-    return StoreListResponse(items=[_list_item(s) for s in items], total=total, counts=counts)
+    if not csv_wanted:
+        return StoreListResponse(items=[_list_item(s) for s in items], total=total, counts=counts)
+
+    buffer = io.StringIO()
+    writer = csv.writer(buffer)
+    writer.writerow(STORES_CSV_HEADER)
+    for summary in items:
+        store, row = summary.store, summary.row
+        owner = row.owners[0] if row.owners else None
+        last = row.last_payment
+        writer.writerow(
+            [
+                _csv_safe(store.name),
+                STATE_TEXT.get(summary.state.value, summary.state.value),
+                _csv_safe(summary.plan.name if summary.plan else store.plan_code),
+                f"{summary.monthly_amount:.2f}" if summary.monthly_amount is not None else "",
+                _day(store.next_billing_date or store.trial_expires_at),
+                _csv_safe((owner.full_name or "") if owner else ""),
+                _csv_safe(owner.email if owner else ""),
+                _csv_safe(store.phone or ""),
+                _csv_safe(store.billing_nit or ""),
+                _csv_safe(store.billing_razon_social or ""),
+                _day(last.paid_at if last else None),
+                f"{last.amount:.2f}" if last else "",
+                _day(row.last_sale_at),
+                _day(row.created_at),
+            ]
+        )
+    today = datetime.now(BILLING_TZ).date().isoformat()
+    return Response(
+        content="\ufeff" + buffer.getvalue(),
+        media_type="text/csv; charset=utf-8",
+        headers={"content-disposition": f'attachment; filename="tiendas-{today}.csv"'},
+    )
 
 
 class OwnerResponse(BaseModel):
@@ -1111,6 +1175,72 @@ class StoreHistoryResponse(BaseModel):
     items: list[StoreHistoryItemResponse]
 
 
+class StorePersonResponse(BaseModel):
+    full_name: str | None = None
+    email: str
+    role: str
+    is_active: bool
+    last_login_at: datetime | None = None
+    created_at: datetime | None = None
+
+
+class StoreInvitationResponse(BaseModel):
+    email: str
+    role: str
+    sent_at: datetime | None = None
+    expires_at: datetime
+
+
+class StorePeopleResponse(BaseModel):
+    people: list[StorePersonResponse]
+    invitations: list[StoreInvitationResponse]
+
+
+@router.get("/stores/{store_id}/people", response_model=StorePeopleResponse)
+async def store_people(
+    store_id: UUID,
+    _actor: PlatformActor = Depends(require_platform_permission(P.STORES_READ)),
+    queries: PlatformQueries = Depends(get_platform_queries),
+):
+    """Pestaña Personas (§6.3): quiénes y con qué rol. Solo ver."""
+    if not await queries.store_rows(store_id):
+        raise HTTPException(status_code=404, detail="Tienda no encontrada")
+    people, invitations = await queries.store_people(store_id)
+    return StorePeopleResponse(
+        people=[StorePersonResponse(**vars(p)) for p in people],
+        invitations=[StoreInvitationResponse(**vars(i)) for i in invitations],
+    )
+
+
+class AccessLinkRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=255)
+    reason: str = Field(min_length=3, max_length=500)
+
+
+@router.post("/stores/{store_id}/people/access-link", status_code=204)
+async def send_access_link(
+    store_id: UUID,
+    body: AccessLinkRequest,
+    actor: PlatformActor = Depends(require_platform_permission(P.STORES_READ)),
+    queries: PlatformQueries = Depends(get_platform_queries),
+    platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
+):
+    """Quien perdió el acceso: le llega el enlace de "Olvidé mi contraseña" a su propio correo.
+
+    Solo a personas de esa tienda; nadie del personal ve ni pone la contraseña.
+    """
+    email = body.email.strip().lower()
+    people, _ = await queries.store_people(store_id)
+    if not any(p.email.lower() == email for p in people):
+        raise HTTPException(status_code=404, detail="Esa persona no es de esta tienda")
+    if not password_reset_rate_limiter.is_allowed(f"platform:{email}"):
+        raise HTTPException(status_code=429, detail="Ya se enviaron varios enlaces: espera unos minutos")
+    await send_password_reset_email(email)
+    await PlatformAuditor(platform_log).record(
+        actor, PlatformAction.ACCESS_LINK_SENT, store_id=store_id, after={"email": email}, reason=body.reason.strip()
+    )
+
+
 @router.get("/stores/{store_id}/history", response_model=StoreHistoryResponse)
 async def store_history(
     store_id: UUID,
@@ -1176,6 +1306,7 @@ class OverviewResponse(BaseModel):
     counts: dict[str, int]
     open_requests: int
     oldest_request_at: datetime | None = None
+    stale_requests: int = 0
     due_soon: list[OverviewStoreResponse]
     archiving_soon: list[OverviewStoreResponse]
     expected_monthly: Decimal
@@ -1205,6 +1336,7 @@ async def overview(
         counts=data.counts,
         open_requests=data.open_requests,
         oldest_request_at=data.oldest_request_at,
+        stale_requests=data.stale_requests,
         due_soon=[OverviewStoreResponse(id=s.store.id, name=s.store.name, date=s.store.next_billing_date) for s in data.due_soon],
         archiving_soon=[OverviewStoreResponse(id=s.store.id, name=s.store.name, date=at) for s, at in data.archiving_soon],
         expected_monthly=data.expected_monthly,

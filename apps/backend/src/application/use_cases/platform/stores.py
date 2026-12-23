@@ -16,14 +16,18 @@ from src.application.use_cases.billing.activate_subscription import MAX_MONTHS, 
 from src.application.use_cases.platform.payment_requests import monthly_amount
 from src.config.settings import settings
 from src.domain.entities.billing_audit_log import BillingAuditLogEntry
+from src.domain.entities.features import CATALOG_BY_KEY, resolve_feature
 from src.domain.entities.plan import Plan, effective_price
 from src.domain.entities.platform_store_state import PlatformStoreState, platform_state
 from src.domain.repositories.billing_audit_log_repository import IBillingAuditLogRepository
 from src.domain.repositories.plan_repository import IPlanRepository
 from src.domain.repositories.platform_audit_log_repository import IPlatformAuditLogRepository
+from src.domain.repositories.store_feature_repository import IStoreFeatureRepository
 from src.domain.repositories.store_repository import IStoreRepository
 
 BILLING_TZ = ZoneInfo("America/La_Paz")
+# "Sin actividad": sin ventas en estos días (o nunca vendió y la tienda ya tiene ese tiempo).
+INACTIVE_DAYS = 14
 PAYING_STATES = {PlatformStoreState.ACTIVE, PlatformStoreState.DUE_SOON, PlatformStoreState.GRACE}
 
 
@@ -68,10 +72,36 @@ def _matches(summary: StoreSummary, q: str) -> bool:
     return any(q in (value or "").lower() for value in haystack)
 
 
+def is_inactive(row: PlatformStoreRow, now: datetime) -> bool:
+    since = now - timedelta(days=INACTIVE_DAYS)
+    if row.last_sale_at is not None:
+        return row.last_sale_at < since
+    return row.created_at is None or row.created_at < since
+
+
 class ListPlatformStoresUseCase:
-    def __init__(self, queries: IPlatformQueries, plan_repo: IPlanRepository | None = None):
+    def __init__(
+        self,
+        queries: IPlatformQueries,
+        plan_repo: IPlanRepository | None = None,
+        feature_repo: IStoreFeatureRepository | None = None,
+    ):
         self._queries = queries
         self._plans = plan_repo
+        self._features = feature_repo
+
+    async def _with_feature(self, summaries: list[StoreSummary], key: str, now: datetime) -> list[StoreSummary]:
+        """Tiendas que tienen la función (por su plan o a mano), aunque el interruptor global esté apagado."""
+        feature = CATALOG_BY_KEY[key]
+        rows = {}
+        if self._features is not None:
+            rows = {r.store_id: r for r in await self._features.list_all() if r.feature == key}
+        return [
+            s for s in summaries
+            if resolve_feature(
+                feature, set(s.plan.features) if s.plan else set(), rows.get(s.store.id), True, now
+            ).entitled
+        ]
 
     async def execute(
         self,
@@ -80,7 +110,9 @@ class ListPlatformStoresUseCase:
         state: str | None = None,
         requested: bool = False,
         plan: str | None = None,
-        limit: int = 50,
+        feature: str | None = None,
+        inactive: bool = False,
+        limit: int | None = 50,
         offset: int = 0,
     ) -> tuple[list[StoreSummary], int, dict[str, int]]:
         now = datetime.now(UTC)
@@ -90,6 +122,7 @@ class ListPlatformStoresUseCase:
         for summary in summaries:
             counts[summary.state.value] += 1
         counts["requested"] = sum(1 for s in summaries if s.row.open_request_at)
+        counts["inactive"] = sum(1 for s in summaries if is_inactive(s.row, now))
 
         if q and q.strip():
             needle = q.strip().lower()
@@ -100,6 +133,10 @@ class ListPlatformStoresUseCase:
             summaries = [s for s in summaries if s.row.open_request_at]
         if plan:
             summaries = [s for s in summaries if s.store.plan_code == plan]
+        if inactive:
+            summaries = [s for s in summaries if is_inactive(s.row, now)]
+        if feature:
+            summaries = await self._with_feature(summaries, feature, now)
         # Lo que pide atencion primero: pidio pagar, luego por fecha que vence.
         far = datetime.max.replace(tzinfo=UTC)
         summaries.sort(
@@ -109,7 +146,8 @@ class ListPlatformStoresUseCase:
                 s.store.name.lower(),
             )
         )
-        return summaries[offset : offset + limit], len(summaries), counts
+        end = None if limit is None else offset + limit
+        return summaries[offset:end], len(summaries), counts
 
 
 @dataclass
@@ -184,6 +222,7 @@ class Overview:
     counts: dict[str, int]
     open_requests: int
     oldest_request_at: datetime | None
+    stale_requests: int
     due_soon: list[StoreSummary]
     archiving_soon: list[tuple[StoreSummary, datetime]]
     expected_monthly: Decimal
@@ -193,6 +232,9 @@ class Overview:
     trials_ended_30d: int
     trials_converted_30d: int
     recent: list = field(default_factory=list)
+
+
+STALE_REQUEST_DAYS = 7
 
 
 class PlatformOverviewUseCase:
@@ -245,6 +287,8 @@ class PlatformOverviewUseCase:
         return Overview(
             counts=counts,
             open_requests=len(requests),
+            # D-P6: no se cierran solas; las de 7 días o más se marcan en la bandeja.
+            stale_requests=sum(1 for at in requests if now - at >= timedelta(days=STALE_REQUEST_DAYS)),
             oldest_request_at=requests[0] if requests else None,
             due_soon=due_soon[:10],
             archiving_soon=archiving[:10],

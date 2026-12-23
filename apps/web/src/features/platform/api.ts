@@ -1,18 +1,19 @@
 import { apiRequest, type ApiResult } from "@/lib/api/client";
 import { getAuthToken } from "@/lib/auth/session";
 import type {
-  PaymentRequestItem,
   FeatureCatalogItem,
+  PaymentRequestItem,
   PlanItem,
-  StoreFeatures,
-  PlatformPaymentList,
   PlatformAuditEntry,
   PlatformMe,
   PlatformOverview,
+  PlatformPaymentList,
   PlatformStoreDetail,
   PlatformStoreList,
+  StoreFeatures,
   StoreHistoryItem,
   StorePayment,
+  StorePeople,
 } from "./types";
 
 // Lecturas del panel desde el servidor (páginas de /plataforma). Las acciones
@@ -40,6 +41,8 @@ export function listPlatformStores(params: {
   state?: string;
   requested?: boolean;
   plan?: string;
+  feature?: string;
+  inactive?: boolean;
   limit?: number;
   offset?: number;
 }) {
@@ -47,6 +50,8 @@ export function listPlatformStores(params: {
 }
 
 export const getPlatformStore = (id: string) => get<PlatformStoreDetail>(`/platform/stores/${encodeURIComponent(id)}`);
+
+export const getStorePeople = (id: string) => get<StorePeople>(`/platform/stores/${encodeURIComponent(id)}/people`);
 
 export const listStorePayments = (id: string) =>
   get<{ items: StorePayment[] }>(`/platform/stores/${encodeURIComponent(id)}/payments`);

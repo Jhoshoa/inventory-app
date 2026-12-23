@@ -1,11 +1,11 @@
 import Link from "next/link";
-import { ChevronRight } from "lucide-react";
+import { ChevronRight, Download } from "lucide-react";
 import { DataFetchError } from "@/components/ui/DataFetchError";
 import { Pagination } from "@/components/ui/Pagination";
 import { listPlatformStores } from "@/features/platform/api";
 import { StoreFilters } from "@/features/platform/components/StoreFilters";
 import { PageTitle, StateBadge, storeHref } from "@/features/platform/components/parts";
-import { ago, money, planLabel, shortDate } from "@/features/platform/format";
+import { ago, FEATURE_NAMES, money, planLabel, shortDate } from "@/features/platform/format";
 import type { PlatformStoreItem } from "@/features/platform/types";
 
 const LIMIT = 50;
@@ -28,8 +28,11 @@ export default async function PlatformStoresPage({
   const requested = one(raw.requested) === "true";
   const offset = Math.max(Number(one(raw.offset)) || 0, 0);
   const plan = /^[a-z_]{1,40}$/.test(one(raw.plan) ?? "") ? one(raw.plan) : undefined;
+  const featureParam = one(raw.feature) ?? "";
+  const feature = featureParam in FEATURE_NAMES ? featureParam : undefined;
+  const inactive = one(raw.inactive) === "true";
 
-  const result = await listPlatformStores({ q, state, requested, plan, limit: LIMIT, offset });
+  const result = await listPlatformStores({ q, state, requested, plan, feature, inactive, limit: LIMIT, offset });
   if (!result.ok) return <DataFetchError resource="las tiendas" error={result.error.message} />;
   const { items, total, counts } = result.data;
 
@@ -38,12 +41,29 @@ export default async function PlatformStoresPage({
   if (state) search.set("state", state);
   if (requested) search.set("requested", "true");
   if (plan) search.set("plan", plan);
+  if (feature) search.set("feature", feature);
+  if (inactive) search.set("inactive", "true");
   const withoutPlan = new URLSearchParams(search);
   withoutPlan.delete("plan");
+  // El CSV lleva todas las tiendas del filtro (sin paginar), para contabilidad.
+  const csv = new URLSearchParams(search);
+  csv.set("format", "csv");
 
   return (
     <div className="flex flex-col gap-4">
-      <PageTitle title="Tiendas" description={`${total} ${total === 1 ? "tienda" : "tiendas"}`} />
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <PageTitle title="Tiendas" description={`${total} ${total === 1 ? "tienda" : "tiendas"}`} />
+        {total ? (
+          <a
+            href={`/api/platform/stores?${csv}`}
+            download
+            className="inline-flex h-10 items-center gap-2 rounded-control border border-app-border bg-app-surface px-3 text-sm font-semibold text-text-body hover:bg-app-surface-muted"
+          >
+            <Download className="h-4 w-4" aria-hidden="true" />
+            Exportar CSV
+          </a>
+        ) : null}
+      </div>
       <StoreFilters counts={counts} />
       {plan ? (
         <p className="flex items-center gap-2 text-sm text-text-body">

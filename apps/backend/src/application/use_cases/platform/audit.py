@@ -28,6 +28,7 @@ class PlatformAction(StrEnum):
     PLAN_UPDATED = "plan.updated"
     STORE_PLAN_CHANGED = "store.plan_changed"
     FEATURE_CHANGED = "store.feature_changed"
+    ACCESS_LINK_SENT = "store.access_link_sent"
 
 
 def _json(value):

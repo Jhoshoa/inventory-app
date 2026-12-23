@@ -197,6 +197,7 @@ async def test_overview_numbers(client, world):
     assert response.status_code == 200
     body = response.json()
     assert body["open_requests"] == 1
+    assert body["stale_requests"] == 0  # la solicitud tiene 5 horas
     assert body["counts"]["grace"] == 1 and body["counts"]["read_only"] == 1
     assert [s["name"] for s in body["archiving_soon"]] == ["Minimarket El Sol"]
     # Pagan: Bazar Sofia y Libreria Andes (en gracia), las dos con el precio del plan.
@@ -247,3 +248,89 @@ async def test_billing_role_cannot_block(client, world):
     )
     assert response.status_code == 403
     assert (await client.get("/api/v1/platform/stores")).status_code == 200
+
+
+async def test_requests_waiting_a_week_are_flagged_not_closed(client, world, db_session):
+    # D-P6: queda en la bandeja con aviso; ningun proceso la cierra.
+    db_session.add(PaymentRequestModel(id=uuid4(), store_id=DUE_ID, requested_by_email="rosa@sofia.bo",
+                                       requested_at=NOW - timedelta(days=8)))
+    await db_session.commit()
+
+    body = (await client.get("/api/v1/platform/overview")).json()
+    assert (body["open_requests"], body["stale_requests"]) == (2, 1)
+    items = (await client.get("/api/v1/platform/payment-requests", params={"status": "open"})).json()["items"]
+    assert [i["store_name"] for i in items] == ["Bazar Sofia", "Libreria Andes"]  # la mas antigua primero
+
+
+async def test_store_list_filters_by_feature_and_inactivity_and_exports_csv(client, world, db_session):
+    from sqlalchemy import update
+
+    from src.infrastructure.database.models import StoreFeatureModel
+
+    # Libreria Andes: multi_branch prendida a mano; vieja y sin ventas -> sin actividad.
+    db_session.add(StoreFeatureModel(id=uuid4(), store_id=GRACE_ID, feature="multi_branch", enabled=True))
+    await db_session.execute(
+        update(StoreModel).where(StoreModel.id == GRACE_ID).values(created_at=NOW - timedelta(days=60))
+    )
+    await db_session.commit()
+
+    by_feature = (await client.get("/api/v1/platform/stores", params={"feature": "multi_branch"})).json()
+    assert [i["name"] for i in by_feature["items"]] == ["Libreria Andes"]
+    assert (await client.get("/api/v1/platform/stores", params={"feature": "nope"})).status_code == 400
+
+    inactive = (await client.get("/api/v1/platform/stores", params={"inactive": "true"})).json()
+    names = {i["name"] for i in inactive["items"]}
+    assert "Libreria Andes" in names and "Bazar Sofia" not in names  # vendio ayer
+    assert inactive["counts"]["inactive"] == len(names)
+
+    exported = await client.get("/api/v1/platform/stores", params={"format": "csv", "limit": 1})
+    assert exported.status_code == 200
+    assert "tiendas-" in exported.headers["content-disposition"]
+    lines = exported.text.lstrip("\ufeff").strip().splitlines()
+    assert lines[0].startswith("Tienda,Estado,Plan")
+    total = (await client.get("/api/v1/platform/stores")).json()["total"]
+    assert total > 1 and len(lines) == 1 + total  # todas, sin paginar (limit no cuenta)
+    sofia = next(line for line in lines if line.startswith("Bazar Sofia"))
+    assert "Vence pronto" in sofia and "rosa@sofia.bo" in sofia and "4512398" in sofia
+
+
+async def test_people_tab_lists_who_uses_the_store_and_pending_invitations(client, world, db_session):
+    from src.infrastructure.database.models.user_invitation_model import UserInvitationModel
+
+    db_session.add(UserInvitationModel(
+        id=uuid4(), store_id=DUE_ID, email="nuevo@sofia.bo", role="cashier", token_hash="h1",
+        expires_at=NOW + timedelta(days=3), invited_by_user_id=UUID(int=7201),
+    ))
+    db_session.add(UserInvitationModel(
+        id=uuid4(), store_id=DUE_ID, email="vencida@sofia.bo", role="cashier", token_hash="h2",
+        expires_at=NOW - timedelta(days=1), invited_by_user_id=UUID(int=7201),
+    ))
+    await db_session.commit()
+
+    body = (await client.get(f"/api/v1/platform/stores/{DUE_ID}/people")).json()
+    assert [(p["email"], p["role"]) for p in body["people"]] == [("rosa@sofia.bo", "owner"), ("caja@sofia.bo", "cashier")]
+    assert [i["email"] for i in body["invitations"]] == ["nuevo@sofia.bo"]
+    assert (await client.get(f"/api/v1/platform/stores/{uuid4()}/people")).status_code == 404
+
+
+async def test_staff_can_send_the_reset_link_to_someone_of_the_store(client, world, monkeypatch):
+    from src.infrastructure.services.rate_limit.in_memory_rate_limiter import password_reset_rate_limiter
+    from src.presentation.api.v1 import platform as platform_api
+
+    password_reset_rate_limiter.reset()
+    sent: list[str] = []
+
+    async def fake_send(email):
+        sent.append(email)
+
+    monkeypatch.setattr(platform_api, "send_password_reset_email", fake_send)
+    url = f"/api/v1/platform/stores/{DUE_ID}/people/access-link"
+
+    ok = await client.post(url, json={"email": "Rosa@Sofia.bo", "reason": "Llamó: no puede entrar"})
+    assert ok.status_code == 204 and sent == ["rosa@sofia.bo"]
+    # Solo a personas de esa tienda.
+    other = await client.post(url, json={"email": "staff@platform.dev", "reason": "Prueba"})
+    assert other.status_code == 404 and sent == ["rosa@sofia.bo"]
+    log = (await client.get("/api/v1/platform/audit", params={"action": "store.access_link_sent"})).json()["items"]
+    assert log[0]["after"] == {"email": "rosa@sofia.bo"} and log[0]["reason"] == "Llamó: no puede entrar"
+    password_reset_rate_limiter.reset()

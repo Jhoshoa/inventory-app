@@ -45,15 +45,21 @@ async def forgot_password(dto: ForgotPasswordDTO, request: Request):
         message="Si el correo tiene una cuenta, te enviamos un enlace para restablecer tu contrasena."
     )
 
+    await send_password_reset_email(dto.email)
+    return generic
+
+
+async def send_password_reset_email(email: str) -> None:
+    """El mismo enlace de "Olvidé mi contraseña". También lo usa Plataforma (pestaña Personas)."""
     if settings.DEBUG:
         logger.info("forgot-password (DEBUG): no se envia correo en modo desarrollo")
-        return generic
+        return
 
     supabase = get_supabase_client()
     try:
         await run_in_threadpool(
             supabase.auth.reset_password_for_email,
-            dto.email,
+            email,
             {"redirect_to": f"{settings.FRONTEND_URL}/reset-password"},
         )
     except AuthRetryableError as exc:
@@ -62,7 +68,6 @@ async def forgot_password(dto: ForgotPasswordDTO, request: Request):
         # Por ejemplo el limite por usuario de Supabase (un correo por minuto):
         # responder distinto revelaria que la cuenta existe.
         logger.warning("forgot-password: Supabase rechazo la solicitud", exc_info=True)
-    return generic
 
 
 @router.post("/reset-password", response_model=MessageResponseDTO)

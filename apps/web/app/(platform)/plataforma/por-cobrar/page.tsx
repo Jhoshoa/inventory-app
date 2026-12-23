@@ -5,7 +5,17 @@ import { getPlatformMe, listPaymentRequests, listPlatformPayments, listPlatformS
 import { RecordPaymentButton } from "@/features/platform/components/RecordPaymentButton";
 import { DismissRequestButton } from "@/features/platform/components/ReasonActions";
 import { PageTitle, StateBadge, WhatsAppLink } from "@/features/platform/components/parts";
-import { ago, currentMonth, dateTime, longDate, money, paymentMessage } from "@/features/platform/format";
+import {
+  ago,
+  currentMonth,
+  dateTime,
+  isStaleRequest,
+  longDate,
+  money,
+  paymentMessage,
+  STALE_REQUEST_DAYS,
+  waitingDays,
+} from "@/features/platform/format";
 import type { PlatformStoreItem } from "@/features/platform/types";
 
 const VIEWS = [
@@ -50,12 +60,22 @@ export default async function PaymentRequestsPage({
   // Teléfono, dueño y estado con fecha vienen de la lista de tiendas.
   const byId = new Map<string, PlatformStoreItem>((stores?.ok ? stores.data.items : []).map((s) => [s.id, s]));
   const items = requests.data.items;
+  // Vienen de la más antigua a la más nueva: las atrasadas quedan arriba.
+  const stale = view === "open" ? items.filter((r) => isStaleRequest(r.requested_at)).length : 0;
 
   return (
     <div className="flex flex-col gap-4">
       <PageTitle title="Por cobrar" description="Dueños que tocaron “Pagar ahora”. Al registrar el pago, la solicitud se cierra sola." />
       {tabs}
 
+      {stale ? (
+        <p className="rounded-card border border-status-dangerBorder bg-status-dangerBg p-3 text-sm text-status-danger">
+          <b>
+            {stale} {stale === 1 ? "solicitud espera" : "solicitudes esperan"} hace {STALE_REQUEST_DAYS} días o más.
+          </b>{" "}
+          No se cierran solas: registra el pago o descártala con motivo.
+        </p>
+      ) : null}
       {items.length === 0 ? (
         <p className="rounded-card border border-app-border bg-app-surface p-6 text-center text-sm text-text-muted">
           {view === "open" ? "Nadie está esperando. Todo cobrado." : "Nada por aquí."}
@@ -65,14 +85,25 @@ export default async function PaymentRequestsPage({
           {items.map((request) => {
             const store = byId.get(request.store_id);
             const monthly = request.suggested_monthly_amount;
+            const late = view === "open" && isStaleRequest(request.requested_at);
             return (
-              <li key={request.id} className="flex flex-col gap-3 rounded-card border border-app-border bg-app-surface p-4 md:flex-row md:items-center">
+              <li
+                key={request.id}
+                className={`flex flex-col gap-3 rounded-card border bg-app-surface p-4 md:flex-row md:items-center ${
+                  late ? "border-status-dangerBorder" : "border-app-border"
+                }`}
+              >
                 <div className="min-w-0 flex-1">
                   <Link href={`/plataforma/tiendas/${request.store_id}`} className="text-base font-bold text-text-strong hover:text-brand-700 hover:underline">
                     {request.store_name}
                   </Link>
                   <div className="mt-1 flex flex-wrap items-center gap-2">
                     {store ? <StateBadge store={store} /> : null}
+                    {late ? (
+                      <span className="rounded-full bg-status-dangerBg px-2 py-0.5 text-xs font-bold text-status-danger">
+                        Esperando hace {waitingDays(request.requested_at)} días
+                      </span>
+                    ) : null}
                     <span className="text-[13px] text-text-muted">
                       {view === "open" ? `Pidió ${ago(request.requested_at)}` : longDate(request.requested_at)} · {request.requested_by_email}
                     </span>

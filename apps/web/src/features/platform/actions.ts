@@ -70,6 +70,9 @@ export const dismissRequest = (requestId: string, note: string) =>
 export const blockStore = (storeId: string, reason: string, confirmName: string) =>
   call("POST", `stores/${id(storeId)}/block`, { reason, confirm_name: confirmName });
 
+export const sendAccessLink = (storeId: string, email: string, reason: string) =>
+  call("POST", `stores/${id(storeId)}/people/access-link`, { email, reason });
+
 export const unblockStore = (storeId: string, reason: string) => call("POST", `stores/${id(storeId)}/unblock`, { reason });
 
 export interface UpdatePlanInput {

@@ -19,6 +19,12 @@ export default async function PlatformHomePage() {
           {data.open_requests} {data.open_requests === 1 ? "pidió" : "pidieron"} pagar
         </b>
         {data.oldest_request_at ? ` · el más antiguo ${ago(data.oldest_request_at)}` : ""}
+        {data.stale_requests ? (
+          <b className="text-status-danger">
+            {" "}
+            · {data.stale_requests} hace 7 días o más
+          </b>
+        ) : null}
       </TodoRow>
     ) : null,
     data.due_soon.length ? (

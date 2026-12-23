@@ -133,6 +133,7 @@ export interface PlatformOverview {
   counts: Record<string, number>;
   open_requests: number;
   oldest_request_at: string | null;
+  stale_requests: number;
   due_soon: { id: string; name: string; date: string | null }[];
   archiving_soon: { id: string; name: string; date: string | null }[];
   expected_monthly: string;
@@ -142,6 +143,18 @@ export interface PlatformOverview {
   trials_ended_30d: number;
   trials_converted_30d: number;
   recent: { created_at: string; actor_email: string; action: string; store_id: string | null; store_name: string | null }[];
+}
+
+export interface StorePeople {
+  people: {
+    full_name: string | null;
+    email: string;
+    role: string;
+    is_active: boolean;
+    last_login_at: string | null;
+    created_at: string | null;
+  }[];
+  invitations: { email: string; role: string; sent_at: string | null; expires_at: string }[];
 }
 
 export interface PlatformAuditEntry {

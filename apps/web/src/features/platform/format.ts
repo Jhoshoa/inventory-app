@@ -49,6 +49,23 @@ export function ago(iso: string | null | undefined, now = new Date()): string {
   return `hace ${days} ${days === 1 ? "día" : "días"}`;
 }
 
+const STORE_ROLE: Record<string, string> = { owner: "Dueño", manager: "Encargado", cashier: "Cajero" };
+
+export function storeRoleLabel(role: string): string {
+  return STORE_ROLE[role] ?? role;
+}
+
+/** D-P6: una solicitud abierta 7 días o más se marca (no se cierra sola). */
+export const STALE_REQUEST_DAYS = 7;
+
+export function waitingDays(iso: string, now = new Date()): number {
+  return Math.floor((now.getTime() - new Date(iso).getTime()) / 86_400_000);
+}
+
+export function isStaleRequest(iso: string, now = new Date()): boolean {
+  return waitingDays(iso, now) >= STALE_REQUEST_DAYS;
+}
+
 type StateFields = Pick<
   PlatformStoreItem,
   "state" | "next_billing_date" | "grace_ends_at" | "trial_expires_at"
@@ -119,6 +136,7 @@ const ACTION: Record<string, string> = {
   "plan.updated": "Precio de plan",
   "store.plan_changed": "Plan o precio de tienda",
   "store.feature_changed": "Función de tienda",
+  "store.access_link_sent": "Enlace de acceso enviado",
 };
 
 /** Tipos para el filtro del Registro, en orden alfabético. */
