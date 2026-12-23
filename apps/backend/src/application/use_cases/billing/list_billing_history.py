@@ -31,6 +31,7 @@ class HistoryKind(StrEnum):
     UNBLOCKED = "unblocked"
     PLAN_UPDATED = "plan_updated"
     FEATURES_UPDATED = "features_updated"
+    DUE_DATE_CHANGED = "due_date_changed"
 
 
 class HistoryActor(StrEnum):
@@ -55,9 +56,10 @@ _KNOWN_REASONS: dict[str, HistoryKind] = {
     "store_blocked": HistoryKind.BLOCKED,
     "store_unblocked": HistoryKind.UNBLOCKED,
     "feature_changed": HistoryKind.FEATURES_UPDATED,
+    "due_date_corrected": HistoryKind.DUE_DATE_CHANGED,
 }
 
-_DETAIL_KEYS = ("months", "next_billing_date", "grace_ends_at")
+_DETAIL_KEYS = ("months", "next_billing_date", "grace_ends_at", "trial_expires_at")
 
 
 @dataclass

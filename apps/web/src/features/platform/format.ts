@@ -137,6 +137,7 @@ const ACTION: Record<string, string> = {
   "store.plan_changed": "Plan o precio de tienda",
   "store.feature_changed": "Función de tienda",
   "store.access_link_sent": "Enlace de acceso enviado",
+  "store.due_date_changed": "Vencimiento corregido",
   "team.member_added": "Persona sumada al equipo",
   "team.role_changed": "Rol del equipo cambiado",
   "team.member_removed": "Persona quitada del equipo",
@@ -181,6 +182,7 @@ function asDate(value: unknown): string | null {
 const CHANGE_FIELDS: [string, string][] = [
   ["next_billing_date", "vence"],
   ["grace_ends_at", "gracia"],
+  ["trial_expires_at", "fin de prueba"],
   ["subscription_status", "estado"],
   ["access_status", "acceso"],
   ["billing_exempt", "sin cobro"],
@@ -291,6 +293,26 @@ export function priceLabel(store: {
   const who = store.custom_price ? "Precio especial" : (store.plan_name ?? "Plan");
   return `${who} · ${money(store.monthly_amount)}/mes`;
 }
+
+/** Hoy en Bolivia como YYYY-MM-DD. */
+export function todayBo(now = new Date()): string {
+  return new Intl.DateTimeFormat("en-CA", { timeZone: TZ }).format(now);
+}
+
+/** Suma días a un YYYY-MM-DD (sin zona: es un día de calendario). */
+export function addDaysIso(day: string, days: number): string {
+  const d = new Date(`${day}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+/** Días de calendario entre dos YYYY-MM-DD. */
+export function daysBetween(from: string, to: string): number {
+  return Math.round((new Date(`${to}T12:00:00Z`).getTime() - new Date(`${from}T12:00:00Z`).getTime()) / 86_400_000);
+}
+
+/** Igual que la API (Planes v2 §3.1): desde hoy hasta 400 días (~13 meses). */
+export const DUE_DATE_MAX_DAYS = 400;
 
 /** Primer y último día del mes en curso en Bolivia, como YYYY-MM-DD. */
 export function currentMonth(now = new Date()): { from: string; to: string } {

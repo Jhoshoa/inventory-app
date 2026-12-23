@@ -35,6 +35,7 @@ from src.application.use_cases.billing.admin_update_billing import (
 from src.application.use_cases.billing.billing_notices import BillingNotifier
 from src.application.use_cases.billing.extend_grace import ExtendGraceInput, ExtendGraceUseCase
 from src.application.use_cases.billing.void_payment import VoidPaymentInput, VoidPaymentUseCase
+from src.application.use_cases.billing.set_due_date import SetDueDateInput, SetDueDateUseCase
 from src.application.use_cases.billing.set_billing_exempt import (
     SetBillingExemptInput,
     SetBillingExemptUseCase,
@@ -255,6 +256,58 @@ async def record_payment(
         next_billing_date=result.next_billing_date,
         held_sales_applied=result.held_sales_applied,
     )
+
+
+class SetDueDateRequest(BaseModel):
+    date: date
+    reason: str = Field(min_length=3, max_length=500)
+
+
+class SetDueDateResponse(BaseModel):
+    field: str
+    before: datetime | None = None
+    after: datetime
+    reactivated: bool
+    held_sales_applied: int = 0
+
+
+@router.post("/stores/{store_id}/due-date", response_model=SetDueDateResponse)
+async def set_due_date(
+    store_id: UUID,
+    dto: SetDueDateRequest,
+    actor: PlatformActor = Depends(require_platform_permission(P.BILLING_MANAGE)),
+    store_repo: StoreRepository = Depends(get_store_repo),
+    audit_repo: BillingAuditLogRepository = Depends(get_billing_audit_log_repo),
+    sync_repo: SyncRepository = Depends(get_sync_repo),
+    notifier: BillingNotifier = Depends(get_billing_notifier),
+    platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
+    alerts: PlatformAlerts = Depends(get_platform_alerts),
+):
+    """Corregir vencimiento (Planes v2 §3.1): fecha y estado juntos, como un pago sin monto."""
+    store = await store_repo.get_by_id(store_id)
+    before = billing_snapshot(store)
+    result = await SetDueDateUseCase(store_repo, audit_repo, sync_repo, notifier).execute(
+        SetDueDateInput(store_id=store_id, day=dto.date, reason=dto.reason, admin_id=actor.id, admin_email=actor.email)
+    )
+    old, new = changed_only(before, billing_snapshot(await store_repo.get_by_id(store_id)))
+    if result.field == "trial_expires_at":
+        old = {**(old or {}), "trial_expires_at": result.before}
+        new = {**(new or {}), "trial_expires_at": result.after}
+    await PlatformAuditor(platform_log).record(
+        actor, PlatformAction.DUE_DATE_CHANGED, store_id=store_id, before=old, after=new, reason=dto.reason
+    )
+    what = "Fin de la prueba" if result.field == "trial_expires_at" else "Vence"
+
+    def fmt(value: datetime | None) -> str:
+        return value.astimezone(BILLING_TZ).strftime("%d/%m/%Y") if value else "—"
+
+    await alerts.notify(
+        actor,
+        f"Vencimiento corregido: {store.name if store else store_id}",
+        [f"{what}: {fmt(result.before)} → {fmt(result.after)}"],
+        dto.reason,
+    )
+    return SetDueDateResponse(**vars(result))
 
 
 class UpdateStorePlanRequest(BaseModel):

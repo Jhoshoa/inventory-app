@@ -9,8 +9,17 @@ import { Dialog, DialogBody, DialogFooter, DialogTitle } from "@/components/ui/D
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
 import { Textarea } from "@/components/ui/Textarea";
-import { blockStore, dismissRequest, extendGrace, sendAccessLink, unblockStore, voidPayment, type ActionResult } from "../actions";
-import { longDate, money } from "../format";
+import {
+  blockStore,
+  dismissRequest,
+  extendGrace,
+  sendAccessLink,
+  setDueDate,
+  unblockStore,
+  voidPayment,
+  type ActionResult,
+} from "../actions";
+import { addDaysIso, daysBetween, DUE_DATE_MAX_DAYS, longDate, money, todayBo } from "../format";
 
 /** Igual que la API: los días se suman al plazo actual, o a hoy si ya pasó. */
 export function newGraceEnd(graceEndsAt: string | null | undefined, days: number, now = new Date()): string {
@@ -185,6 +194,61 @@ export function DismissRequestButton({ request }: { request: { id: string; store
         onSubmit={(note) => dismissRequest(request.id, note)}
         success="Solicitud descartada"
       />
+    </>
+  );
+}
+
+/** Corregir vencimiento (Planes v2 §3.1): fecha y estado juntos, como un pago sin monto. */
+export function DueDateButton({
+  store,
+}: {
+  store: { id: string; name: string; subscription_status: string; next_billing_date: string | null; trial_expires_at: string | null };
+}) {
+  const { open, setOpen } = useOpen();
+  const trial = store.subscription_status === "trial";
+  const currentIso = trial ? store.trial_expires_at : store.next_billing_date;
+  const current = currentIso ? todayBo(new Date(currentIso)) : null;
+  const today = todayBo();
+  const max = addDaysIso(today, DUE_DATE_MAX_DAYS);
+  const [day, setDay] = useState(current && current >= today ? current : addDaysIso(today, 30));
+  const valid = day >= today && day <= max;
+  const diff = current ? daysBetween(current, day) : null;
+  const shown = (iso: string) => iso.split("-").reverse().join("/");
+  return (
+    <>
+      <Button variant="secondary" onClick={() => setOpen(true)}>
+        Corregir vencimiento
+      </Button>
+      <ReasonDialog
+        open={open}
+        onOpenChange={setOpen}
+        title={trial ? "Corregir fin de la prueba" : "Corregir vencimiento"}
+        description={
+          trial ? (
+            <>Cambia hasta cuándo dura la prueba de {store.name}.</>
+          ) : (
+            <>
+              {store.name} queda <b className="text-text-strong">al día hasta la fecha elegida</b>, sin registrar un pago. Si
+              pagó, usa <b className="text-text-strong">Registrar pago</b>. Se avisa por correo a los admins.
+            </>
+          )
+        }
+        placeholder={trial ? "Ej.: le damos una semana más para probar" : "Ej.: error en la fecha del pago de noviembre"}
+        confirmLabel="Guardar fecha"
+        extraReady={valid && day !== current}
+        onSubmit={(reason) => setDueDate(store.id, day, reason)}
+        success={`Vence el ${shown(day)}`}
+      >
+        <div className="space-y-2">
+          <Label htmlFor="due-date">{trial ? "Fin de la prueba" : "Al día hasta"}</Label>
+          <Input id="due-date" type="date" value={day} min={today} max={max} onChange={(e) => setDay(e.target.value)} />
+          <p className="text-xs text-text-muted">
+            {valid
+              ? `${current ? `De ${shown(current)} a ` : "Hasta "}${shown(day)}${diff ? ` (${diff > 0 ? "+" : ""}${diff} días)` : ""} · vence a las 23:59`
+              : `Elige un día entre hoy y ${shown(max)}`}
+          </p>
+        </div>
+      </ReasonDialog>
     </>
   );
 }
