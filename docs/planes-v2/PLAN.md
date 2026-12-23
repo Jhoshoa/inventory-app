@@ -1,6 +1,6 @@
 # Planes v2: corregir fechas, catálogo de funcionalidades, planes nuevos y promociones — plan
 
-> Estado: **en implementación** (2026-12-22). Sigue al [plan de plataforma](../plataforma/PLAN.md)
+> Estado: **terminado** (2026-12-22): PR 1 corregir vencimiento y catálogo, PR 2 planes nuevos, PR 3 promociones. Sigue al [plan de plataforma](../plataforma/PLAN.md)
 > (terminado) y va **antes** del [plan de sucursales](../negocio-sucursales/PLAN.md), que usa los
 > planes y las funciones. La pasarela de pagos queda para después (`docs/pasarela-pagos/`).
 
@@ -88,11 +88,12 @@ Precio que paga una tienda (de mayor a menor prioridad):
 
 1. Sin cobro → nada.
 2. **Precio especial** de la tienda (un acuerdo puntual).
-3. **Promoción para esa tienda** vigente.
-4. **Promoción del plan** vigente.
-5. Precio del plan.
+3. **Promoción vigente**, sea para esa tienda o para todo su plan.
+4. Precio del plan.
 
-Si hay dos promociones a la vez para la misma tienda, gana la más barata. Al registrar un pago de
+Si hay dos promociones a la vez para la misma tienda (por ejemplo una del plan y otra solo para
+ella), gana **la más barata**; a igual precio, la de tiendas elegidas. Así una tienda elegida
+nunca paga más que el resto del plan. Un mes ya empezado se mira en el momento del pago. Al registrar un pago de
 varios meses, el monto sugerido usa el precio de promoción **solo para los meses que empiezan
 antes del fin de la promoción** (3 meses con 1 de promo = 1 × promo + 2 × normal).
 

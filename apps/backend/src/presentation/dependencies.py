@@ -80,6 +80,7 @@ from src.infrastructure.database.repositories.store_location_repository import (
 from src.infrastructure.database.queries.platform_queries import PlatformQueries
 from src.infrastructure.database.repositories.payment_request_repository import PaymentRequestRepository
 from src.infrastructure.database.repositories.plan_repository import PlanRepository
+from src.infrastructure.database.repositories.promotion_repository import PromotionRepository
 from src.infrastructure.database.repositories.store_feature_repository import StoreFeatureRepository
 from src.infrastructure.database.repositories.platform_audit_log_repository import PlatformAuditLogRepository
 from src.infrastructure.database.repositories.store_repository import StoreRepository
@@ -259,6 +260,10 @@ def get_platform_queries(session: AsyncSession = Depends(get_db_session, scope="
 
 def get_plan_repo(session: AsyncSession = Depends(get_db_session, scope="function")) -> PlanRepository:
     return PlanRepository(session)
+
+
+def get_promotion_repo(session: AsyncSession = Depends(get_db_session, scope="function")) -> PromotionRepository:
+    return PromotionRepository(session)
 
 
 def get_store_feature_repo(session: AsyncSession = Depends(get_db_session, scope="function")) -> StoreFeatureRepository:

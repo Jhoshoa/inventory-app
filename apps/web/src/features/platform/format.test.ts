@@ -86,6 +86,9 @@ describe("Plataforma · precios", () => {
       `Precio especial · ${formatCurrency(50)}/mes`,
     );
     expect(priceLabel({ billing_exempt: true, monthly_amount: null })).toBe("Sin cobro");
+    expect(
+      priceLabel({ billing_exempt: false, monthly_amount: "50.00", plan_name: "Estándar", custom_price: null, promotion: { name: "Verano" } }),
+    ).toBe(`Promoción Verano · ${formatCurrency(50)}/mes`);
     const { planLabel } = await import("./format");
     expect(planLabel("multi_branch")).toBe("Multi-sucursal");
     expect(planLabel("gold")).toBe("gold");
