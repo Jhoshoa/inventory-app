@@ -14,6 +14,7 @@ from sqlalchemy import (
 )
 from sqlalchemy.orm import relationship
 
+from src.infrastructure.database.models.branch_model import branch_fk, branch_id_column
 from src.infrastructure.database.models.product_model import Base
 from src.infrastructure.database.types import GUID
 
@@ -23,6 +24,7 @@ class SaleModel(Base):
 
     id = Column(GUID(), primary_key=True, default=uuid.uuid4)
     store_id = Column(GUID(), ForeignKey("stores.id"), nullable=False)
+    branch_id = branch_id_column()
     device_id = Column(String(100))
     customer_name = Column(String(100))
     subtotal = Column(Numeric(12, 2), nullable=False, default=0)
@@ -54,6 +56,7 @@ class SaleModel(Base):
         Index("ix_sales_store_business_date_created_at", "store_id", "business_date", "created_at"),
         Index("ix_sales_store_business_day", "store_id", "business_day_id"),
         Index("ix_sales_created_at", "created_at"),
+        branch_fk("sales"),
     )
 
 

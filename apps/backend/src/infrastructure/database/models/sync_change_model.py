@@ -12,6 +12,7 @@ from sqlalchemy import (
     UniqueConstraint,
 )
 
+from src.infrastructure.database.models.branch_model import branch_fk, branch_id_column
 from src.infrastructure.database.models.product_model import Base
 from src.infrastructure.database.types import GUID
 
@@ -21,6 +22,7 @@ class SyncChangeModel(Base):
 
     id = Column(GUID(), primary_key=True, default=uuid.uuid4)
     store_id = Column(GUID(), ForeignKey("stores.id"), nullable=False)
+    branch_id = branch_id_column()
     device_id = Column(String(100), nullable=False)
     client_change_id = Column(String(120), nullable=False)
     entity = Column(String(40), nullable=False)
@@ -39,4 +41,5 @@ class SyncChangeModel(Base):
         Index("ix_sync_changes_store_device", "store_id", "device_id"),
         Index("ix_sync_changes_store_processed_at", "store_id", "processed_at"),
         Index("ix_sync_changes_entity", "entity"),
+        branch_fk("sync_changes"),
     )

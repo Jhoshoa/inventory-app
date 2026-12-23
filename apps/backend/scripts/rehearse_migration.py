@@ -12,8 +12,9 @@ Qué compara (lo que una migración no debe cambiar):
 - filas por negocio en cada tabla con `store_id`;
 - por negocio: stock total, stock mínimo, ventas y su total, caja, lotes, personas por rol.
 
-En la Fase 1 se suman las comprobaciones de sucursales (stock por sucursal = stock del
-negocio, ninguna fila sin sucursal, cada negocio con un dueño).
+Sucursales (desde la migración 056, `check_branches`): cada negocio con exactamente una
+Principal, ninguna fila sin sucursal y ninguna con la sucursal de otro negocio. Las fases
+siguientes suman stock por sucursal (1b) y membresías (1c).
 """
 
 import asyncio
@@ -87,7 +88,59 @@ async def take_snapshot(conn: AsyncConnection) -> dict[str, Any]:
         for store, role, count in rows:
             totals.setdefault(str(store), {})[f"users_{role}"] = count
     snapshot["store_totals"] = {store: dict(sorted(values.items())) for store, values in sorted(totals.items())}
+    if "branches" in columns:
+        snapshot["branches"] = await _branch_snapshot(conn, columns)
     return snapshot
+
+
+async def _branch_snapshot(conn: AsyncConnection, columns: dict[str, set[str]]) -> dict[str, Any]:
+    per_store: dict[str, dict[str, int]] = {}
+    rows = await conn.execute(
+        text(
+            "SELECT s.id, "
+            "(SELECT COUNT(*) FROM branches b WHERE b.store_id = s.id AND b.is_primary), "
+            "(SELECT COUNT(*) FROM branches b WHERE b.store_id = s.id AND b.is_active), "
+            "(SELECT COUNT(*) FROM branches b WHERE b.store_id = s.id) "
+            "FROM stores s"
+        )
+    )
+    for store, primary, active, total in rows:
+        per_store[str(store)] = {"primary": primary, "active": active, "total": total}
+
+    scoped: dict[str, dict[str, int]] = {}
+    for table in sorted(t for t, cols in columns.items() if {"store_id", "branch_id"} <= cols):
+        q = _quote(table)
+        scoped[table] = {
+            "without_branch": (await conn.execute(text(f"SELECT COUNT(*) FROM {q} WHERE branch_id IS NULL"))).scalar(),
+            "other_store_branch": (
+                await conn.execute(
+                    text(f"SELECT COUNT(*) FROM {q} t JOIN branches b ON b.id = t.branch_id WHERE b.store_id <> t.store_id")
+                )
+            ).scalar(),
+            "outside_primary": (
+                await conn.execute(
+                    text(f"SELECT COUNT(*) FROM {q} t JOIN branches b ON b.id = t.branch_id WHERE NOT b.is_primary")
+                )
+            ).scalar(),
+        }
+    return {"per_store": dict(sorted(per_store.items())), "scoped": scoped}
+
+
+def check_branches(snapshot: dict[str, Any]) -> list[str]:
+    """Reglas de sucursales sobre una foto. Vacío = cuadra (o la base aún no tiene sucursales)."""
+    branches = snapshot.get("branches")
+    if branches is None:
+        return []
+    problems: list[str] = []
+    for store, counts in branches["per_store"].items():
+        if counts["primary"] != 1:
+            problems.append(f"negocio {store}: {counts['primary']} sucursales Principal (debe ser 1)")
+    for table, counts in branches["scoped"].items():
+        if counts["without_branch"]:
+            problems.append(f"{table}: {counts['without_branch']} filas sin sucursal")
+        if counts["other_store_branch"]:
+            problems.append(f"{table}: {counts['other_store_branch']} filas con la sucursal de otro negocio")
+    return problems
 
 
 def compare_snapshots(before: dict[str, Any], after: dict[str, Any]) -> list[str]:
@@ -148,7 +201,7 @@ def main() -> int:
     second_seconds = _upgrade()
     again = asyncio.run(_snapshot(url))
 
-    problems = compare_snapshots(before, after)
+    problems = compare_snapshots(before, after) + check_branches(after)
     if again != after:
         problems.append("la segunda corrida de la migración cambió datos (no es idempotente)")
     report = {

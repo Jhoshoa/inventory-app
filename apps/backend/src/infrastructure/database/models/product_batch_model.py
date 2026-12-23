@@ -3,6 +3,7 @@ from datetime import UTC, datetime
 
 from sqlalchemy import CheckConstraint, Column, Date, DateTime, ForeignKey, Index, Integer, String
 
+from src.infrastructure.database.models.branch_model import branch_fk, branch_id_column
 from src.infrastructure.database.models.product_model import Base
 from src.infrastructure.database.types import GUID
 
@@ -19,6 +20,7 @@ class ProductBatchModel(Base):
 
     id = Column(GUID(), primary_key=True, default=uuid.uuid4)
     store_id = Column(GUID(), ForeignKey("stores.id"), nullable=False)
+    branch_id = branch_id_column()
     product_id = Column(GUID(), ForeignKey("products.id"), nullable=False)
     expires_on = Column(Date, nullable=False)
     alert_days = Column(Integer, nullable=False, default=5)
@@ -40,6 +42,7 @@ class ProductBatchModel(Base):
         CheckConstraint("alert_days >= 0", name="ck_product_batches_alert_days_non_negative"),
         Index("ix_product_batches_store_product", "store_id", "product_id"),
         Index("ix_product_batches_store_alert_on", "store_id", "alert_on"),
+        branch_fk("product_batches"),
     )
 
 
@@ -53,6 +56,7 @@ class BatchConsumptionModel(Base):
 
     id = Column(GUID(), primary_key=True, default=uuid.uuid4)
     store_id = Column(GUID(), ForeignKey("stores.id"), nullable=False)
+    branch_id = branch_id_column()
     batch_id = Column(GUID(), ForeignKey("product_batches.id"), nullable=False)
     product_id = Column(GUID(), ForeignKey("products.id"), nullable=False)
     sale_id = Column(GUID(), ForeignKey("sales.id"))
@@ -64,4 +68,5 @@ class BatchConsumptionModel(Base):
     __table_args__ = (
         Index("ix_batch_consumptions_batch_id", "batch_id"),
         Index("ix_batch_consumptions_sale_product", "sale_id", "product_id"),
+        branch_fk("batch_consumptions"),
     )

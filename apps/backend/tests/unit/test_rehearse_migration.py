@@ -2,7 +2,12 @@
 
 import pytest
 
-from scripts.rehearse_migration import assert_rehearsal_database, compare_snapshots, take_snapshot
+from scripts.rehearse_migration import (
+    assert_rehearsal_database,
+    check_branches,
+    compare_snapshots,
+    take_snapshot,
+)
 
 BEFORE = {
     "alembic_version": "055",
@@ -71,3 +76,29 @@ async def test_snapshot_of_a_real_store(client, db_session):
     assert snapshot["store_totals"][store]["products"] == 2
     assert snapshot["store_totals"][store]["users_owner"] >= 1
     assert compare_snapshots(snapshot, await take_snapshot(conn)) == []
+    # Sucursales: el negocio tiene su Principal y todo lo suyo está en ella.
+    assert snapshot["branches"]["per_store"][store] == {"primary": 1, "active": 1, "total": 1}
+    assert snapshot["branches"]["scoped"]["stock_movements"] == {
+        "without_branch": 0,
+        "other_store_branch": 0,
+        "outside_primary": 0,
+    }
+    assert check_branches(snapshot) == []
+
+
+def test_branch_rules_on_a_snapshot():
+    assert check_branches({"tables": {}}) == []  # backup anterior a la 056
+    snapshot = {
+        "branches": {
+            "per_store": {"s1": {"primary": 1, "active": 1, "total": 1}, "s2": {"primary": 0, "active": 0, "total": 0}},
+            "scoped": {
+                "sales": {"without_branch": 2, "other_store_branch": 0, "outside_primary": 0},
+                "cash_movements": {"without_branch": 0, "other_store_branch": 1, "outside_primary": 1},
+            },
+        }
+    }
+    assert check_branches(snapshot) == [
+        "negocio s2: 0 sucursales Principal (debe ser 1)",
+        "sales: 2 filas sin sucursal",
+        "cash_movements: 1 filas con la sucursal de otro negocio",
+    ]
