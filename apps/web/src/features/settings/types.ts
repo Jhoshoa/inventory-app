@@ -13,6 +13,8 @@ export interface StoreResponse {
   allow_manual_discount: boolean;
   max_manual_discount_amount: string;
   allow_cashier_discount_override: boolean;
+  /** Permisos extra que el dueño le dio al cajero, p. ej. "sales.void_own" (falta en una API anterior). */
+  cashier_permissions?: string[];
   /** Aviso de vencimiento por defecto de los lotes nuevos (B4). */
   default_alert_days: number;
   storefront_enabled: boolean;

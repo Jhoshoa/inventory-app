@@ -4,6 +4,7 @@ from uuid import UUID
 from src.application.dto.store_day_dto import StoreDayClosingPreviewDTO
 from src.application.exceptions import ConflictError, NotFoundError
 from src.application.use_cases.store_day._closing_report import (
+    attach_voids_by_person,
     closing_preview_from_summary,
 )
 from src.domain.repositories.cash_movement_repository import ICashMovementRepository
@@ -47,4 +48,6 @@ class GetClosingPreviewUseCase:
             if self._cash_movement_repo
             else None
         )
-        return closing_preview_from_summary(business_day, summary, cash_movement_summary)
+        preview = closing_preview_from_summary(business_day, summary, cash_movement_summary)
+        await attach_voids_by_person([preview], self._sale_repo, input.store_id)
+        return preview

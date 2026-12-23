@@ -42,3 +42,21 @@ describe("permissions", () => {
     expect(canViewCashMovements("cashier")).toBe(false);
   });
 });
+
+describe("canVoidThisSale", () => {
+  it("follows what the API says for the person looking at the sale", async () => {
+    const { canVoidThisSale } = await import("./permissions");
+    // Cajero con el permiso del dueño: la API dice que esta sí (suya, día abierto).
+    expect(canVoidThisSale({ status: "completed", can_void: true }, "cashier")).toBe(true);
+    // Dueño, pero la API dice que no: se respeta.
+    expect(canVoidThisSale({ status: "completed", can_void: false }, "owner")).toBe(false);
+    // Anulada: nunca.
+    expect(canVoidThisSale({ status: "voided", can_void: true }, "owner")).toBe(false);
+  });
+
+  it("without the flag (older API) only the owner", async () => {
+    const { canVoidThisSale } = await import("./permissions");
+    expect(canVoidThisSale({ status: "completed" }, "owner")).toBe(true);
+    expect(canVoidThisSale({ status: "completed", can_void: null }, "cashier")).toBe(false);
+  });
+});

@@ -134,3 +134,29 @@ def test_context_asks_by_permission():
 
     assert ctx("owner").can(StorePermission.CATALOG_VIEW_COST)
     assert not ctx("cashier").can(StorePermission.CATALOG_VIEW_COST)
+
+
+# --- Permisos extra del Cajero (los da el dueño) --------------------------------------------
+
+
+def test_only_limited_permissions_can_be_given_to_the_cashier():
+    from src.domain.entities.store_permissions import CASHIER_GRANTABLE, clean_cashier_permissions
+
+    assert CASHIER_GRANTABLE == frozenset({StorePermission.SALES_VOID_OWN})
+    assert clean_cashier_permissions(["sales.void_own", "sales.void", "people.manage", "sales.void_own"]) == [
+        "sales.void_own"
+    ]
+    assert clean_cashier_permissions(None) == []
+
+
+def test_grants_apply_only_to_the_cashier_and_only_to_what_is_grantable():
+    from src.domain.entities.store_permissions import can_with_grants
+
+    granted = ["sales.void_own"]
+    assert can_with_grants("cashier", StorePermission.SALES_VOID_OWN, granted)
+    assert not can_with_grants("cashier", StorePermission.SALES_VOID_OWN, [])
+    # Nunca más que lo limitado, aunque la lista guardada traiga otra cosa.
+    assert not can_with_grants("cashier", StorePermission.SALES_VOID, ["sales.void"])
+    assert not can_with_grants("cashier", StorePermission.PEOPLE_MANAGE, ["people.manage"])
+    assert not can_with_grants(None, StorePermission.SALES_VOID_OWN, granted)
+    assert can_with_grants("owner", StorePermission.SALES_VOID, [])

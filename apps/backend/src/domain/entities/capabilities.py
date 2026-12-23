@@ -61,6 +61,10 @@ CAPABILITIES: tuple[Capability, ...] = (
                "Imprimir etiquetas con nombre, precio y código."),
     Capability("stock_movements", "Productos y stock", "Movimientos de stock",
                "Entradas, salidas y ajustes de stock con su motivo.", (OWNER, CASHIER)),
+    Capability("sale_void", "Ventas", "Anular ventas",
+               "Anular una venta con su motivo; el stock vuelve. El dueño puede dejar que el cajero anule sus "
+               "propias ventas mientras la caja del día sigue abierta, y ve en el cierre quién anuló cuánto.",
+               (OWNER, CASHIER)),
     Capability("cash_register", "Caja", "Caja del día",
                "Abrir y cerrar la caja contando el efectivo; el cajero ve si está abierta.", (OWNER, CASHIER)),
     Capability("cash_movements", "Caja", "Movimientos de efectivo",

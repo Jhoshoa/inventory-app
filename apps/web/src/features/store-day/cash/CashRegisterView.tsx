@@ -12,6 +12,7 @@ import { canOpenCloseStore } from "@/lib/auth/permissions";
 import type { UserRole } from "@/lib/auth/types";
 import { formatCurrency } from "@/lib/format/currency";
 import { formatBusinessDateShort, formatTimeShort } from "@/lib/format/datetime";
+import { VoidsByPersonList } from "../components/VoidsByPersonList";
 import type { CashMovement, StoreDay, StoreDayCloseReport, StoreDayClosingPreview, StoreDayEvent } from "../types";
 import {
   cashDifference,
@@ -284,6 +285,11 @@ function CashSummary({ preview }: { preview: StoreDayClosingPreview | null }) {
         Otros pagos (no son efectivo): QR {formatCurrency(preview.qr_sales_total)} · Transferencia{" "}
         {formatCurrency(preview.transfer_sales_total)} · Tarjeta {formatCurrency(preview.card_sales_total)}
       </p>
+      {preview.voids_by_person && preview.voids_by_person.length > 0 ? (
+        <div className="mt-4 border-t border-dashed border-app-borderStrong pt-3">
+          <VoidsByPersonList people={preview.voids_by_person} />
+        </div>
+      ) : null}
     </section>
   );
 }

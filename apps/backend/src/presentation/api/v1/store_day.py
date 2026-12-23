@@ -15,6 +15,7 @@ from src.application.dto.store_day_dto import (
     StoreDayResponseDTO,
 )
 from src.application.use_cases.auth.get_current_user_context import CurrentUserContext
+from src.application.use_cases.store_day._closing_report import attach_voids_by_person
 from src.application.use_cases.store_day.close_store_day import (
     CloseStoreDayInput,
     CloseStoreDayUseCase,
@@ -164,10 +165,13 @@ async def get_current_close_report(
     user: CurrentUserContext = Depends(require_permission(StorePermission.CASH_OPEN_CLOSE)),
     store_repo: StoreRepository = Depends(get_store_repo),
     business_day_repo: StoreBusinessDayRepository = Depends(get_store_business_day_repo),
+    sale_repo: SaleRepository = Depends(get_sale_repo),
 ):
-    return await GetCurrentCloseReportUseCase(store_repo, business_day_repo).execute(
+    report = await GetCurrentCloseReportUseCase(store_repo, business_day_repo).execute(
         GetCurrentCloseReportInput(store_id=UUID(str(user.store_id)))
     )
+    await attach_voids_by_person([report], sale_repo, UUID(str(user.store_id)))
+    return report
 
 
 @router.get("/reports", response_model=StoreDayCloseReportListDTO)
@@ -179,8 +183,9 @@ async def list_close_reports(
     user: CurrentUserContext = Depends(require_permission(StorePermission.REPORTS_VIEW)),
     store_repo: StoreRepository = Depends(get_store_repo),
     business_day_repo: StoreBusinessDayRepository = Depends(get_store_business_day_repo),
+    sale_repo: SaleRepository = Depends(get_sale_repo),
 ):
-    return await ListCloseReportsUseCase(store_repo, business_day_repo).execute(
+    result = await ListCloseReportsUseCase(store_repo, business_day_repo).execute(
         ListCloseReportsInput(
             store_id=UUID(str(user.store_id)),
             from_date=from_date,
@@ -189,6 +194,8 @@ async def list_close_reports(
             offset=offset,
         )
     )
+    await attach_voids_by_person(result.items, sale_repo, UUID(str(user.store_id)))
+    return result
 
 
 @router.get("/reports/{business_day_id}", response_model=StoreDayCloseReportDTO)
@@ -196,10 +203,13 @@ async def get_close_report(
     business_day_id: UUID,
     user: CurrentUserContext = Depends(require_permission(StorePermission.REPORTS_VIEW)),
     business_day_repo: StoreBusinessDayRepository = Depends(get_store_business_day_repo),
+    sale_repo: SaleRepository = Depends(get_sale_repo),
 ):
-    return await GetCloseReportUseCase(business_day_repo).execute(
+    report = await GetCloseReportUseCase(business_day_repo).execute(
         GetCloseReportInput(store_id=UUID(str(user.store_id)), business_day_id=business_day_id)
     )
+    await attach_voids_by_person([report], sale_repo, UUID(str(user.store_id)))
+    return report
 
 
 @router.post("/reopen", response_model=StoreDayResponseDTO)

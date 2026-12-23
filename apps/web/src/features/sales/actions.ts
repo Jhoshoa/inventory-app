@@ -27,7 +27,9 @@ export async function voidSaleAction(
 
   // 409: ya estaba anulada (por ejemplo desde otro equipo); la pantalla la vuelve a leer.
   if (!result.ok) {
-    return { ok: false, message: result.error.message, fieldErrors: {}, conflict: result.error.status === 409 };
+    return { ok: false, message: result.error.message, fieldErrors: {}, // 409: ya anulada. 403: ya no se puede (el día se cerró o el dueño quitó el
+    // permiso mientras la pantalla estaba abierta): se cierra y se vuelve a leer.
+    conflict: result.error.status === 409 || result.error.status === 403 };
   }
 
   await revalidateStorefrontCatalog();

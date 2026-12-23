@@ -6,6 +6,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.domain.entities.store import Store
+from src.domain.entities.store_permissions import clean_cashier_permissions
 from src.domain.repositories.store_repository import IStoreRepository
 from src.infrastructure.database.models.store_model import StoreModel
 
@@ -70,6 +71,7 @@ class StoreRepository(IStoreRepository):
         model.allow_manual_discount = store.allow_manual_discount
         model.max_manual_discount_amount = store.max_manual_discount_amount
         model.allow_cashier_discount_override = store.allow_cashier_discount_override
+        model.cashier_permissions = clean_cashier_permissions(store.cashier_permissions)
         model.default_alert_days = store.default_alert_days
         model.storefront_enabled = store.storefront_enabled
         model.storefront_slug = store.storefront_slug
@@ -393,6 +395,7 @@ class StoreRepository(IStoreRepository):
             allow_manual_discount=bool(model.allow_manual_discount),
             max_manual_discount_amount=model.max_manual_discount_amount or Decimal(0),
             allow_cashier_discount_override=bool(model.allow_cashier_discount_override),
+            cashier_permissions=clean_cashier_permissions(model.cashier_permissions),
             default_alert_days=model.default_alert_days if model.default_alert_days is not None else 5,
             storefront_enabled=bool(model.storefront_enabled),
             storefront_slug=model.storefront_slug,

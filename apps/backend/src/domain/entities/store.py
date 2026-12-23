@@ -1,4 +1,4 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -43,6 +43,8 @@ class Store:
     allow_manual_discount: bool = False
     max_manual_discount_amount: Decimal = Decimal(0)
     allow_cashier_discount_override: bool = False
+    # Permisos extra del Cajero que dio el dueño (p. ej. "sales.void_own").
+    cashier_permissions: list[str] = field(default_factory=list)
     default_alert_days: int = 5
     storefront_enabled: bool = False
     storefront_slug: str | None = None

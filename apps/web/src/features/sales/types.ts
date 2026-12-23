@@ -33,6 +33,8 @@ export interface Sale {
   voided_by_name?: string | null;
   /** Venta sin conexión hecha por otra persona: quién la envió después. */
   synced_by_name?: string | null;
+  /** Si quien la mira puede anularla ahora (lo decide la API; falta en una API anterior). */
+  can_void?: boolean | null;
 }
 
 export type SaleStatusFilter = "all" | "completed" | "voided";

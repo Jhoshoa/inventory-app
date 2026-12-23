@@ -127,6 +127,26 @@ export async function updateDiscountPolicyAction(
   return { ok: true, message: "Guardado", fieldErrors: {} };
 }
 
+/**
+ * Permisos extra del cajero (Configuración → Personas). Se guarda la lista entera; hoy
+ * solo "sales.void_own" (anular sus propias ventas del día de caja abierto).
+ */
+export async function updateCashierPermissionsAction(permissions: string[]): Promise<{ ok: boolean; message: string }> {
+  const token = await getAuthToken();
+  if (!token) return { ok: false, message: "Tu sesión terminó. Vuelve a entrar." };
+
+  const result = await apiRequest<StoreResponse>("/store", {
+    method: "PATCH",
+    token,
+    body: { cashier_permissions: permissions },
+  });
+  if (!result.ok) return { ok: false, message: result.error.message };
+
+  revalidatePath("/dashboard/settings", "layout");
+  revalidatePath("/dashboard/sales", "layout");
+  return { ok: true, message: "Guardado" };
+}
+
 export async function updateStorefrontAction(
   _previousState: StorefrontState,
   formData: FormData,

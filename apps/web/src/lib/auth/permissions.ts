@@ -12,6 +12,19 @@ export function canVoidSale(role: UserRole | undefined): boolean {
   return isOwner(role);
 }
 
+/** Permiso extra del cajero que da el dueño: anular sus propias ventas del día abierto. */
+export const CASHIER_VOID_OWN = "sales.void_own";
+
+/**
+ * Si se muestra "Anular venta" para esta venta. La API dice `can_void` según quién mira
+ * (el dueño cualquier completada; el cajero con permiso, solo las suyas del día abierto) y
+ * se niega igual si alguien insiste; sin ese dato (API anterior), solo el dueño.
+ */
+export function canVoidThisSale(sale: { status: string; can_void?: boolean | null }, role: UserRole | undefined): boolean {
+  if (sale.status !== "completed") return false;
+  return sale.can_void ?? canVoidSale(role);
+}
+
 export function canManageSettings(role: UserRole | undefined): boolean {
   return isOwner(role);
 }

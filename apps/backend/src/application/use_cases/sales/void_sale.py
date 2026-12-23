@@ -2,6 +2,7 @@ from dataclasses import dataclass
 from uuid import UUID
 
 from src.application.exceptions import ConflictError, NotFoundError
+from src.application.use_cases.sales.void_rights import VoidRights
 from src.domain.entities.sale import Sale
 from src.domain.repositories.product_repository import IProductRepository
 from src.domain.repositories.sale_repository import ISaleRepository
@@ -13,6 +14,8 @@ class VoidSaleInput:
     sale_id: UUID
     reason: str
     user_id: UUID | None = None
+    # Quién anula y con qué alcance (None = sin límites: código interno y tests viejos).
+    rights: VoidRights | None = None
 
 
 class VoidSaleUseCase:
@@ -28,6 +31,8 @@ class VoidSaleUseCase:
             raise ConflictError("La venta ya fue anulada")
         if sale.status != "completed":
             raise ConflictError("Solo se pueden anular ventas completadas")
+        if input.rights is not None:
+            input.rights.check(sale)
 
         await self._product_repo.batch_update_stock(
             input.store_id,

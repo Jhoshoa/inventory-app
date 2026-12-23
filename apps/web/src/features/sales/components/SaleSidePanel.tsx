@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Printer, ReceiptText, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Dialog, DialogBody, DialogTitle } from "@/components/ui/Dialog";
-import { canVoidSale } from "@/lib/auth/permissions";
+import { canVoidThisSale } from "@/lib/auth/permissions";
 import type { UserRole } from "@/lib/auth/types";
 import { shortSaleId } from "../list";
 import type { Sale } from "../types";
@@ -42,7 +42,7 @@ export function SaleSidePanel({
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [voidOpen, setVoidOpen] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
-  const canVoid = sale.status === "completed" && canVoidSale(role);
+  const canVoid = canVoidThisSale(sale, role);
 
   // Al costado: el foco va al título para que el lector de pantalla anuncie la venta.
   useEffect(() => {
@@ -101,7 +101,7 @@ export function SaleSidePanel({
       </div>
 
       <SaleReceiptDialog sale={sale} store={store} today={today} open={receiptOpen} onOpenChange={setReceiptOpen} />
-      {canVoidSale(role) ? (
+      {canVoid || voidOpen ? (
         <VoidSaleDialog sale={sale} open={voidOpen} onOpenChange={setVoidOpen} onVoided={onVoided} onConflict={onConflict} />
       ) : null}
     </div>
