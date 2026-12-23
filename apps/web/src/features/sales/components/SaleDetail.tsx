@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { ChevronLeft, MessageCircle, Printer, ReceiptText } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { canVoidSale } from "@/lib/auth/permissions";
+import { canVoidThisSale } from "@/lib/auth/permissions";
 import type { UserRole } from "@/lib/auth/types";
 import { saleReceiptText, shortSaleId, whatsappHref } from "../list";
 import type { Sale } from "../types";
@@ -33,7 +33,7 @@ export function SaleDetail({
   const [sale, setSale] = useState(initialSale);
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [voidOpen, setVoidOpen] = useState(false);
-  const canVoid = sale.status === "completed" && canVoidSale(role);
+  const canVoid = canVoidThisSale(sale, role);
 
   async function reload() {
     try {
@@ -101,7 +101,7 @@ export function SaleDetail({
       </div>
 
       <SaleReceiptDialog sale={sale} store={store} today={today} open={receiptOpen} onOpenChange={setReceiptOpen} />
-      {canVoidSale(role) ? (
+      {canVoid || voidOpen ? (
         <VoidSaleDialog sale={sale} open={voidOpen} onOpenChange={setVoidOpen} onVoided={setSale} onConflict={reload} />
       ) : null}
     </div>

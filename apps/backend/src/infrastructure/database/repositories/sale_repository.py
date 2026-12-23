@@ -190,6 +190,42 @@ class SaleRepository(ISaleRepository):
                 totals[key] = Decimal(str(total or 0))
         return {**summary, **totals}
 
+    async def voids_by_person_for_business_days(
+        self, store_id: UUID, business_day_ids: list[UUID]
+    ) -> dict[UUID, list[dict]]:
+        """Anuladas por persona en cada jornada (cierre y Reportes). Se calcula en vivo:
+        el Cajero solo anula con el día abierto, así que después del cierre solo puede
+        cambiar si el Dueño anula, y eso también tiene que verse."""
+        if not business_day_ids:
+            return {}
+        rows = await self._session.execute(
+            select(
+                SaleModel.business_day_id,
+                SaleModel.voided_by_user_id,
+                UserModel.full_name,
+                UserModel.email,
+                func.count(SaleModel.id),
+                func.coalesce(func.sum(SaleModel.total), 0),
+            )
+            .outerjoin(UserModel, UserModel.id == SaleModel.voided_by_user_id)
+            .where(
+                SaleModel.store_id == store_id,
+                SaleModel.business_day_id.in_(business_day_ids),
+                SaleModel.deleted_at.is_(None),
+                SaleModel.status == "voided",
+            )
+            .group_by(SaleModel.business_day_id, SaleModel.voided_by_user_id, UserModel.full_name, UserModel.email)
+        )
+        result: dict[UUID, list[dict]] = {}
+        for day_id, user_id, full_name, email, count, total in rows.all():
+            name = (full_name or "").strip() or (email.split("@", 1)[0] if email else None)
+            result.setdefault(day_id, []).append(
+                {"user_id": user_id, "name": name, "count": int(count), "total": Decimal(str(total or 0))}
+            )
+        for people in result.values():
+            people.sort(key=lambda row: (-row["count"], -row["total"], row["name"] or ""))
+        return result
+
     async def latest_sales(self, store_id: UUID, limit: int = 5) -> list[Sale]:
         result = await self._session.execute(
             select(SaleModel)

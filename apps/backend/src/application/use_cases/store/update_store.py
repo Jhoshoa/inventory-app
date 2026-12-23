@@ -19,6 +19,7 @@ class UpdateStoreInput:
     allow_manual_discount: bool | None = None
     max_manual_discount_amount: Decimal | None = None
     allow_cashier_discount_override: bool | None = None
+    cashier_permissions: list[str] | None = None
     default_alert_days: int | None = None
     storefront_enabled: bool | None = None
     storefront_slug: str | None = None
@@ -72,6 +73,8 @@ class UpdateStoreUseCase:
             store.default_alert_days = input.default_alert_days
         if input.allow_cashier_discount_override is not None:
             store.allow_cashier_discount_override = input.allow_cashier_discount_override
+        if input.cashier_permissions is not None:
+            store.cashier_permissions = list(input.cashier_permissions)
         if input.storefront_slug is not None:
             if await self._repo.storefront_slug_exists(input.storefront_slug, exclude_store_id=store.id):
                 raise ValueError("Ese slug ya está en uso por otra tienda")

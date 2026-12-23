@@ -61,6 +61,15 @@ export interface StoreDayClosingPreview {
   cash_movements_out_total: string;
   cash_movements_count: number;
   expected_cash_amount: string;
+  /** Cuántas ventas anuló cada persona y por cuánto (falta en una API anterior). */
+  voids_by_person?: VoidsByPerson[];
+}
+
+export interface VoidsByPerson {
+  user_id: string | null;
+  name: string | null;
+  count: number;
+  total: string;
 }
 
 export interface StoreDayCloseReport extends StoreDayClosingPreview {

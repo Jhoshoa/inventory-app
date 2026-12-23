@@ -7,8 +7,13 @@ Fase 1c: solo cambia *cómo* se pregunta. Dueño y Cajero pueden exactamente lo 
 antes (un test compara cada ruta con la foto de antes). El Encargado existe en la tabla
 pero nadie puede tenerlo hasta la Fase 3 (la API no deja asignarlo); sus permisos serán
 por sucursal (`membership_branches`).
+
+Permisos extra del cajero: el dueño puede darle al Cajero algunos permisos limitados en
+Configuración → Personas (`stores.cashier_permissions`). Hoy uno: anular sus propias
+ventas del día de caja abierto (`sales.void_own`). Apagados por defecto.
 """
 
+from collections.abc import Iterable
 from enum import StrEnum
 
 
@@ -24,6 +29,9 @@ class StorePermission(StrEnum):
     CASH_OPEN_CLOSE = "cash.open_close"
     CASH_MOVEMENTS = "cash.movements"
     SALES_VOID = "sales.void"
+    # Anular solo sus propias ventas y solo mientras el día de caja sigue abierto (el
+    # cierre entregado no cambia). El Cajero lo tiene si el dueño se lo da.
+    SALES_VOID_OWN = "sales.void_own"
     CATALOG_EDIT = "catalog.edit"
     # Ver el costo de los productos (catálogo, sincronización).
     CATALOG_VIEW_COST = "catalog.view_cost"
@@ -47,6 +55,10 @@ ROLE_PERMISSIONS: dict[StoreRole, frozenset[StorePermission]] = {
 }
 
 
+# Lo que el dueño puede darle al Cajero (y nada más: nunca caja, catálogo ni personas).
+CASHIER_GRANTABLE: frozenset[StorePermission] = frozenset({_P.SALES_VOID_OWN})
+
+
 def parse_store_role(value: str | None) -> StoreRole | None:
     """Rol válido o None (un valor desconocido no da ningún permiso)."""
     if not value:
@@ -60,3 +72,21 @@ def parse_store_role(value: str | None) -> StoreRole | None:
 def role_can(role: str | None, permission: StorePermission) -> bool:
     parsed = parse_store_role(role)
     return parsed is not None and permission in ROLE_PERMISSIONS[parsed]
+
+
+def clean_cashier_permissions(values: Iterable[str] | None) -> list[str]:
+    """Solo los permisos que se le pueden dar al Cajero, sin repetir y en orden (lo que
+    se guarda en la tienda). Un valor desconocido se ignora."""
+    allowed = {permission.value for permission in CASHIER_GRANTABLE}
+    return sorted({value for value in values or () if value in allowed})
+
+
+def can_with_grants(role: str | None, permission: StorePermission, cashier_permissions: Iterable[str] | None) -> bool:
+    """Lo del rol, más lo que el dueño le dio al Cajero en su negocio."""
+    if role_can(role, permission):
+        return True
+    return (
+        parse_store_role(role) == StoreRole.CASHIER
+        and permission in CASHIER_GRANTABLE
+        and permission.value in set(cashier_permissions or ())
+    )

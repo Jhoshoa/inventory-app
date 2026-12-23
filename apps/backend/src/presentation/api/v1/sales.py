@@ -3,7 +3,6 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
 
-from src.domain.entities.store_permissions import StorePermission
 from src.application.dto.sale_dto import (
     CreateSaleDTO,
     SaleListResponseDTO,
@@ -17,6 +16,7 @@ from src.application.use_cases.sales.create_sale import (
 )
 from src.application.use_cases.sales.get_sale import GetSaleUseCase
 from src.application.use_cases.sales.list_sales import ListSalesInput, ListSalesUseCase
+from src.application.use_cases.sales.void_rights import VoidRights
 from src.application.use_cases.sales.void_sale import VoidSaleInput, VoidSaleUseCase
 from src.infrastructure.database.repositories.product_repository import (
     ProductRepository,
@@ -33,7 +33,8 @@ from src.presentation.dependencies import (
     get_sale_repo,
     get_store_business_day_repo,
     get_store_repo,
-    require_permission,
+    get_void_rights,
+    require_void_rights,
 )
 
 router = APIRouter(prefix="/sales", tags=["sales"])
@@ -49,9 +50,10 @@ async def list_sales(
     user: CurrentUserContext = Depends(require_active_user),
     repo: SaleRepository = Depends(get_sale_repo),
     store_repo: StoreRepository = Depends(get_store_repo),
+    rights: VoidRights = Depends(get_void_rights),
 ):
     use_case = ListSalesUseCase(repo, store_repo)
-    return await use_case.execute(
+    result = await use_case.execute(
         ListSalesInput(
             store_id=UUID(str(user.store_id)),
             from_date=from_date,
@@ -61,6 +63,9 @@ async def list_sales(
             offset=offset,
         )
     )
+    for item in result.items:
+        item.can_void = rights.can_void(item)
+    return result
 
 
 @router.post("", response_model=SaleResponseDTO, status_code=201)
@@ -94,9 +99,10 @@ async def get_sale(
     sale_id: UUID,
     user: CurrentUserContext = Depends(require_active_user),
     repo: SaleRepository = Depends(get_sale_repo),
+    rights: VoidRights = Depends(get_void_rights),
 ):
-    use_case = GetSaleUseCase(repo)
-    return await use_case.execute(UUID(str(user.store_id)), sale_id)
+    sale = await GetSaleUseCase(repo).execute(UUID(str(user.store_id)), sale_id)
+    return _with_void_flag(sale, rights)
 
 
 @router.post("/{sale_id}/void", response_model=SaleResponseDTO)
@@ -104,15 +110,24 @@ async def void_sale(
     sale_id: UUID,
     dto: VoidSaleDTO,
     user: CurrentUserContext = Depends(require_active_user),
-    _owner=Depends(require_permission(StorePermission.SALES_VOID)),
+    rights: VoidRights = Depends(require_void_rights),
     sale_repo: SaleRepository = Depends(get_sale_repo),
     product_repo: ProductRepository = Depends(get_product_repo),
 ):
-    return await VoidSaleUseCase(sale_repo, product_repo).execute(
+    voided = await VoidSaleUseCase(sale_repo, product_repo).execute(
         VoidSaleInput(
             store_id=UUID(str(user.store_id)),
             sale_id=sale_id,
             reason=dto.reason,
             user_id=UUID(str(user.id)),
+            rights=rights,
         )
     )
+    return _with_void_flag(voided, rights)
+
+
+def _with_void_flag(sale, rights: VoidRights) -> SaleResponseDTO:
+    """La venta con `can_void` para quien la mira: la web muestra el botón con esto."""
+    response = SaleResponseDTO.model_validate(sale)
+    response.can_void = rights.can_void(sale)
+    return response

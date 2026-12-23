@@ -44,6 +44,18 @@ describe("SaleDetail", () => {
     expect(within(facts).getByText("Ana")).toBeInTheDocument();
   });
 
+  it("shows the void button to a cashier when the owner allowed it for this sale", () => {
+    const { unmount } = render(
+      <SaleDetail sale={makeSale({ can_void: true })} role="cashier" store={store} today="2026-11-10" />,
+    );
+    expect(screen.getByRole("button", { name: "Anular venta" })).toBeInTheDocument();
+    unmount();
+
+    // Ajena o de un día cerrado: la API dice que no, aunque el permiso esté encendido.
+    render(<SaleDetail sale={makeSale({ can_void: false })} role="cashier" store={store} today="2026-11-10" />);
+    expect(screen.queryByRole("button", { name: "Anular venta" })).not.toBeInTheDocument();
+  });
+
   it("lets only the owner void a completed sale", () => {
     const { rerender } = render(<SaleDetail sale={makeSale()} role="cashier" store={store} today="2026-11-10" />);
     expect(screen.queryByRole("button", { name: "Anular venta" })).not.toBeInTheDocument();

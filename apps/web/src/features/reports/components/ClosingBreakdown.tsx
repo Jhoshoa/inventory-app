@@ -1,4 +1,5 @@
 import { formatCurrency } from "@/lib/format/currency";
+import { VoidsByPersonList } from "@/features/store-day/components/VoidsByPersonList";
 import type { StoreDayCloseReport } from "@/features/store-day/types";
 import { closingDifference, nonCashSales } from "../closings";
 import { DifferenceTag } from "./DifferenceTag";
@@ -34,6 +35,7 @@ export function ClosingBreakdown({ report, closedBy }: { report: StoreDayCloseRe
         <Row label="Ventas · anuladas · artículos" value={`${report.sales_count} · ${report.voided_sales_count} · ${report.items_count}`} />
         {closedBy ? <Row label="Cerró" value={closedBy} /> : null}
       </dl>
+      <VoidsByPersonList people={report.voids_by_person} />
       {report.closing_note ? (
         <p className="rounded-control bg-app-surface-muted px-3 py-2 text-text-body">
           <span className="font-semibold text-text-strong">Nota:</span> &ldquo;{report.closing_note}&rdquo;

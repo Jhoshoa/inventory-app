@@ -7,6 +7,7 @@ from pydantic import BaseModel, Field, field_validator
 from src.domain.entities.product_batch import DEFAULT_ALERT_DAYS, MAX_ALERT_DAYS
 
 from src.application.dto.storefront_settings_dto import StorefrontSettingsDTO
+from src.domain.entities.store_permissions import CASHIER_GRANTABLE, clean_cashier_permissions
 from src.domain.value_objects.phone import normalize_phone
 
 _SLUG_RE = re.compile(r"^[a-z0-9](?:[a-z0-9-]{1,58}[a-z0-9])?$")
@@ -22,6 +23,9 @@ class StoreUpdateDTO(BaseModel):
     allow_manual_discount: bool | None = None
     max_manual_discount_amount: Decimal | None = Field(default=None, ge=0)
     allow_cashier_discount_override: bool | None = None
+    # Permisos extra del Cajero (lista completa: reemplaza la anterior). Hoy solo
+    # "sales.void_own": anular sus propias ventas del día de caja abierto.
+    cashier_permissions: list[str] | None = Field(default=None, max_length=10)
     # Aviso de vencimiento por defecto para los lotes nuevos.
     default_alert_days: int | None = Field(default=None, ge=0, le=MAX_ALERT_DAYS)
     storefront_enabled: bool | None = None
@@ -33,6 +37,17 @@ class StoreUpdateDTO(BaseModel):
     storefront_payment_instructions: str | None = Field(default=None, max_length=280)
     # Reemplaza todos los ajustes del catalogo de una vez (el formulario los manda completos).
     storefront_settings: StorefrontSettingsDTO | None = None
+
+    @field_validator("cashier_permissions")
+    @classmethod
+    def validate_cashier_permissions(cls, v: list[str] | None) -> list[str] | None:
+        if v is None:
+            return None
+        allowed = {permission.value for permission in CASHIER_GRANTABLE}
+        unknown = sorted(set(v) - allowed)
+        if unknown:
+            raise ValueError(f"Permiso que no se le puede dar al cajero: {', '.join(unknown)}")
+        return clean_cashier_permissions(v)
 
     @field_validator("phone", "storefront_whatsapp")
     @classmethod
@@ -79,6 +94,7 @@ class StoreResponseDTO(BaseModel):
     allow_manual_discount: bool = False
     max_manual_discount_amount: Decimal = Decimal(0)
     allow_cashier_discount_override: bool = False
+    cashier_permissions: list[str] = Field(default_factory=list)
     default_alert_days: int = DEFAULT_ALERT_DAYS
     storefront_enabled: bool = False
     storefront_slug: str | None = None

@@ -31,7 +31,8 @@ from src.application.use_cases.auth.get_current_user_context import (
 from src.config.dev_constants import DEV_CASHIER_USER_ID, DEV_STORE_ID, DEV_USER_ID
 from src.config.settings import settings
 from src.domain.entities.platform_access import PlatformPermission
-from src.domain.entities.store_permissions import StorePermission
+from src.application.use_cases.sales.void_rights import VoidRights
+from src.domain.entities.store_permissions import StorePermission, can_with_grants
 from src.domain.entities.store import Store
 from src.infrastructure.auth.supabase_auth import verify_jwt
 from src.infrastructure.auth.token_cache import access_token_cache
@@ -392,6 +393,37 @@ _PERMISSION_DEPENDENCIES = {permission: _permission_dependency(permission) for p
 def require_permission(permission: StorePermission):
     """Exige un permiso del negocio (store_permissions.py), nunca un rol."""
     return _PERMISSION_DEPENDENCIES[permission]
+
+
+async def get_void_rights(
+    user: CurrentUserContext = Depends(require_active_user),
+    store_repo: StoreRepository = Depends(get_store_repo),
+    business_day_repo: StoreBusinessDayRepository = Depends(get_store_business_day_repo),
+) -> VoidRights:
+    """Qué ventas puede anular esta persona (void_rights.py). No se niega: lo usan
+    también las lecturas de ventas para decir si se muestra el botón."""
+    user_id = UUID(str(user.id))
+    if user.can(StorePermission.SALES_VOID):
+        return VoidRights(user_id=user_id, any_sale=True)
+    if user.role != "cashier":
+        return VoidRights(user_id=user_id)
+    store = await store_repo.get_by_id(UUID(str(user.store_id)))
+    if store is None or not can_with_grants(user.role, StorePermission.SALES_VOID_OWN, store.cashier_permissions):
+        return VoidRights(user_id=user_id)
+    open_day = await business_day_repo.get_open_by_store(store.id)
+    return VoidRights(user_id=user_id, own_open_day=True, open_business_day_id=open_day.id if open_day else None)
+
+
+async def require_void_rights(rights: VoidRights = Depends(get_void_rights)) -> VoidRights:
+    """Anular: el Dueño cualquier venta; el Cajero solo si el dueño se lo dio (con sus
+    límites, que revisa el caso de uso). Sin ninguno, el 403 de siempre."""
+    if not rights.allowed:
+        raise ForbiddenError("Permiso requerido: owner")
+    return rights
+
+
+# El mapa de permisos por ruta (test_store_permissions.py) la sigue viendo como "sales.void".
+require_void_rights.permission = StorePermission.SALES_VOID  # type: ignore[attr-defined]
 
 
 def _client_ip(request: Request) -> str | None:

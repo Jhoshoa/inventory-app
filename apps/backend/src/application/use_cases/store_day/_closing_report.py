@@ -1,10 +1,13 @@
 from decimal import Decimal
+from uuid import UUID
 
 from src.application.dto.store_day_dto import (
     StoreDayCloseReportDTO,
     StoreDayClosingPreviewDTO,
+    VoidsByPersonDTO,
 )
 from src.domain.entities.store_business_day import StoreBusinessDay
+from src.domain.repositories.sale_repository import ISaleRepository
 
 
 def closing_preview_from_summary(
@@ -35,6 +38,13 @@ def closing_preview_from_summary(
         cash_movements_count=cash_movement_summary.get("cash_movements_count", 0),
         expected_cash_amount=opening_cash + cash_sales + cash_movements_in - cash_movements_out,
     )
+
+
+async def attach_voids_by_person(reports: list, sale_repo: ISaleRepository, store_id: UUID) -> None:
+    """Agrega "anuladas por persona" a cada cierre (una sola consulta para todos)."""
+    by_day = await sale_repo.voids_by_person_for_business_days(store_id, [report.business_day_id for report in reports])
+    for report in reports:
+        report.voids_by_person = [VoidsByPersonDTO(**row) for row in by_day.get(report.business_day_id, [])]
 
 
 def close_report_from_business_day(business_day: StoreBusinessDay) -> StoreDayCloseReportDTO:

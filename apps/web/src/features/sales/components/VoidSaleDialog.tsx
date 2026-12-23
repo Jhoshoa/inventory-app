@@ -15,7 +15,7 @@ import { VOID_REASON_MAX, validateVoidSale } from "../schemas";
 import type { Sale } from "../types";
 
 /**
- * Anular (tablero P06, solo el dueño): hoja en el celular, ventana en escritorio. La razón
+ * Anular (tablero P06; el dueño, o el cajero si el dueño se lo permitió): hoja en el celular, ventana en escritorio. La razón
  * es obligatoria; los chips la llenan. Si la API responde 409 (ya estaba anulada desde
  * otro equipo) avisa y la pantalla vuelve a leer la venta.
  */

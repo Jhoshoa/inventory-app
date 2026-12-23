@@ -23,7 +23,9 @@ import {
   lastLoginText,
 } from "../list";
 import type { UserInvitationResponse, UserResponse } from "../types";
+import { CashierPermissions } from "./CashierPermissions";
 import { InviteSheet } from "./InviteSheet";
+import { CASHIER_VOID_OWN } from "@/lib/auth/permissions";
 import { WriteAction } from "@/features/subscription/components/WriteAction";
 
 type Pending =
@@ -40,10 +42,13 @@ export function UsersManager({
   users,
   invitations,
   currentUserId,
+  cashierPermissions = null,
 }: {
   users: UserResponse[];
   invitations: UserInvitationResponse[];
   currentUserId: string;
+  /** Permisos extra del cajero (null = no se pudieron leer: no se muestra el ajuste). */
+  cashierPermissions?: string[] | null;
 }) {
   const router = useRouter();
   const [now, setNow] = useState<number | null>(null);
@@ -185,13 +190,18 @@ export function UsersManager({
         </ul>
       </section>
 
+      {cashierPermissions ? <CashierPermissions initial={cashierPermissions} /> : null}
+
       <section aria-labelledby="roles-title" className="rounded-card border border-app-border bg-app-surface p-4 text-sm">
         <h2 id="roles-title" className="text-[15px] font-bold text-text-strong">
           Qué puede hacer cada rol
         </h2>
         <p className="mt-2 text-text-body">
           <strong className="text-text-strong">Cajero:</strong> vende y cobra (también sin conexión), ve productos, stock, lotes y dónde está cada
-          uno, y reportes básicos. No abre ni cierra la caja, no anula ventas ni cambia precios o stock.
+          uno, y reportes básicos. No abre ni cierra la caja ni cambia precios o stock.{" "}
+          {cashierPermissions?.includes(CASHIER_VOID_OWN)
+            ? "Anula sus propias ventas del día de caja abierto (lo permitiste arriba)."
+            : "No anula ventas, salvo que se lo permitas arriba."}
         </p>
         <p className="mt-1.5 text-text-body">
           <strong className="text-text-strong">Dueño:</strong> todo, incluida la caja, la configuración y las personas.

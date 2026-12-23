@@ -190,6 +190,7 @@ store_features
 | `sales.create`, ver productos | Todas las sucursales | Sus sucursales | Sus sucursales |
 | `cash.open_close`, `cash.movements` | ✓ | Sus sucursales | — (como hoy) |
 | `sales.void` | ✓ | Sus sucursales | — |
+| `sales.void_own` (sus propias ventas, día de caja abierto) | ✓ | — | Si el dueño lo permite |
 | `catalog.edit` (productos, precios, categorías) | ✓ | — | — |
 | `stock.adjust` (stock, lotes, lugares) | ✓ | Sus sucursales | — |
 | `transfers.send` | ✓ | Desde sus sucursales | — |
@@ -199,6 +200,13 @@ store_features
 | `branches.manage`, plan, catálogo público, políticas | ✓ | — | — |
 
 - Con **1 sucursal** solo existen Dueño y Cajero, exactamente como hoy.
+- **Permisos extra del cajero** (`stores.cashier_permissions`, migración 059): una lista
+  que el dueño enciende en Configuración → Personas, todo apagado por defecto. Hoy solo
+  `sales.void_own`: el cajero anula **sus** ventas, **mientras la caja del día de esa venta
+  siga abierta**, siempre con motivo y con internet. La API pone los límites (no solo la
+  pantalla) y dice `can_void` por venta; el cierre y Reportes muestran "Anuladas por
+  persona" (cuántas y por cuánto). Con Multi-sucursal la lista pasa a ser por membresía
+  o por rol sin cambiar la pregunta en el código (`can_with_grants`).
 - El Dueño ve siempre todas las sucursales. Encargados y cajeros tienen una o varias
   (`membership_branches`). **Al menos un dueño activo por negocio** (regla actual, ahora
   sobre `memberships`).

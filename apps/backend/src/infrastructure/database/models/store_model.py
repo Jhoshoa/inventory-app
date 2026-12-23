@@ -43,6 +43,8 @@ class StoreModel(Base):
     allow_manual_discount = Column(Boolean, nullable=False, default=False)
     max_manual_discount_amount = Column(Numeric(12, 2), nullable=False, default=0)
     allow_cashier_discount_override = Column(Boolean, nullable=False, default=False)
+    # Permisos extra que el dueño le da al Cajero (store_permissions.CASHIER_GRANTABLE).
+    cashier_permissions = Column(JSON, nullable=False, default=list, server_default="[]")
     default_alert_days = Column(Integer, nullable=False, default=5, server_default="5")
     storefront_enabled = Column(Boolean, nullable=False, default=False)
     storefront_slug = Column(String(60), unique=True, nullable=True)

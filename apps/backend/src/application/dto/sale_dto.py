@@ -82,6 +82,9 @@ class SaleResponseDTO(BaseModel):
     # Venta sin conexión hecha por otra persona y enviada desde su sesión (Fase 1c).
     synced_by_user_id: UUID | None = None
     synced_by_name: str | None = None
+    # Si quien la mira puede anularla ahora (Dueño: completada; Cajero con permiso: suya
+    # y del día de caja abierto). Solo en las lecturas de /sales; vacío en lo demás.
+    can_void: bool | None = None
     customer_name: str | None = None
     # "web-pos" = venta en linea; otro valor = venta hecha sin conexion y enviada luego.
     device_id: str | None = None

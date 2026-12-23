@@ -75,6 +75,15 @@ class StoreDayEventResponseDTO(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class VoidsByPersonDTO(BaseModel):
+    """Cuántas ventas anuló cada persona en la jornada y por cuánto (control del dueño)."""
+
+    user_id: UUID | None = None
+    name: str | None = None
+    count: int
+    total: Decimal
+
+
 class StoreDayClosingPreviewDTO(BaseModel):
     business_day_id: UUID
     business_date: date
@@ -92,6 +101,7 @@ class StoreDayClosingPreviewDTO(BaseModel):
     cash_movements_out_total: Decimal = Decimal("0")
     cash_movements_count: int = 0
     expected_cash_amount: Decimal
+    voids_by_person: list[VoidsByPersonDTO] = []
 
 
 class StoreDayCloseReportDTO(StoreDayClosingPreviewDTO):
