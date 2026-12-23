@@ -9,6 +9,10 @@ class IPlanRepository(ABC):
         """Precio vigente de cada plan: la última fila de cada código ya en vigencia."""
 
     @abstractmethod
+    async def codes(self) -> set[str]:
+        """Todos los códigos usados alguna vez (también retirados): un código no se reusa."""
+
+    @abstractmethod
     async def history(self, code: str, limit: int = 20) -> list[Plan]: ...
 
     @abstractmethod

@@ -1,7 +1,9 @@
 import Link from "next/link";
 import { DataFetchError } from "@/components/ui/DataFetchError";
 import { getPlatformMe, listFeatures, listPlans } from "@/features/platform/api";
+import { CreatePlanButton } from "@/features/platform/components/CreatePlanDialog";
 import { EditPlanButton } from "@/features/platform/components/EditPlanDialog";
+import { RetirePlanButton } from "@/features/platform/components/ReasonActions";
 import { Card, PageTitle } from "@/features/platform/components/parts";
 import { FEATURE_NAMES, longDate, money } from "@/features/platform/format";
 
@@ -18,10 +20,11 @@ export default async function PlansPage() {
       <PageTitle
         title="Planes y precios"
         description="Cambiar un precio no toca lo ya cobrado: aplica desde el próximo pago. Las tiendas con precio especial lo conservan."
+        actions={canEdit ? <CreatePlanButton plans={plans.data.items} catalog={catalog} /> : null}
       />
       <div className="grid gap-4 lg:grid-cols-2">
         {plans.data.items.map((plan) => (
-          <Card key={plan.code}>
+          <Card key={plan.code} className={plan.retired_at ? "opacity-70" : ""}>
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <h2 className="flex flex-wrap items-center gap-2 text-lg font-extrabold text-text-strong">
@@ -31,12 +34,17 @@ export default async function PlansPage() {
                       plan.is_public ? "bg-status-successBg text-status-success" : "bg-app-surface-muted text-text-muted"
                     }`}
                   >
-                    {plan.is_public ? "A la venta" : "No a la venta"}
+                    {plan.retired_at ? "Retirado" : plan.is_public ? "A la venta" : "No a la venta"}
                   </span>
                 </h2>
                 {plan.description ? <p className="mt-0.5 text-sm text-text-muted">{plan.description}</p> : null}
               </div>
-              {canEdit ? <EditPlanButton plan={plan} catalog={catalog} /> : null}
+              {canEdit && !plan.retired_at ? (
+                <div className="flex shrink-0 gap-2">
+                  <RetirePlanButton plan={plan} />
+                  <EditPlanButton plan={plan} catalog={catalog} />
+                </div>
+              ) : null}
             </div>
             <p className="mt-3 text-3xl font-extrabold tracking-tight text-text-strong">
               {money(plan.monthly_price)}
@@ -74,7 +82,9 @@ export default async function PlansPage() {
                 </ul>
               </details>
             ) : null}
-            <p className="mt-2 text-xs text-text-muted">Vigente desde {longDate(plan.effective_from)}</p>
+            <p className="mt-2 text-xs text-text-muted">
+              {plan.retired_at ? `Retirado el ${longDate(plan.retired_at)}` : `Vigente desde ${longDate(plan.effective_from)}`}
+            </p>
           </Card>
         ))}
       </div>

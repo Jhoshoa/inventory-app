@@ -65,7 +65,10 @@ from src.application.use_cases.platform.features import (
     feature_snapshot,
 )
 from src.application.use_cases.platform.plans import (
+    CreatePlanInput,
+    CreatePlanUseCase,
     ListPlansUseCase,
+    RetirePlanUseCase,
     SetStorePlanInput,
     SetStorePlanUseCase,
     UpdatePlanInput,
@@ -405,6 +408,7 @@ class PlanResponse(BaseModel):
     features: list[str] = []
     effective_from: datetime
     created_by_email: str | None = None
+    retired_at: datetime | None = None
 
 
 class PlanItemResponse(PlanResponse):
@@ -430,7 +434,70 @@ def _plan(plan) -> PlanResponse:
         features=list(plan.features),
         effective_from=plan.effective_from,
         created_by_email=plan.created_by_email,
+        retired_at=plan.retired_at,
     )
+
+
+class CreatePlanRequest(BaseModel):
+    name: str = Field(min_length=2, max_length=60)
+    monthly_price: Decimal | None = Field(default=None, gt=0, le=100000)
+    extra_branch_price: Decimal | None = Field(default=None, ge=0, le=100000)
+    description: str | None = Field(default=None, max_length=300)
+    features: list[str] | None = None
+    is_public: bool = False
+    copy_from: str | None = Field(default=None, max_length=40)
+    reason: str = Field(min_length=3, max_length=500)
+
+
+class RetirePlanRequest(BaseModel):
+    reason: str = Field(min_length=3, max_length=500)
+
+
+@router.post("/plans", response_model=PlanResponse, status_code=201)
+async def create_plan(
+    dto: CreatePlanRequest,
+    actor: PlatformActor = Depends(require_platform_permission(P.PLANS_MANAGE)),
+    plan_repo: PlanRepository = Depends(get_plan_repo),
+    platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
+):
+    """Plan nuevo (Planes v2 §3.3). Empieza sin tiendas: se asigna desde la ficha de cada una."""
+    plan = await CreatePlanUseCase(plan_repo).execute(
+        CreatePlanInput(
+            name=dto.name,
+            actor_email=actor.email,
+            reason=dto.reason,
+            monthly_price=dto.monthly_price,
+            extra_branch_price=dto.extra_branch_price,
+            description=dto.description,
+            features=dto.features,
+            is_public=dto.is_public,
+            copy_from=dto.copy_from,
+        )
+    )
+    body = _plan(plan)
+    after = body.model_dump(mode="json", exclude={"effective_from", "created_by_email", "retired_at"})
+    if dto.copy_from:
+        after["copy_from"] = dto.copy_from
+    await PlatformAuditor(platform_log).record(actor, PlatformAction.PLAN_CREATED, after=after, reason=dto.reason)
+    return body
+
+
+@router.post("/plans/{code}/retire", response_model=PlanResponse)
+async def retire_plan(
+    code: str,
+    dto: RetirePlanRequest,
+    actor: PlatformActor = Depends(require_platform_permission(P.PLANS_MANAGE)),
+    plan_repo: PlanRepository = Depends(get_plan_repo),
+    queries: PlatformQueries = Depends(get_platform_queries),
+    platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
+):
+    """Retirar (Planes v2 §3.3): solo sin tiendas; deja de poder elegirse y su historia queda."""
+    plan = await RetirePlanUseCase(plan_repo, queries.store_rows).execute(code, actor.email)
+    await PlatformAuditor(platform_log).record(
+        actor, PlatformAction.PLAN_RETIRED, before={"code": code, "name": plan.name},
+        after={"code": code, "retired": True}, reason=dto.reason,
+    )
+    return _plan(plan)
 
 
 @router.get("/plans", response_model=PlanListResponse)

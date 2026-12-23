@@ -208,6 +208,8 @@ export interface Plan {
   features: string[];
   effective_from: string;
   created_by_email: string | null;
+  /** Retirado (Planes v2 §3.3): no se puede elegir para una tienda. */
+  retired_at?: string | null;
 }
 
 export interface PlanItem extends Plan {

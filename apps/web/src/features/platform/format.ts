@@ -138,6 +138,8 @@ const ACTION: Record<string, string> = {
   "store.feature_changed": "Función de tienda",
   "store.access_link_sent": "Enlace de acceso enviado",
   "store.due_date_changed": "Vencimiento corregido",
+  "plan.created": "Plan creado",
+  "plan.retired": "Plan retirado",
   "team.member_added": "Persona sumada al equipo",
   "team.role_changed": "Rol del equipo cambiado",
   "team.member_removed": "Persona quitada del equipo",
