@@ -1,7 +1,9 @@
 #!/bin/sh
 set -e
 
-alembic upgrade head
+# Migra hasta la última versión; si la base es más nueva que este código (vuelta atrás
+# de imagen), avisa y arranca igual en vez de reiniciarse sin parar.
+python -m scripts.migrate_on_start
 
 exec gunicorn src.main:app \
     --worker-class uvicorn.workers.UvicornWorker \
