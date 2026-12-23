@@ -50,7 +50,7 @@ class StoreUpdateDTO(BaseModel):
             return v
         if not _SLUG_RE.match(v):
             raise ValueError(
-                "El slug solo puede tener minusculas, numeros y guiones, sin empezar ni terminar en guion"
+                "El slug solo puede tener minúsculas, números y guiones, sin empezar ni terminar en guion"
             )
         return v
 
@@ -62,7 +62,7 @@ class StoreUpdateDTO(BaseModel):
         if v is None or v == "":
             return v
         if not _HEX_COLOR_RE.match(v):
-            raise ValueError("El color debe ser un hex valido, ej. #2563EB")
+            raise ValueError("El color debe ser un hex válido, ej. #2563EB")
         return v
 
 

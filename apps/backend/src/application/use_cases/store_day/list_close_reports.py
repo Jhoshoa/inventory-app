@@ -43,7 +43,7 @@ class ListCloseReportsUseCase:
             from_date = input.from_date or input.to_date
             to_date = input.to_date or input.from_date
             if from_date is None or to_date is None:
-                raise ValueError("Rango de fechas invalido")
+                raise ValueError("Rango de fechas inválido")
             date_range = self._date_ranges.custom(
                 from_date,
                 to_date,

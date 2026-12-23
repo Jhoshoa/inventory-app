@@ -53,25 +53,25 @@ class VoidPaymentUseCase:
         if payment is None:
             raise NotFoundError("Pago no encontrado")
         if payment.is_voided:
-            raise ConflictError("Ese pago ya esta anulado")
+            raise ConflictError("Ese pago ya está anulado")
         latest = await self._payment_repo.latest_confirmed(payment.store_id)
         if latest is None or latest.id != payment.id:
-            raise ConflictError("Solo se puede anular el ultimo pago de la tienda")
+            raise ConflictError("Solo se puede anular el último pago de la tienda")
         if payment.previous_state is None:
-            raise ConflictError("Este pago es anterior a la anulacion y no guarda como estaba la tienda")
+            raise ConflictError("Este pago es anterior a la anulación y no guarda cómo estaba la tienda")
         store = await self._store_repo.get_by_id(payment.store_id)
         if store is None:
             raise NotFoundError("Tienda no encontrada")
         if store.billing_exempt:
-            raise ConflictError("La tienda esta exenta de cobro: no hay pago que anular")
+            raise ConflictError("La tienda está exenta de cobro: no hay pago que anular")
         if store.access_status == "blocked":
-            raise ConflictError("La tienda esta bloqueada: desbloqueala antes de anular el pago")
+            raise ConflictError("La tienda está bloqueada: desbloquéala antes de anular el pago")
 
         now = datetime.now(UTC)
         if not await self._payment_repo.mark_voided(
             payment.id, by=data.admin_id, by_email=data.admin_email, reason=data.reason, at=now
         ):
-            raise ConflictError("Ese pago ya esta anulado")
+            raise ConflictError("Ese pago ya está anulado")
 
         state = parse_billing_state(payment.previous_state)
         await self._store_repo.restore_billing_state(store.id, state)

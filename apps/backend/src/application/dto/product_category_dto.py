@@ -12,9 +12,9 @@ class CreateProductCategoryDTO(BaseModel):
     def validate_name(cls, value: str) -> str:
         normalized = value.strip()
         if not normalized:
-            raise ValueError("El nombre de la categoria es requerido")
+            raise ValueError("El nombre de la categoría es requerido")
         if len(normalized) > 80:
-            raise ValueError("El nombre debe tener maximo 80 caracteres")
+            raise ValueError("El nombre debe tener máximo 80 caracteres")
         return normalized
 
     @field_validator("sku_prefix")
@@ -22,7 +22,7 @@ class CreateProductCategoryDTO(BaseModel):
     def validate_sku_prefix(cls, value: str) -> str:
         normalized = value.strip().upper()
         if not normalized.isalnum():
-            raise ValueError("El prefijo SKU solo puede tener letras y numeros")
+            raise ValueError("El prefijo SKU solo puede tener letras y números")
         return normalized
 
 
@@ -37,9 +37,9 @@ class UpdateProductCategoryDTO(BaseModel):
             return None
         normalized = value.strip()
         if not normalized:
-            raise ValueError("El nombre de la categoria es requerido")
+            raise ValueError("El nombre de la categoría es requerido")
         if len(normalized) > 80:
-            raise ValueError("El nombre debe tener maximo 80 caracteres")
+            raise ValueError("El nombre debe tener máximo 80 caracteres")
         return normalized
 
     @field_validator("sku_prefix")
@@ -49,7 +49,7 @@ class UpdateProductCategoryDTO(BaseModel):
             return None
         normalized = value.strip().upper()
         if not normalized.isalnum():
-            raise ValueError("El prefijo SKU solo puede tener letras y numeros")
+            raise ValueError("El prefijo SKU solo puede tener letras y números")
         return normalized
 
 

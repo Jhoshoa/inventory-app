@@ -223,7 +223,7 @@ async def test_current_close_report_rejects_open_day_after_reopen(client):
 
     blocked_report = await client.get("/api/v1/store-day/current/close-report")
     assert blocked_report.status_code == 409
-    assert blocked_report.json()["detail"] == "La jornada aun esta abierta"
+    assert blocked_report.json()["detail"] == "La jornada aún está abierta"
 
 
 async def test_owner_can_reopen_closed_store_day_and_keep_same_business_day(client):
@@ -344,7 +344,7 @@ async def test_close_report_rejects_closed_day_without_snapshot(client, db_sessi
     response = await client.get(f"/api/v1/store-day/reports/{business_day_id}")
 
     assert response.status_code == 409
-    assert response.json()["detail"] == "El cierre aun no tiene snapshot disponible"
+    assert response.json()["detail"] == "El cierre aún no tiene snapshot disponible"
 
 
 async def test_close_reports_do_not_leak_other_store_data(client, db_session):
@@ -455,7 +455,7 @@ async def test_create_sale_requires_open_store_day(client):
     )
 
     assert sale_response.status_code == 409
-    assert sale_response.json()["detail"] == "La tienda esta cerrada. Un owner debe abrir la jornada para vender."
+    assert sale_response.json()["detail"] == "La tienda está cerrada. Un owner debe abrir la jornada para vender."
 
 
 async def test_create_sale_assigns_business_day_fields(client):

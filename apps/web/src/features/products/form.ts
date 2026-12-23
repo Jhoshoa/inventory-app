@@ -56,7 +56,7 @@ export function productApiFieldErrors(
   if (status === 403 && (text.includes("descuento") || text.includes("rebaja"))) {
     return { discount_value: withAccents(message) };
   }
-  if (status === 404 && text.includes("categoria")) {
+  if (status === 404 && (text.includes("categoria") || text.includes("categoría"))) {
     return { category_id: "Esa categoría ya no está disponible. Elige otra." };
   }
   return {};

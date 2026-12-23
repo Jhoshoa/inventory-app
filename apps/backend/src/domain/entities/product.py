@@ -66,14 +66,14 @@ class Product:
         if self.stock < 0:
             raise ValueError("El stock no puede ser negativo")
         if self.min_stock < 0:
-            raise ValueError("El stock minimo no puede ser negativo")
+            raise ValueError("El stock mínimo no puede ser negativo")
         self._validate_discount()
 
     def _validate_discount(self) -> None:
         if self.discount_type is None:
             return
         if self.discount_type not in PRODUCT_DISCOUNT_TYPES:
-            raise ValueError("Tipo de descuento de producto invalido")
+            raise ValueError("Tipo de descuento de producto inválido")
         if self.discount_value < 0:
             raise ValueError("El descuento del producto no puede ser negativo")
         if self.discount_type == "percentage" and self.discount_value > 100:

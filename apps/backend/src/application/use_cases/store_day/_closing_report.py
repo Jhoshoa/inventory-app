@@ -39,7 +39,7 @@ def closing_preview_from_summary(
 
 def close_report_from_business_day(business_day: StoreBusinessDay) -> StoreDayCloseReportDTO:
     if business_day.closed_at is None or business_day.closed_by_user_id is None or business_day.closing_snapshot_at is None:
-        raise ValueError("El cierre aun no tiene snapshot disponible")
+        raise ValueError("El cierre aún no tiene snapshot disponible")
     return StoreDayCloseReportDTO(
         business_day_id=business_day.id,
         business_date=business_day.business_date,

@@ -26,15 +26,15 @@ class UpdateProductCategoryUseCase:
     async def execute(self, input: UpdateProductCategoryInput) -> ProductCategoryResponseDTO:
         category = await self._repo.get_by_id(input.store_id, input.category_id)
         if category is None:
-            raise NotFoundError("Categoria no encontrada")
+            raise NotFoundError("Categoría no encontrada")
 
         next_name = input.name.strip() if input.name is not None else category.name
         next_prefix = input.sku_prefix.strip().upper() if input.sku_prefix is not None else category.sku_prefix
 
         if await self._repo.name_exists(input.store_id, next_name, exclude_category_id=category.id):
-            raise ConflictError("Ya existe una categoria con ese nombre")
+            raise ConflictError("Ya existe una categoría con ese nombre")
         if await self._repo.sku_prefix_exists(input.store_id, next_prefix, exclude_category_id=category.id):
-            raise ConflictError("Ya existe una categoria con ese prefijo SKU")
+            raise ConflictError("Ya existe una categoría con ese prefijo SKU")
 
         category.update(name=input.name, sku_prefix=input.sku_prefix)
         return _to_response(await self._repo.save(category))

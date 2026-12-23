@@ -39,9 +39,9 @@ class ResendUserInvitationUseCase:
     async def execute(self, input: ResendUserInvitationInput) -> ResendUserInvitationResult:
         invitation = await self._repo.get_by_store(input.store_id, input.invitation_id)
         if invitation is None:
-            raise NotFoundError("Invitacion no encontrada")
+            raise NotFoundError("Invitación no encontrada")
         if invitation.status != "pending":
-            raise ConflictError("Solo se puede reenviar una invitacion pendiente")
+            raise ConflictError("Solo se puede reenviar una invitación pendiente")
 
         raw_token = secrets.token_urlsafe(32)
         now = datetime.now(UTC)

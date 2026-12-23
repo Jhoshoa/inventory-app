@@ -244,7 +244,7 @@ class PreviewPaymentUseCase:
         if store is None:
             raise NotFoundError("Tienda no encontrada")
         if store.billing_exempt:
-            raise ConflictError("La tienda esta exenta de cobro")
+            raise ConflictError("La tienda está exenta de cobro")
         paid_at = paid_at or datetime.now(UTC)
         rows = await self._queries.store_rows(store_id)
         start = billing_period_start(store, paid_at)
@@ -371,7 +371,7 @@ class SetStoreBlockedUseCase:
             raise NotFoundError("Tienda no encontrada")
         is_blocked = store.access_status == "blocked"
         if blocked == is_blocked:
-            raise ConflictError("La tienda ya esta bloqueada" if blocked else "La tienda no esta bloqueada")
+            raise ConflictError("La tienda ya está bloqueada" if blocked else "La tienda no está bloqueada")
         if blocked and (confirm_name or "").strip().lower() != store.name.strip().lower():
             raise ApplicationError("Escribe el nombre exacto de la tienda para confirmar el bloqueo")
         await self._stores.update_access_status(store.id, "blocked" if blocked else "active")

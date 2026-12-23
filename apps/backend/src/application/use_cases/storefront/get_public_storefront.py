@@ -24,5 +24,5 @@ class GetPublicStorefrontUseCase:
         store = await self._store_repo.get_by_storefront_slug(slug)
         # Una tienda suspendida o archivada (sin pago) tampoco publica su catalogo.
         if store is None or not store.storefront_enabled or store.is_access_restricted:
-            raise NotFoundError("Catalogo no encontrado")
+            raise NotFoundError("Catálogo no encontrado")
         return GetPublicStorefrontResult(store=store)

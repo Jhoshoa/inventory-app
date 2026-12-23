@@ -23,12 +23,12 @@ def test_normalize_phone_returns_international_digits(raw, expected):
 @pytest.mark.parametrize(
     ("raw", "message"),
     [
-        ("7001234a", "solo puede tener numeros"),
-        ("70o12345", "solo puede tener numeros"),
-        ("", "solo puede tener numeros"),
-        ("+591 7001234", "8 digitos"),
-        ("591700123456", "8 digitos"),
-        ("59190012345", "8 digitos"),  # no empieza con 2-7
+        ("7001234a", "solo puede tener números"),
+        ("70o12345", "solo puede tener números"),
+        ("", "solo puede tener números"),
+        ("+591 7001234", "8 dígitos"),
+        ("591700123456", "8 dígitos"),
+        ("59190012345", "8 dígitos"),  # no empieza con 2-7
         ("1234567", "entre 10 y 15"),
         ("+12345678901234567", "entre 10 y 15"),
     ],

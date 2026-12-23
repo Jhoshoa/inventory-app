@@ -229,7 +229,7 @@ async def accept_user_invitation(
     if not session:
         raise HTTPException(
             status_code=502,
-            detail="Tu cuenta fue creada pero no se pudo iniciar sesion automaticamente. Intenta iniciar sesion.",
+            detail="Tu cuenta fue creada pero no se pudo iniciar sesión automáticamente. Intenta iniciar sesión.",
         )
     return AuthResponseDTO(
         access_token=session.access_token,

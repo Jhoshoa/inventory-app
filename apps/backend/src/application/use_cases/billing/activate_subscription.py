@@ -118,15 +118,15 @@ class ActivateSubscriptionUseCase:
                 )
             return ActivateSubscriptionResult(already_applied=True, next_billing_date=store.next_billing_date)
         if data.method is not None and data.method not in PAYMENT_METHODS:
-            raise ApplicationError("Metodo de pago no valido")
+            raise ApplicationError("Método de pago no válido")
 
         if store.billing_exempt:
-            raise ConflictError("La tienda esta exenta de cobro: quitale la exencion antes de registrar un pago")
+            raise ConflictError("La tienda está exenta de cobro: quítale la exención antes de registrar un pago")
 
         paid_at = data.paid_at or datetime.now(UTC)
         access = store.access(paid_at)
         if access.level is AccessLevel.BLOCKED:
-            raise ConflictError("La tienda esta bloqueada: desbloqueala antes de registrar el pago")
+            raise ConflictError("La tienda está bloqueada: desbloquéala antes de registrar el pago")
 
         payment = BillingPayment.create(
             store_id=store.id,

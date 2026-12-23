@@ -25,19 +25,19 @@ class AcceptUserInvitationUseCase:
     async def execute(self, input: AcceptUserInvitationInput) -> User:
         invitation = await self._invitation_repo.get_by_token_hash(hash_token(input.token))
         if invitation is None:
-            raise NotFoundError("Invitacion no valida")
+            raise NotFoundError("Invitación no válida")
 
         now = datetime.now(UTC)
         if invitation.status == "accepted":
-            raise ConflictError("Esta invitacion ya fue utilizada")
+            raise ConflictError("Esta invitación ya fue utilizada")
         if invitation.status == "revoked":
-            raise ConflictError("Esta invitacion fue revocada")
+            raise ConflictError("Esta invitación fue revocada")
         # Sin zona (SQLite en pruebas) se toma como UTC, igual que se guarda.
         expires_at = invitation.expires_at if invitation.expires_at.tzinfo else invitation.expires_at.replace(tzinfo=UTC)
         if invitation.status != "pending" or expires_at <= now:
             invitation.status = "expired"
             await self._invitation_repo.save(invitation)
-            raise ConflictError("Esta invitacion ha expirado")
+            raise ConflictError("Esta invitación ha expirado")
 
         existing_user = await self._user_repo.get_by_email(invitation.email)
         if existing_user is not None:

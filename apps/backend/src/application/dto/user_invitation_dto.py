@@ -26,7 +26,7 @@ class CreateUserInvitationDTO(BaseModel):
     @classmethod
     def validate_email(cls, v: str) -> str:
         if not _EMAIL_RE.match(v):
-            raise ValueError("Email invalido")
+            raise ValueError("Email inválido")
         return v.lower()
 
 
@@ -78,7 +78,7 @@ class AcceptUserInvitationDTO(BaseModel):
     def validate_password(cls, v: str) -> str:
         if not _PASSWORD_RE.match(v):
             raise ValueError(
-                "Password debe tener al menos 8 caracteres, una mayuscula, "
-                "una minuscula, un numero y un caracter especial"
+                "Password debe tener al menos 8 caracteres, una mayúscula, "
+                "una minúscula, un número y un carácter especial"
             )
         return v

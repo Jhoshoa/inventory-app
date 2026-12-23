@@ -64,7 +64,7 @@ class CreateSaleUseCase:
     async def execute(self, input: CreateSaleInput) -> Sale:
         business_day = await self._business_day_repo.get_open_by_store(input.store_id)
         if business_day is None:
-            raise ConflictError("La tienda esta cerrada. Un owner debe abrir la jornada para vender.")
+            raise ConflictError("La tienda está cerrada. Un owner debe abrir la jornada para vender.")
 
         product_ids = [item.product_id for item in input.items]
         if len(set(product_ids)) != len(product_ids):

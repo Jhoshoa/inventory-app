@@ -128,13 +128,13 @@ class ImportProductsCsvUseCase:
         await self._job_repo.save(job)
 
         if len(content.encode("utf-8")) > MAX_FILE_SIZE:
-            job.complete(0, 0, [RowError(row=0, field="file", message="El archivo excede el tamaño maximo de 5MB")])
+            job.complete(0, 0, [RowError(row=0, field="file", message="El archivo excede el tamaño máximo de 5MB")])
             await self._job_repo.save(job)
             return job
 
         raw_rows = self._parse_csv(content)
         if len(raw_rows) > MAX_ROWS:
-            job.complete(0, 0, [RowError(row=0, field="file", message=f"El archivo supera el maximo de {MAX_ROWS} filas")])
+            job.complete(0, 0, [RowError(row=0, field="file", message=f"El archivo supera el máximo de {MAX_ROWS} filas")])
             await self._job_repo.save(job)
             return job
 
@@ -181,7 +181,7 @@ class ImportProductsCsvUseCase:
                     if row.category_id and not row.sku:
                         sku = await self._category_repo.reserve_next_sku(store_id, row.category_id)
                         if sku is None:
-                            raise ConflictError(f"No se pudo generar SKU para la categoria en fila {row.row_number}")
+                            raise ConflictError(f"No se pudo generar SKU para la categoría en fila {row.row_number}")
                         row.sku = sku
 
                     if not row.qr_code:
@@ -216,7 +216,7 @@ class ImportProductsCsvUseCase:
                     RowError(
                         row=current_row,
                         field="file",
-                        message="El nombre, SKU o codigo de esta fila ya esta en uso. Revisa y vuelve a importar.",
+                        message="El nombre, SKU o código de esta fila ya está en uso. Revisa y vuelve a importar.",
                     )
                 ],
             )
@@ -267,7 +267,7 @@ class ImportProductsCsvUseCase:
             if not row.name:
                 errors.append(RowError(row=row.row_number, field="name", message="El nombre del producto es requerido"))
             elif len(row.name) > 100:
-                errors.append(RowError(row=row.row_number, field="name", message="El nombre debe tener maximo 100 caracteres"))
+                errors.append(RowError(row=row.row_number, field="name", message="El nombre debe tener máximo 100 caracteres"))
 
             if row.price is None:
                 errors.append(RowError(row=row.row_number, field="price", message="El precio es requerido"))
@@ -277,7 +277,7 @@ class ImportProductsCsvUseCase:
                     if price <= 0:
                         errors.append(RowError(row=row.row_number, field="price", message="El precio debe ser mayor a 0"))
                 except InvalidOperation:
-                    errors.append(RowError(row=row.row_number, field="price", message="El precio debe ser un numero valido"))
+                    errors.append(RowError(row=row.row_number, field="price", message="El precio debe ser un número válido"))
 
             if row.stock is None:
                 errors.append(RowError(row=row.row_number, field="stock", message="El stock es requerido"))
@@ -287,23 +287,23 @@ class ImportProductsCsvUseCase:
                     if stock < 0:
                         errors.append(RowError(row=row.row_number, field="stock", message="El stock no puede ser negativo"))
                 except (ValueError, TypeError):
-                    errors.append(RowError(row=row.row_number, field="stock", message="El stock debe ser un numero entero valido"))
+                    errors.append(RowError(row=row.row_number, field="stock", message="El stock debe ser un número entero válido"))
 
             if row.category is not None and len(row.category) > 50:
-                errors.append(RowError(row=row.row_number, field="category", message="La categoria debe tener maximo 50 caracteres"))
+                errors.append(RowError(row=row.row_number, field="category", message="La categoría debe tener máximo 50 caracteres"))
 
             if row.category_id is not None:
                 try:
                     UUID(row.category_id)
                 except (ValueError, TypeError):
-                    errors.append(RowError(row=row.row_number, field="category_id", message="category_id debe ser un UUID valido"))
+                    errors.append(RowError(row=row.row_number, field="category_id", message="category_id debe ser un UUID válido"))
 
             sku_error = product_code_error(row.sku)
             if sku_error:
                 errors.append(RowError(row=row.row_number, field="sku", message=f"SKU: {sku_error}"))
 
             if row.unit is not None and len(row.unit) > 20:
-                errors.append(RowError(row=row.row_number, field="unit", message="La unidad debe tener maximo 20 caracteres"))
+                errors.append(RowError(row=row.row_number, field="unit", message="La unidad debe tener máximo 20 caracteres"))
 
             if row.min_stock is not None:
                 try:
@@ -311,7 +311,7 @@ class ImportProductsCsvUseCase:
                     if ms < 0:
                         errors.append(RowError(row=row.row_number, field="min_stock", message="min_stock no puede ser negativo"))
                 except (ValueError, TypeError):
-                    errors.append(RowError(row=row.row_number, field="min_stock", message="min_stock debe ser un numero entero valido"))
+                    errors.append(RowError(row=row.row_number, field="min_stock", message="min_stock debe ser un número entero válido"))
 
             if row.cost_price is not None:
                 try:
@@ -319,14 +319,14 @@ class ImportProductsCsvUseCase:
                     if cp < 0:
                         errors.append(RowError(row=row.row_number, field="cost_price", message="cost_price no puede ser negativo"))
                 except InvalidOperation:
-                    errors.append(RowError(row=row.row_number, field="cost_price", message="cost_price debe ser un numero valido"))
+                    errors.append(RowError(row=row.row_number, field="cost_price", message="cost_price debe ser un número válido"))
 
             qr_error = product_code_error(row.qr_code)
             if qr_error:
-                errors.append(RowError(row=row.row_number, field="qr_code", message=f"Codigo para escanear: {qr_error}"))
+                errors.append(RowError(row=row.row_number, field="qr_code", message=f"Código para escanear: {qr_error}"))
 
             if row.photo_url is not None and len(row.photo_url) > 500:
-                errors.append(RowError(row=row.row_number, field="photo_url", message="photo_url debe tener maximo 500 caracteres"))
+                errors.append(RowError(row=row.row_number, field="photo_url", message="photo_url debe tener máximo 500 caracteres"))
 
             errors.extend(self._validate_expiry(row))
 
@@ -340,11 +340,11 @@ class ImportProductsCsvUseCase:
                     RowError(
                         row=row.row_number,
                         field="vence",
-                        message="vence debe ser una fecha valida (AAAA-MM-DD o DD/MM/AAAA)",
+                        message="vence debe ser una fecha válida (AAAA-MM-DD o DD/MM/AAAA)",
                     )
                 )
             elif self._batch_repo is None:
-                errors.append(RowError(row=row.row_number, field="vence", message="vence no esta disponible"))
+                errors.append(RowError(row=row.row_number, field="vence", message="vence no está disponible"))
             elif not (row.stock or "").isdigit() or int(row.stock or 0) <= 0:
                 errors.append(
                     RowError(row=row.row_number, field="vence", message="vence necesita un stock mayor a 0")
@@ -359,7 +359,7 @@ class ImportProductsCsvUseCase:
                     RowError(
                         row=row.row_number,
                         field="aviso_dias",
-                        message=f"aviso_dias debe ser un numero entero entre 0 y {MAX_ALERT_DAYS}",
+                        message=f"aviso_dias debe ser un número entero entre 0 y {MAX_ALERT_DAYS}",
                     )
                 )
         return errors
@@ -422,14 +422,14 @@ class ImportProductsCsvUseCase:
             if row.category_id:
                 cat_name = cat_by_id.get(row.category_id)
                 if cat_name is None:
-                    errors.append(RowError(row=row.row_number, field="category_id", message=f"Categoria {row.category_id} no encontrada"))
+                    errors.append(RowError(row=row.row_number, field="category_id", message=f"Categoría {row.category_id} no encontrada"))
                 else:
                     resolved_name = cat_name
 
             if row.category:
                 cat_id = cat_by_name.get(row.category.lower().strip())
                 if cat_id is None:
-                    errors.append(RowError(row=row.row_number, field="category", message=f"Categoria '{row.category}' no encontrada"))
+                    errors.append(RowError(row=row.row_number, field="category", message=f"Categoría '{row.category}' no encontrada"))
                 else:
                     resolved_name = cat_by_id[cat_id]
 
@@ -502,10 +502,10 @@ class ImportProductsCsvUseCase:
 
         for row in rows:
             if row.sku and row.sku in existing_skus:
-                errors.append(RowError(row=row.row_number, field="sku", message=f"El SKU {row.sku} ya esta en uso por otro producto"))
+                errors.append(RowError(row=row.row_number, field="sku", message=f"El SKU {row.sku} ya está en uso por otro producto"))
 
             if row.qr_code and row.qr_code in existing_qrs:
-                errors.append(RowError(row=row.row_number, field="qr_code", message=f"El codigo escaneable {row.qr_code} ya esta en uso por otro producto"))
+                errors.append(RowError(row=row.row_number, field="qr_code", message=f"El código escaneable {row.qr_code} ya está en uso por otro producto"))
 
             if normalize_product_name(row.name) in existing_names:
                 errors.append(RowError(row=row.row_number, field="name", message=f"Ya existe un producto con el nombre '{row.name}' y unidad '{row.unit}'"))

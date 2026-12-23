@@ -47,7 +47,7 @@ class OpenStoreDayUseCase:
         business_date = local_business_date(store.timezone)
         existing_for_date = await self._business_day_repo.get_by_business_date(input.store_id, business_date)
         if existing_for_date:
-            raise ConflictError("La jornada de hoy ya fue cerrada y no se puede reabrir en esta version")
+            raise ConflictError("La jornada de hoy ya fue cerrada y no se puede reabrir en esta versión")
 
         business_day = StoreBusinessDay.open(
             store_id=input.store_id,

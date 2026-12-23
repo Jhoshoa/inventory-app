@@ -27,9 +27,9 @@ class CreateProductCategoryUseCase:
             sku_prefix=input.sku_prefix,
         )
         if await self._repo.name_exists(input.store_id, category.name):
-            raise ConflictError("Ya existe una categoria con ese nombre")
+            raise ConflictError("Ya existe una categoría con ese nombre")
         if await self._repo.sku_prefix_exists(input.store_id, category.sku_prefix):
-            raise ConflictError("Ya existe una categoria con ese prefijo SKU")
+            raise ConflictError("Ya existe una categoría con ese prefijo SKU")
         return _to_response(await self._repo.save(category))
 
 

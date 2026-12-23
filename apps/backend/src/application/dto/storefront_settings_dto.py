@@ -65,7 +65,7 @@ class StorefrontDayHoursDTO(BaseModel):
             self.closes_at = None
             return self
         if self.opens_at is None or self.closes_at is None:
-            raise ValueError("Indica la hora de apertura y de cierre de cada dia abierto")
+            raise ValueError("Indica la hora de apertura y de cierre de cada día abierto")
         if self.opens_at == self.closes_at:
             raise ValueError("La hora de apertura y de cierre no pueden ser iguales")
         return self
@@ -166,7 +166,7 @@ class StorefrontSettingsDTO(BaseModel):
             profile_id = parse_qs(query).get("id", [""])[0]
             handle = f"profile.php?id={profile_id}"
         if not _FACEBOOK_RE.match(handle):
-            raise ValueError("Pega el link de tu pagina de Facebook, ej. facebook.com/mitienda")
+            raise ValueError("Pega el link de tu página de Facebook, ej. facebook.com/mitienda")
         return handle
 
     @field_validator("hours")
@@ -175,7 +175,7 @@ class StorefrontSettingsDTO(BaseModel):
         if v is None:
             return None
         if len(v) != DAYS_IN_WEEK:
-            raise ValueError("El horario debe tener los 7 dias de la semana")
+            raise ValueError("El horario debe tener los 7 días de la semana")
         if not any(day.is_open for day in v):
             # Todo cerrado equivale a "sin horario": no se muestra "Cerrado" los 7 dias.
             return None

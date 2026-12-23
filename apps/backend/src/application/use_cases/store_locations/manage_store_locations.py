@@ -28,7 +28,7 @@ class ListStoreLocationsUseCase:
 async def _ensure_unique(repo: IStoreLocationRepository, candidate: StoreLocation) -> list[StoreLocation]:
     existing = await repo.list_by_store(candidate.store_id)
     if any(other.id != candidate.id and other.key() == candidate.key() for other in existing):
-        raise ConflictError(f"Ya existe la ubicacion '{candidate.label}'")
+        raise ConflictError(f"Ya existe la ubicación '{candidate.label}'")
     return existing
 
 
@@ -51,7 +51,7 @@ class UpdateStoreLocationUseCase:
     async def execute(self, location_id: UUID, input: StoreLocationInput) -> StoreLocation:
         current = await self._repo.get_by_id(input.store_id, location_id)
         if current is None:
-            raise NotFoundError("Ubicacion no encontrada")
+            raise NotFoundError("Ubicación no encontrada")
         updated = StoreLocation(
             id=current.id, store_id=current.store_id, zone=input.zone, shelf=input.shelf, level=input.level
         )
@@ -65,5 +65,5 @@ class DeleteStoreLocationUseCase:
 
     async def execute(self, store_id: UUID, location_id: UUID) -> None:
         if await self._repo.get_by_id(store_id, location_id) is None:
-            raise NotFoundError("Ubicacion no encontrada")
+            raise NotFoundError("Ubicación no encontrada")
         await self._repo.delete(store_id, location_id)

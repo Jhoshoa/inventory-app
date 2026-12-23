@@ -134,8 +134,8 @@ class Settings(BaseSettings):
 
         if not self.FRONTEND_URL.startswith("https://"):
             raise ValueError(
-                "FRONTEND_URL (APP_URL) debe usar https:// en production: las cookies de sesion son "
-                "Secure y el navegador no las guarda sobre http, asi que el login no se mantendria"
+                "FRONTEND_URL (APP_URL) debe usar https:// en production: las cookies de sesión son "
+                "Secure y el navegador no las guarda sobre http, así que el login no se mantendría"
             )
 
         if self.AUTH_GOOGLE_ENABLED and not self.supabase_public_url.startswith("https://"):

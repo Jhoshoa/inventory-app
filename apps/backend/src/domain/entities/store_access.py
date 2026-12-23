@@ -112,12 +112,12 @@ _DENIED_MESSAGES = {
     AccessReason.BLOCKED: "Tu cuenta ha sido suspendida. Contacta a soporte.",
     AccessReason.ARCHIVED: "Tu cuenta ha sido suspendida. Contacta a soporte.",
     AccessReason.SUSPENDED: "Tu cuenta ha sido suspendida. Contacta a soporte.",
-    AccessReason.SUBSCRIPTION_EXPIRED: "Tu suscripcion ha expirado. Contacta a soporte para reactivar.",
+    AccessReason.SUBSCRIPTION_EXPIRED: "Tu suscripción ha expirado. Contacta a soporte para reactivar.",
     AccessReason.TRIAL_EXPIRED: (
-        "Tu periodo de prueba ha expirado. Adquiere un plan para continuar usando la aplicacion."
+        "Tu periodo de prueba ha expirado. Adquiere un plan para continuar usando la aplicación."
     ),
     AccessReason.GRACE_EXPIRED: (
-        "Tu suscripcion ha sido suspendida por falta de pago. Contacta a soporte para reactivar."
+        "Tu suscripción ha sido suspendida por falta de pago. Contacta a soporte para reactivar."
     ),
 }
 

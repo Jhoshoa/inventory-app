@@ -38,7 +38,7 @@ class PreviewUserInvitationUseCase:
     async def execute(self, input: PreviewUserInvitationInput) -> PreviewUserInvitationResult:
         invitation = await self._invitation_repo.get_by_token_hash(hash_token(input.token))
         if invitation is None:
-            raise NotFoundError("Invitacion no valida")
+            raise NotFoundError("Invitación no válida")
 
         status = invitation.status
         # Sin zona (SQLite en pruebas) se toma como UTC, igual que se guarda.

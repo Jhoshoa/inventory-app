@@ -107,7 +107,7 @@ class CreateStorefrontOrderUseCase:
         unavailable = [pid for pid in quantities if pid not in by_id or by_id[pid].stock <= 0]
         if unavailable:
             raise ConflictError(
-                "Algunos productos de tu pedido ya no estan disponibles. Quitalos y vuelve a enviarlo.",
+                "Algunos productos de tu pedido ya no están disponibles. Quítalos y vuelve a enviarlo.",
                 extra={"unavailable_product_ids": [str(pid) for pid in unavailable]},
             )
 
@@ -149,5 +149,5 @@ class CreateStorefrontOrderUseCase:
                 raise ApplicationError("Esta tienda no ofrece esa forma de entrega")
             return requested
         if len(offered) == 2:
-            raise ApplicationError("Elige si recoges en tienda o quieres envio a domicilio")
+            raise ApplicationError("Elige si recoges en tienda o quieres envío a domicilio")
         return offered[0] if offered else None

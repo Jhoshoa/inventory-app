@@ -39,7 +39,7 @@ class SetProductLocationsUseCase:
 
         found = await self._location_repo.get_by_ids(input.store_id, [location_id for location_id, _ in items])
         if len(found) != len(items):
-            raise NotFoundError("Ubicacion no encontrada")
+            raise NotFoundError("Ubicación no encontrada")
 
         await self._location_repo.set_for_product(input.store_id, input.product_id, items)
         return (await self._location_repo.for_products(input.store_id, [input.product_id])).get(input.product_id, [])

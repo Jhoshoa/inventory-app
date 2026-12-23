@@ -86,9 +86,9 @@ class SubscriptionAccessError(ApplicationError):
         archived = access_level == "archived"
         self.error = "subscription_archived" if archived else "subscription_read_only"
         detail = (
-            "Tu tienda esta archivada. Renueva tu plan para volver a usarla."
+            "Tu tienda está archivada. Renueva tu plan para volver a usarla."
             if archived
-            else "Tu tienda esta en modo consulta. Renueva tu plan para volver a vender y editar."
+            else "Tu tienda está en modo consulta. Renueva tu plan para volver a vender y editar."
         )
         super().__init__(
             detail,

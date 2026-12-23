@@ -25,7 +25,7 @@ class UpdateUserRoleUseCase:
         if user.role == "owner" and input.role != "owner":
             owners = await self._repo.count_active_owners(input.store_id)
             if owners <= 1:
-                raise ConflictError("No se puede remover el ultimo owner activo")
+                raise ConflictError("No se puede remover el último owner activo")
         updated = await self._repo.update_role(input.store_id, input.user_id, input.role)
         if not updated:
             raise NotFoundError("Usuario no encontrado")

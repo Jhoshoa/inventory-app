@@ -225,7 +225,7 @@ class SyncRepository(ISyncRepository):
                 change,
                 SyncResultStatus.REJECTED,
                 "forbidden",
-                "Solo el propietario de la tienda puede editar el catalogo",
+                "Solo el propietario de la tienda puede editar el catálogo",
             )
         try:
             if change.entity == SyncEntity.PRODUCT and change.operation == SyncOperation.UPSERT:
@@ -239,7 +239,7 @@ class SyncRepository(ISyncRepository):
                         change,
                         SyncResultStatus.CONFLICT,
                         "conflict",
-                        "El nombre, SKU o codigo ya lo usa otro producto de la tienda",
+                        "El nombre, SKU o código ya lo usa otro producto de la tienda",
                     )
                 return self._result(change, SyncResultStatus.ACCEPTED, version, updated_at)
             if change.entity == SyncEntity.PRODUCT and change.operation == SyncOperation.DELETE:
@@ -440,7 +440,7 @@ class SyncRepository(ISyncRepository):
             change,
             SyncResultStatus.REJECTED,
             "subscription_read_only",
-            "La tienda esta en modo consulta: este cambio se podra enviar al renovar el plan.",
+            "La tienda está en modo consulta: este cambio se podrá enviar al renovar el plan.",
         )
 
     async def apply_held_changes(self, store_id: UUID) -> int:

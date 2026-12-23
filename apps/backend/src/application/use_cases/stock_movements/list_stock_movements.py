@@ -26,7 +26,7 @@ class ListStockMovementsUseCase:
             if input.from_date > input.to_date:
                 raise ValueError("La fecha inicial no puede ser mayor a la fecha final")
             if input.to_date - input.from_date > timedelta(days=90):
-                raise ValueError("El rango maximo es 90 dias")
+                raise ValueError("El rango máximo es 90 días")
         return await self._repo.search(
             input.store_id,
             product_id=input.product_id,

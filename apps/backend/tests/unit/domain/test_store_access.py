@@ -136,7 +136,7 @@ def test_store_access_method_and_restricted_flag_use_the_same_rule():
         (AccessReason.BLOCKED, "suspendida"),
         (AccessReason.TRIAL_EXPIRED, "periodo de prueba ha expirado"),
         (AccessReason.GRACE_EXPIRED, "falta de pago"),
-        (AccessReason.SUBSCRIPTION_EXPIRED, "suscripcion ha expirado"),
+        (AccessReason.SUBSCRIPTION_EXPIRED, "suscripción ha expirado"),
     ],
 )
 def test_denied_messages_keep_the_existing_wording(reason, fragment):

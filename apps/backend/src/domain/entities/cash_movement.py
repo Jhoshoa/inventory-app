@@ -33,7 +33,7 @@ class CashMovement:
         note: str | None = None,
     ) -> "CashMovement":
         if movement_type not in CASH_MOVEMENT_TYPES:
-            raise ValueError("Tipo de movimiento de caja no valido")
+            raise ValueError("Tipo de movimiento de caja no válido")
         if amount <= 0:
             raise ValueError("El monto debe ser mayor a cero")
         now = datetime.now(timezone.utc)
@@ -55,7 +55,7 @@ class CashMovement:
 
     def void(self, *, voided_by_user_id: UUID, void_reason: str) -> None:
         if self.voided_at is not None:
-            raise ValueError("El movimiento ya esta anulado")
+            raise ValueError("El movimiento ya está anulado")
         self.voided_at = datetime.now(timezone.utc)
         self.voided_by_user_id = voided_by_user_id
         self.void_reason = void_reason

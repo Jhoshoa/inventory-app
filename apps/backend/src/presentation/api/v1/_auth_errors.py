@@ -21,7 +21,7 @@ def translate_auth_error(exc: Exception, *, action: AuthAction) -> Exception:
     """
     if isinstance(exc, AuthRetryableError):
         return HTTPException(
-            status_code=503, detail="Servicio de autenticacion no disponible. Intenta nuevamente."
+            status_code=503, detail="Servicio de autenticación no disponible. Intenta nuevamente."
         )
 
     if isinstance(exc, AuthApiError):
@@ -30,7 +30,7 @@ def translate_auth_error(exc: Exception, *, action: AuthAction) -> Exception:
 
         if code == "email_not_confirmed":
             return UnauthorizedError(
-                "Debes confirmar tu email antes de iniciar sesion. Revisa tu bandeja de entrada."
+                "Debes confirmar tu email antes de iniciar sesión. Revisa tu bandeja de entrada."
             )
         if status == 429 or code.startswith("over_"):
             return HTTPException(
@@ -39,10 +39,10 @@ def translate_auth_error(exc: Exception, *, action: AuthAction) -> Exception:
         if status >= 500:
             logger.error("Supabase Auth devolvio %s en %s: %s", status, action, exc)
             return HTTPException(
-                status_code=503, detail="Servicio de autenticacion no disponible. Intenta nuevamente."
+                status_code=503, detail="Servicio de autenticación no disponible. Intenta nuevamente."
             )
         if action == "refresh":
-            return UnauthorizedError("Sesion expirada. Inicia sesion nuevamente.")
-        return UnauthorizedError("Credenciales invalidas")
+            return UnauthorizedError("Sesión expirada. Inicia sesión nuevamente.")
+        return UnauthorizedError("Credenciales inválidas")
 
     return exc

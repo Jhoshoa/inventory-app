@@ -20,7 +20,7 @@ def normalize_phone(value: str) -> str:
     """
     raw = value.strip()
     if not raw or not _ALLOWED_RE.match(raw):
-        raise ValueError("El telefono solo puede tener numeros")
+        raise ValueError("El teléfono solo puede tener números")
 
     digits = re.sub(r"\D", "", raw)
     if not raw.startswith("+"):
@@ -31,8 +31,8 @@ def normalize_phone(value: str) -> str:
 
     if digits.startswith(BOLIVIA_DIAL_CODE):
         if not _BOLIVIA_LOCAL_RE.match(digits[len(BOLIVIA_DIAL_CODE):]):
-            raise ValueError("Un numero de Bolivia tiene 8 digitos, ej. 70012345")
+            raise ValueError("Un número de Bolivia tiene 8 dígitos, ej. 70012345")
         return digits
     if not _INTERNATIONAL_RE.match(digits):
-        raise ValueError("Revisa el numero: con el codigo de pais debe tener entre 10 y 15 digitos")
+        raise ValueError("Revisa el número: con el código de país debe tener entre 10 y 15 dígitos")
     return digits

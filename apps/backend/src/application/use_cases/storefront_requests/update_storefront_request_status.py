@@ -21,7 +21,7 @@ class UpdateStorefrontRequestStatusUseCase:
 
     async def execute(self, data: UpdateStorefrontRequestStatusInput) -> StorefrontRequest:
         if data.status not in STOREFRONT_REQUEST_STATUSES:
-            raise ValueError("Estado invalido")
+            raise ValueError("Estado inválido")
         updated = await self._repo.update_status(data.store_id, data.request_id, data.status)
         if updated is None:
             raise NotFoundError("Solicitud no encontrada")
