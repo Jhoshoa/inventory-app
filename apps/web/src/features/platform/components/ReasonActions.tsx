@@ -12,7 +12,9 @@ import { Textarea } from "@/components/ui/Textarea";
 import {
   blockStore,
   dismissRequest,
+  endPromotion,
   extendGrace,
+  retirePlan,
   sendAccessLink,
   setDueDate,
   unblockStore,
@@ -249,6 +251,58 @@ export function DueDateButton({
           </p>
         </div>
       </ReasonDialog>
+    </>
+  );
+}
+
+/** Retirar un plan (Planes v2 §3.3): solo sin tiendas. Deja de poder elegirse; su historia queda. */
+export function RetirePlanButton({ plan }: { plan: { code: string; name: string; stores: number } }) {
+  const { open, setOpen } = useOpen();
+  if (plan.stores > 0 || plan.code === "standard") return null;
+  return (
+    <>
+      <Button variant="secondary" className="h-9" onClick={() => setOpen(true)}>
+        Retirar
+      </Button>
+      <ReasonDialog
+        open={open}
+        onOpenChange={setOpen}
+        title={`Retirar ${plan.name}`}
+        description={<>Ya no se podrá elegir para ninguna tienda. Sus precios anteriores quedan en el historial.</>}
+        placeholder="Ej.: lo reemplaza el plan Pro"
+        confirmLabel="Retirar plan"
+        danger
+        onSubmit={(reason) => retirePlan(plan.code, reason)}
+        success={`${plan.name} retirado`}
+      />
+    </>
+  );
+}
+
+/** Terminar una promoción antes de su fecha: desde ahora, precio normal. Lo cobrado no cambia. */
+export function EndPromotionButton({ promotion }: { promotion: { id: string; name: string; ends_at: string } }) {
+  const { open, setOpen } = useOpen();
+  return (
+    <>
+      <Button variant="secondary" className="h-9" onClick={() => setOpen(true)}>
+        Terminar ahora
+      </Button>
+      <ReasonDialog
+        open={open}
+        onOpenChange={setOpen}
+        title={`Terminar ${promotion.name}`}
+        description={
+          <>
+            Iba hasta el {longDate(promotion.ends_at)}. Desde ahora las tiendas pagan su precio normal; lo ya cobrado no cambia. Se avisa a
+            los admins.
+          </>
+        }
+        placeholder="Ej.: se cerró la campaña antes"
+        confirmLabel="Terminar promoción"
+        danger
+        onSubmit={(reason) => endPromotion(promotion.id, reason)}
+        success={`${promotion.name} terminada`}
+      />
     </>
   );
 }

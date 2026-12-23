@@ -81,7 +81,9 @@ export function StorePlanButton({ store, plans }: { store: StorePlanState; plans
             <div className="space-y-2">
               <Label htmlFor="store-plan">Plan</Label>
               <Select id="store-plan" value={planCode} onChange={(e) => setPlanCode(e.target.value)}>
-                {plans.map((p) => (
+                {plans
+                  .filter((p) => !p.retired_at || p.code === store.plan_code)
+                  .map((p) => (
                   <option key={p.code} value={p.code}>
                     {p.name} · {money(p.monthly_price)}/mes{p.is_public ? "" : " (no a la venta)"}
                   </option>

@@ -35,6 +35,7 @@ import {
   monthsLabel,
   paymentMessage,
   priceLabel,
+  shortDate,
   storeRoleLabel,
 } from "@/features/platform/format";
 import type { PlatformPermission, PlatformStoreDetail } from "@/features/platform/types";
@@ -366,11 +367,21 @@ async function PlanTab({ store: s, canEdit }: { store: PlatformStoreDetail; canE
         <Row label="Precio del plan">{plan ? `${money(plan.monthly_price)} al mes` : "—"}</Row>
         <Row label="Precio especial">{s.custom_price ? `${money(s.custom_price)} al mes` : "No"}</Row>
         {s.custom_price && s.custom_price_reason ? <Row label="Por qué">{s.custom_price_reason}</Row> : null}
+        <Row label="Promoción">
+          {s.promotion ? (
+            <Link href="/plataforma/promociones" className="font-bold text-brand-700 hover:underline">
+              {s.promotion.name} · {money(s.promotion.monthly_price)} hasta el {shortDate(s.promotion.ends_at)}
+            </Link>
+          ) : (
+            "No"
+          )}
+        </Row>
         <Row label="Sin cobro">{s.billing_exempt ? `Sí${s.billing_exempt_reason ? ` · ${s.billing_exempt_reason}` : ""}` : "No"}</Row>
         <Row label="Paga al mes">{s.billing_exempt ? "Nada" : s.monthly_amount ? money(s.monthly_amount) : "—"}</Row>
       </dl>
       <p className="mt-3 text-xs text-text-muted">
-        El precio especial reemplaza el del plan. Es lo que se llena al registrar un pago y lo que suma el ingreso mensual.
+        El precio especial gana sobre cualquier promoción, y la promoción sobre el precio del plan. «Paga al mes» es lo que se llena
+        al registrar un pago y lo que suma el ingreso mensual.
       </p>
     </Card>
   );

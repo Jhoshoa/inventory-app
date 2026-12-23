@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowLeft, HandCoins, House, LogOut, ScrollText, Store, Tags, ToggleRight, Users } from "lucide-react";
+import { ArrowLeft, BadgePercent, HandCoins, House, LogOut, ScrollText, Store, Tags, ToggleRight, Users } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { LogoutButton } from "@/features/auth/components/LogoutButton";
 import { BrandMark } from "@/features/marketing/components/BrandLogo";
@@ -24,6 +24,7 @@ const ITEMS: Item[] = [
   { key: "tiendas", href: "/plataforma/tiendas", label: "Tiendas", icon: Store },
   { key: "por-cobrar", href: "/plataforma/por-cobrar", label: "Por cobrar", icon: HandCoins },
   { key: "planes", href: "/plataforma/planes", label: "Planes y precios", icon: Tags },
+  { key: "promociones", href: "/plataforma/promociones", label: "Promociones", icon: BadgePercent },
   { key: "funciones", href: "/plataforma/funciones", label: "Funcionalidades", icon: ToggleRight },
   { key: "registro", href: "/plataforma/registro", label: "Registro", icon: ScrollText, permission: "platform.audit.read" },
   { key: "equipo", href: "/plataforma/equipo", label: "Equipo", icon: Users, permission: "platform.team.manage" },

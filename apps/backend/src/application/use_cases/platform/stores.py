@@ -17,10 +17,19 @@ from src.application.use_cases.platform.payment_requests import monthly_amount
 from src.config.settings import settings
 from src.domain.entities.billing_audit_log import BillingAuditLogEntry
 from src.domain.entities.features import CATALOG_BY_KEY, resolve_feature
-from src.domain.entities.plan import Plan, effective_price
+from src.domain.entities.plan import Plan
+from src.domain.entities.promotion import (
+    SOURCE_PLAN,
+    PriceBook,
+    Promotion,
+    SuggestedAmount,
+    quote_price,
+    suggest_amount,
+)
 from src.domain.entities.platform_store_state import PlatformStoreState, platform_state
 from src.domain.repositories.billing_audit_log_repository import IBillingAuditLogRepository
 from src.domain.repositories.plan_repository import IPlanRepository
+from src.domain.repositories.promotion_repository import IPromotionRepository
 from src.domain.repositories.platform_audit_log_repository import IPlatformAuditLogRepository
 from src.domain.repositories.store_feature_repository import IStoreFeatureRepository
 from src.domain.repositories.store_repository import IStoreRepository
@@ -35,9 +44,12 @@ PAYING_STATES = {PlatformStoreState.ACTIVE, PlatformStoreState.DUE_SOON, Platfor
 class StoreSummary:
     row: PlatformStoreRow
     state: PlatformStoreState
-    # Precio vigente (especial o del plan). None si no paga.
+    # Precio vigente (especial, promoción o del plan). None si no paga.
     monthly_amount: Decimal | None
     plan: Plan | None = None
+    # De dónde sale el precio (Planes v2 §3.4): exempt, custom, promotion o plan.
+    price_source: str = SOURCE_PLAN
+    promotion: Promotion | None = None
 
     @property
     def store(self):
@@ -52,16 +64,25 @@ def summarize(row: PlatformStoreRow, now: datetime, plans: dict[str, Plan] | Non
         price = monthly_amount(last.amount, last.months) if last and not store.billing_exempt else None
         return StoreSummary(row=row, state=platform_state(store, now), monthly_amount=price)
     plan = plans.get(store.plan_code)
+    quote = quote_price(store, plan, getattr(plans, "promotions", ()), now)
     return StoreSummary(
         row=row,
         state=platform_state(store, now),
-        monthly_amount=effective_price(store, plan),
+        monthly_amount=quote.amount,
         plan=plan,
+        price_source=quote.source,
+        promotion=quote.promotion,
     )
 
 
-async def load_plans(plan_repo: IPlanRepository | None) -> dict[str, Plan] | None:
-    return await plan_repo.current() if plan_repo is not None else None
+async def load_plans(
+    plan_repo: IPlanRepository | None, promo_repo: IPromotionRepository | None = None, at: datetime | None = None
+) -> PriceBook | None:
+    """Planes vigentes y las promociones que pueden aplicar desde `at` (Planes v2 §3.4)."""
+    if plan_repo is None:
+        return None
+    promotions = await promo_repo.relevant(at or datetime.now(UTC)) if promo_repo is not None else []
+    return PriceBook(await plan_repo.current(), promotions)
 
 
 def _matches(summary: StoreSummary, q: str) -> bool:
@@ -85,10 +106,12 @@ class ListPlatformStoresUseCase:
         queries: IPlatformQueries,
         plan_repo: IPlanRepository | None = None,
         feature_repo: IStoreFeatureRepository | None = None,
+        promo_repo: IPromotionRepository | None = None,
     ):
         self._queries = queries
         self._plans = plan_repo
         self._features = feature_repo
+        self._promos = promo_repo
 
     async def _with_feature(self, summaries: list[StoreSummary], key: str, now: datetime) -> list[StoreSummary]:
         """Tiendas que tienen la función (por su plan o a mano), aunque el interruptor global esté apagado."""
@@ -116,7 +139,7 @@ class ListPlatformStoresUseCase:
         offset: int = 0,
     ) -> tuple[list[StoreSummary], int, dict[str, int]]:
         now = datetime.now(UTC)
-        plans = await load_plans(self._plans)
+        plans = await load_plans(self._plans, self._promos, now)
         summaries = [summarize(row, now, plans) for row in await self._queries.store_rows()]
         counts: dict[str, int] = {s.value: 0 for s in PlatformStoreState}
         for summary in summaries:
@@ -159,15 +182,22 @@ class StoreDetail:
 
 
 class GetPlatformStoreUseCase:
-    def __init__(self, queries: IPlatformQueries, plan_repo: IPlanRepository | None = None):
+    def __init__(
+        self,
+        queries: IPlatformQueries,
+        plan_repo: IPlanRepository | None = None,
+        promo_repo: IPromotionRepository | None = None,
+    ):
         self._queries = queries
         self._plans = plan_repo
+        self._promos = promo_repo
 
     async def execute(self, store_id: UUID) -> StoreDetail:
         rows = await self._queries.store_rows(store_id)
         if not rows:
             raise NotFoundError("Tienda no encontrada")
-        summary = summarize(rows[0], datetime.now(UTC), await load_plans(self._plans))
+        now = datetime.now(UTC)
+        summary = summarize(rows[0], now, await load_plans(self._plans, self._promos, now))
         store = summary.store
         archive_at = None
         if summary.state is PlatformStoreState.READ_ONLY:
@@ -188,15 +218,24 @@ class PaymentPreview:
     held_sales: int
     suggested_amount: Decimal | None
     currently: str
+    # Desglose cuando hay promoción (Planes v2 §3.4): meses con promo y meses normales.
+    breakdown: SuggestedAmount | None = None
 
 
 class PreviewPaymentUseCase:
     """Lo que pasara al registrar el pago, antes de confirmarlo (PLAN.md §6.5)."""
 
-    def __init__(self, store_repo: IStoreRepository, queries: IPlatformQueries, plan_repo: IPlanRepository | None = None):
+    def __init__(
+        self,
+        store_repo: IStoreRepository,
+        queries: IPlatformQueries,
+        plan_repo: IPlanRepository | None = None,
+        promo_repo: IPromotionRepository | None = None,
+    ):
         self._stores = store_repo
         self._queries = queries
         self._plans = plan_repo
+        self._promos = promo_repo
 
     async def execute(self, store_id: UUID, months: int, paid_at: datetime | None = None) -> PaymentPreview:
         if not 1 <= months <= MAX_MONTHS:
@@ -208,12 +247,24 @@ class PreviewPaymentUseCase:
             raise ConflictError("La tienda esta exenta de cobro")
         paid_at = paid_at or datetime.now(UTC)
         rows = await self._queries.store_rows(store_id)
-        monthly = summarize(rows[0], paid_at, await load_plans(self._plans)).monthly_amount if rows else None
+        start = billing_period_start(store, paid_at)
+        plans = await load_plans(self._plans, self._promos, min(start, paid_at))
+        breakdown = None
+        if plans is not None:
+            # Mes por mes: la promoción solo en los meses que empiezan mientras está vigente.
+            breakdown = suggest_amount(
+                store, plans.get(store.plan_code), plans.promotions, [add_months(start, i) for i in range(months)], paid_at
+            )
+            suggested = breakdown.total
+        else:
+            monthly = summarize(rows[0], paid_at).monthly_amount if rows else None
+            suggested = (monthly * months).quantize(Decimal("0.01")) if monthly is not None else None
         return PaymentPreview(
-            next_billing_date=add_months(billing_period_start(store, paid_at), months),
+            next_billing_date=add_months(start, months),
             held_sales=await self._queries.held_sales(store_id),
-            suggested_amount=(monthly * months).quantize(Decimal("0.01")) if monthly is not None else None,
+            suggested_amount=suggested,
             currently=platform_state(store, paid_at).value,
+            breakdown=breakdown if breakdown and breakdown.promo_months else None,
         )
 
 
@@ -243,14 +294,16 @@ class PlatformOverviewUseCase:
         queries: IPlatformQueries,
         platform_log: IPlatformAuditLogRepository,
         plan_repo: IPlanRepository | None = None,
+        promo_repo: IPromotionRepository | None = None,
     ):
         self._queries = queries
         self._log = platform_log
         self._plans = plan_repo
+        self._promos = promo_repo
 
     async def execute(self) -> Overview:
         now = datetime.now(UTC)
-        plans = await load_plans(self._plans)
+        plans = await load_plans(self._plans, self._promos, now)
         summaries = [summarize(row, now, plans) for row in await self._queries.store_rows()]
         counts: dict[str, int] = {s.value: 0 for s in PlatformStoreState}
         for summary in summaries:

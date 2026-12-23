@@ -138,6 +138,10 @@ const ACTION: Record<string, string> = {
   "store.feature_changed": "Función de tienda",
   "store.access_link_sent": "Enlace de acceso enviado",
   "store.due_date_changed": "Vencimiento corregido",
+  "plan.created": "Plan creado",
+  "plan.retired": "Plan retirado",
+  "promotion.created": "Promoción creada",
+  "promotion.ended": "Promoción terminada",
   "team.member_added": "Persona sumada al equipo",
   "team.role_changed": "Rol del equipo cambiado",
   "team.member_removed": "Persona quitada del equipo",
@@ -287,10 +291,15 @@ export function priceLabel(store: {
   monthly_amount: string | null;
   plan_name?: string | null;
   custom_price?: string | null;
+  promotion?: { name: string } | null;
 }): string {
   if (store.billing_exempt) return "Sin cobro";
   if (!store.monthly_amount) return store.plan_name ?? "—";
-  const who = store.custom_price ? "Precio especial" : (store.plan_name ?? "Plan");
+  const who = store.custom_price
+    ? "Precio especial"
+    : store.promotion
+      ? `Promoción ${store.promotion.name}`
+      : (store.plan_name ?? "Plan");
   return `${who} · ${money(store.monthly_amount)}/mes`;
 }
 

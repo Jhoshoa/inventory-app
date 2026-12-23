@@ -29,6 +29,10 @@ class PlanRepository(IPlanRepository):
                 plans[plan.code] = plan  # la última en vigencia gana
         return plans
 
+    async def codes(self) -> set[str]:
+        result = await self._session.execute(select(PlanModel.code).distinct())
+        return set(result.scalars())
+
     async def history(self, code: str, limit: int = 20) -> list[Plan]:
         result = await self._session.execute(
             select(PlanModel).where(PlanModel.code == code).order_by(PlanModel.effective_from.desc()).limit(limit)
@@ -50,6 +54,7 @@ class PlanRepository(IPlanRepository):
                 effective_from=plan.effective_from,
                 created_by_email=plan.created_by_email,
                 created_at=plan.created_at,
+                retired_at=plan.retired_at,
             )
         )
         await self._session.flush()
@@ -70,4 +75,5 @@ class PlanRepository(IPlanRepository):
             effective_from=_aware(model.effective_from),
             created_by_email=model.created_by_email,
             created_at=_aware(model.created_at),
+            retired_at=_aware(model.retired_at),
         )

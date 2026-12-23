@@ -48,8 +48,11 @@ export interface PlatformStoreItem {
   trial_expires_at: string | null;
   grace_ends_at: string | null;
   billing_exempt: boolean;
-  /** Precio vigente al mes: especial si tiene, si no el del plan. null = no paga. */
+  /** Precio vigente al mes: especial, promoción o el del plan. null = no paga. */
   monthly_amount: string | null;
+  /** De dónde sale el precio (Planes v2 §3.4). */
+  price_source?: "exempt" | "custom" | "promotion" | "plan";
+  promotion?: { id: string; name: string; monthly_price: string; ends_at: string } | null;
   plan_code: string;
   plan_name: string | null;
   custom_price: string | null;
@@ -127,6 +130,14 @@ export interface PaymentPreview {
   held_sales: number;
   suggested_amount: string | null;
   currently: PlatformStoreState;
+  /** Con promoción: meses a precio de promo y meses al normal. */
+  breakdown?: {
+    promotion_name: string;
+    promo_months: number;
+    promo_price: string;
+    regular_months: number;
+    regular_price: string | null;
+  } | null;
 }
 
 export interface PlatformOverview {
@@ -143,6 +154,27 @@ export interface PlatformOverview {
   trials_ended_30d: number;
   trials_converted_30d: number;
   recent: { created_at: string; actor_email: string; action: string; store_id: string | null; store_name: string | null }[];
+}
+
+export interface Promotion {
+  id: string;
+  name: string;
+  plan_code: string;
+  plan_name: string;
+  plan_price: string | null;
+  monthly_price: string;
+  starts_at: string;
+  ends_at: string;
+  status: "active" | "scheduled" | "ended";
+  for_stores: boolean;
+  store_names: string[];
+  paying_stores: number;
+  reason: string;
+  created_by_email: string;
+  created_at: string;
+  ended_at: string | null;
+  ended_by_email: string | null;
+  end_reason: string | null;
 }
 
 export interface Capability {
@@ -208,6 +240,8 @@ export interface Plan {
   features: string[];
   effective_from: string;
   created_by_email: string | null;
+  /** Retirado (Planes v2 §3.3): no se puede elegir para una tienda. */
+  retired_at?: string | null;
 }
 
 export interface PlanItem extends Plan {

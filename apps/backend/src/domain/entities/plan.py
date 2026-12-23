@@ -27,8 +27,22 @@ class Plan:
     features: list[str] = field(default_factory=list)
     effective_from: datetime = field(default_factory=lambda: datetime.now(UTC))
     created_by_email: str | None = None
+    # Retirado: no se puede elegir para una tienda (Planes v2 §3.3). La historia queda.
+    retired_at: datetime | None = None
     id: UUID = field(default_factory=uuid4)
     created_at: datetime = field(default_factory=lambda: datetime.now(UTC))
+
+
+def plan_code_from_name(name: str) -> str:
+    """"Pro 2027 ñandú" → "pro_2027_nandu": minúsculas, sin acentos, con "_". Nunca cambia."""
+    import re
+    import unicodedata
+
+    ascii_name = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
+    code = re.sub(r"[^a-z0-9]+", "_", ascii_name.lower()).strip("_")[:32].strip("_")
+    if not code or not code[0].isalpha():
+        code = f"plan_{code}".strip("_")
+    return code
 
 
 def effective_price(store, plan: Plan | None, extra_branches: int = 0) -> Decimal | None:

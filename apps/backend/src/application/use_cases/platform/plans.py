@@ -9,18 +9,19 @@
 from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from decimal import Decimal
-from uuid import UUID
+from uuid import UUID, uuid4
 
-from src.application.exceptions import ApplicationError, NotFoundError
+from src.application.exceptions import ApplicationError, ConflictError, NotFoundError
 from src.domain.entities.billing_audit_log import BillingAuditLogEntry
 from src.domain.entities.features import CATALOG, CATALOG_BY_KEY
-from src.domain.entities.plan import Plan
+from src.domain.entities.plan import STANDARD, Plan, plan_code_from_name
 from src.domain.repositories.billing_audit_log_repository import IBillingAuditLogRepository
 from src.domain.repositories.plan_repository import IPlanRepository
 from src.domain.repositories.store_repository import IStoreRepository
 
 CENTS = Decimal("0.01")
 MAX_PRICE = Decimal("100000")
+MAX_ACTIVE_PLANS = 20
 
 
 def _money(value: Decimal | None) -> Decimal | None:
@@ -57,8 +58,8 @@ class ListPlansUseCase:
                     history=await self._plans.history(code, limit=10),
                 )
             )
-        # Primero los que están a la venta, después por precio.
-        items.sort(key=lambda i: (not i.plan.is_public, i.plan.monthly_price))
+        # Primero los que están a la venta, después por precio; los retirados al final.
+        items.sort(key=lambda i: (i.plan.retired_at is not None, not i.plan.is_public, i.plan.monthly_price))
         return items
 
 
@@ -95,6 +96,8 @@ class UpdatePlanUseCase:
         current = (await self._plans.current()).get(data.code)
         if current is None:
             raise NotFoundError("Plan no encontrado")
+        if current.retired_at is not None:
+            raise ConflictError("Ese plan está retirado")
         price = _money(data.monthly_price) if data.monthly_price is not None else current.monthly_price
         if price < 0 or price > MAX_PRICE:
             raise ApplicationError("El precio debe estar entre 0 y 100000")
@@ -201,8 +204,11 @@ class SetStorePlanUseCase:
         if store is None:
             raise NotFoundError("Tienda no encontrada")
         plan_code = data.plan_code or store.plan_code
-        if plan_code not in await self._plans.current():
+        plans = await self._plans.current()
+        if plan_code not in plans:
             raise ApplicationError("Ese plan no existe")
+        if plan_code != store.plan_code and plans[plan_code].retired_at is not None:
+            raise ApplicationError("Ese plan está retirado: elige otro")
         custom = store.custom_price
         if data.set_custom_price:
             custom = _money(data.custom_price)
@@ -229,3 +235,112 @@ class SetStorePlanUseCase:
             )
         )
         return SetStorePlanResult(True, plan_code, custom)
+
+
+def _features(keys: list[str]) -> list[str]:
+    unknown = sorted(set(keys) - set(CATALOG_BY_KEY))
+    if unknown:
+        raise ApplicationError(f"Funciones desconocidas: {', '.join(unknown)}")
+    return [f.key for f in CATALOG if f.key in set(keys)]
+
+
+@dataclass
+class CreatePlanInput:
+    name: str
+    actor_email: str
+    reason: str
+    monthly_price: Decimal | None = None
+    extra_branch_price: Decimal | None = None
+    description: str | None = None
+    features: list[str] | None = None
+    is_public: bool = False
+    # Copiar funciones, precio por sucursal y descripción de otro plan (lo que no se mande).
+    copy_from: str | None = None
+
+
+class CreatePlanUseCase:
+    """Planes nuevos (Planes v2 §3.3): el código sale del nombre y no cambia nunca."""
+
+    def __init__(self, plan_repo: IPlanRepository):
+        self._plans = plan_repo
+
+    async def execute(self, data: CreatePlanInput) -> Plan:
+        name = " ".join((data.name or "").split())
+        if not 2 <= len(name) <= 60:
+            raise ApplicationError("El nombre debe tener entre 2 y 60 letras")
+        if len((data.reason or "").strip()) < 3:
+            raise ApplicationError("Escribe el motivo")
+        current = await self._plans.current()
+        active = [p for p in current.values() if p.retired_at is None]
+        if len(active) >= MAX_ACTIVE_PLANS:
+            raise ConflictError(f"Hay {MAX_ACTIVE_PLANS} planes activos: retira uno antes de crear otro")
+        if any(p.name.lower() == name.lower() for p in active):
+            raise ConflictError("Ya hay un plan con ese nombre")
+
+        source = None
+        if data.copy_from:
+            source = current.get(data.copy_from)
+            if source is None:
+                raise NotFoundError("El plan a copiar no existe")
+        price = data.monthly_price if data.monthly_price is not None else (source.monthly_price if source else None)
+        if price is None:
+            raise ApplicationError("Falta el precio al mes")
+        price = _money(price)
+        if price <= 0 or price > MAX_PRICE:
+            raise ApplicationError("El precio debe ser mayor a 0 y hasta 100000")
+        extra = data.extra_branch_price if data.extra_branch_price is not None else (
+            source.extra_branch_price if source else None
+        )
+        extra = _money(extra)
+        if extra is not None and (extra < 0 or extra > MAX_PRICE):
+            raise ApplicationError("El precio por sucursal extra debe estar entre 0 y 100000")
+        features = _features(data.features if data.features is not None else (source.features if source else []))
+        description = data.description if data.description is not None else (source.description if source else None)
+
+        # Un código usado alguna vez (aunque esté retirado) no se reusa: su historia es de otro plan.
+        used = await self._plans.codes()
+        base = plan_code_from_name(name)
+        code, n = base, 2
+        while code in used:
+            code, n = f"{base}_{n}", n + 1
+
+        now = datetime.now(UTC)
+        return await self._plans.add(
+            Plan(
+                code=code,
+                name=name,
+                monthly_price=price,
+                extra_branch_price=extra,
+                is_public=data.is_public,
+                description=(description or "").strip() or None,
+                features=features,
+                effective_from=now,
+                created_by_email=data.actor_email,
+                created_at=now,
+            )
+        )
+
+
+class RetirePlanUseCase:
+    """Retirar (Planes v2 §3.3): solo sin tiendas (ni archivadas) y nunca Estándar."""
+
+    def __init__(self, plan_repo: IPlanRepository, store_rows_loader):
+        self._plans = plan_repo
+        self._rows = store_rows_loader
+
+    async def execute(self, code: str, actor_email: str) -> Plan:
+        current = (await self._plans.current()).get(code)
+        if current is None:
+            raise NotFoundError("Plan no encontrado")
+        if current.retired_at is not None:
+            raise ConflictError("Ese plan ya está retirado")
+        if code == STANDARD:
+            raise ConflictError("Estándar no se retira: es el plan con el que empieza toda tienda nueva")
+        on_plan = sum(1 for r in await self._rows() if r.store.plan_code == code)
+        if on_plan:
+            raise ConflictError(
+                f"{on_plan} {'tienda está' if on_plan == 1 else 'tiendas están'} en este plan: muévelas a otro antes"
+            )
+        now = datetime.now(UTC)
+        return await self._plans.add(replace(current, retired_at=now, effective_from=now,
+                                             created_by_email=actor_email, created_at=now, id=uuid4()))
