@@ -21,6 +21,13 @@ export function AppShell({
   status?: ShellStatus;
 }) {
   const restricted = status.access.level !== "full";
+  // Lo de la API está al día; la cookie de sesión es de cuando entró (puede tener días).
+  const subscription = status.subscription ?? {
+    status: session.subscriptionStatus,
+    daysUntilTrialEnds: session.daysUntilTrialEnds,
+    graceDaysRemaining: null,
+    billingExempt: false,
+  };
   return (
     <div className="theme-app min-h-screen font-app">
       {/* Primero: lo que sigue ya usa la base sin conexión de este negocio. */}
@@ -35,9 +42,10 @@ export function AppShell({
             {/* En consulta manda la franja nueva; la de prueba/gracia queda para avisar antes. */}
             {restricted ? null : (
               <TrialBanner
-                subscriptionStatus={session.subscriptionStatus}
-                daysUntilTrialEnds={session.daysUntilTrialEnds}
-                graceDaysRemaining={null}
+                subscriptionStatus={subscription.status}
+                daysUntilTrialEnds={subscription.daysUntilTrialEnds}
+                graceDaysRemaining={subscription.graceDaysRemaining}
+                billingExempt={subscription.billingExempt}
               />
             )}
           </div>

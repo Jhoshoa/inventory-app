@@ -652,6 +652,8 @@ async def me(
         days_until_trial_ends=store.days_until_trial_ends if store else None,
         subscription_status=store.subscription_status if store else "trial",
         access_status=store.access_status if store else "active",
+        grace_days_remaining=store.grace_days_remaining if store else None,
+        billing_exempt=store.billing_exempt if store else False,
         access_level=user.access_level,
         can_pay=user.role == "owner",
         read_only_since=user.read_only_since,

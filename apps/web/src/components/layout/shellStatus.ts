@@ -1,6 +1,6 @@
 import { listStorefrontRequests } from "@/features/storefront-requests/api";
 import { getCurrentClosingPreview, getCurrentStoreDay } from "@/features/store-day/api";
-import { FULL_ACCESS, type AccessState } from "@/features/subscription/access";
+import { FULL_ACCESS, type AccessState, type SubscriptionNotice } from "@/features/subscription/access";
 import { getMe } from "@/features/subscription/api";
 import { listPaymentRequests } from "@/features/platform/api";
 import { canOpenCloseStore } from "@/lib/auth/permissions";
@@ -10,6 +10,8 @@ import type { UserRole } from "@/lib/auth/types";
 export interface ShellStatus {
   /** Modo consulta: franja, candados y pantallas de escritura (PLAN de suscripción §10). */
   access: AccessState;
+  /** Para el aviso de prueba/gracia; null = la API no respondió (se usa la sesión). */
+  subscription?: SubscriptionNotice | null;
   pendingOrders: number | null;
   cash: {
     isOpen: boolean;
@@ -23,6 +25,7 @@ export interface ShellStatus {
 
 export const EMPTY_SHELL_STATUS: ShellStatus = {
   access: FULL_ACCESS,
+  subscription: null,
   pendingOrders: null,
   cash: null,
   platform: null,
@@ -45,6 +48,7 @@ export async function loadShellStatus(role: UserRole): Promise<ShellStatus> {
   const platformRequests = me.platformRole ? await listPaymentRequests("open").catch(() => null) : null;
   return {
     access: me.access,
+    subscription: me.subscription,
     platform: me.platformRole
       ? { role: me.platformRole, openRequests: platformRequests?.ok ? platformRequests.data.items.length : null }
       : null,
