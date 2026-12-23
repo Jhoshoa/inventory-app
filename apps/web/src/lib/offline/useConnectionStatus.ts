@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getOfflineDb } from "./db";
+import { openOfflineDb } from "./db";
 import { runFullSync, seedCatalogIfEmpty } from "./syncEngine";
 
 /** Cada cuánto se reintenta enviar lo pendiente. */
@@ -31,7 +31,7 @@ export function useConnectionStatus(): ConnectionStatus {
 
   const refreshCounts = useCallback(async () => {
     try {
-      const db = getOfflineDb();
+      const db = await openOfflineDb();
       const [pending, conflicts, held] = await Promise.all([
         db.pendingSales.where("status").anyOf("pending", "syncing").count(),
         db.pendingSales.where("status").anyOf("conflict", "rejected").count(),

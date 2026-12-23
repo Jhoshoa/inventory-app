@@ -4,7 +4,9 @@ import { clientIpFromHeaders, forwardedForHeaders } from "@/lib/http/clientIp";
 
 // user-agent: el registro de Plataforma guarda desde qué equipo se hizo cada acción
 // (sin esto llegaba el del servidor web, "node").
-const FORWARDED_REQUEST_HEADERS = ["accept", "content-type", "user-agent"] as const;
+// x-store-id: el negocio que propone el navegador (p. ej. el de una venta sin conexión);
+// la API lo valida contra la persona del token (plan de sucursales §3.6).
+const FORWARDED_REQUEST_HEADERS = ["accept", "content-type", "user-agent", "x-store-id"] as const;
 // content-disposition: para descargar archivos (p. ej. CSV de pagos de Plataforma) con su nombre.
 const FORWARDED_RESPONSE_HEADERS = ["content-type", "content-disposition"] as const;
 

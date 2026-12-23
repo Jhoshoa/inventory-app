@@ -1,6 +1,6 @@
 import type { ProductLocationSummary } from "@/features/store-locations/types";
 import { getDeviceId } from "./deviceId";
-import { getOfflineDb, LAST_PULLED_AT_KEY, type OfflineProduct, type PendingSale } from "./db";
+import { getOfflineScope, LAST_PULLED_AT_KEY, openOfflineDb, type OfflineProduct, type PendingSale } from "./db";
 import { randomUuid } from "./uuid";
 
 interface SyncChangePayload {
@@ -44,6 +44,15 @@ interface SyncPullResponse {
 
 const EPOCH = "1970-01-01T00:00:00.000Z";
 
+/** El negocio de esta base viaja en cada envío y descarga: si la sesión ya es de otro
+ * negocio (otra pestaña), la API lo rechaza en vez de mezclar datos. */
+function syncHeaders(): Record<string, string> {
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  const storeId = getOfflineScope()?.storeId;
+  if (storeId) headers["x-store-id"] = storeId;
+  return headers;
+}
+
 // Igual que el envío: una sola descarga a la vez en esta pestaña. El marco y Vender la
 // pedían juntos al abrir la página (y la descarga repetía lo mismo).
 let pullInFlight: Promise<{ ok: boolean; updated: number }> | null = null;
@@ -58,7 +67,7 @@ export function pullCatalog(): Promise<{ ok: boolean; updated: number }> {
 }
 
 async function pullCatalogOnce(): Promise<{ ok: boolean; updated: number }> {
-  const db = getOfflineDb();
+  const db = await openOfflineDb();
   const lastPulledRow = await db.meta.get(LAST_PULLED_AT_KEY);
   const since = lastPulledRow?.value ?? EPOCH;
 
@@ -66,7 +75,7 @@ async function pullCatalogOnce(): Promise<{ ok: boolean; updated: number }> {
   try {
     response = await fetch("/api/sync/pull", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: syncHeaders(),
       body: JSON.stringify({ device_id: getDeviceId(), since }),
     });
   } catch {
@@ -119,6 +128,15 @@ async function pullCatalogOnce(): Promise<{ ok: boolean; updated: number }> {
       };
       await db.products.put(record);
     }
+    if (since === EPOCH) {
+      // La descarga completa trae todo el catálogo del negocio: lo que no vino no es de
+      // este negocio (p. ej. el catálogo copiado de la base vieja del equipo).
+      const fromServer = new Set(
+        data.changes.filter((change) => change.entity === "product").map((change) => change.entity_id),
+      );
+      const stale = (await db.products.toCollection().primaryKeys()).filter((id) => !fromServer.has(id));
+      if (stale.length > 0) await db.products.bulkDelete(stale);
+    }
     await db.meta.put({ key: LAST_PULLED_AT_KEY, value: data.server_time });
   });
 
@@ -128,7 +146,7 @@ async function pullCatalogOnce(): Promise<{ ok: boolean; updated: number }> {
 /** Descarga el catalogo completo una vez (sin filtro de "since"), para la
  * primera carga en un dispositivo nuevo o cuando el cache local esta vacio. */
 export async function seedCatalogIfEmpty(): Promise<void> {
-  const db = getOfflineDb();
+  const db = await openOfflineDb();
   const count = await db.products.count();
   if (count > 0) return;
   const existingMeta = await db.meta.get(LAST_PULLED_AT_KEY);
@@ -170,7 +188,7 @@ export interface QueueSaleInput {
 }
 
 export async function queueSale(input: QueueSaleInput): Promise<PendingSale> {
-  const db = getOfflineDb();
+  const db = await openOfflineDb();
   const sale: PendingSale = {
     id: randomUuid(),
     items: input.items,
@@ -183,6 +201,8 @@ export async function queueSale(input: QueueSaleInput): Promise<PendingSale> {
     createdAt: new Date().toISOString(),
     status: "pending",
     errorMessage: null,
+    storeId: getOfflineScope()?.storeId,
+    userId: getOfflineScope()?.userId,
   };
 
   await db.transaction("rw", db.pendingSales, db.products, async () => {
@@ -225,12 +245,15 @@ export function flushPendingSales(): Promise<FlushResult> {
 }
 
 async function flushPendingSalesOnce(): Promise<FlushResult> {
-  const db = getOfflineDb();
-  const pending = await db.pendingSales.where("status").equals("pending").toArray();
+  const db = await openOfflineDb();
+  // Solo las de este negocio (todas lo son: la base es por negocio; es una defensa más).
+  const storeId = getOfflineScope()?.storeId;
+  const ofThisStore = (sale: PendingSale) => !sale.storeId || sale.storeId === storeId;
+  const pending = (await db.pendingSales.where("status").equals("pending").toArray()).filter(ofThisStore);
   // Las ventas en espera se reenvían con cada envío (no con el reintento de 30 s):
   // así el equipo se entera cuando el servidor ya las aplicó. Reenviarlas no
   // las duplica.
-  const held = await db.pendingSales.where("status").equals("held").toArray();
+  const held = (await db.pendingSales.where("status").equals("held").toArray()).filter(ofThisStore);
   if (pending.length === 0 && held.length === 0) return { synced: 0, conflicts: 0, held: 0 };
 
   await db.pendingSales
@@ -259,7 +282,7 @@ async function flushPendingSalesOnce(): Promise<FlushResult> {
   try {
     response = await fetch("/api/sync/push", {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: syncHeaders(),
       body: JSON.stringify({ device_id: getDeviceId(), changes }),
     });
   } catch {
@@ -310,13 +333,13 @@ export async function runFullSync(): Promise<void> {
 }
 
 export async function listConflictedSales(): Promise<PendingSale[]> {
-  const db = getOfflineDb();
+  const db = await openOfflineDb();
   const sales = await db.pendingSales.where("status").anyOf("conflict", "rejected").toArray();
   return sales.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
 }
 
 export async function retryPendingSale(saleId: string): Promise<void> {
-  const db = getOfflineDb();
+  const db = await openOfflineDb();
   await db.pendingSales.update(saleId, { status: "pending", errorMessage: null });
   await flushPendingSales();
 }
@@ -326,7 +349,7 @@ export async function retryPendingSale(saleId: string): Promise<void> {
  * optimista al encolarla (ver `queueSale`), para que el catalogo local no
  * quede mostrando menos stock del que realmente hay. */
 export async function discardPendingSale(saleId: string): Promise<void> {
-  const db = getOfflineDb();
+  const db = await openOfflineDb();
   await db.transaction("rw", db.pendingSales, db.products, async () => {
     const sale = await db.pendingSales.get(saleId);
     // Una venta en espera ya está guardada en el servidor y se registrará al

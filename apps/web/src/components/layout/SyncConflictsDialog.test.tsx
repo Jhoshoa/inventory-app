@@ -2,7 +2,7 @@ import "fake-indexeddb/auto";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getOfflineDb } from "@/lib/offline/db";
+import { getOfflineDb, resetOfflineDbForTests, setOfflineScope } from "@/lib/offline/db";
 import { SyncConflictsDialog } from "./SyncConflictsDialog";
 
 async function seedConflictedSale() {
@@ -36,6 +36,8 @@ async function seedConflictedSale() {
 }
 
 beforeEach(async () => {
+  resetOfflineDbForTests();
+  setOfflineScope({ storeId: "store-a", userId: "user-1" });
   const db = getOfflineDb();
   await db.products.clear();
   await db.pendingSales.clear();

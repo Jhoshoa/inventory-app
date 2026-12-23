@@ -1,4 +1,4 @@
-import { getOfflineDb, type OfflineProduct } from "@/lib/offline/db";
+import { openOfflineDb, type OfflineProduct } from "@/lib/offline/db";
 import { isDiscountExpired } from "@/lib/offline/syncEngine";
 import type { PosProduct } from "./types";
 
@@ -37,7 +37,7 @@ export async function loadTopProducts(freshIds: string[] | null): Promise<PosPro
   }
   if (!ids || ids.length === 0) return [];
   try {
-    const found = await getOfflineDb().products.bulkGet(ids.slice(0, TOP_PRODUCTS_SHOWN));
+    const found = await (await openOfflineDb()).products.bulkGet(ids.slice(0, TOP_PRODUCTS_SHOWN));
     return found.filter((product): product is OfflineProduct => Boolean(product) && !product!.deleted).map(toPosProduct);
   } catch {
     return [];

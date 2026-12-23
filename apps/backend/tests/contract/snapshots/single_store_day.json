@@ -1,0 +1,1337 @@
+{
+ "auth.me": {
+  "body": {
+   "access_level": "full",
+   "access_status": "active",
+   "can_pay": true,
+   "days_until_trial_ends": null,
+   "email": "dev@local.dev",
+   "full_name": "Dev User",
+   "id": "<uuid>",
+   "is_active": true,
+   "platform_role": null,
+   "read_only_since": null,
+   "role": "owner",
+   "store_id": "<uuid>",
+   "subscription_status": "trial",
+   "trial_expires_at": null
+  },
+  "status": 200
+ },
+ "cash.create": {
+  "body": {
+   "amount": "50.00",
+   "business_day_id": "<uuid>",
+   "created_at": "<datetime>",
+   "created_by_user_id": "<uuid>",
+   "direction": "in",
+   "id": "<uuid>",
+   "movement_type": "cash_in",
+   "note": "Cambio",
+   "occurred_at": "<datetime>",
+   "store_id": "<uuid>",
+   "void_reason": null,
+   "voided_at": null,
+   "voided_by_user_id": null
+  },
+  "status": 201
+ },
+ "cash.list": {
+  "body": {
+   "from_date": null,
+   "items": [
+    {
+     "amount": "50.00",
+     "business_day_id": "<uuid>",
+     "created_at": "<datetime>",
+     "created_by_user_id": "<uuid>",
+     "direction": "in",
+     "id": "<uuid>",
+     "movement_type": "cash_in",
+     "note": "Cambio",
+     "occurred_at": "<datetime>",
+     "store_id": "<uuid>",
+     "void_reason": null,
+     "voided_at": null,
+     "voided_by_user_id": null
+    }
+   ],
+   "limit": 50,
+   "offset": 0,
+   "to_date": null,
+   "total": 1
+  },
+  "status": 200
+ },
+ "category.create": {
+  "body": {
+   "id": "<uuid>",
+   "is_active": true,
+   "name": "Bebidas",
+   "next_sku_number": 1,
+   "sku_prefix": "BEB"
+  },
+  "status": 201
+ },
+ "dashboard.summary": {
+  "body": {
+   "exchange_rates": [],
+   "expired_batches_count": 0,
+   "expiring_batches_count": 0,
+   "expiry_alerts": [],
+   "first_business_date": "<date>",
+   "from_date": "<date>",
+   "latest_sales": [
+    {
+     "business_date": "<business_date>",
+     "business_day_id": "<uuid>",
+     "created_at": "<datetime>",
+     "created_by_name": null,
+     "created_by_user_id": "<uuid>",
+     "customer_name": null,
+     "device_id": "device-contract",
+     "discount_amount": "0",
+     "discount_type": null,
+     "discount_value": "0",
+     "id": "<uuid>",
+     "items": [
+      {
+       "product_id": "<uuid>",
+       "product_name": "Pan",
+       "quantity": 1,
+       "subtotal": "1.00",
+       "unit_price": "1.00"
+      }
+     ],
+     "payment_method": "efectivo",
+     "status": "completed",
+     "subtotal": "1.00",
+     "total": "1.00",
+     "void_reason": null,
+     "voided_at": null,
+     "voided_by_name": null,
+     "voided_by_user_id": null
+    },
+    {
+     "business_date": "<business_date>",
+     "business_day_id": "<uuid>",
+     "created_at": "<datetime>",
+     "created_by_name": null,
+     "created_by_user_id": "<uuid>",
+     "customer_name": null,
+     "device_id": null,
+     "discount_amount": "0",
+     "discount_type": null,
+     "discount_value": "0",
+     "id": "<uuid>",
+     "items": [
+      {
+       "product_id": "<uuid>",
+       "product_name": "Agua 2 L",
+       "quantity": 2,
+       "subtotal": "16.00",
+       "unit_price": "8.00"
+      },
+      {
+       "product_id": "<uuid>",
+       "product_name": "Pan",
+       "quantity": 3,
+       "subtotal": "3.00",
+       "unit_price": "1.00"
+      }
+     ],
+     "payment_method": "efectivo",
+     "status": "voided",
+     "subtotal": "19.00",
+     "total": "19.00",
+     "void_reason": "Error de cobro",
+     "voided_at": "<datetime>",
+     "voided_by_name": null,
+     "voided_by_user_id": "<uuid>"
+    }
+   ],
+   "low_stock_count": 0,
+   "low_stock_products": [],
+   "out_of_stock_count": 0,
+   "products_total": 2,
+   "sales_today_count": 1,
+   "sales_today_total": "1.00",
+   "scope": "today",
+   "timezone": "America/La_Paz",
+   "to_date": "<date>"
+  },
+  "status": 200
+ },
+ "export.cash_movements": {
+  "body": {
+   "columns": [
+    "id",
+    "occurred_at",
+    "business_day_id",
+    "movement_type",
+    "direction",
+    "amount",
+    "note",
+    "created_by_user_id",
+    "voided_at",
+    "voided_by_user_id",
+    "void_reason"
+   ],
+   "rows": [
+    [
+     "<uuid>",
+     "<datetime>",
+     "<uuid>",
+     "cash_in",
+     "in",
+     "50.00",
+     "Cambio",
+     "<uuid>",
+     "",
+     "",
+     ""
+    ]
+   ]
+  },
+  "status": 200
+ },
+ "export.products": {
+  "body": {
+   "columns": [
+    "id",
+    "name",
+    "category",
+    "sku",
+    "unit",
+    "price",
+    "cost_price",
+    "stock",
+    "min_stock",
+    "qr_code",
+    "is_active"
+   ],
+   "rows": [
+    [
+     "<uuid>",
+     "Agua 2 L",
+     "Bebidas",
+     "BEB000001",
+     "unidad",
+     "8.00",
+     "5.00",
+     "15",
+     "2",
+     "AGUA-2L",
+     "True"
+    ],
+    [
+     "<uuid>",
+     "Arroz 1 Kg",
+     "Bebidas",
+     "BEB000002",
+     "unidad",
+     "9.50",
+     "",
+     "20",
+     "3",
+     "QR-BEB000002",
+     "True"
+    ],
+    [
+     "<uuid>",
+     "Pan",
+     "",
+     "",
+     "unidad",
+     "1.00",
+     "",
+     "49",
+     "1",
+     "PAN-1",
+     "True"
+    ]
+   ]
+  },
+  "status": 200
+ },
+ "export.sales": {
+  "body": {
+   "columns": [
+    "id",
+    "created_at",
+    "status",
+    "payment_method",
+    "total",
+    "items_count",
+    "customer_name",
+    "device_id"
+   ],
+   "rows": [
+    [
+     "<uuid>",
+     "<datetime>",
+     "completed",
+     "efectivo",
+     "1.00",
+     "1",
+     "",
+     "device-contract"
+    ],
+    [
+     "<uuid>",
+     "<datetime>",
+     "voided",
+     "efectivo",
+     "19.00",
+     "2",
+     "",
+     ""
+    ]
+   ]
+  },
+  "status": 200
+ },
+ "export.stock_movements": {
+  "body": {
+   "columns": [
+    "id",
+    "created_at",
+    "product_id",
+    "sale_id",
+    "movement_type",
+    "quantity_delta",
+    "stock_after",
+    "reason",
+    "device_id"
+   ],
+   "rows": [
+    [
+     "<uuid>",
+     "<datetime>",
+     "<uuid>",
+     "<uuid>",
+     "sale_void",
+     "3",
+     "49",
+     "Error de cobro",
+     ""
+    ],
+    [
+     "<uuid>",
+     "<datetime>",
+     "<uuid>",
+     "<uuid>",
+     "sale_void",
+     "2",
+     "15",
+     "Error de cobro",
+     ""
+    ],
+    [
+     "<uuid>",
+     "<datetime>",
+     "<uuid>",
+     "<uuid>",
+     "sale",
+     "-1",
+     "46",
+     "",
+     "device-contract"
+    ],
+    [
+     "<uuid>",
+     "<datetime>",
+     "<uuid>",
+     "<uuid>",
+     "sale",
+     "-3",
+     "47",
+     "",
+     ""
+    ],
+    [
+     "<uuid>",
+     "<datetime>",
+     "<uuid>",
+     "<uuid>",
+     "sale",
+     "-2",
+     "13",
+     "",
+     ""
+    ],
+    [
+     "<uuid>",
+     "<datetime>",
+     "<uuid>",
+     "",
+     "manual_adjustment",
+     "5",
+     "15",
+     "Compra",
+     ""
+    ]
+   ]
+  },
+  "status": 200
+ },
+ "import.csv": {
+  "body": {
+   "completed_at": "<datetime>",
+   "created_at": "<datetime>",
+   "error_count": 1,
+   "errors": [
+    {
+     "field": "price",
+     "message": "El precio es requerido",
+     "row": 2
+    }
+   ],
+   "filename": "productos.csv",
+   "id": "<uuid>",
+   "imported_count": 0,
+   "status": "completed",
+   "total_rows": 2
+  },
+  "status": 201
+ },
+ "import.csv_ok": {
+  "body": {
+   "completed_at": "<datetime>",
+   "created_at": "<datetime>",
+   "error_count": 0,
+   "errors": [],
+   "filename": "productos.csv",
+   "id": "<uuid>",
+   "imported_count": 1,
+   "status": "completed",
+   "total_rows": 1
+  },
+  "status": 201
+ },
+ "import.jobs": {
+  "body": {
+   "detail": [
+    {
+     "ctx": {
+      "error": "invalid character: found `i` at 1"
+     },
+     "input": "import",
+     "loc": [
+      "path",
+      "product_id"
+     ],
+     "msg": "Input should be a valid UUID, invalid character: found `i` at 1",
+     "type": "uuid_parsing"
+    }
+   ],
+   "error": "validation_error",
+   "request_id": "<request_id>"
+  },
+  "status": 422
+ },
+ "product.create": {
+  "body": {
+   "category": "Bebidas",
+   "category_id": "<uuid>",
+   "cost_price": "5.00",
+   "discount_ends_at": null,
+   "discount_type": null,
+   "discount_value": "0",
+   "effective_price": "8.00",
+   "id": "<uuid>",
+   "is_active": true,
+   "locations": [],
+   "min_stock": 2,
+   "name": "Agua 2 L",
+   "next_expiry": null,
+   "photo_url": null,
+   "price": "8.00",
+   "qr_code": "AGUA-2L",
+   "sku": "BEB000001",
+   "stock": 10,
+   "unit": "unidad",
+   "version": 1
+  },
+  "status": 201
+ },
+ "product.create_second": {
+  "body": {
+   "category": null,
+   "category_id": null,
+   "cost_price": null,
+   "discount_ends_at": null,
+   "discount_type": null,
+   "discount_value": "0",
+   "effective_price": "1.00",
+   "id": "<uuid>",
+   "is_active": true,
+   "locations": [],
+   "min_stock": 1,
+   "name": "Pan",
+   "next_expiry": null,
+   "photo_url": null,
+   "price": "1.00",
+   "qr_code": "PAN-1",
+   "sku": null,
+   "stock": 50,
+   "unit": "unidad",
+   "version": 1
+  },
+  "status": 201
+ },
+ "product.get": {
+  "body": {
+   "category": "Bebidas",
+   "category_id": "<uuid>",
+   "cost_price": "5.00",
+   "discount_ends_at": null,
+   "discount_type": null,
+   "discount_value": "0",
+   "effective_price": "8.00",
+   "id": "<uuid>",
+   "is_active": true,
+   "locations": [],
+   "min_stock": 2,
+   "name": "Agua 2 L",
+   "next_expiry": null,
+   "photo_url": null,
+   "price": "8.00",
+   "qr_code": "AGUA-2L",
+   "sku": "BEB000001",
+   "stock": 10,
+   "unit": "unidad",
+   "version": 1
+  },
+  "status": 200
+ },
+ "product.list": {
+  "body": {
+   "items": [
+    {
+     "category": "Bebidas",
+     "category_id": "<uuid>",
+     "cost_price": "5.00",
+     "discount_ends_at": null,
+     "discount_type": null,
+     "discount_value": "0",
+     "effective_price": "8.00",
+     "id": "<uuid>",
+     "is_active": true,
+     "locations": [],
+     "min_stock": 2,
+     "name": "Agua 2 L",
+     "next_expiry": null,
+     "photo_url": null,
+     "price": "8.00",
+     "qr_code": "AGUA-2L",
+     "sku": "BEB000001",
+     "stock": 10,
+     "unit": "unidad",
+     "version": 1
+    },
+    {
+     "category": null,
+     "category_id": null,
+     "cost_price": null,
+     "discount_ends_at": null,
+     "discount_type": null,
+     "discount_value": "0",
+     "effective_price": "1.00",
+     "id": "<uuid>",
+     "is_active": true,
+     "locations": [],
+     "min_stock": 1,
+     "name": "Pan",
+     "next_expiry": null,
+     "photo_url": null,
+     "price": "1.00",
+     "qr_code": "PAN-1",
+     "sku": null,
+     "stock": 50,
+     "unit": "unidad",
+     "version": 1
+    }
+   ],
+   "limit": 50,
+   "offset": 0,
+   "total": 2
+  },
+  "status": 200
+ },
+ "product.low_stock": {
+  "body": [],
+  "status": 200
+ },
+ "product.qr": {
+  "body": {
+   "category": "Bebidas",
+   "category_id": "<uuid>",
+   "cost_price": "5.00",
+   "discount_ends_at": null,
+   "discount_type": null,
+   "discount_value": "0",
+   "effective_price": "8.00",
+   "id": "<uuid>",
+   "is_active": true,
+   "locations": [],
+   "min_stock": 2,
+   "name": "Agua 2 L",
+   "next_expiry": null,
+   "photo_url": null,
+   "price": "8.00",
+   "qr_code": "AGUA-2L",
+   "sku": "BEB000001",
+   "stock": 10,
+   "unit": "unidad",
+   "version": 1
+  },
+  "status": 200
+ },
+ "product.stock_add": {
+  "body": {
+   "category": "Bebidas",
+   "category_id": "<uuid>",
+   "cost_price": "5.00",
+   "discount_ends_at": null,
+   "discount_type": null,
+   "discount_value": "0",
+   "effective_price": "8.00",
+   "id": "<uuid>",
+   "is_active": true,
+   "locations": [],
+   "min_stock": 2,
+   "name": "Agua 2 L",
+   "next_expiry": null,
+   "photo_url": null,
+   "price": "8.00",
+   "qr_code": "AGUA-2L",
+   "sku": "BEB000001",
+   "stock": 15,
+   "unit": "unidad",
+   "version": 2
+  },
+  "status": 200
+ },
+ "product.stock_movements": {
+  "body": {
+   "items": [
+    {
+     "created_at": "<datetime>",
+     "device_id": null,
+     "id": "<uuid>",
+     "movement_type": "manual_adjustment",
+     "product_id": "<uuid>",
+     "product_name": "Agua 2 L",
+     "quantity_delta": 5,
+     "reason": "Compra",
+     "sale_id": null,
+     "stock_after": 15
+    }
+   ],
+   "limit": 50,
+   "offset": 0,
+   "total": 1
+  },
+  "status": 200
+ },
+ "sale.create": {
+  "body": {
+   "business_date": "<business_date>",
+   "business_day_id": "<uuid>",
+   "created_at": "<datetime>",
+   "created_by_name": "Dev User",
+   "created_by_user_id": "<uuid>",
+   "customer_name": null,
+   "device_id": null,
+   "discount_amount": "0",
+   "discount_type": null,
+   "discount_value": "0",
+   "id": "<uuid>",
+   "items": [
+    {
+     "product_id": "<uuid>",
+     "product_name": "Agua 2 L",
+     "quantity": 2,
+     "subtotal": "16.00",
+     "unit_price": "8.00"
+    },
+    {
+     "product_id": "<uuid>",
+     "product_name": "Pan",
+     "quantity": 3,
+     "subtotal": "3.00",
+     "unit_price": "1.00"
+    }
+   ],
+   "payment_method": "efectivo",
+   "status": "completed",
+   "subtotal": "19.00",
+   "total": "19.00",
+   "void_reason": null,
+   "voided_at": null,
+   "voided_by_name": null,
+   "voided_by_user_id": null
+  },
+  "status": 201
+ },
+ "sale.get": {
+  "body": {
+   "business_date": "<business_date>",
+   "business_day_id": "<uuid>",
+   "created_at": "<datetime>",
+   "created_by_name": "Dev User",
+   "created_by_user_id": "<uuid>",
+   "customer_name": null,
+   "device_id": null,
+   "discount_amount": "0",
+   "discount_type": null,
+   "discount_value": "0",
+   "id": "<uuid>",
+   "items": [
+    {
+     "product_id": "<uuid>",
+     "product_name": "Agua 2 L",
+     "quantity": 2,
+     "subtotal": "16.00",
+     "unit_price": "8.00"
+    },
+    {
+     "product_id": "<uuid>",
+     "product_name": "Pan",
+     "quantity": 3,
+     "subtotal": "3.00",
+     "unit_price": "1.00"
+    }
+   ],
+   "payment_method": "efectivo",
+   "status": "completed",
+   "subtotal": "19.00",
+   "total": "19.00",
+   "void_reason": null,
+   "voided_at": null,
+   "voided_by_name": null,
+   "voided_by_user_id": null
+  },
+  "status": 200
+ },
+ "sale.list": {
+  "body": {
+   "first_business_date": "<date>",
+   "from_date": "<date>",
+   "items": [
+    {
+     "business_date": "<business_date>",
+     "business_day_id": "<uuid>",
+     "created_at": "<datetime>",
+     "created_by_name": "Dev User",
+     "created_by_user_id": "<uuid>",
+     "customer_name": null,
+     "device_id": "device-contract",
+     "discount_amount": "0",
+     "discount_type": null,
+     "discount_value": "0",
+     "id": "<uuid>",
+     "items": [
+      {
+       "product_id": "<uuid>",
+       "product_name": "Pan",
+       "quantity": 1,
+       "subtotal": "1.00",
+       "unit_price": "1.00"
+      }
+     ],
+     "payment_method": "efectivo",
+     "status": "completed",
+     "subtotal": "1.00",
+     "total": "1.00",
+     "void_reason": null,
+     "voided_at": null,
+     "voided_by_name": null,
+     "voided_by_user_id": null
+    },
+    {
+     "business_date": "<business_date>",
+     "business_day_id": "<uuid>",
+     "created_at": "<datetime>",
+     "created_by_name": "Dev User",
+     "created_by_user_id": "<uuid>",
+     "customer_name": null,
+     "device_id": null,
+     "discount_amount": "0",
+     "discount_type": null,
+     "discount_value": "0",
+     "id": "<uuid>",
+     "items": [
+      {
+       "product_id": "<uuid>",
+       "product_name": "Agua 2 L",
+       "quantity": 2,
+       "subtotal": "16.00",
+       "unit_price": "8.00"
+      },
+      {
+       "product_id": "<uuid>",
+       "product_name": "Pan",
+       "quantity": 3,
+       "subtotal": "3.00",
+       "unit_price": "1.00"
+      }
+     ],
+     "payment_method": "efectivo",
+     "status": "completed",
+     "subtotal": "19.00",
+     "total": "19.00",
+     "void_reason": null,
+     "voided_at": null,
+     "voided_by_name": null,
+     "voided_by_user_id": null
+    }
+   ],
+   "limit": 50,
+   "offset": 0,
+   "timezone": "America/La_Paz",
+   "to_date": "<date>",
+   "total": 2
+  },
+  "status": 200
+ },
+ "sale.void": {
+  "body": {
+   "business_date": "<business_date>",
+   "business_day_id": "<uuid>",
+   "created_at": "<datetime>",
+   "created_by_name": "Dev User",
+   "created_by_user_id": "<uuid>",
+   "customer_name": null,
+   "device_id": null,
+   "discount_amount": "0",
+   "discount_type": null,
+   "discount_value": "0",
+   "id": "<uuid>",
+   "items": [
+    {
+     "product_id": "<uuid>",
+     "product_name": "Agua 2 L",
+     "quantity": 2,
+     "subtotal": "16.00",
+     "unit_price": "8.00"
+    },
+    {
+     "product_id": "<uuid>",
+     "product_name": "Pan",
+     "quantity": 3,
+     "subtotal": "3.00",
+     "unit_price": "1.00"
+    }
+   ],
+   "payment_method": "efectivo",
+   "status": "voided",
+   "subtotal": "19.00",
+   "total": "19.00",
+   "void_reason": "Error de cobro",
+   "voided_at": "<datetime>",
+   "voided_by_name": "Dev User",
+   "voided_by_user_id": "<uuid>"
+  },
+  "status": 200
+ },
+ "stock_movements.list": {
+  "body": {
+   "items": [
+    {
+     "created_at": "<datetime>",
+     "device_id": null,
+     "id": "<uuid>",
+     "movement_type": "sale_void",
+     "product_id": "<uuid>",
+     "product_name": "Pan",
+     "quantity_delta": 3,
+     "reason": "Error de cobro",
+     "sale_id": "<uuid>",
+     "stock_after": 49
+    },
+    {
+     "created_at": "<datetime>",
+     "device_id": null,
+     "id": "<uuid>",
+     "movement_type": "sale_void",
+     "product_id": "<uuid>",
+     "product_name": "Agua 2 L",
+     "quantity_delta": 2,
+     "reason": "Error de cobro",
+     "sale_id": "<uuid>",
+     "stock_after": 15
+    },
+    {
+     "created_at": "<datetime>",
+     "device_id": "device-contract",
+     "id": "<uuid>",
+     "movement_type": "sale",
+     "product_id": "<uuid>",
+     "product_name": "Pan",
+     "quantity_delta": -1,
+     "reason": null,
+     "sale_id": "<uuid>",
+     "stock_after": 46
+    },
+    {
+     "created_at": "<datetime>",
+     "device_id": null,
+     "id": "<uuid>",
+     "movement_type": "sale",
+     "product_id": "<uuid>",
+     "product_name": "Pan",
+     "quantity_delta": -3,
+     "reason": null,
+     "sale_id": "<uuid>",
+     "stock_after": 47
+    },
+    {
+     "created_at": "<datetime>",
+     "device_id": null,
+     "id": "<uuid>",
+     "movement_type": "sale",
+     "product_id": "<uuid>",
+     "product_name": "Agua 2 L",
+     "quantity_delta": -2,
+     "reason": null,
+     "sale_id": "<uuid>",
+     "stock_after": 13
+    },
+    {
+     "created_at": "<datetime>",
+     "device_id": null,
+     "id": "<uuid>",
+     "movement_type": "manual_adjustment",
+     "product_id": "<uuid>",
+     "product_name": "Agua 2 L",
+     "quantity_delta": 5,
+     "reason": "Compra",
+     "sale_id": null,
+     "stock_after": 15
+    }
+   ],
+   "limit": 50,
+   "offset": 0,
+   "total": 6
+  },
+  "status": 200
+ },
+ "store.get": {
+  "body": {
+   "address": "Av. Siempre Viva",
+   "allow_cashier_discount_override": false,
+   "allow_manual_discount": false,
+   "allow_percentage_discount": false,
+   "default_alert_days": 5,
+   "id": "<uuid>",
+   "is_active": true,
+   "max_manual_discount_amount": "0",
+   "max_percentage_discount": "0",
+   "name": "Dev Store",
+   "phone": "70000000",
+   "storefront_banner_url": null,
+   "storefront_color_primary": null,
+   "storefront_color_secondary": null,
+   "storefront_description": null,
+   "storefront_enabled": false,
+   "storefront_logo_url": null,
+   "storefront_payment_instructions": null,
+   "storefront_payment_qr_url": null,
+   "storefront_settings": {
+    "address": null,
+    "announcement_enabled": false,
+    "announcement_text": null,
+    "default_sort": "name",
+    "delivery_enabled": false,
+    "facebook": null,
+    "featured_product_ids": [],
+    "hide_out_of_stock": false,
+    "hours": null,
+    "instagram": null,
+    "maps_url": null,
+    "pickup_enabled": true,
+    "show_contact": true,
+    "show_featured": true,
+    "show_payment": true,
+    "stock_display": "all",
+    "template": "vitrina",
+    "tiktok": null
+   },
+   "storefront_slug": null,
+   "storefront_tier": "none",
+   "storefront_whatsapp": null,
+   "timezone": "America/La_Paz"
+  },
+  "status": 200
+ },
+ "store_day.close": {
+  "body": {
+   "business_date": "<business_date>",
+   "cash_difference_amount": "0.00",
+   "closed_at": "<datetime>",
+   "closed_by_user_id": "<uuid>",
+   "closing_card_sales_total": "0",
+   "closing_cash_movements_count": 1,
+   "closing_cash_movements_in_total": "50.00",
+   "closing_cash_movements_out_total": "0",
+   "closing_cash_sales_total": "1.00",
+   "closing_items_count": 1,
+   "closing_note": null,
+   "closing_qr_sales_total": "0",
+   "closing_sales_count": 1,
+   "closing_sales_total": "1.00",
+   "closing_snapshot_at": "<datetime>",
+   "closing_transfer_sales_total": "0",
+   "closing_voided_sales_count": 1,
+   "counted_cash_amount": "51.00",
+   "expected_cash_amount": "51.00",
+   "first_business_date": "<date>",
+   "id": "<uuid>",
+   "opened_at": "<datetime>",
+   "opened_by_user_id": "<uuid>",
+   "opening_cash_amount": "0.00",
+   "opening_note": null,
+   "sales_count": 1,
+   "sales_total": "1.00",
+   "status": "closed",
+   "timezone": "America/La_Paz",
+   "voided_sales_count": 1
+  },
+  "status": 200
+ },
+ "store_day.closing_preview": {
+  "body": {
+   "business_date": "<business_date>",
+   "business_day_id": "<uuid>",
+   "card_sales_total": "0",
+   "cash_movements_count": 1,
+   "cash_movements_in_total": "50.00",
+   "cash_movements_out_total": "0",
+   "cash_sales_total": "1.00",
+   "expected_cash_amount": "51.00",
+   "items_count": 1,
+   "opening_cash_amount": "0",
+   "qr_sales_total": "0",
+   "sales_count": 1,
+   "sales_total": "1.00",
+   "status": "open",
+   "transfer_sales_total": "0",
+   "voided_sales_count": 1
+  },
+  "status": 200
+ },
+ "store_day.current": {
+  "body": {
+   "business_date": "<business_date>",
+   "cash_difference_amount": null,
+   "closed_at": null,
+   "closed_by_user_id": null,
+   "closing_card_sales_total": null,
+   "closing_cash_movements_count": null,
+   "closing_cash_movements_in_total": null,
+   "closing_cash_movements_out_total": null,
+   "closing_cash_sales_total": null,
+   "closing_items_count": null,
+   "closing_note": null,
+   "closing_qr_sales_total": null,
+   "closing_sales_count": null,
+   "closing_sales_total": null,
+   "closing_snapshot_at": null,
+   "closing_transfer_sales_total": null,
+   "closing_voided_sales_count": null,
+   "counted_cash_amount": null,
+   "expected_cash_amount": null,
+   "first_business_date": "<date>",
+   "id": "<uuid>",
+   "opened_at": "<datetime>",
+   "opened_by_user_id": "<uuid>",
+   "opening_cash_amount": "0.00",
+   "opening_note": null,
+   "sales_count": null,
+   "sales_total": null,
+   "status": "open",
+   "timezone": "America/La_Paz",
+   "voided_sales_count": null
+  },
+  "status": 200
+ },
+ "store_day.open": {
+  "body": {
+   "business_date": "<business_date>",
+   "cash_difference_amount": null,
+   "closed_at": null,
+   "closed_by_user_id": null,
+   "closing_card_sales_total": null,
+   "closing_cash_movements_count": null,
+   "closing_cash_movements_in_total": null,
+   "closing_cash_movements_out_total": null,
+   "closing_cash_sales_total": null,
+   "closing_items_count": null,
+   "closing_note": null,
+   "closing_qr_sales_total": null,
+   "closing_sales_count": null,
+   "closing_sales_total": null,
+   "closing_snapshot_at": null,
+   "closing_transfer_sales_total": null,
+   "closing_voided_sales_count": null,
+   "counted_cash_amount": null,
+   "expected_cash_amount": null,
+   "first_business_date": "<date>",
+   "id": "<uuid>",
+   "opened_at": "<datetime>",
+   "opened_by_user_id": "<uuid>",
+   "opening_cash_amount": "0",
+   "opening_note": null,
+   "sales_count": null,
+   "sales_total": null,
+   "status": "open",
+   "timezone": "America/La_Paz",
+   "voided_sales_count": null
+  },
+  "status": 201
+ },
+ "store_day.reports": {
+  "body": {
+   "from_date": "<date>",
+   "items": [
+    {
+     "business_date": "<business_date>",
+     "business_day_id": "<uuid>",
+     "card_sales_total": "0",
+     "cash_difference_amount": "0.00",
+     "cash_movements_count": 1,
+     "cash_movements_in_total": "50.00",
+     "cash_movements_out_total": "0",
+     "cash_sales_total": "1.00",
+     "closed_at": "<datetime>",
+     "closed_by_user_id": "<uuid>",
+     "closing_note": null,
+     "closing_snapshot_at": "<datetime>",
+     "counted_cash_amount": "51.00",
+     "expected_cash_amount": "51.00",
+     "items_count": 1,
+     "opened_at": "<datetime>",
+     "opening_cash_amount": "0",
+     "qr_sales_total": "0",
+     "sales_count": 1,
+     "sales_total": "1.00",
+     "status": "closed",
+     "transfer_sales_total": "0",
+     "voided_sales_count": 1
+    }
+   ],
+   "limit": 50,
+   "offset": 0,
+   "to_date": "<date>",
+   "total": 1
+  },
+  "status": 200
+ },
+ "sync.pull": {
+  "body": {
+   "changes": [
+    {
+     "entity": "stock_movement",
+     "entity_id": "<uuid>",
+     "operation": "create",
+     "payload": {
+      "created_at": "<datetime>",
+      "device_id": null,
+      "id": "<uuid>",
+      "movement_type": "manual_adjustment",
+      "product_id": "<uuid>",
+      "quantity_delta": 5,
+      "reason": "Compra",
+      "sale_id": null,
+      "stock_after": 15
+     },
+     "server_updated_at": "<datetime>",
+     "server_version": null
+    },
+    {
+     "entity": "sale",
+     "entity_id": "<uuid>",
+     "operation": "create",
+     "payload": {
+      "created_at": "<datetime>",
+      "customer_name": null,
+      "device_id": null,
+      "id": "<uuid>",
+      "items": [
+       {
+        "product_id": "<uuid>",
+        "product_name": "Agua 2 L",
+        "quantity": 2,
+        "subtotal": "16.00",
+        "unit_price": "8.00"
+       },
+       {
+        "product_id": "<uuid>",
+        "product_name": "Pan",
+        "quantity": 3,
+        "subtotal": "3.00",
+        "unit_price": "1.00"
+       }
+      ],
+      "payment_method": "efectivo",
+      "status": "completed",
+      "total": "19.00"
+     },
+     "server_updated_at": "<datetime>",
+     "server_version": 1
+    },
+    {
+     "entity": "product",
+     "entity_id": "<uuid>",
+     "operation": "upsert",
+     "payload": {
+      "category": "Bebidas",
+      "cost_price": "5.00",
+      "deleted_at": null,
+      "discount_ends_at": null,
+      "discount_type": null,
+      "discount_value": "0",
+      "id": "<uuid>",
+      "locations": [],
+      "min_stock": 2,
+      "name": "Agua 2 L",
+      "photo_url": null,
+      "price": "8.00",
+      "qr_code": "AGUA-2L",
+      "sku": "BEB000001",
+      "stock": 13,
+      "unit": "unidad"
+     },
+     "server_updated_at": "<datetime>",
+     "server_version": 3
+    },
+    {
+     "entity": "stock_movement",
+     "entity_id": "<uuid>",
+     "operation": "create",
+     "payload": {
+      "created_at": "<datetime>",
+      "device_id": null,
+      "id": "<uuid>",
+      "movement_type": "sale",
+      "product_id": "<uuid>",
+      "quantity_delta": -2,
+      "reason": null,
+      "sale_id": "<uuid>",
+      "stock_after": 13
+     },
+     "server_updated_at": "<datetime>",
+     "server_version": null
+    },
+    {
+     "entity": "stock_movement",
+     "entity_id": "<uuid>",
+     "operation": "create",
+     "payload": {
+      "created_at": "<datetime>",
+      "device_id": null,
+      "id": "<uuid>",
+      "movement_type": "sale",
+      "product_id": "<uuid>",
+      "quantity_delta": -3,
+      "reason": null,
+      "sale_id": "<uuid>",
+      "stock_after": 47
+     },
+     "server_updated_at": "<datetime>",
+     "server_version": null
+    },
+    {
+     "entity": "sale",
+     "entity_id": "<uuid>",
+     "operation": "create",
+     "payload": {
+      "created_at": "<datetime>",
+      "customer_name": null,
+      "device_id": "device-contract",
+      "id": "<uuid>",
+      "items": [
+       {
+        "product_id": "<uuid>",
+        "product_name": "Pan",
+        "quantity": 1,
+        "subtotal": "1.00",
+        "unit_price": "1.00"
+       }
+      ],
+      "payment_method": "efectivo",
+      "status": "completed",
+      "total": "1.00"
+     },
+     "server_updated_at": "<datetime>",
+     "server_version": 1
+    },
+    {
+     "entity": "product",
+     "entity_id": "<uuid>",
+     "operation": "upsert",
+     "payload": {
+      "category": null,
+      "cost_price": null,
+      "deleted_at": null,
+      "discount_ends_at": null,
+      "discount_type": null,
+      "discount_value": "0",
+      "id": "<uuid>",
+      "locations": [],
+      "min_stock": 1,
+      "name": "Pan",
+      "photo_url": null,
+      "price": "1.00",
+      "qr_code": "PAN-1",
+      "sku": null,
+      "stock": 46,
+      "unit": "unidad"
+     },
+     "server_updated_at": "<datetime>",
+     "server_version": 3
+    },
+    {
+     "entity": "stock_movement",
+     "entity_id": "<uuid>",
+     "operation": "create",
+     "payload": {
+      "created_at": "<datetime>",
+      "device_id": "device-contract",
+      "id": "<uuid>",
+      "movement_type": "sale",
+      "product_id": "<uuid>",
+      "quantity_delta": -1,
+      "reason": null,
+      "sale_id": "<uuid>",
+      "stock_after": 46
+     },
+     "server_updated_at": "<datetime>",
+     "server_version": null
+    }
+   ],
+   "server_time": "<server_time>"
+  },
+  "status": 200
+ },
+ "sync.push_sale": {
+  "body": {
+   "results": [
+    {
+     "client_change_id": "<uuid>",
+     "entity": "sale",
+     "entity_id": "<uuid>",
+     "error": null,
+     "operation": "create",
+     "server_updated_at": "<datetime>",
+     "server_version": 1,
+     "status": "accepted"
+    }
+   ],
+   "server_time": "<server_time>"
+  },
+  "status": 200
+ }
+}

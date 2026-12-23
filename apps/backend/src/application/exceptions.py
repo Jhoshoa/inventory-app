@@ -51,6 +51,22 @@ class StockConflictError(ConflictError):
         )
 
 
+class StoreContextMismatchError(ConflictError):
+    """La petición dice ser de un negocio que no es el de la persona (cabecera X-Store-Id).
+
+    Pasa con una pestaña vieja o con ventas sin conexión guardadas en otro negocio: no se
+    aplican al negocio equivocado. La web no las pierde; espera a volver a ese negocio.
+    """
+
+    error = "store_context_mismatch"
+
+    def __init__(self):
+        super().__init__(
+            "Esto es de otro negocio. Vuelve a cargar la página.",
+            extra={"code": self.error},
+        )
+
+
 class UnauthorizedError(ApplicationError):
     status_code = 401
     error = "unauthorized"

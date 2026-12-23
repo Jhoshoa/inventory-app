@@ -1,0 +1,171 @@
+"""Ensayo de migraciones sobre una copia de producción (plan de sucursales §8.2).
+
+Corre DENTRO del contenedor de ensayo que arma `scripts/rehearse-migration.sh` (en la raíz
+del repo), contra una base restaurada desde un backup. Nunca contra producción: se niega a
+correr si la base no es la del ensayo.
+
+Pasos: foto de los datos → `alembic upgrade head` → foto → `alembic upgrade head` otra
+vez (debe no hacer nada) → foto → compara. Sale con código 1 si algo no cuadra.
+
+Qué compara (lo que una migración no debe cambiar):
+- filas de cada tabla que ya existía (las tablas nuevas se permiten);
+- filas por negocio en cada tabla con `store_id`;
+- por negocio: stock total, stock mínimo, ventas y su total, caja, lotes, personas por rol.
+
+En la Fase 1 se suman las comprobaciones de sucursales (stock por sucursal = stock del
+negocio, ninguna fila sin sucursal, cada negocio con un dueño).
+"""
+
+import asyncio
+import json
+import os
+import subprocess
+import sys
+import time
+from typing import Any
+from urllib.parse import urlsplit
+
+from sqlalchemy import inspect, text
+from sqlalchemy.ext.asyncio import AsyncConnection, create_async_engine
+
+# Totales por negocio: (nombre, tabla, columna que necesita, expresión). Se omiten si la
+# tabla o la columna no existen (backups viejos).
+STORE_TOTALS: list[tuple[str, str, str, str]] = [
+    ("products", "products", "id", "COUNT(*)"),
+    ("stock_sum", "products", "stock", "COALESCE(SUM(stock), 0)"),
+    ("min_stock_sum", "products", "min_stock", "COALESCE(SUM(min_stock), 0)"),
+    ("sales_total", "sales", "total", "COALESCE(SUM(total), 0)"),
+    ("sales_voided", "sales", "voided_at", "COUNT(voided_at)"),
+    ("cash_amount", "cash_movements", "amount", "COALESCE(SUM(amount), 0)"),
+    ("batches_remaining", "product_batches", "quantity_remaining", "COALESCE(SUM(quantity_remaining), 0)"),
+]
+
+
+def _quote(name: str) -> str:
+    return '"' + name.replace('"', '""') + '"'
+
+
+def _plain(value: Any) -> Any:
+    """Números y ids como texto estable (Decimal, UUID) para comparar y guardar en JSON."""
+    if value is None or isinstance(value, (int, str)):
+        return value
+    return str(value)
+
+
+async def take_snapshot(conn: AsyncConnection) -> dict[str, Any]:
+    tables: list[str] = await conn.run_sync(lambda sync: inspect(sync).get_table_names())
+    columns: dict[str, set[str]] = {}
+    for table in tables:
+        cols = await conn.run_sync(lambda sync, t=table: inspect(sync).get_columns(t))
+        columns[table] = {col["name"] for col in cols}
+
+    snapshot: dict[str, Any] = {"alembic_version": None, "tables": {}, "per_store": {}, "store_totals": {}}
+    if "alembic_version" in columns:
+        snapshot["alembic_version"] = (await conn.execute(text("SELECT version_num FROM alembic_version"))).scalar()
+
+    for table in sorted(tables):
+        if table == "alembic_version":
+            continue
+        snapshot["tables"][table] = (await conn.execute(text(f"SELECT COUNT(*) FROM {_quote(table)}"))).scalar()
+        if "store_id" in columns[table]:
+            rows = await conn.execute(
+                text(f"SELECT store_id, COUNT(*) FROM {_quote(table)} GROUP BY store_id")
+            )
+            snapshot["per_store"][table] = {str(store): count for store, count in rows}
+
+    totals: dict[str, dict[str, Any]] = {}
+    for name, table, column, expression in STORE_TOTALS:
+        if table not in columns or not {"store_id", column} <= columns[table]:
+            continue
+        rows = await conn.execute(text(f"SELECT store_id, {expression} FROM {_quote(table)} GROUP BY store_id"))
+        for store, value in rows:
+            totals.setdefault(str(store), {})[name] = _plain(value)
+    if "users" in columns and {"store_id", "role"} <= columns["users"]:
+        rows = await conn.execute(
+            text("SELECT store_id, role, COUNT(*) FROM users WHERE store_id IS NOT NULL GROUP BY store_id, role")
+        )
+        for store, role, count in rows:
+            totals.setdefault(str(store), {})[f"users_{role}"] = count
+    snapshot["store_totals"] = {store: dict(sorted(values.items())) for store, values in sorted(totals.items())}
+    return snapshot
+
+
+def compare_snapshots(before: dict[str, Any], after: dict[str, Any]) -> list[str]:
+    """Lo que la migración cambió y no debía. Vacío = todo cuadra. Las tablas nuevas se permiten."""
+    problems: list[str] = []
+    for table, count in before["tables"].items():
+        if table not in after["tables"]:
+            problems.append(f"la tabla {table} desapareció")
+        elif after["tables"][table] != count:
+            problems.append(f"{table}: {count} filas antes, {after['tables'][table]} después")
+    for table, stores in before["per_store"].items():
+        now = after["per_store"].get(table)
+        if now is None:
+            if table in after["tables"]:
+                problems.append(f"{table}: ya no tiene store_id")
+            continue
+        for store, count in stores.items():
+            if now.get(store, 0) != count:
+                problems.append(f"{table} del negocio {store}: {count} filas antes, {now.get(store, 0)} después")
+    for store, values in before["store_totals"].items():
+        now = after["store_totals"].get(store, {})
+        for name, value in values.items():
+            if now.get(name) != value:
+                problems.append(f"negocio {store}, {name}: {value} antes, {now.get(name)} después")
+    return problems
+
+
+def assert_rehearsal_database(url: str) -> None:
+    """Solo la base del ensayo (o una local): jamás producción por error."""
+    host = urlsplit(url.replace("+asyncpg", "")).hostname or ""
+    allowed = {"localhost", "127.0.0.1", os.environ.get("REHEARSAL_DB_HOST", "")} - {""}
+    if host not in allowed:
+        raise SystemExit(f"Me niego: {host!r} no es la base del ensayo (REHEARSAL_DB_HOST).")
+
+
+async def _snapshot(url: str) -> dict[str, Any]:
+    engine = create_async_engine(url)
+    try:
+        async with engine.connect() as conn:
+            return await take_snapshot(conn)
+    finally:
+        await engine.dispose()
+
+
+def _upgrade() -> float:
+    started = time.monotonic()
+    subprocess.run(["alembic", "upgrade", "head"], check=True)
+    return round(time.monotonic() - started, 2)
+
+
+def main() -> int:
+    url = os.environ["DATABASE_URL"]
+    assert_rehearsal_database(url)
+
+    before = asyncio.run(_snapshot(url))
+    first_seconds = _upgrade()
+    after = asyncio.run(_snapshot(url))
+    second_seconds = _upgrade()
+    again = asyncio.run(_snapshot(url))
+
+    problems = compare_snapshots(before, after)
+    if again != after:
+        problems.append("la segunda corrida de la migración cambió datos (no es idempotente)")
+    report = {
+        "ok": not problems,
+        "problems": problems,
+        "from_version": before["alembic_version"],
+        "to_version": after["alembic_version"],
+        "migration_seconds": first_seconds,
+        "second_run_seconds": second_seconds,
+        "new_tables": sorted(set(after["tables"]) - set(before["tables"])),
+        "stores": len(before["store_totals"]),
+        "before": before,
+        "after": after,
+    }
+    print(json.dumps(report, ensure_ascii=False, indent=1, sort_keys=True))
+    return 0 if not problems else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
