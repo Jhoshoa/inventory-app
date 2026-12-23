@@ -11,8 +11,8 @@ _PASSWORD_RE = re.compile(r"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*()_+\-=
 def _check_password_strength(v: str) -> str:
     if not _PASSWORD_RE.match(v):
         raise ValueError(
-            "Password debe tener al menos 8 caracteres, una mayuscula, "
-            "una minuscula, un numero y un caracter especial"
+            "Password debe tener al menos 8 caracteres, una mayúscula, "
+            "una minúscula, un número y un carácter especial"
         )
     return v
 
@@ -25,7 +25,7 @@ class LoginDTO(BaseModel):
     @classmethod
     def validate_email(cls, v: str) -> str:
         if not _EMAIL_RE.match(v):
-            raise ValueError("Email invalido")
+            raise ValueError("Email inválido")
         return v
 
 
@@ -39,7 +39,7 @@ class RegisterDTO(BaseModel):
     @classmethod
     def validate_email(cls, v: str) -> str:
         if not _EMAIL_RE.match(v):
-            raise ValueError("Email invalido")
+            raise ValueError("Email inválido")
         return v
 
     @field_validator("password")
@@ -55,7 +55,7 @@ class ForgotPasswordDTO(BaseModel):
     @classmethod
     def validate_email(cls, v: str) -> str:
         if not _EMAIL_RE.match(v):
-            raise ValueError("Email invalido")
+            raise ValueError("Email inválido")
         return v
 
 

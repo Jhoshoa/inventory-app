@@ -25,7 +25,7 @@ class UpdateUserStatusUseCase:
         if user.role == "owner" and user.is_active and not input.is_active:
             owners = await self._repo.count_active_owners(input.store_id)
             if owners <= 1:
-                raise ConflictError("No se puede desactivar el ultimo owner activo")
+                raise ConflictError("No se puede desactivar el último owner activo")
         updated = await self._repo.update_status(input.store_id, input.user_id, input.is_active)
         if not updated:
             raise NotFoundError("Usuario no encontrado")

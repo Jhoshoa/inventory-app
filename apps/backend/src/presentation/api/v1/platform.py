@@ -193,7 +193,7 @@ async def extend_grace(
 ):
     """Mas dias de gracia para una tienda, con motivo (queda auditado)."""
     if dto.days > SUPPORT_MAX_GRACE_DAYS and not actor.can(P.GRACE_EXTEND):
-        raise ForbiddenError(f"Tu rol permite extender hasta {SUPPORT_MAX_GRACE_DAYS} dias")
+        raise ForbiddenError(f"Tu rol permite extender hasta {SUPPORT_MAX_GRACE_DAYS} días")
     before = billing_snapshot(await store_repo.get_by_id(store_id))
     result = await ExtendGraceUseCase(store_repo, audit_repo).execute(
         ExtendGraceInput(

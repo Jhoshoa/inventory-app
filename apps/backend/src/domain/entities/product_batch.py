@@ -26,9 +26,9 @@ class NewBatch:
 
     def __post_init__(self) -> None:
         if not 0 <= self.alert_days <= MAX_ALERT_DAYS:
-            raise ValueError(f"El aviso debe estar entre 0 y {MAX_ALERT_DAYS} dias")
+            raise ValueError(f"El aviso debe estar entre 0 y {MAX_ALERT_DAYS} días")
         if not MIN_EXPIRY_YEAR <= self.expires_on.year <= MAX_EXPIRY_YEAR:
-            raise ValueError("La fecha de vencimiento no es valida")
+            raise ValueError("La fecha de vencimiento no es válida")
 
 
 @dataclass

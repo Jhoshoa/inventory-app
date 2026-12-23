@@ -459,7 +459,7 @@ async def upload_product_photo(
     if version is not None and product.version != version:
         raise HTTPException(
             status_code=409,
-            detail="El producto fue modificado por otro usuario. Recarga la pagina.",
+            detail="El producto fue modificado por otro usuario. Recarga la página.",
         )
 
     if not file.content_type or file.content_type not in ALLOWED_MIME_TYPES:
@@ -471,7 +471,7 @@ async def upload_product_photo(
     image_bytes = await file.read()
 
     if len(image_bytes) == 0:
-        raise HTTPException(status_code=400, detail="El archivo esta vacio")
+        raise HTTPException(status_code=400, detail="El archivo está vacío")
 
     if len(image_bytes) > settings.MAX_IMAGE_SIZE_BYTES:
         raise HTTPException(
@@ -482,7 +482,7 @@ async def upload_product_photo(
     if not validate_image_magic_bytes(image_bytes):
         raise HTTPException(
             status_code=415,
-            detail="El archivo no es una imagen valida (JPEG, PNG o WebP)",
+            detail="El archivo no es una imagen válida (JPEG, PNG o WebP)",
         )
 
     if product.photo_url:

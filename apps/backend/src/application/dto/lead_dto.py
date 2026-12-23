@@ -41,7 +41,7 @@ class LeadCreateDTO(BaseModel):
         if not normalized:
             return None
         if not _EMAIL_RE.match(normalized):
-            raise ValueError("El correo no es valido")
+            raise ValueError("El correo no es válido")
         return normalized
 
     @field_validator("store_name", "business_type", "message", "source_page")

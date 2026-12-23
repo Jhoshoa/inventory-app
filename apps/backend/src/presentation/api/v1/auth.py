@@ -73,7 +73,7 @@ def _auth_response_from_supabase(response) -> AuthResponseDTO:
     session = response.session
     user = response.user
     if not session or not user:
-        raise PermissionError("Credenciales invalidas")
+        raise PermissionError("Credenciales inválidas")
     return AuthResponseDTO(
         access_token=session.access_token,
         refresh_token=session.refresh_token,
@@ -183,10 +183,10 @@ async def login(
     if settings.DEBUG:
         existing_with_pw = await user_repo.get_by_email_with_password(dto.email)
         if not existing_with_pw or not existing_with_pw[1]:
-            raise HTTPException(status_code=401, detail="Credenciales invalidas")
+            raise HTTPException(status_code=401, detail="Credenciales inválidas")
         existing, password_hash = existing_with_pw
         if not verify_password(dto.password, password_hash):
-            raise HTTPException(status_code=401, detail="Credenciales invalidas")
+            raise HTTPException(status_code=401, detail="Credenciales inválidas")
 
         local_user = await EnsureLocalUserUseCase(user_repo, store_repo).execute(
             EnsureLocalUserInput(
@@ -293,7 +293,7 @@ async def register(
                 password_hash=hash_password(dto.password),
             )
         )
-        return RegisterSuccessDTO(message="Tienda creada exitosamente. Ahora puedes iniciar sesion.")
+        return RegisterSuccessDTO(message="Tienda creada exitosamente. Ahora puedes iniciar sesión.")
 
     store_id = str(uuid4())
     supabase = get_supabase_client()
@@ -318,14 +318,14 @@ async def register(
         )
     except AuthApiError as e:
         if "already registered" in str(e).lower():
-            raise HTTPException(status_code=409, detail="Este email ya esta registrado")
+            raise HTTPException(status_code=409, detail="Este email ya está registrado")
         raise HTTPException(status_code=400, detail=str(e))
     except AuthRetryableError as e:
         raise translate_auth_error(e, action="login") from e
 
     if not response.session:
         return RegisterSuccessDTO(
-            message="Revisa tu email para confirmar tu cuenta. Luego inicia sesion."
+            message="Revisa tu email para confirmar tu cuenta. Luego inicia sesión."
         )
 
     auth_response = _auth_response_from_supabase(response)
@@ -431,7 +431,7 @@ async def dev_login(
     if not settings.DEBUG:
         raise PermissionError("Dev login is disabled")
     if role not in {"owner", "cashier"}:
-        raise PermissionError("Rol dev invalido")
+        raise PermissionError("Rol dev inválido")
     is_cashier = role == "cashier"
     user_id = DEV_CASHIER_USER_ID if is_cashier else DEV_USER_ID
     email = "cashier@local.dev" if is_cashier else "dev@local.dev"
@@ -522,7 +522,7 @@ async def oauth_callback(
             logger.exception("OAuth callback: error al buscar PKCE verifier en DB")
             raise HTTPException(
                 status_code=503,
-                detail="Error de conexion con la base de datos. Intente de nuevo mas tarde.",
+                detail="Error de conexión con la base de datos. Intente de nuevo más tarde.",
             )
 
     if not code_verifier:
@@ -544,7 +544,7 @@ async def oauth_callback(
         raise HTTPException(status_code=401, detail=str(e))
     except Exception:
         logger.exception("OAuth callback: error inesperado al intercambiar codigo")
-        raise HTTPException(status_code=500, detail="Error al iniciar sesion con Google. Intente de nuevo.")
+        raise HTTPException(status_code=500, detail="Error al iniciar sesión con Google. Intente de nuevo.")
 
     try:
         supabase_session = auth_resp.session
@@ -609,7 +609,7 @@ async def oauth_callback(
         logger.exception("OAuth callback: error al acceder a base de datos")
         raise HTTPException(
             status_code=503,
-            detail="Error de conexion con la base de datos. Intente de nuevo mas tarde.",
+            detail="Error de conexión con la base de datos. Intente de nuevo más tarde.",
         )
 
 

@@ -73,10 +73,10 @@ class UpdateProductUseCase:
             product.price = input.price
         if input.category_id is not None:
             if self._category_repo is None:
-                raise NotFoundError("Categoria no encontrada")
+                raise NotFoundError("Categoría no encontrada")
             category = await self._category_repo.get_by_id(input.store_id, input.category_id)
             if category is None:
-                raise NotFoundError("Categoria no encontrada")
+                raise NotFoundError("Categoría no encontrada")
             product.category_id = category.id
             product.category = category.name
         if input.category is not None:
@@ -93,7 +93,7 @@ class UpdateProductUseCase:
                 if message:
                     raise ApplicationError(f"SKU: {message}", {"field": "sku"})
                 if sku and await self._repo.sku_exists(input.store_id, sku, exclude_product_id=product.id):
-                    raise ConflictError("El SKU ya esta en uso por otro producto")
+                    raise ConflictError("El SKU ya está en uso por otro producto")
             product.sku = sku
         if input.cost_price is not None:
             product.cost_price = input.cost_price
@@ -113,9 +113,9 @@ class UpdateProductUseCase:
                 elif qr_code != product.qr_code:
                     message = product_code_error(qr_code)
                     if message:
-                        raise ApplicationError(f"Codigo para escanear: {message}", {"field": "qr_code"})
+                        raise ApplicationError(f"Código para escanear: {message}", {"field": "qr_code"})
                     if await self._repo.qr_code_exists(input.store_id, qr_code, exclude_product_id=product.id):
-                        raise ConflictError("El codigo escaneable ya esta en uso por otro producto")
+                        raise ConflictError("El código escaneable ya está en uso por otro producto")
                 product.qr_code = qr_code
 
         if input.remove_discount:

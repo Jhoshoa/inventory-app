@@ -53,7 +53,7 @@ class GetDashboardSummaryUseCase:
             from_date = input.from_date or input.to_date
             to_date = input.to_date or input.from_date
             if from_date is None or to_date is None:
-                raise ValueError("Rango de fechas invalido")
+                raise ValueError("Rango de fechas inválido")
             date_range = self._date_ranges.custom(
                 from_date,
                 to_date,
@@ -68,7 +68,7 @@ class GetDashboardSummaryUseCase:
             date_range = self._date_ranges.today(store.timezone, first_business_date=store.first_business_date)
             scope = "today"
         else:
-            raise ValueError("Scope de dashboard invalido")
+            raise ValueError("Scope de dashboard inválido")
 
         sales_summary = await self._sale_repo.sales_summary_for_range(
             input.store_id,

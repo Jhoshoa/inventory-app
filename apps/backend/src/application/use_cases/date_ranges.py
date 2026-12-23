@@ -45,7 +45,7 @@ class BusinessDateRangeService:
             else:
                 raise ValueError("La fecha consultada es anterior a la apertura operativa de la tienda")
         if (to_date - from_date).days > self.MAX_RANGE_DAYS:
-            raise ValueError("El rango maximo es 90 dias")
+            raise ValueError("El rango máximo es 90 días")
 
         zone = self._zone(timezone_name)
         start_local = datetime.combine(from_date, time.min, tzinfo=zone)

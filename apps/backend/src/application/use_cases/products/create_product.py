@@ -70,7 +70,7 @@ class CreateProductUseCase:
 
         sku = normalize_product_code(input.sku)
         qr_code = normalize_product_code(input.qr_code)
-        for field, label, value in (("sku", "SKU", sku), ("qr_code", "Codigo para escanear", qr_code)):
+        for field, label, value in (("sku", "SKU", sku), ("qr_code", "Código para escanear", qr_code)):
             message = product_code_error(value)
             if message:
                 raise ApplicationError(f"{label}: {message}", {"field": field})
@@ -78,18 +78,18 @@ class CreateProductUseCase:
         category_name = input.category
         if input.category_id is not None:
             if self._category_repo is None:
-                raise NotFoundError("Categoria no encontrada")
+                raise NotFoundError("Categoría no encontrada")
             category = await self._category_repo.get_by_id(input.store_id, input.category_id)
             if category is None or not category.is_active:
-                raise NotFoundError("Categoria no encontrada")
+                raise NotFoundError("Categoría no encontrada")
             category_name = category.name
             if not sku:
                 sku = await self._category_repo.reserve_next_sku(input.store_id, input.category_id)
                 if sku is None:
-                    raise NotFoundError("Categoria no encontrada")
+                    raise NotFoundError("Categoría no encontrada")
 
         if sku and await self._repo.sku_exists(input.store_id, sku):
-            raise ConflictError("El SKU ya esta en uso por otro producto")
+            raise ConflictError("El SKU ya está en uso por otro producto")
 
         if await self._repo.product_name_exists(input.store_id, normalize_product_name(input.name), input.unit):
             raise ConflictError(f"Ya existe un producto con el nombre '{input.name}' y unidad '{input.unit}'")
@@ -97,7 +97,7 @@ class CreateProductUseCase:
         # El codigo es unico en la tienda (no entre tiendas): el automatico busca uno libre.
         if qr_code:
             if await self._repo.qr_code_exists(input.store_id, qr_code):
-                raise ConflictError("El codigo escaneable ya esta en uso por otro producto")
+                raise ConflictError("El código escaneable ya está en uso por otro producto")
         else:
             qr_code = await free_product_code(sku, lambda code: self._repo.qr_code_exists(input.store_id, code))
 

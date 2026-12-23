@@ -6,7 +6,7 @@ from uuid import uuid4
 # mayusculas y sin espacios alrededor, asi "abc-1" y "ABC-1" son el mismo codigo.
 PRODUCT_CODE_MAX = 50
 _PRODUCT_CODE = re.compile(r"^[A-Z0-9-]+$")
-CODE_FORMAT_MESSAGE = f"Usa solo letras A-Z, numeros y guion (maximo {PRODUCT_CODE_MAX})"
+CODE_FORMAT_MESSAGE = f"Usa solo letras A-Z, números y guion (máximo {PRODUCT_CODE_MAX})"
 
 # Si el codigo armado desde el SKU ya lo usa otro producto de la tienda (p. ej. alguien
 # lo escribio a mano), se prueba con un sufijo y al final uno al azar.

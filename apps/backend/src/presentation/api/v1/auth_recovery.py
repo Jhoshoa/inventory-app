@@ -25,8 +25,8 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 _RESET_TOKEN_MAX_AGE_SECONDS = 15 * 60
 
 _RATE_LIMITED_DETAIL = "Demasiados intentos. Intenta nuevamente en unos minutos."
-_INVALID_LINK_DETAIL = "El enlace expiro o no es valido. Solicita uno nuevo."
-_UNAVAILABLE_DETAIL = "Servicio de autenticacion no disponible. Intenta nuevamente."
+_INVALID_LINK_DETAIL = "El enlace expiró o no es válido. Solicita uno nuevo."
+_UNAVAILABLE_DETAIL = "Servicio de autenticación no disponible. Intenta nuevamente."
 
 
 class PasswordChangeRejectedError(ApplicationError):
@@ -42,7 +42,7 @@ async def forgot_password(dto: ForgotPasswordDTO, request: Request):
     # Misma respuesta exista o no el correo: no se puede usar este endpoint
     # para averiguar quien tiene cuenta.
     generic = MessageResponseDTO(
-        message="Si el correo tiene una cuenta, te enviamos un enlace para restablecer tu contrasena."
+        message="Si el correo tiene una cuenta, te enviamos un enlace para restablecer tu contraseña."
     )
 
     await send_password_reset_email(dto.email)
@@ -78,7 +78,7 @@ async def reset_password(dto: ResetPasswordDTO, request: Request):
     if settings.DEBUG:
         raise HTTPException(
             status_code=400,
-            detail="El restablecimiento de contrasena requiere Supabase (DEBUG=false).",
+            detail="El restablecimiento de contraseña requiere Supabase (DEBUG=false).",
         )
 
     claims = unverified_claims(dto.access_token)
@@ -109,12 +109,12 @@ async def reset_password(dto: ResetPasswordDTO, request: Request):
         raise HTTPException(status_code=503, detail=_UNAVAILABLE_DETAIL) from exc
     except AuthWeakPasswordError as exc:
         raise PasswordChangeRejectedError(
-            "La contrasena no cumple la politica de seguridad. Elige una mas segura."
+            "La contraseña no cumple la política de seguridad. Elige una más segura."
         ) from exc
     except AuthError as exc:
         logger.warning("reset-password: Supabase rechazo el cambio de contrasena", exc_info=True)
         raise PasswordChangeRejectedError(
-            "No se pudo actualizar la contrasena. Solicita un enlace nuevo."
+            "No se pudo actualizar la contraseña. Solicita un enlace nuevo."
         ) from exc
 
-    return MessageResponseDTO(message="Contrasena actualizada. Ya puedes iniciar sesion.")
+    return MessageResponseDTO(message="Contraseña actualizada. Ya puedes iniciar sesión.")

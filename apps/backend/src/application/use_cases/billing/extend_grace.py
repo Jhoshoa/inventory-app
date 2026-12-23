@@ -40,14 +40,14 @@ class ExtendGraceUseCase:
 
     async def execute(self, data: ExtendGraceInput, now: datetime | None = None) -> ExtendGraceResult:
         if not 1 <= data.days <= MAX_EXTENSION_DAYS:
-            raise ApplicationError(f"Los dias de gracia deben estar entre 1 y {MAX_EXTENSION_DAYS}")
+            raise ApplicationError(f"Los días de gracia deben estar entre 1 y {MAX_EXTENSION_DAYS}")
         now = now or datetime.now(UTC)
         store = await self._store_repo.get_by_id(data.store_id)
         if store is None:
             raise NotFoundError("Tienda no encontrada")
         access = store.access(now)
         if access.level in (AccessLevel.BLOCKED, AccessLevel.ARCHIVED):
-            raise ConflictError("La tienda esta bloqueada o archivada: reactivala con un pago")
+            raise ConflictError("La tienda está bloqueada o archivada: reactívala con un pago")
 
         current_deadline = store.grace_deadline if store.subscription_status == "past_due" else None
         base = max(current_deadline, now) if current_deadline else now

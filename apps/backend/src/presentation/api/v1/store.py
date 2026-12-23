@@ -93,7 +93,7 @@ async def _read_valid_image(file: UploadFile) -> bytes:
     image_bytes = await file.read()
 
     if len(image_bytes) == 0:
-        raise HTTPException(status_code=400, detail="El archivo esta vacio")
+        raise HTTPException(status_code=400, detail="El archivo está vacío")
 
     if len(image_bytes) > settings.MAX_IMAGE_SIZE_BYTES:
         raise HTTPException(
@@ -104,7 +104,7 @@ async def _read_valid_image(file: UploadFile) -> bytes:
     if not validate_image_magic_bytes(image_bytes):
         raise HTTPException(
             status_code=415,
-            detail="El archivo no es una imagen valida (JPEG, PNG o WebP)",
+            detail="El archivo no es una imagen válida (JPEG, PNG o WebP)",
         )
     return image_bytes
 

@@ -56,7 +56,7 @@ class GetCloseReportUseCase:
 
 def _validated_report(business_day) -> StoreDayCloseReportDTO:
     if business_day.status == "open":
-        raise ConflictError("La jornada aun esta abierta")
+        raise ConflictError("La jornada aún está abierta")
     if business_day.closing_snapshot_at is None:
-        raise ConflictError("El cierre aun no tiene snapshot disponible")
+        raise ConflictError("El cierre aún no tiene snapshot disponible")
     return close_report_from_business_day(business_day)

@@ -265,7 +265,7 @@ async def test_store_phones_only_accept_numbers(client):
     for field in ("phone", "storefront_whatsapp"):
         response = await client.patch("/api/v1/store", json={field: "7000abc0"})
         assert response.status_code == 422, field
-        assert "solo puede tener numeros" in response.text
+        assert "solo puede tener números" in response.text
 
     short = await client.patch("/api/v1/store", json={"phone": "+591 7000000"})
     assert short.status_code == 422

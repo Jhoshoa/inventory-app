@@ -15,11 +15,11 @@ class ProductCategory:
         self.name = self.name.strip()
         self.sku_prefix = self.sku_prefix.strip().upper()
         if not self.name:
-            raise ValueError("El nombre de la categoria es requerido")
+            raise ValueError("El nombre de la categoría es requerido")
         if not self.sku_prefix:
             raise ValueError("El prefijo SKU es requerido")
         if not self.sku_prefix.isalnum():
-            raise ValueError("El prefijo SKU solo puede tener letras y numeros")
+            raise ValueError("El prefijo SKU solo puede tener letras y números")
         if self.next_sku_number < 1:
             raise ValueError("El contador SKU debe ser mayor a cero")
 

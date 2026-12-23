@@ -54,7 +54,7 @@ class CreateUserInvitationUseCase:
             input.store_id, input.email
         )
         if existing_invitation is not None:
-            raise ConflictError("Ya existe una invitacion pendiente para este email")
+            raise ConflictError("Ya existe una invitación pendiente para este email")
 
         raw_token = secrets.token_urlsafe(32)
         now = datetime.now(UTC)

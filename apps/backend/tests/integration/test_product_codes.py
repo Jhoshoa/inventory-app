@@ -93,7 +93,7 @@ async def test_codes_are_uppercased_and_checked(client):
     for body in ({"qr_code": "PAN 02"}, {"qr_code": "PAN_02"}, {"qr_code": "Ñ1"}, {"qr_code": "A" * 51}, {"sku": "SKU#1"}):
         response = await client.post("/api/v1/products", json={"name": f"X{uuid4().hex[:6]}", "price": "1", "stock": 1, **body})
         assert response.status_code == 400, (body, response.text)
-        assert "letras A-Z, numeros y guion" in response.json()["detail"]
+        assert "letras A-Z, números y guion" in response.json()["detail"]
 
 
 async def test_editing_keeps_an_old_code_and_clearing_makes_a_new_one(client, db_session):

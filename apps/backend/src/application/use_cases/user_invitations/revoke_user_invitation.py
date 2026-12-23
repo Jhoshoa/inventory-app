@@ -20,11 +20,11 @@ class RevokeUserInvitationUseCase:
     async def execute(self, input: RevokeUserInvitationInput) -> UserInvitation:
         invitation = await self._repo.get_by_store(input.store_id, input.invitation_id)
         if invitation is None:
-            raise NotFoundError("Invitacion no encontrada")
+            raise NotFoundError("Invitación no encontrada")
         if invitation.status == "revoked":
             return invitation
         if invitation.status != "pending":
-            raise ConflictError("Solo se puede revocar una invitacion pendiente")
+            raise ConflictError("Solo se puede revocar una invitación pendiente")
         invitation.status = "revoked"
         invitation.revoked_at = datetime.now(UTC)
         return await self._repo.save(invitation)

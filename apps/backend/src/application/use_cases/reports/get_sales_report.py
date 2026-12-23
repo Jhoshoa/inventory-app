@@ -38,7 +38,7 @@ class GetSalesReportUseCase:
             from_date = input.from_date or input.to_date
             to_date = input.to_date or input.from_date
             if from_date is None or to_date is None:
-                raise ValueError("Rango de fechas invalido")
+                raise ValueError("Rango de fechas inválido")
             # Un rango que empieza antes de la apertura (p. ej. "30 dias" en una tienda nueva)
             # se recorta al primer dia, como los cierres; la respuesta trae el rango real (E14).
             date_range = self._date_ranges.custom(
@@ -73,7 +73,7 @@ class GetSalesReportUseCase:
             if start_at > end_at:
                 raise ValueError("La fecha inicial no puede ser posterior a la fecha final")
             if (end_at - start_at).days > self._date_ranges.MAX_RANGE_DAYS:
-                raise ValueError("El rango maximo del reporte es 90 dias")
+                raise ValueError("El rango máximo del reporte es 90 días")
             response_from = start_at
             response_to = end_at
             summary = await self._sale_repo.sales_summary_for_range(input.store_id, start_at, end_at)

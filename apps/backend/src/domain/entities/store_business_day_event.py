@@ -23,7 +23,7 @@ class StoreBusinessDayEvent:
         note: str | None = None,
     ) -> "StoreBusinessDayEvent":
         if event_type not in {"open", "close", "reopen"}:
-            raise ValueError("Tipo de evento de jornada invalido")
+            raise ValueError("Tipo de evento de jornada inválido")
         return StoreBusinessDayEvent(
             id=uuid4(),
             business_day_id=business_day_id,

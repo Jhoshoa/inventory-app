@@ -7,7 +7,7 @@ def validate_export_range(from_date: datetime, to_date: datetime) -> None:
     if from_date > to_date:
         raise ValueError("La fecha inicial no puede ser mayor a la fecha final")
     if to_date - from_date > timedelta(days=90):
-        raise ValueError("El rango maximo es 90 dias")
+        raise ValueError("El rango máximo es 90 días")
 
 
 def default_from_to(from_date: datetime | None, to_date: datetime | None) -> tuple[datetime, datetime]:

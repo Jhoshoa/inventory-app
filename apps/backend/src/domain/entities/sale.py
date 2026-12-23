@@ -79,7 +79,7 @@ class Sale:
 
         if discount_type is not None:
             if discount_type not in DISCOUNT_TYPES:
-                raise ValueError("Tipo de descuento invalido")
+                raise ValueError("Tipo de descuento inválido")
             if discount_value < 0:
                 raise ValueError("El descuento no puede ser negativo")
 

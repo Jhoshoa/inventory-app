@@ -95,7 +95,7 @@ def _check_rate_limit(request: Request, slug: str) -> None:
     if not _is_internal_call(request) and not storefront_ip_rate_limiter.is_allowed(_client_ip(request)):
         raise HTTPException(status_code=429, detail="Demasiadas solicitudes. Intenta nuevamente en unos minutos.")
     if not storefront_slug_rate_limiter.is_allowed(slug):
-        raise HTTPException(status_code=429, detail="Este catalogo esta recibiendo mucho trafico. Intenta nuevamente en unos minutos.")
+        raise HTTPException(status_code=429, detail="Este catálogo está recibiendo mucho tráfico. Intenta nuevamente en unos minutos.")
 
 
 @router.get("/{slug}", response_model=PublicStorefrontDTO)

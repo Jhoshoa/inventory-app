@@ -24,6 +24,6 @@ class DeactivateProductCategoryUseCase:
     async def execute(self, input: DeactivateProductCategoryInput) -> ProductCategoryResponseDTO:
         category = await self._repo.get_by_id(input.store_id, input.category_id)
         if category is None:
-            raise NotFoundError("Categoria no encontrada")
+            raise NotFoundError("Categoría no encontrada")
         category.deactivate()
         return _to_response(await self._repo.save(category))

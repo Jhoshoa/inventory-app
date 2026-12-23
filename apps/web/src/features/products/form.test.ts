@@ -36,6 +36,7 @@ describe("product form helpers", () => {
       discount_value: "El descuento máximo permitido es 15%",
     });
     expect(productApiFieldErrors(404, "Categoria no encontrada").category_id).toMatch(/Elige otra/);
+    expect(productApiFieldErrors(404, "Categoría no encontrada").category_id).toMatch(/Elige otra/);
     expect(productApiFieldErrors(500, "Error")).toEqual({});
   });
 

@@ -22,16 +22,16 @@ def validate_discount_against_policy(
 
     if discount_type == "percentage":
         if not store.allow_percentage_discount:
-            raise ForbiddenError("El descuento por porcentaje no esta habilitado para esta tienda")
+            raise ForbiddenError("El descuento por porcentaje no está habilitado para esta tienda")
         if discount_value > store.max_percentage_discount:
-            raise ForbiddenError(f"El descuento maximo permitido es {store.max_percentage_discount}%")
+            raise ForbiddenError(f"El descuento máximo permitido es {store.max_percentage_discount}%")
     elif discount_type == "fixed":
         if not store.allow_manual_discount:
-            raise ForbiddenError("La rebaja manual no esta habilitada para esta tienda")
+            raise ForbiddenError("La rebaja manual no está habilitada para esta tienda")
         if discount_value > store.max_manual_discount_amount:
-            raise ForbiddenError(f"La rebaja maxima permitida es Bs. {store.max_manual_discount_amount}")
+            raise ForbiddenError(f"La rebaja máxima permitida es Bs. {store.max_manual_discount_amount}")
     else:
-        raise ValueError("Tipo de descuento invalido")
+        raise ValueError("Tipo de descuento inválido")
 
 
 def compute_manual_discount_amount(
@@ -70,7 +70,7 @@ def resolve_discount(
     eleccion activa del cajero. El cajero solo puede elegir una fuente distinta
     a la automatica si el owner habilito `allow_cashier_discount_override`."""
     if override is not None and override not in DISCOUNT_SOURCES:
-        raise ValueError("Fuente de descuento invalida")
+        raise ValueError("Fuente de descuento inválida")
 
     if store_allows_override and override and override != "auto":
         if override == "manual":

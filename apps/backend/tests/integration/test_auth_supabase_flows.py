@@ -115,7 +115,7 @@ async def test_login_with_wrong_password_is_401_not_500(client, supabase):
     response = await client.post("/api/v1/auth/login", json=LOGIN)
 
     assert response.status_code == 401
-    assert response.json()["detail"] == "Credenciales invalidas"
+    assert response.json()["detail"] == "Credenciales inválidas"
 
 
 async def test_login_with_unconfirmed_email_explains_why(client, supabase):
@@ -283,7 +283,7 @@ async def test_reset_password_reports_a_password_supabase_considers_too_weak(cli
     response = await client.post("/api/v1/auth/reset-password", json=reset_body())
 
     assert response.status_code == 400
-    assert "politica de seguridad" in response.json()["detail"]
+    assert "política de seguridad" in response.json()["detail"]
 
 
 async def test_reset_password_turns_other_supabase_refusals_into_400_not_500(client, supabase):

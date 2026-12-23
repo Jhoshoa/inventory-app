@@ -79,7 +79,7 @@ class StoreBusinessDay:
         cash_difference_amount: Decimal | None = None,
     ) -> None:
         if self.status != "open":
-            raise ValueError("La jornada no esta abierta")
+            raise ValueError("La jornada no está abierta")
         snapshot_at = datetime.now(timezone.utc)
         self.status = "closed"
         self.closed_at = snapshot_at

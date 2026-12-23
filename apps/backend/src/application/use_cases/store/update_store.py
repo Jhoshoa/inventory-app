@@ -74,7 +74,7 @@ class UpdateStoreUseCase:
             store.allow_cashier_discount_override = input.allow_cashier_discount_override
         if input.storefront_slug is not None:
             if await self._repo.storefront_slug_exists(input.storefront_slug, exclude_store_id=store.id):
-                raise ValueError("Ese slug ya esta en uso por otra tienda")
+                raise ValueError("Ese slug ya está en uso por otra tienda")
             store.storefront_slug = input.storefront_slug
         if input.storefront_color_primary is not None:
             store.storefront_color_primary = input.storefront_color_primary or None
@@ -90,18 +90,18 @@ class UpdateStoreUseCase:
             store.storefront_settings = input.storefront_settings
         if input.storefront_enabled is not None:
             if input.storefront_enabled and not store.storefront_slug:
-                raise ValueError("Define un slug antes de activar el catalogo publico")
+                raise ValueError("Define un slug antes de activar el catálogo público")
             store.storefront_enabled = input.storefront_enabled
 
         refresh_storefront_tier(store)
 
         if store.allow_percentage_discount and store.max_percentage_discount <= 0:
             raise ValueError(
-                "Para habilitar el descuento por porcentaje, define un porcentaje maximo mayor a 0"
+                "Para habilitar el descuento por porcentaje, define un porcentaje máximo mayor a 0"
             )
         if store.allow_manual_discount and store.max_manual_discount_amount <= 0:
             raise ValueError(
-                "Para habilitar la rebaja manual, define un monto maximo mayor a 0"
+                "Para habilitar la rebaja manual, define un monto máximo mayor a 0"
             )
 
         return await self._repo.save(store)

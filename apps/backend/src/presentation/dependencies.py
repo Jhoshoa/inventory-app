@@ -396,7 +396,7 @@ def require_platform_permission(*permissions: PlatformPermission):
         if not limiter.is_allowed(str(actor.id)):
             raise HTTPException(status_code=429, detail="Demasiadas acciones seguidas. Espera un minuto.")
         if not any(actor.can(p) for p in permissions):
-            raise ForbiddenError("Tu rol en la plataforma no permite esta accion")
+            raise ForbiddenError("Tu rol en la plataforma no permite esta acción")
         return actor
 
     return require_platform_permission
