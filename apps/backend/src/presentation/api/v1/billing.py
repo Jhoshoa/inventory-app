@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, Query
 
+from src.domain.entities.store_permissions import StorePermission
 from src.application.dto.billing_dto import (
     BillingHistoryResponse,
     BillingStatusResponse,
@@ -27,7 +28,7 @@ from src.presentation.dependencies import (
     get_payment_request_repo,
     get_user_repo,
     get_store_repo,
-    require_owner,
+    require_permission,
 )
 from src.presentation.subscription_policy import allow_in_archived
 
@@ -37,7 +38,7 @@ router = APIRouter(prefix="/billing", tags=["billing"])
 @router.get("/status", response_model=BillingStatusResponse)
 @allow_in_archived
 async def billing_status(
-    user=Depends(require_owner),
+    user=Depends(require_permission(StorePermission.BILLING_MANAGE)),
     store_repo: StoreRepository = Depends(get_store_repo),
 ):
     uc = BillingStatusUseCase(store_repo)
@@ -47,7 +48,7 @@ async def billing_status(
 @router.post("/checkout", response_model=CheckoutResponse)
 @allow_in_archived
 async def request_checkout(
-    user=Depends(require_owner),
+    user=Depends(require_permission(StorePermission.BILLING_MANAGE)),
     store_repo: StoreRepository = Depends(get_store_repo),
     audit_repo: BillingAuditLogRepository = Depends(get_billing_audit_log_repo),
     request_repo: PaymentRequestRepository = Depends(get_payment_request_repo),
@@ -69,7 +70,7 @@ async def request_checkout(
 async def billing_history(
     limit: int = Query(default=20, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
-    user=Depends(require_owner),
+    user=Depends(require_permission(StorePermission.BILLING_MANAGE)),
     audit_repo: BillingAuditLogRepository = Depends(get_billing_audit_log_repo),
 ):
     uc = ListBillingHistoryUseCase(audit_repo)

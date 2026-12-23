@@ -5,6 +5,7 @@ import pytest
 from scripts.rehearse_migration import (
     assert_rehearsal_database,
     check_branches,
+    check_memberships,
     check_product_stock,
     compare_snapshots,
     take_snapshot,
@@ -109,6 +110,22 @@ def test_product_stock_rules_on_a_snapshot():
         "negocio s1: stock 10 en products y 9 por sucursal",
     ]
     assert check_product_stock({"stock_reconciliation": clean, "store_totals": {"s1": {"stock_sum": 0}}}) == []
+
+
+def test_membership_rules_on_a_snapshot():
+    assert check_memberships({"tables": {}}) == []  # backup anterior a la 058
+    clean = {"problems": 0, "checks": {"missing_membership": {"count": 0, "sample": []}}}
+    assert check_memberships({"membership_reconciliation": clean}) == []
+    broken = {
+        "problems": 1,
+        "checks": {
+            "missing_membership": {"count": 0, "sample": []},
+            "store_without_active_owner": {"count": 1, "sample": ["s1"]},
+        },
+    }
+    assert check_memberships({"membership_reconciliation": broken}) == [
+        "membresías: store_without_active_owner en 1 casos (p. ej. s1)"
+    ]
 
 
 def test_branch_rules_on_a_snapshot():

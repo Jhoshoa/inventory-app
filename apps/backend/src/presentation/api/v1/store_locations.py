@@ -2,6 +2,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends
 
+from src.domain.entities.store_permissions import StorePermission
 from src.application.dto.store_location_dto import (
     StoreLocationInputDTO,
     StoreLocationListResponseDTO,
@@ -18,7 +19,7 @@ from src.domain.entities.store_location import StoreLocation
 from src.infrastructure.database.repositories.store_location_repository import (
     StoreLocationRepository,
 )
-from src.presentation.dependencies import get_store_location_repo, require_active_user, require_owner
+from src.presentation.dependencies import get_store_location_repo, require_active_user, require_permission
 
 router = APIRouter(prefix="/store-locations", tags=["store-locations"])
 
@@ -46,7 +47,7 @@ async def list_store_locations(
 @router.post("", response_model=StoreLocationResponseDTO, status_code=201)
 async def create_store_location(
     dto: StoreLocationInputDTO,
-    user=Depends(require_owner),
+    user=Depends(require_permission(StorePermission.STOCK_ADJUST)),
     repo: StoreLocationRepository = Depends(get_store_location_repo),
 ):
     location = await CreateStoreLocationUseCase(repo).execute(
@@ -59,7 +60,7 @@ async def create_store_location(
 async def update_store_location(
     location_id: UUID,
     dto: StoreLocationInputDTO,
-    user=Depends(require_owner),
+    user=Depends(require_permission(StorePermission.STOCK_ADJUST)),
     repo: StoreLocationRepository = Depends(get_store_location_repo),
 ):
     location = await UpdateStoreLocationUseCase(repo).execute(
@@ -72,7 +73,7 @@ async def update_store_location(
 @router.delete("/{location_id}", status_code=204)
 async def delete_store_location(
     location_id: UUID,
-    user=Depends(require_owner),
+    user=Depends(require_permission(StorePermission.STOCK_ADJUST)),
     repo: StoreLocationRepository = Depends(get_store_location_repo),
 ):
     await DeleteStoreLocationUseCase(repo).execute(user.store_id, location_id)

@@ -31,6 +31,8 @@ export interface Sale {
   void_reason: string | null;
   /** Quién la anuló (B6). */
   voided_by_name?: string | null;
+  /** Venta sin conexión hecha por otra persona: quién la envió después. */
+  synced_by_name?: string | null;
 }
 
 export type SaleStatusFilter = "all" | "completed" | "voided";

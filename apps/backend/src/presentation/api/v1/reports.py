@@ -3,6 +3,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
 
+from src.domain.entities.store_permissions import StorePermission
 from src.application.dto.report_dto import SalesReportDTO
 from src.application.exceptions import SubscriptionAccessError
 from src.application.use_cases.reports.get_sales_report import (
@@ -53,4 +54,4 @@ def _ensure_range_allowed(user: CurrentUserContext, start: date | None, end: dat
     if user.access_level == "full" or start is None or end is None:
         return
     if (end - start).days > settings.READ_ONLY_MAX_REPORT_DAYS:
-        raise SubscriptionAccessError(access_level=user.access_level, can_pay=user.role == "owner")
+        raise SubscriptionAccessError(access_level=user.access_level, can_pay=user.can(StorePermission.BILLING_MANAGE))

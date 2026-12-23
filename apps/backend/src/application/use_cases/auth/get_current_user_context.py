@@ -3,9 +3,12 @@ from datetime import datetime
 from uuid import UUID
 
 from src.application.exceptions import StoreBlockedError, UnauthorizedError
+from src.application.use_cases.auth.store_context import pick_membership, resolve_branch
 from src.config.settings import settings
 from src.domain.entities.store_access import AccessLevel, StoreAccess, access_denied_message
+from src.domain.entities.store_permissions import StorePermission, role_can
 from src.domain.entities.user import User
+from src.domain.repositories.membership_repository import IMembershipRepository
 from src.domain.repositories.store_repository import IStoreRepository
 from src.domain.repositories.user_repository import IUserRepository
 
@@ -24,6 +27,14 @@ class CurrentUserContext:
     access_level: str = "full"
     # Corte de las ventas sin conexion cuando no hay acceso completo.
     read_only_since: datetime | None = None
+    # Sucursal de esta peticion (Fase 1c; hasta la Fase 3 siempre la Principal) y las
+    # sucursales donde puede trabajar la persona (None = todas: el dueno).
+    branch_id: UUID | None = None
+    branch_ids: frozenset[UUID] | None = None
+
+    def can(self, permission: StorePermission) -> bool:
+        """Lo que el rol permite en este negocio (store_permissions.py)."""
+        return role_can(self.role, permission)
 
 
 class GetCurrentUserContextUseCase:
@@ -31,15 +42,37 @@ class GetCurrentUserContextUseCase:
         self,
         user_repo: IUserRepository,
         store_repo: IStoreRepository | None = None,
+        membership_repo: IMembershipRepository | None = None,
     ):
         self._user_repo = user_repo
         self._store_repo = store_repo
+        self._membership_repo = membership_repo
 
-    async def execute(self, raw_user: dict) -> CurrentUserContext:
+    async def execute(
+        self,
+        raw_user: dict,
+        requested_store: str | None = None,
+        requested_branch: str | None = None,
+    ) -> CurrentUserContext:
         user_id = UUID(str(raw_user["id"]))
         user = await self._user_repo.get_by_id(user_id)
         if user is None:
             raise UnauthorizedError("Usuario local no encontrado")
+
+        # De donde sale el negocio, el rol y el estado (MEMBERSHIP_READ_SOURCE). La
+        # escritura doble (trigger de la 058) mantiene iguales las dos fuentes.
+        membership_branch_ids: frozenset[UUID] | None = None
+        if self._membership_repo is not None and settings.MEMBERSHIP_READ_SOURCE == "membership":
+            membership = pick_membership(
+                await self._membership_repo.list_for_user(user.id), user.store_id, requested_store
+            )
+            if membership is None:
+                raise UnauthorizedError("Usuario sin tienda asignada")
+            user.store_id = membership.store_id
+            user.role = membership.role
+            # La cuenta suspendida en la plataforma o la membresia inactiva: no entra.
+            user.is_active = bool(user.is_active) and membership.is_active
+            membership_branch_ids = membership.branch_ids
         if user.store_id is None:
             raise UnauthorizedError("Usuario sin tienda asignada")
 
@@ -59,6 +92,13 @@ class GetCurrentUserContextUseCase:
 
         context = self._to_context(user, access_level)
         context.read_only_since = read_only_since
+        if self._membership_repo is not None:
+            context.branch_id, context.branch_ids = resolve_branch(
+                user.role,
+                membership_branch_ids,
+                await self._membership_repo.active_branches(user.store_id),
+                requested_branch,
+            )
         return context
 
     @staticmethod

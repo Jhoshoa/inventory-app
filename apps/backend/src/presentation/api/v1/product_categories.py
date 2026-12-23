@@ -2,6 +2,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
 
+from src.domain.entities.store_permissions import StorePermission
 from src.application.dto.product_category_dto import (
     CreateProductCategoryDTO,
     ProductCategoryListResponseDTO,
@@ -28,7 +29,7 @@ from src.application.use_cases.product_categories.update_product_category import
 from src.infrastructure.database.repositories.product_category_repository import (
     ProductCategoryRepository,
 )
-from src.presentation.dependencies import get_product_category_repo, require_owner
+from src.presentation.dependencies import get_product_category_repo, require_permission
 
 router = APIRouter(prefix="/product-categories", tags=["product-categories"])
 
@@ -36,7 +37,7 @@ router = APIRouter(prefix="/product-categories", tags=["product-categories"])
 @router.get("", response_model=ProductCategoryListResponseDTO)
 async def list_product_categories(
     include_inactive: bool = Query(default=False),
-    user: CurrentUserContext = Depends(require_owner),
+    user: CurrentUserContext = Depends(require_permission(StorePermission.CATALOG_EDIT)),
     repo: ProductCategoryRepository = Depends(get_product_category_repo),
 ):
     return await ListProductCategoriesUseCase(repo).execute(
@@ -47,7 +48,7 @@ async def list_product_categories(
 @router.post("", response_model=ProductCategoryResponseDTO, status_code=201)
 async def create_product_category(
     dto: CreateProductCategoryDTO,
-    user: CurrentUserContext = Depends(require_owner),
+    user: CurrentUserContext = Depends(require_permission(StorePermission.CATALOG_EDIT)),
     repo: ProductCategoryRepository = Depends(get_product_category_repo),
 ):
     return await CreateProductCategoryUseCase(repo).execute(
@@ -63,7 +64,7 @@ async def create_product_category(
 async def update_product_category(
     category_id: UUID,
     dto: UpdateProductCategoryDTO,
-    user: CurrentUserContext = Depends(require_owner),
+    user: CurrentUserContext = Depends(require_permission(StorePermission.CATALOG_EDIT)),
     repo: ProductCategoryRepository = Depends(get_product_category_repo),
 ):
     return await UpdateProductCategoryUseCase(repo).execute(
@@ -79,7 +80,7 @@ async def update_product_category(
 @router.post("/{category_id}/deactivate", response_model=ProductCategoryResponseDTO)
 async def deactivate_product_category(
     category_id: UUID,
-    user: CurrentUserContext = Depends(require_owner),
+    user: CurrentUserContext = Depends(require_permission(StorePermission.CATALOG_EDIT)),
     repo: ProductCategoryRepository = Depends(get_product_category_repo),
 ):
     return await DeactivateProductCategoryUseCase(repo).execute(

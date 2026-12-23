@@ -17,8 +17,11 @@ Principal, ninguna fila sin sucursal y ninguna con la sucursal de otro negocio.
 
 Stock por sucursal (desde la migración 057, `check_product_stock`): la conciliación
 (`stock_reconciliation.py`) da 0 en todo: cada producto con su fila en la Principal, con
-el mismo stock y mínimo, y los lotes de cada sucursal sin superar su stock. Falta
-membresías (1c).
+el mismo stock y mínimo, y los lotes de cada sucursal sin superar su stock.
+
+Membresías (desde la migración 058, `check_memberships`): la conciliación
+(`membership_reconciliation.py`) da 0: cada persona con negocio tiene su membresía con el
+mismo rol y estado, los cajeros tienen sucursal y cada negocio conserva un dueño activo.
 """
 
 import asyncio
@@ -33,6 +36,7 @@ from urllib.parse import urlsplit
 from sqlalchemy import inspect, text
 from sqlalchemy.ext.asyncio import AsyncConnection, create_async_engine
 
+from src.infrastructure.database.membership_reconciliation import reconcile_memberships
 from src.infrastructure.database.stock_reconciliation import reconcile_stock
 
 # Totales por negocio: (nombre, tabla, columna que necesita, expresión). Se omiten si la
@@ -99,6 +103,8 @@ async def take_snapshot(conn: AsyncConnection) -> dict[str, Any]:
         snapshot["branches"] = await _branch_snapshot(conn, columns)
     if "product_stock" in columns:
         snapshot["stock_reconciliation"] = await reconcile_stock(conn)
+    if "membership_branches" in columns:
+        snapshot["membership_reconciliation"] = await reconcile_memberships(conn)
     return snapshot
 
 
@@ -170,6 +176,18 @@ def check_product_stock(snapshot: dict[str, Any]) -> list[str]:
     return problems
 
 
+def check_memberships(snapshot: dict[str, Any]) -> list[str]:
+    """Conciliación de membresías sobre una foto. Vacío = cuadra (o la base aún no las tiene)."""
+    report = snapshot.get("membership_reconciliation")
+    if report is None:
+        return []
+    return [
+        f"membresías: {name} en {check['count']} casos (p. ej. {', '.join(check['sample'][:3])})"
+        for name, check in report["checks"].items()
+        if check["count"]
+    ]
+
+
 def compare_snapshots(before: dict[str, Any], after: dict[str, Any]) -> list[str]:
     """Lo que la migración cambió y no debía. Vacío = todo cuadra. Las tablas nuevas se permiten."""
     problems: list[str] = []
@@ -228,7 +246,7 @@ def main() -> int:
     second_seconds = _upgrade()
     again = asyncio.run(_snapshot(url))
 
-    problems = compare_snapshots(before, after) + check_branches(after) + check_product_stock(after)
+    problems = compare_snapshots(before, after) + check_branches(after) + check_product_stock(after) + check_memberships(after)
     if again != after:
         problems.append("la segunda corrida de la migración cambió datos (no es idempotente)")
     report = {

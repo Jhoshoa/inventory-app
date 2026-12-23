@@ -6,6 +6,7 @@ from src.infrastructure.database.models.cash_movement_model import CashMovementM
 from src.infrastructure.database.models.exchange_rate_model import ExchangeRateModel
 from src.infrastructure.database.models.import_job_model import ImportJobModel
 from src.infrastructure.database.models.lead_model import LeadModel
+from src.infrastructure.database.models.membership_model import MembershipBranchModel, MembershipModel
 from src.infrastructure.database.models.pkce_verifier_model import PkceVerifierModel
 from src.infrastructure.database.models.product_batch_model import (
     BatchConsumptionModel,
@@ -46,6 +47,8 @@ from src.infrastructure.database.models.user_model import UserModel
 
 __all__ = [
     "BranchModel",
+    "MembershipModel",
+    "MembershipBranchModel",
     "ProductModel",
     "ProductStockModel",
     "ProductCategoryModel",

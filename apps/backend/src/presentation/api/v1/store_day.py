@@ -4,6 +4,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
 
+from src.domain.entities.store_permissions import StorePermission
 from src.application.dto.store_day_dto import (
     StoreDayActionDTO,
     StoreDayCloseActionDTO,
@@ -68,7 +69,7 @@ from src.presentation.dependencies import (
     get_store_business_day_repo,
     get_store_repo,
     require_active_user,
-    require_owner,
+    require_permission,
 )
 
 logger = logging.getLogger(__name__)
@@ -102,7 +103,7 @@ async def list_current_store_day_events(
 @router.post("/open", response_model=StoreDayResponseDTO, status_code=201)
 async def open_store_day(
     dto: StoreDayActionDTO | None = None,
-    user: CurrentUserContext = Depends(require_owner),
+    user: CurrentUserContext = Depends(require_permission(StorePermission.CASH_OPEN_CLOSE)),
     store_repo: StoreRepository = Depends(get_store_repo),
     business_day_repo: StoreBusinessDayRepository = Depends(get_store_business_day_repo),
     event_repo: StoreBusinessDayEventRepository = Depends(get_store_business_day_event_repo),
@@ -128,7 +129,7 @@ async def open_store_day(
 @router.post("/close", response_model=StoreDayResponseDTO)
 async def close_store_day(
     dto: StoreDayCloseActionDTO,
-    user: CurrentUserContext = Depends(require_owner),
+    user: CurrentUserContext = Depends(require_permission(StorePermission.CASH_OPEN_CLOSE)),
     store_repo: StoreRepository = Depends(get_store_repo),
     business_day_repo: StoreBusinessDayRepository = Depends(get_store_business_day_repo),
     event_repo: StoreBusinessDayEventRepository = Depends(get_store_business_day_event_repo),
@@ -147,7 +148,7 @@ async def close_store_day(
 
 @router.get("/current/closing-preview", response_model=StoreDayClosingPreviewDTO)
 async def get_closing_preview(
-    user: CurrentUserContext = Depends(require_owner),
+    user: CurrentUserContext = Depends(require_permission(StorePermission.CASH_OPEN_CLOSE)),
     store_repo: StoreRepository = Depends(get_store_repo),
     business_day_repo: StoreBusinessDayRepository = Depends(get_store_business_day_repo),
     sale_repo: SaleRepository = Depends(get_sale_repo),
@@ -160,7 +161,7 @@ async def get_closing_preview(
 
 @router.get("/current/close-report", response_model=StoreDayCloseReportDTO)
 async def get_current_close_report(
-    user: CurrentUserContext = Depends(require_owner),
+    user: CurrentUserContext = Depends(require_permission(StorePermission.CASH_OPEN_CLOSE)),
     store_repo: StoreRepository = Depends(get_store_repo),
     business_day_repo: StoreBusinessDayRepository = Depends(get_store_business_day_repo),
 ):
@@ -175,7 +176,7 @@ async def list_close_reports(
     to_date: date | None = Query(default=None),
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
-    user: CurrentUserContext = Depends(require_owner),
+    user: CurrentUserContext = Depends(require_permission(StorePermission.REPORTS_VIEW)),
     store_repo: StoreRepository = Depends(get_store_repo),
     business_day_repo: StoreBusinessDayRepository = Depends(get_store_business_day_repo),
 ):
@@ -193,7 +194,7 @@ async def list_close_reports(
 @router.get("/reports/{business_day_id}", response_model=StoreDayCloseReportDTO)
 async def get_close_report(
     business_day_id: UUID,
-    user: CurrentUserContext = Depends(require_owner),
+    user: CurrentUserContext = Depends(require_permission(StorePermission.REPORTS_VIEW)),
     business_day_repo: StoreBusinessDayRepository = Depends(get_store_business_day_repo),
 ):
     return await GetCloseReportUseCase(business_day_repo).execute(
@@ -204,7 +205,7 @@ async def get_close_report(
 @router.post("/reopen", response_model=StoreDayResponseDTO)
 async def reopen_store_day(
     dto: StoreDayActionDTO | None = None,
-    user: CurrentUserContext = Depends(require_owner),
+    user: CurrentUserContext = Depends(require_permission(StorePermission.CASH_OPEN_CLOSE)),
     store_repo: StoreRepository = Depends(get_store_repo),
     business_day_repo: StoreBusinessDayRepository = Depends(get_store_business_day_repo),
     event_repo: StoreBusinessDayEventRepository = Depends(get_store_business_day_event_repo),

@@ -45,6 +45,10 @@ class Settings(BaseSettings):
     # "branch" = product_stock de la sucursal. Se escribe siempre en los dos (Fase 1b).
     # Pasar a "branch" solo cuando la conciliación diaria lleve días sin diferencias.
     STOCK_READ_SOURCE: Literal["legacy", "branch"] = "legacy"
+    # De dónde sale el negocio, el rol y el estado de cada persona en cada petición (Fase
+    # 1c): "legacy" = users.store_id/role/is_active; "membership" = memberships. Se escribe
+    # siempre en los dos (trigger). Pasar a "membership" con la conciliación en 0.
+    MEMBERSHIP_READ_SOURCE: Literal["legacy", "membership"] = "legacy"
     # Exportaciones CSV por tipo y por dia para una tienda en consulta/archivada.
     READ_ONLY_EXPORTS_PER_DAY: int = 1
     # Rango maximo de reportes para una tienda en consulta (los rangos largos cuestan).

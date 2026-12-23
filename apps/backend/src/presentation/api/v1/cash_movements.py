@@ -3,6 +3,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
 
+from src.domain.entities.store_permissions import StorePermission
 from src.application.dto.cash_movement_dto import (
     CashMovementListResponseDTO,
     CashMovementResponseDTO,
@@ -31,7 +32,7 @@ from src.infrastructure.database.repositories.store_business_day_repository impo
 from src.presentation.dependencies import (
     get_cash_movement_repo,
     get_store_business_day_repo,
-    require_owner,
+    require_permission,
 )
 
 router = APIRouter(prefix="/cash-movements", tags=["cash-movements"])
@@ -40,7 +41,7 @@ router = APIRouter(prefix="/cash-movements", tags=["cash-movements"])
 @router.post("", response_model=CashMovementResponseDTO, status_code=201)
 async def create_cash_movement(
     dto: CreateCashMovementDTO,
-    user: CurrentUserContext = Depends(require_owner),
+    user: CurrentUserContext = Depends(require_permission(StorePermission.CASH_MOVEMENTS)),
     movement_repo: CashMovementRepository = Depends(get_cash_movement_repo),
     business_day_repo: StoreBusinessDayRepository = Depends(get_store_business_day_repo),
 ):
@@ -64,7 +65,7 @@ async def list_cash_movements(
     include_voided: bool = Query(default=False),
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
-    user: CurrentUserContext = Depends(require_owner),
+    user: CurrentUserContext = Depends(require_permission(StorePermission.CASH_MOVEMENTS)),
     movement_repo: CashMovementRepository = Depends(get_cash_movement_repo),
 ):
     if movement_type == "all":
@@ -87,7 +88,7 @@ async def list_cash_movements(
 async def void_cash_movement(
     movement_id: UUID,
     dto: VoidCashMovementDTO,
-    user: CurrentUserContext = Depends(require_owner),
+    user: CurrentUserContext = Depends(require_permission(StorePermission.CASH_MOVEMENTS)),
     movement_repo: CashMovementRepository = Depends(get_cash_movement_repo),
     business_day_repo: StoreBusinessDayRepository = Depends(get_store_business_day_repo),
 ):

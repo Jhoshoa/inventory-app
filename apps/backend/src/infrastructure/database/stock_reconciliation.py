@@ -12,15 +12,9 @@ SQL solo, sin modelos ni configuración: lo usan igual el trabajo diario
 revisión a mano en producción (`python -m scripts.reconcile_stock`).
 """
 
-import json
-import logging
 from typing import Any
 
-from sqlalchemy import text
-
-logger = logging.getLogger(__name__)
-
-SAMPLE_SIZE = 10
+from src.infrastructure.database.reconciliation import log_report, run_checks
 
 _PRIMARY = "JOIN branches b ON b.store_id = p.store_id AND b.is_primary"
 
@@ -61,21 +55,9 @@ CHECKS: dict[str, str] = {
 
 async def reconcile_stock(conn) -> dict[str, Any]:
     """Corre las revisiones con una conexión o sesión async. `problems` = 0 si todo cuadra."""
-    report: dict[str, Any] = {"problems": 0, "checks": {}}
-    for name, sql in CHECKS.items():
-        ids = [str(row[0]) for row in (await conn.execute(text(sql))).all()]
-        report["checks"][name] = {"count": len(ids), "sample": sorted(ids)[:SAMPLE_SIZE]}
-        report["problems"] += len(ids)
-    report["products"] = int((await conn.execute(text("SELECT COUNT(*) FROM products"))).scalar() or 0)
-    return report
+    return await run_checks(conn, CHECKS, "SELECT COUNT(*) FROM products", "products")
 
 
 async def run_daily_reconciliation(session) -> int:
     """Trabajo del scheduler: deja una línea en el log y devuelve cuántos problemas hay."""
-    report = await reconcile_stock(session)
-    line = json.dumps({"event": "stock_reconciliation", **report}, sort_keys=True)
-    if report["problems"]:
-        logger.warning(line)
-    else:
-        logger.info(line)
-    return report["problems"]
+    return log_report("stock_reconciliation", await reconcile_stock(session))

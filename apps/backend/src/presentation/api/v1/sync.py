@@ -2,6 +2,7 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends
 
+from src.domain.entities.store_permissions import StorePermission
 from src.application.dto.sync_dto import (
     SyncPullDTO,
     SyncPullResponseDTO,
@@ -60,7 +61,7 @@ async def sync_pull(
             device_id=dto.device_id,
             since=dto.since,
             # El costo es solo del dueno.
-            include_cost=user.role == "owner",
+            include_cost=user.can(StorePermission.CATALOG_VIEW_COST),
         )
     )
     return SyncPullResponseDTO(changes=changes, server_time=datetime.now(timezone.utc))
