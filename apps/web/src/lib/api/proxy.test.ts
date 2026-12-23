@@ -49,4 +49,18 @@ describe("proxyRequest", () => {
     expect(sent.get("x-forwarded-for")).toBe("190.129.1.2");
     expect(sent.get("cookie")).toBeNull();
   });
+  it("forwards the proposed store so the API can check it", async () => {
+    const fetchMock = vi.fn().mockImplementation(async () => new Response("{}", { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await proxyRequest(
+      new Request("http://localhost:3010/api/sync/push", { method: "POST", body: "{}", headers: { "x-store-id": "store-a" } }),
+      { path: ["sync", "push"] },
+    );
+    await proxyRequest(new Request("http://localhost:3010/api/products"), { path: ["products"] });
+
+    expect((fetchMock.mock.calls[0][1].headers as Headers).get("x-store-id")).toBe("store-a");
+    // Sin la cabecera no se inventa ninguna: la API usa el negocio de la persona.
+    expect((fetchMock.mock.calls[1][1].headers as Headers).get("x-store-id")).toBeNull();
+  });
 });

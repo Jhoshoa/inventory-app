@@ -5,7 +5,7 @@ import { Camera, MapPin, Search } from "lucide-react";
 import { MIN_PRODUCT_SEARCH_LENGTH } from "@/features/products/schemas";
 import { PRODUCT_SEARCH_DEBOUNCE_MS } from "@/lib/constants/ui";
 import { formatCurrency } from "@/lib/format/currency";
-import { getOfflineDb } from "@/lib/offline/db";
+import { openOfflineDb } from "@/lib/offline/db";
 import { toPosProduct } from "../catalog";
 import type { PosProduct, PosProductListResponse } from "../types";
 import { PosCameraScanner } from "./PosCameraScanner";
@@ -111,7 +111,7 @@ export const PosSearch = forwardRef<
       }
       if (!product) {
         // Los códigos se guardan en mayúsculas: "pan-01" escrito a mano encuentra "PAN-01".
-        const db = getOfflineDb();
+        const db = await openOfflineDb();
         const local =
           (await db.products.where("qr_code").equals(code).first()) ??
           (code.toUpperCase() !== code ? await db.products.where("qr_code").equals(code.toUpperCase()).first() : undefined);
@@ -315,7 +315,7 @@ async function searchOnline(query: string): Promise<PosProduct[]> {
 
 async function searchOffline(query: string): Promise<PosProduct[]> {
   const lower = query.toLowerCase();
-  const matches = await getOfflineDb()
+  const matches = await (await openOfflineDb())
     .products.filter(
       (product) =>
         !product.deleted && (product.name.toLowerCase().includes(lower) || (product.qr_code ?? "").toLowerCase() === lower),

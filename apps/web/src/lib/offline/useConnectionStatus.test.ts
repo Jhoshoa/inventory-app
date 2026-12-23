@@ -1,10 +1,12 @@
 import "fake-indexeddb/auto";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { getOfflineDb } from "./db";
+import { getOfflineDb, resetOfflineDbForTests, setOfflineScope } from "./db";
 import { useConnectionStatus } from "./useConnectionStatus";
 
 beforeEach(async () => {
+  resetOfflineDbForTests();
+  setOfflineScope({ storeId: "store-a", userId: "user-1" });
   const db = getOfflineDb();
   await db.products.clear();
   await db.pendingSales.clear();

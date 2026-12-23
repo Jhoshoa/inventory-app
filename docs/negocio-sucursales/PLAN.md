@@ -1,6 +1,6 @@
 # Negocios, sucursales y personas en varios negocios — plan (v2)
 
-> Estado: **propuesta para revisar**. Mockups en [`mockups/`](mockups/) (se abren en el
+> Estado: **en implementación — Fase 0 hecha** (2026-12-22, ver §14.1). Mockups en [`mockups/`](mockups/) (se abren en el
 > navegador). **Ya existe** (lo hizo el panel de plataforma, fase A3, 2026-12-22):
 > la tabla `store_features` (migración 053, tal como §4.2), `plans.features`, el
 > interruptor `MULTI_BRANCH_RELEASED` (por defecto `false`) y el panel para prender o
@@ -491,13 +491,53 @@ Cosas baratas ahora que evitan rehacer después:
 
 | Fase | Qué | Visible para el usuario | Estimado |
 |---|---|---|---|
-| **0. Preparación** | Base sin conexión por negocio/sucursal con migración local; ventas pendientes con persona; `CurrentContext` y cabeceras; tests de contrato y capturas "antes"; script de ensayo con el backup real | Nada | 3 días |
+| **0. Preparación** ✅ | Base sin conexión por negocio/sucursal con migración local; ventas pendientes con persona; `CurrentContext` y cabeceras; tests de contrato y capturas "antes"; script de ensayo con el backup real | Nada | 3 días |
 | **1. Jerarquía base** | `branches` + Principal, `branch_id` con FK compuestas, `product_stock` con escritura doble y conciliación, sincronización dividida, membresías, `store_features`, permisos, interruptores globales, compatibilidad, migración de las 2 tiendas | Nada: con 1 sucursal todo igual | 7 días |
 | **2. Varios negocios por persona** | Selector al entrar, cambio de negocio, invitar a cuentas existentes, franja de contexto | Solo quien está en 2+ negocios | 3 días |
 | **3. Multi-sucursal** | Panel admin de funciones, sucursales, encargado, sucursal activa en Vender/Caja, stock por sucursal, reportes, pedidos, CSV con `sucursal` | Solo negocios con la función | 6 días |
 | **4. Transferencias** | Documento, lotes, enviar/recibir/cancelar idempotentes, diferencias, aviso en Inicio | Solo negocios con la función | 6 días |
 | **5. Plan y cobro** | Plan y pagos con Multi-sucursal, quitar la función (solo lectura), pruebas por tiempo | Dueños | 2 días |
 | **6. Contraer** | Tras ≥ 2 semanas de conciliación limpia: borrar `products.stock`, `users.store_id`, `users.role`, compatibilidad e interruptores globales | Nada | 1 día |
+
+### 14.1 Fase 0: qué quedó hecho (2026-12-22)
+
+- **Contrato de la API** (`apps/backend/tests/contract/`): un día completo de un negocio de
+  1 sucursal (categoría, productos, stock, caja, venta, venta sin conexión, anulación,
+  cierre, importar CSV —con error y correcta—, las 4 descargas CSV) guardado como foto. El
+  test falla si una respuesta **pierde o cambia** un campo, una columna o una fila; ganar
+  campos se permite. Corre en SQLite y Postgres en el CI.
+- **Negocio en cada petición**: cabecera opcional `X-Store-Id`. Sin ella, todo igual que
+  antes; con ella tiene que ser el negocio de la persona o la API responde 409
+  `store_context_mismatch` sin aplicar nada (`store_context.py`). El proxy de Next solo la
+  reenvía; hoy la manda la sincronización. `X-Branch-Id` llega en la Fase 1 con `branches`.
+- **Base sin conexión por negocio** (`tiendastock-<negocio>`; la sucursal se suma en la
+  Fase 1 con la misma migración). Cada venta pendiente guarda `storeId` y `userId`. La
+  sincronización manda `x-store-id` y solo envía las ventas de su negocio.
+- **Migración en el equipo** (una vez, antes de cualquier envío): copia las ventas sin
+  enviar de `tiendastock-offline` con el negocio y la persona de la sesión, copia el
+  catálogo para poder vender sin internet y borra la base vieja solo después de comprobar
+  que todas las ventas están en la nueva. Se puede repetir sin duplicar ni retroceder.
+- **Ensayo con el backup**: `scripts/rehearse-migration.sh <backup.dump>` restaura el
+  backup en una base desechable con la misma imagen de Postgres, construye el backend con
+  el código actual, migra dos veces y compara filas por tabla y por negocio, stock, ventas,
+  caja, lotes y personas por rol (`apps/backend/scripts/rehearse_migration.py`). Se niega a
+  correr contra otra base. El backup se saca en el servidor con
+  `docker exec <db> pg_dump -U postgres -d postgres -n public -Fc > backup.dump`.
+- **Capturas "antes"**: ya existía la línea base visual (17 pantallas × 5 tamaños, se
+  guarda en el CI). Se le sumó la regla de §9: **ninguna pantalla de un negocio sin la
+  función dice "sucursal"**.
+
+**Riesgos encontrados al implementar y cómo quedaron:**
+
+| Riesgo | Mitigación |
+|---|---|
+| Ventas sin conexión de un negocio enviadas con la sesión de otro (hoy se aplicarían al negocio equivocado) | Base por negocio + `x-store-id` en cada envío: la API rechaza, la venta queda pendiente y se envía al volver a su negocio |
+| Una pestaña vieja descarga el catálogo de otro negocio a la base equivocada | La descarga también manda `x-store-id` |
+| Equipo sin internet justo al actualizar: la base nueva estaría vacía y no se podría vender | La migración copia el catálogo; la primera descarga completa quita lo que no sea del negocio |
+| Ventas que quedaban "enviando" para siempre si la página se cerraba a mitad del envío (ya pasaba) | Al abrir vuelven a "pendiente"; el servidor no las duplica (reconoce su id) |
+| Otra pestaña con la versión anterior sigue usando la base vieja | La base vieja se borra sin esperar; si la otra pestaña vuelve a crearla, la siguiente carga la migra de nuevo |
+| Restaurar un backup de Supabase en otra base choca con roles y permisos | El ensayo usa la misma imagen y restaura solo `public`, sin dueños ni permisos (no cambian los datos) |
+| **Pendiente para la Fase 1:** una venta sin conexión de la persona A enviada cuando ya entró B en el mismo equipo queda a nombre de B (como hoy) | La venta ya guarda `userId`. En la Fase 1, con membresías, la API aceptará ese autor solo si es miembro de esa sucursal y guardará también quién la envió (`synced_by`) |
 
 **Total: unas 5–6 semanas** de trabajo (v1 decía 3–4; subió por la sincronización
 dividida, la escritura doble, los lotes en transferencias y la protección de lo probado),
@@ -529,7 +569,9 @@ más la espera de la Fase 6.
 
 ## 16. Decisiones pendientes
 
-| Id | Decisión | Recomendación |
+> **Decididas el 2026-12-22:** se aceptaron todas las recomendaciones de esta tabla.
+
+| Id | Decisión | Recomendación (aceptada) |
 |---|---|---|
 | D-B1 | Precio del plan Multi-sucursal | Base + monto por sucursal extra |
 | D-B2 | Precio distinto por sucursal | No en esta versión; tabla de excepciones después |

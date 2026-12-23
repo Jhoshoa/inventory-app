@@ -23,6 +23,7 @@ from src.application.use_cases.platform.get_platform_actor import (
     GetPlatformActorUseCase,
     PlatformActor,
 )
+from src.application.use_cases.auth.store_context import STORE_HEADER, check_requested_store
 from src.application.use_cases.auth.get_current_user_context import (
     CurrentUserContext,
     GetCurrentUserContextUseCase,
@@ -295,6 +296,8 @@ async def get_current_user_context(
     store_repo: StoreRepository = Depends(get_store_repo),
 ) -> CurrentUserContext:
     context = await _resolve_user_context(raw_user, user_repo, store_repo)
+    # El negocio que propone el navegador (opcional) tiene que ser el de la persona.
+    check_requested_store(request.headers.get(STORE_HEADER), context.store_id)
     # Modo consulta: bloqueo por defecto de escrituras (subscription_policy.py).
     enforce_subscription_policy(request, access_level=context.access_level, role=context.role)
     return context

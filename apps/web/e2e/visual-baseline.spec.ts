@@ -72,6 +72,9 @@ test.describe("visual baseline", () => {
           await expect(page.locator("main")).toBeVisible();
           await expect(page.getByText("Application error")).toHaveCount(0);
           await expect(page.getByText(/fetch failed/i)).toHaveCount(0);
+          // Plan de sucursales §9: un negocio sin Multi-sucursal ve la app igual que hoy;
+          // ninguna pantalla nombra sucursales hasta que se le active la función.
+          await expect(page.locator("body")).not.toContainText(/sucursal/i);
 
           const visualIssues = await page.evaluate(() => {
             const tolerance = 1;

@@ -1,4 +1,4 @@
-import { getOfflineDb, type OfflineProduct } from "@/lib/offline/db";
+import { openOfflineDb, type OfflineProduct } from "@/lib/offline/db";
 import { toPosProduct } from "./catalog";
 import type { CartItem, PosProduct } from "./types";
 
@@ -93,7 +93,7 @@ export async function loadOrderProducts(ids: string[], isOnline: boolean): Promi
 
   if (pending.length > 0) {
     try {
-      const saved = await getOfflineDb().products.bulkGet(pending);
+      const saved = await (await openOfflineDb()).products.bulkGet(pending);
       pending.forEach((id, index) => {
         const product = saved[index] as OfflineProduct | undefined;
         result.set(id, product && !product.deleted ? toPosProduct(product) : null);

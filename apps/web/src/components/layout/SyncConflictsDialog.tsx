@@ -9,7 +9,7 @@ import { Dialog, DialogBody, DialogDescription, DialogFooter, DialogTitle } from
 import { EmptyState } from "@/components/ui/EmptyState";
 import { formatCurrency } from "@/lib/format/currency";
 import { formatDateTimeShort } from "@/lib/format/datetime";
-import { getOfflineDb, type PendingSale } from "@/lib/offline/db";
+import { openOfflineDb, type PendingSale } from "@/lib/offline/db";
 import { discardPendingSale, listConflictedSales, retryPendingSale } from "@/lib/offline/syncEngine";
 
 interface SyncConflictsDialogProps {
@@ -44,7 +44,7 @@ export function SyncConflictsDialog({ open, onOpenChange, onResolved }: SyncConf
     setRetryingId(saleId);
     try {
       await retryPendingSale(saleId);
-      const db = getOfflineDb();
+      const db = await openOfflineDb();
       const stillPending = await db.pendingSales.get(saleId);
       if (stillPending && (stillPending.status === "conflict" || stillPending.status === "rejected")) {
         toast.error(stillPending.errorMessage ?? "La venta no se pudo sincronizar. Revisa el detalle.");

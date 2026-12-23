@@ -27,7 +27,7 @@ vi.mock("@/lib/offline/useConnectionStatus", () => ({
 }));
 vi.mock("@/lib/offline/syncEngine", () => ({ queueSale, isDiscountExpired: () => false }));
 vi.mock("@/lib/offline/db", () => ({
-  getOfflineDb: () => ({
+  openOfflineDb: async () => ({
     products: {
       where: () => ({ equals: (code: string) => ({ first: async () => offline.products.find((product) => product.qr_code === code) }) }),
       filter: (predicate: (product: Record<string, unknown>) => boolean) => ({
