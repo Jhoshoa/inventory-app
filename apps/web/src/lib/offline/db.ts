@@ -195,6 +195,48 @@ export async function migrateLegacyDb(db: OfflineDatabase, current: OfflineScope
   return moved;
 }
 
+/** Ventas que todavía son del equipo: sin enviar, enviándose o por revisar. Nunca se borran. */
+function isUnsent(sale: PendingSale): boolean {
+  return sale.status !== "synced";
+}
+
+/**
+ * Borra de este equipo los datos de un negocio (al cerrar sesión o al entrar otra
+ * persona): catálogo, marca de la última descarga y ventas ya enviadas. **Las ventas sin
+ * enviar o por revisar se quedan** (perder una venta es peor); si no queda ninguna, se
+ * borra la base entera. Devuelve cuántas ventas quedaron.
+ */
+export async function clearOfflineStoreData(dbName: string): Promise<number> {
+  if (!dbName.startsWith("tiendastock-") || dbName === LEGACY_DB_NAME) return 0;
+  if (!(await Dexie.exists(dbName))) return 0;
+  const open = instances.get(dbName);
+  const db = open ?? new OfflineDatabase(dbName);
+  let kept = 0;
+  try {
+    await db.transaction("rw", db.products, db.meta, db.pendingSales, async () => {
+      await db.products.clear();
+      await db.meta.clear();
+      await db.pendingSales.where("status").equals("synced").delete();
+      kept = (await db.pendingSales.toArray()).filter(isUnsent).length;
+    });
+  } finally {
+    db.close();
+    instances.delete(dbName);
+    ready.delete(dbName);
+  }
+  if (kept === 0) await Dexie.delete(dbName).catch(() => undefined);
+  return kept;
+}
+
+/** Bases sin conexión por negocio que hay en este equipo (sin la vieja). */
+export async function listOfflineStoreDbs(): Promise<string[]> {
+  if (typeof indexedDB === "undefined" || typeof indexedDB.databases !== "function") return [];
+  const all = await indexedDB.databases();
+  return all
+    .map((info) => info.name ?? "")
+    .filter((name) => name.startsWith("tiendastock-") && name !== LEGACY_DB_NAME);
+}
+
 /** Solo tests: olvida las bases abiertas y su preparación. */
 export function resetOfflineDbForTests(): void {
   for (const instance of instances.values()) instance.close();

@@ -3,6 +3,7 @@ import { AccessProvider } from "@/features/subscription/components/AccessProvide
 import { SubscriptionBanner } from "@/features/subscription/components/SubscriptionBanner";
 import { TrialBanner } from "@/features/trial/components/TrialBanner";
 import { OfflineScope } from "@/lib/offline/OfflineScope";
+import { OfflinePages } from "@/lib/pwa/OfflinePages";
 import { AppSidebar } from "./AppSidebar";
 import { ConnectionStrip } from "./ConnectionStrip";
 import { MobileTabBar } from "./MobileTabBar";
@@ -32,6 +33,7 @@ export function AppShell({
     <div className="theme-app min-h-screen font-app">
       {/* Primero: lo que sigue ya usa la base sin conexión de este negocio. */}
       <OfflineScope storeId={session.storeId} userId={session.userId} />
+      <OfflinePages storeId={session.storeId} userId={session.userId} />
       <AccessProvider initial={status.access} userId={session.userId}>
         <ShortcutKeys />
         <AppSidebar session={session} status={status} />

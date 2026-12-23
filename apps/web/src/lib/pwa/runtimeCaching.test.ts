@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { pwaRuntimeCaching } from "./runtimeCaching";
 
 const ORIGIN = "https://tutiendamiga.digital";
@@ -27,8 +27,10 @@ describe("service worker caching", () => {
   it("never caches Auth links (email confirmation, Google), they are one-use redirects", () => {
     expect(ruleFor("/auth/v1/verify?token=abc&type=signup", { mode: "navigate" })).toBeUndefined();
     expect(ruleFor("/auth/v1/callback?code=abc", { mode: "navigate" })).toBeUndefined();
-    // La pagina de la app que recibe a Google sí es una pagina normal.
-    expect(ruleFor("/auth/callback", { mode: "navigate" })?.handler).toBe("NetworkFirst");
+    // La pagina de la app que recibe a Google sí es una pagina normal: pasa por el
+    // service worker (sin conexión muestra "Sin conexión"), pero no se guarda (solo
+    // Vender se guarda en el equipo).
+    expect(ruleFor("/auth/callback", { mode: "navigate" })?.handler).toBe("NetworkOnly");
   });
 
   it("keeps the API on the network", () => {
@@ -43,13 +45,37 @@ describe("service worker caching", () => {
     expect(ruleFor("/_next/static/media/font.woff2", { destination: "font" })?.handler).toBe("CacheFirst");
   });
 
-  it("serves dashboard pages network first, with a bounded cache", () => {
+  it("serves Vender network first, with a bounded cache", () => {
     const rule = ruleFor("/dashboard/pos", { mode: "navigate" });
     expect(rule?.handler).toBe("NetworkFirst");
     expect(rule?.options?.expiration?.maxEntries).toBeGreaterThan(0);
   });
 
+  it("does not keep other panel pages on the device (they have totals and would be stale)", () => {
+    for (const path of ["/dashboard", "/dashboard/sales", "/dashboard/reports", "/dashboard/settings"]) {
+      const rule = ruleFor(path, { mode: "navigate" });
+      expect(rule?.handler).toBe("NetworkOnly");
+      expect(rule?.options?.plugins?.[0]?.handlerDidError).toBeTypeOf("function");
+    }
+  });
+
   it("does not use the old catch-all cache", () => {
     expect(pwaRuntimeCaching.some((rule) => rule.options?.cacheName === "app-shell")).toBe(false);
+  });
+
+  it("every rule that can fail offline brings its own 'Sin conexión' fallback", async () => {
+    const fallback = vi.fn(async () => new Response("offline page"));
+    vi.stubGlobal("fallback", fallback);
+    try {
+      for (const rule of pwaRuntimeCaching.filter((item) => item.options)) {
+        const plugin = rule.options?.plugins?.[0];
+        expect(plugin, String(rule.urlPattern)).toBeDefined();
+        const request = new Request("http://localhost/dashboard/sales");
+        expect(await (await plugin!.handlerDidError({ request })).text()).toBe("offline page");
+        expect(fallback).toHaveBeenLastCalledWith(request);
+      }
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
