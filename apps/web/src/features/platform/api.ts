@@ -11,6 +11,7 @@ import type {
   PlatformPaymentList,
   PlatformStoreDetail,
   PlatformStoreList,
+  Promotion,
   StoreFeatures,
   StoreHistoryItem,
   StorePayment,
@@ -92,3 +93,5 @@ export const getStoreFeatures = (storeId: string) =>
 export const listTeam = () => get<{ items: TeamMember[] }>("/platform/team");
 
 export const listCapabilities = () => get<CapabilityCatalog>("/platform/capabilities");
+
+export const listPromotions = () => get<{ items: Promotion[] }>("/platform/promotions");

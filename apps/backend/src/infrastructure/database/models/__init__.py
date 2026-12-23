@@ -37,6 +37,7 @@ from src.infrastructure.database.models.billing_notification_model import Billin
 from src.infrastructure.database.models.platform_audit_log_model import PlatformAuditLogModel
 from src.infrastructure.database.models.payment_request_model import PaymentRequestModel
 from src.infrastructure.database.models.plan_model import PlanModel
+from src.infrastructure.database.models.promotion_model import PromotionModel, PromotionStoreModel
 from src.infrastructure.database.models.store_feature_model import StoreFeatureModel
 from src.infrastructure.database.models.sync_change_model import SyncChangeModel
 from src.infrastructure.database.models.user_model import UserModel
@@ -60,6 +61,8 @@ __all__ = [
     "PlatformAuditLogModel",
     "PaymentRequestModel",
     "PlanModel",
+    "PromotionModel",
+    "PromotionStoreModel",
     "StoreFeatureModel",
     "ImportJobModel",
     "PkceVerifierModel",

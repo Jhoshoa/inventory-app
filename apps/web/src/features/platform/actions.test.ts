@@ -15,6 +15,9 @@ describe("Plataforma · acciones", () => {
   it("warns when the amount is not price × months", () => {
     expect(amountMismatch("210.00", "70.00", 3)).toBe(false);
     expect(amountMismatch("200.00", "70.00", 3)).toBe(true);
+    // Con el monto de la API (mes por mes, con promoción) se compara contra ese.
+    expect(amountMismatch("190.00", "50.00", 3, "190.00")).toBe(false);
+    expect(amountMismatch("150.00", "50.00", 3, "190.00")).toBe(true);
     expect(amountMismatch("200.00", null, 3)).toBe(false);
   });
 

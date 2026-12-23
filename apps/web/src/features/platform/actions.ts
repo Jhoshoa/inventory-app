@@ -114,6 +114,22 @@ export const createPlan = (input: CreatePlanInput) => call<{ code: string; name:
 
 export const retirePlan = (code: string, reason: string) => call("POST", `plans/${id(code)}/retire`, { reason });
 
+export interface CreatePromotionInput {
+  name: string;
+  plan_code: string;
+  monthly_price: string;
+  starts_on: string;
+  ends_on: string;
+  store_ids: string[];
+  reason: string;
+}
+
+export const createPromotion = (input: CreatePromotionInput) =>
+  call<{ promotion: { id: string; name: string }; skipped_stores: string[] }>("POST", "promotions", input);
+
+export const endPromotion = (promotionId: string, reason: string) =>
+  call("POST", `promotions/${id(promotionId)}/end`, { reason });
+
 export interface UpdateStorePlanInput {
   plan_code?: string;
   /** Un monto pone precio especial; null lo quita; sin la clave no se toca. */
@@ -145,7 +161,10 @@ export function normalizeAmount(text: string): string {
 }
 
 /** El monto no es el esperado: aviso amarillo y nota obligatoria (PLAN §6.5). */
-export function amountMismatch(amount: string, monthly: string | null, months: number): boolean {
-  if (!monthly || !amount) return false;
+export function amountMismatch(amount: string, monthly: string | null, months: number, expected?: string | null): boolean {
+  if (!amount) return false;
+  // Con el monto de la API (mes por mes, con promociones) se compara contra ese.
+  if (expected) return Math.abs(Number(amount) - Number(expected)) >= 0.01;
+  if (!monthly) return false;
   return Math.abs(Number(amount) - Number(monthly) * months) >= 0.01;
 }

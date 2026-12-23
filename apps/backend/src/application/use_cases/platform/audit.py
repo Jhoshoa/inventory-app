@@ -28,6 +28,8 @@ class PlatformAction(StrEnum):
     PLAN_UPDATED = "plan.updated"
     PLAN_CREATED = "plan.created"
     PLAN_RETIRED = "plan.retired"
+    PROMOTION_CREATED = "promotion.created"
+    PROMOTION_ENDED = "promotion.ended"
     STORE_PLAN_CHANGED = "store.plan_changed"
     FEATURE_CHANGED = "store.feature_changed"
     ACCESS_LINK_SENT = "store.access_link_sent"

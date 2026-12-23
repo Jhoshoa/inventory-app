@@ -35,6 +35,13 @@ from src.application.use_cases.billing.admin_update_billing import (
 from src.application.use_cases.billing.billing_notices import BillingNotifier
 from src.application.use_cases.billing.extend_grace import ExtendGraceInput, ExtendGraceUseCase
 from src.application.use_cases.billing.void_payment import VoidPaymentInput, VoidPaymentUseCase
+from src.application.use_cases.platform.promotions import (
+    CreatePromotionInput,
+    CreatePromotionUseCase,
+    EndPromotionUseCase,
+    ListPromotionsUseCase,
+    PromotionItem,
+)
 from src.application.use_cases.billing.set_due_date import SetDueDateInput, SetDueDateUseCase
 from src.application.use_cases.billing.set_billing_exempt import (
     SetBillingExemptInput,
@@ -90,6 +97,7 @@ from src.infrastructure.database.repositories.billing_payment_repository import 
 from src.infrastructure.database.queries.platform_queries import PlatformQueries
 from src.infrastructure.database.repositories.payment_request_repository import PaymentRequestRepository
 from src.infrastructure.database.repositories.plan_repository import PlanRepository
+from src.infrastructure.database.repositories.promotion_repository import PromotionRepository
 from src.infrastructure.database.repositories.platform_audit_log_repository import PlatformAuditLogRepository
 from src.infrastructure.database.repositories.store_feature_repository import StoreFeatureRepository
 from src.infrastructure.database.repositories.user_repository import UserRepository
@@ -102,6 +110,7 @@ from src.presentation.dependencies import (
     get_platform_actor,
     get_payment_request_repo,
     get_plan_repo,
+    get_promotion_repo,
     get_platform_queries,
     get_platform_audit_log_repo,
     get_store_feature_repo,
@@ -498,6 +507,165 @@ async def retire_plan(
         after={"code": code, "retired": True}, reason=dto.reason,
     )
     return _plan(plan)
+
+
+class PromotionResponse(BaseModel):
+    id: UUID
+    name: str
+    plan_code: str
+    plan_name: str
+    plan_price: Decimal | None = None
+    monthly_price: Decimal
+    starts_at: datetime
+    ends_at: datetime
+    status: str
+    for_stores: bool
+    store_names: list[str] = []
+    paying_stores: int = 0
+    reason: str
+    created_by_email: str
+    created_at: datetime
+    ended_at: datetime | None = None
+    ended_by_email: str | None = None
+    end_reason: str | None = None
+
+
+class PromotionListResponse(BaseModel):
+    items: list[PromotionResponse]
+
+
+class CreatePromotionRequest(BaseModel):
+    name: str = Field(min_length=2, max_length=60)
+    plan_code: str = Field(max_length=40)
+    monthly_price: Decimal = Field(gt=0, le=100000, max_digits=12, decimal_places=2)
+    starts_on: date
+    ends_on: date
+    # Vacío: todo el plan.
+    store_ids: list[UUID] = Field(default_factory=list, max_length=200)
+    reason: str = Field(min_length=3, max_length=500)
+
+
+class CreatePromotionResponse(BaseModel):
+    promotion: PromotionResponse
+    skipped_stores: list[str]
+
+
+class EndPromotionRequest(BaseModel):
+    reason: str = Field(min_length=3, max_length=500)
+
+
+def _promotion(item: PromotionItem) -> PromotionResponse:
+    p = item.promotion
+    return PromotionResponse(
+        id=p.id,
+        name=p.name,
+        plan_code=p.plan_code,
+        plan_name=item.plan_name,
+        plan_price=item.plan_price,
+        monthly_price=p.monthly_price,
+        starts_at=p.starts_at,
+        ends_at=p.ends_at,
+        status=item.status,
+        for_stores=p.for_stores,
+        store_names=item.store_names,
+        paying_stores=item.paying_stores,
+        reason=p.reason,
+        created_by_email=p.created_by_email,
+        created_at=p.created_at,
+        ended_at=p.ended_at,
+        ended_by_email=p.ended_by_email,
+        end_reason=p.end_reason,
+    )
+
+
+def _bo(day: datetime) -> str:
+    return day.astimezone(BILLING_TZ).strftime("%d/%m/%Y")
+
+
+@router.get("/promotions", response_model=PromotionListResponse)
+async def list_promotions(
+    _actor: PlatformActor = Depends(require_platform_permission(P.STORES_READ)),
+    promo_repo: PromotionRepository = Depends(get_promotion_repo),
+    plan_repo: PlanRepository = Depends(get_plan_repo),
+    queries: PlatformQueries = Depends(get_platform_queries),
+):
+    """Promociones (Planes v2 §3.4): vigentes, programadas y terminadas."""
+    items = await ListPromotionsUseCase(promo_repo, plan_repo, queries.store_rows).execute()
+    return PromotionListResponse(items=[_promotion(i) for i in items])
+
+
+@router.post("/promotions", response_model=CreatePromotionResponse, status_code=201)
+async def create_promotion(
+    dto: CreatePromotionRequest,
+    actor: PlatformActor = Depends(require_platform_permission(P.PLANS_MANAGE)),
+    promo_repo: PromotionRepository = Depends(get_promotion_repo),
+    plan_repo: PlanRepository = Depends(get_plan_repo),
+    store_repo: StoreRepository = Depends(get_store_repo),
+    queries: PlatformQueries = Depends(get_platform_queries),
+    platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
+    alerts: PlatformAlerts = Depends(get_platform_alerts),
+):
+    """Promoción con inicio y fin, para todo el plan o tiendas elegidas. Avisa a los admins."""
+    result = await CreatePromotionUseCase(promo_repo, plan_repo, store_repo, queries.store_rows).execute(
+        CreatePromotionInput(
+            name=dto.name,
+            plan_code=dto.plan_code,
+            monthly_price=dto.monthly_price,
+            starts_on=dto.starts_on,
+            ends_on=dto.ends_on,
+            reason=dto.reason,
+            actor_email=actor.email,
+            store_ids=dto.store_ids,
+        )
+    )
+    items = await ListPromotionsUseCase(promo_repo, plan_repo, queries.store_rows).execute()
+    item = next(i for i in items if i.promotion.id == result.promotion.id)
+    p = result.promotion
+    who = f"{len(p.store_ids)} tiendas elegidas" if p.for_stores else f"todo el plan {item.plan_name}"
+    await PlatformAuditor(platform_log).record(
+        actor,
+        PlatformAction.PROMOTION_CREATED,
+        after={
+            "id": str(p.id), "name": p.name, "plan_code": p.plan_code, "monthly_price": f"{p.monthly_price:.2f}",
+            "plan_price": f"{result.plan_price:.2f}", "starts_at": p.starts_at.isoformat(),
+            "ends_at": p.ends_at.isoformat(), "stores": len(p.store_ids),
+        },
+        reason=dto.reason,
+    )
+    await alerts.notify(
+        actor,
+        f"Promoción nueva: {p.name}",
+        [
+            f"Bs {p.monthly_price:.2f} al mes en lugar de Bs {result.plan_price:.2f}, para {who}.",
+            f"Del {_bo(p.starts_at)} al {_bo(p.ends_at)}.",
+        ],
+        dto.reason,
+    )
+    return CreatePromotionResponse(promotion=_promotion(item), skipped_stores=result.skipped_stores)
+
+
+@router.post("/promotions/{promotion_id}/end", response_model=PromotionResponse)
+async def end_promotion(
+    promotion_id: UUID,
+    dto: EndPromotionRequest,
+    actor: PlatformActor = Depends(require_platform_permission(P.PLANS_MANAGE)),
+    promo_repo: PromotionRepository = Depends(get_promotion_repo),
+    plan_repo: PlanRepository = Depends(get_plan_repo),
+    queries: PlatformQueries = Depends(get_platform_queries),
+    platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
+    alerts: PlatformAlerts = Depends(get_platform_alerts),
+):
+    """Terminar antes de su fecha: desde ahora pagan el precio normal. Lo ya cobrado no cambia."""
+    ended = await EndPromotionUseCase(promo_repo).execute(promotion_id, actor.email, dto.reason)
+    await PlatformAuditor(platform_log).record(
+        actor, PlatformAction.PROMOTION_ENDED, before={"id": str(ended.id), "name": ended.name,
+                                                       "ends_at": ended.ends_at.isoformat()},
+        after={"ended_at": ended.ended_at.isoformat() if ended.ended_at else None}, reason=dto.reason,
+    )
+    await alerts.notify(actor, f"Promoción terminada: {ended.name}",
+                        [f"Terminó antes de su fecha ({_bo(ended.ends_at)}). Desde ahora, precio normal."], dto.reason)
+    items = await ListPromotionsUseCase(promo_repo, plan_repo, queries.store_rows).execute()
+    return _promotion(next(i for i in items if i.promotion.id == ended.id))
 
 
 @router.get("/plans", response_model=PlanListResponse)
@@ -1000,8 +1168,9 @@ async def list_payment_requests(
     store_repo: StoreRepository = Depends(get_store_repo),
     payment_repo: BillingPaymentRepository = Depends(get_billing_payment_repo),
     plan_repo: PlanRepository = Depends(get_plan_repo),
+    promo_repo: PromotionRepository = Depends(get_promotion_repo),
 ):
-    items = await ListPaymentRequestsUseCase(request_repo, store_repo, payment_repo, plan_repo).execute(status, limit)
+    items = await ListPaymentRequestsUseCase(request_repo, store_repo, payment_repo, plan_repo, promo_repo).execute(status, limit)
     return PaymentRequestListResponse(items=[PaymentRequestResponse(**vars(i)) for i in items])
 
 
@@ -1120,6 +1289,13 @@ class LastPaymentResponse(BaseModel):
     method: str | None = None
 
 
+class StorePromotionResponse(BaseModel):
+    id: UUID
+    name: str
+    monthly_price: Decimal
+    ends_at: datetime
+
+
 class StoreListItemResponse(BaseModel):
     id: UUID
     name: str
@@ -1130,8 +1306,10 @@ class StoreListItemResponse(BaseModel):
     trial_expires_at: datetime | None = None
     grace_ends_at: datetime | None = None
     billing_exempt: bool = False
-    # Precio vigente al mes: especial si tiene, si no el del plan.
+    # Precio vigente al mes: especial, promoción o el del plan (Planes v2 §3.4).
     monthly_amount: Decimal | None = None
+    price_source: str = "plan"
+    promotion: StorePromotionResponse | None = None
     plan_code: str = "standard"
     plan_name: str | None = None
     custom_price: Decimal | None = None
@@ -1143,6 +1321,14 @@ class StoreListItemResponse(BaseModel):
     last_sale_at: datetime | None = None
     users: int = 0
     created_at: datetime | None = None
+
+
+def _store_promotion(promotion) -> "StorePromotionResponse | None":
+    if promotion is None:
+        return None
+    return StorePromotionResponse(
+        id=promotion.id, name=promotion.name, monthly_price=promotion.monthly_price, ends_at=promotion.ends_at
+    )
 
 
 def _list_item(summary: StoreSummary) -> StoreListItemResponse:
@@ -1160,6 +1346,8 @@ def _list_item(summary: StoreSummary) -> StoreListItemResponse:
         grace_ends_at=store.grace_deadline,
         billing_exempt=store.billing_exempt,
         monthly_amount=summary.monthly_amount,
+        price_source=summary.price_source,
+        promotion=_store_promotion(summary.promotion),
         plan_code=store.plan_code,
         plan_name=summary.plan.name if summary.plan else None,
         custom_price=store.custom_price,
@@ -1219,11 +1407,12 @@ async def list_stores(
     queries: PlatformQueries = Depends(get_platform_queries),
     plan_repo: PlanRepository = Depends(get_plan_repo),
     feature_repo: StoreFeatureRepository = Depends(get_store_feature_repo),
+    promo_repo: PromotionRepository = Depends(get_promotion_repo),
 ):
     if feature and feature not in {f.key for f in FEATURE_CATALOG}:
         raise HTTPException(status_code=400, detail="Función desconocida")
     csv_wanted = format == "csv"
-    items, total, counts = await ListPlatformStoresUseCase(queries, plan_repo, feature_repo).execute(
+    items, total, counts = await ListPlatformStoresUseCase(queries, plan_repo, feature_repo, promo_repo).execute(
         q=q, state=state, requested=requested, plan=plan, feature=feature, inactive=inactive,
         # El CSV lleva todas las tiendas del filtro, sin paginar.
         limit=None if csv_wanted else limit, offset=0 if csv_wanted else offset,
@@ -1295,9 +1484,10 @@ async def get_store(
     _actor: PlatformActor = Depends(require_platform_permission(P.STORES_READ)),
     queries: PlatformQueries = Depends(get_platform_queries),
     plan_repo: PlanRepository = Depends(get_plan_repo),
+    promo_repo: PromotionRepository = Depends(get_promotion_repo),
 ):
     """Ficha de la tienda: cobro, duenos y conteos. Sin datos del negocio."""
-    detail = await GetPlatformStoreUseCase(queries, plan_repo).execute(store_id)
+    detail = await GetPlatformStoreUseCase(queries, plan_repo, promo_repo).execute(store_id)
     store = detail.summary.store
     return StoreDetailResponse(
         **_list_item(detail.summary).model_dump(),
@@ -1471,11 +1661,21 @@ async def store_history(
     )
 
 
+class PaymentBreakdownResponse(BaseModel):
+    promotion_name: str
+    promo_months: int
+    promo_price: Decimal
+    regular_months: int
+    regular_price: Decimal | None = None
+
+
 class PaymentPreviewResponse(BaseModel):
     next_billing_date: datetime
     held_sales: int
     suggested_amount: Decimal | None = None
     currently: str
+    # Con promoción: cuántos meses van a precio de promo y cuántos al normal.
+    breakdown: PaymentBreakdownResponse | None = None
 
 
 @router.get("/stores/{store_id}/payment-preview", response_model=PaymentPreviewResponse)
@@ -1487,10 +1687,28 @@ async def payment_preview(
     store_repo: StoreRepository = Depends(get_store_repo),
     queries: PlatformQueries = Depends(get_platform_queries),
     plan_repo: PlanRepository = Depends(get_plan_repo),
+    promo_repo: PromotionRepository = Depends(get_promotion_repo),
 ):
     """Hasta cuando queda al dia y cuantas ventas en espera se aplican, antes de confirmar."""
-    preview = await PreviewPaymentUseCase(store_repo, queries, plan_repo).execute(store_id, months, paid_at)
-    return PaymentPreviewResponse(**vars(preview))
+    preview = await PreviewPaymentUseCase(store_repo, queries, plan_repo, promo_repo).execute(store_id, months, paid_at)
+    b = preview.breakdown
+    return PaymentPreviewResponse(
+        next_billing_date=preview.next_billing_date,
+        held_sales=preview.held_sales,
+        suggested_amount=preview.suggested_amount,
+        currently=preview.currently,
+        breakdown=(
+            PaymentBreakdownResponse(
+                promotion_name=b.promotion.name,
+                promo_months=b.promo_months,
+                promo_price=b.promo_price,
+                regular_months=b.regular_months,
+                regular_price=b.regular_price,
+            )
+            if b
+            else None
+        ),
+    )
 
 
 class OverviewStoreResponse(BaseModel):
@@ -1530,8 +1748,9 @@ async def overview(
     platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
     store_repo: StoreRepository = Depends(get_store_repo),
     plan_repo: PlanRepository = Depends(get_plan_repo),
+    promo_repo: PromotionRepository = Depends(get_promotion_repo),
 ):
-    data = await PlatformOverviewUseCase(queries, platform_log, plan_repo).execute()
+    data = await PlatformOverviewUseCase(queries, platform_log, plan_repo, promo_repo).execute()
     names: dict[UUID, str] = {}
     for entry in data.recent:
         if entry.store_id and entry.store_id not in names:

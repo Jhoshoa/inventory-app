@@ -65,7 +65,11 @@ export function RecordPaymentDialog({
     let alive = true;
     previewPayment(store.id, months).then((result) => {
       if (!alive) return;
-      if (result.ok) setPreview(result.data);
+      if (result.ok) {
+        setPreview(result.data);
+        // El monto de la API va mes por mes (promociones con fin): se usa si no lo tocaron.
+        if (!amountTouched && result.data.suggested_amount) setAmount(result.data.suggested_amount);
+      }
       else {
         setPreview(null);
         if (result.status === 409) setError(result.message);
@@ -74,6 +78,8 @@ export function RecordPaymentDialog({
     return () => {
       alive = false;
     };
+    // amountTouched solo decide si se pisa el monto; no debe volver a pedir la vista previa.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, months, store.id]);
 
   function pickMonths(value: number) {
@@ -82,7 +88,10 @@ export function RecordPaymentDialog({
   }
 
   const normalized = normalizeAmount(amount);
-  const mismatch = amountMismatch(normalized, store.monthly_amount, months);
+  // Mientras llega la vista previa de estos meses, no se compara contra un monto viejo.
+  const expected = preview?.suggested_amount ?? null;
+  const mismatch = amountMismatch(normalized, store.monthly_amount, months, expected);
+  const breakdown = preview?.breakdown ?? null;
   const ready = reference.trim().length >= 3 && normalized !== "" && Number(normalized) > 0 && (!mismatch || note.trim().length >= 3);
 
   async function submit(event: React.FormEvent) {
@@ -155,9 +164,15 @@ export function RecordPaymentDialog({
                 }}
                 className="text-lg font-bold"
               />
-              {store.monthly_amount ? (
+              {breakdown && expected ? (
                 <p className="text-xs text-text-muted">
-                  Esperado: {money(suggested(store.monthly_amount, months))} ({money(store.monthly_amount)} × {monthsLabel(months)})
+                  Esperado: {money(expected)} ({breakdown.promo_months} × {money(breakdown.promo_price)} de {breakdown.promotion_name}
+                  {breakdown.regular_months ? ` + ${breakdown.regular_months} × ${money(breakdown.regular_price)}` : ""})
+                </p>
+              ) : store.monthly_amount ? (
+                <p className="text-xs text-text-muted">
+                  Esperado: {money(expected ?? suggested(store.monthly_amount, months))} ({money(store.monthly_amount)} ×{" "}
+                  {monthsLabel(months)})
                 </p>
               ) : (
                 <p className="text-xs text-text-muted">Sin pagos anteriores: escribe el monto acordado.</p>
