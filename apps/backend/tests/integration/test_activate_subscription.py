@@ -228,7 +228,7 @@ async def test_held_offline_sales_are_applied_when_the_store_pays(client, db_ses
 
 async def test_record_payment_endpoint_requires_a_platform_admin(client):
     response = await client.post(
-        f"/api/v1/billing/admin/stores/{dependencies.DEV_STORE_ID}/payments",
+        f"/api/v1/platform/stores/{dependencies.DEV_STORE_ID}/payments",
         json={"reference": "TRX-1", "amount": "70.00"},
     )
 
@@ -250,7 +250,7 @@ async def test_record_payment_endpoint_validates_the_body(client, db_session, bo
     previous = app.dependency_overrides[dependencies.get_current_user]
     app.dependency_overrides[dependencies.get_current_user] = _admin_override
     try:
-        response = await client.post(f"/api/v1/billing/admin/stores/{dependencies.DEV_STORE_ID}/payments", json=body)
+        response = await client.post(f"/api/v1/platform/stores/{dependencies.DEV_STORE_ID}/payments", json=body)
     finally:
         app.dependency_overrides[dependencies.get_current_user] = previous
 
@@ -283,7 +283,7 @@ async def test_record_payment_endpoint_reactivates_a_read_only_store_and_is_idem
 
     previous = app.dependency_overrides[dependencies.get_current_user]
     app.dependency_overrides[dependencies.get_current_user] = _admin_override
-    url = f"/api/v1/billing/admin/stores/{dependencies.DEV_STORE_ID}/payments"
+    url = f"/api/v1/platform/stores/{dependencies.DEV_STORE_ID}/payments"
     body = {"reference": "TRX-9", "amount": "70.00"}
     try:
         first = await client.post(url, json=body)

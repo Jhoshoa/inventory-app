@@ -57,6 +57,15 @@ class UserRepository(IUserRepository):
         )
         return [self._to_entity(m) for m in result.scalars()]
 
+    async def set_platform_role(self, user_id: UUID, role: str | None) -> None:
+        model = await self._session.get(UserModel, user_id)
+        if model is None:
+            return
+        model.platform_role = role
+        # Columna vieja (047 la dejó para poder volver atrás): se mantiene igual.
+        model.is_platform_admin = role == "admin"
+        await self._session.flush()
+
     async def save(self, user: User) -> User:
         model = await self._session.get(UserModel, user.id)
         if model is None:

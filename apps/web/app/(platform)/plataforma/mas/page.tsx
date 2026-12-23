@@ -1,14 +1,15 @@
 import Link from "next/link";
-import { ArrowLeft, ChevronRight, LogOut, ScrollText, Tags, ToggleRight } from "lucide-react";
+import { ArrowLeft, ChevronRight, LogOut, ScrollText, Tags, ToggleRight, Users } from "lucide-react";
 import { LogoutButton } from "@/features/auth/components/LogoutButton";
 import { getPlatformMe } from "@/features/platform/api";
-import { PLATFORM_ROLE_TEXT } from "@/components/layout/SpaceSwitcher";
+import { PLATFORM_ROLE_TEXT } from "@/lib/platformRoles";
 import { requireSession } from "@/lib/auth/session";
 
 /** Más de Plataforma en el celular: Registro, volver a mi tienda y la cuenta. */
 export default async function PlatformMorePage() {
   const [session, me] = await Promise.all([requireSession(), getPlatformMe()]);
   const canAudit = me.ok && me.data.permissions.includes("platform.audit.read");
+  const canTeam = me.ok && me.data.permissions.includes("platform.team.manage");
   const row = "flex min-h-14 items-center gap-3 px-4 py-2 hover:bg-app-surface-muted";
 
   return (
@@ -48,6 +49,20 @@ export default async function PlatformMorePage() {
               <span className="flex-1">
                 <span className="block text-[15px] font-semibold text-text-strong">Registro</span>
                 <span className="block text-xs text-text-muted">Lo que hizo el personal</span>
+              </span>
+              <ChevronRight className="h-[18px] w-[18px] text-text-disabled" aria-hidden="true" />
+            </Link>
+          </li>
+        ) : null}
+        {canTeam ? (
+          <li className="border-t border-[#F2F4F7]">
+            <Link href="/plataforma/equipo" className={row}>
+              <span className="flex h-[34px] w-[34px] items-center justify-center rounded-[10px] bg-brand-50 text-brand-700">
+                <Users className="h-[18px] w-[18px]" aria-hidden="true" />
+              </span>
+              <span className="flex-1">
+                <span className="block text-[15px] font-semibold text-text-strong">Equipo</span>
+                <span className="block text-xs text-text-muted">Quién entra a Plataforma y con qué rol</span>
               </span>
               <ChevronRight className="h-[18px] w-[18px] text-text-disabled" aria-hidden="true" />
             </Link>

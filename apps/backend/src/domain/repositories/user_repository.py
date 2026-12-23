@@ -28,6 +28,10 @@ class IUserRepository(ABC):
         """Personas activas con rol de plataforma."""
 
     @abstractmethod
+    async def set_platform_role(self, user_id: UUID, role: str | None) -> None:
+        """Da, cambia o quita (None) el rol de plataforma de una persona."""
+
+    @abstractmethod
     async def save(self, user: User) -> User: ...
 
     @abstractmethod

@@ -142,3 +142,16 @@ describe("storeRoleLabel", () => {
     expect(storeRoleLabel("other")).toBe("other");
   });
 });
+
+describe("Plataforma · cambios del equipo", () => {
+  it("names the person and the role", async () => {
+    const { changeSummary, actionLabel } = await import("./format");
+    expect(
+      changeSummary({ email: "ana@x.bo", platform_role: "support" }, { email: "ana@x.bo", platform_role: "billing" }),
+    ).toBe("ana@x.bo: rol Soporte → Cobros");
+    expect(changeSummary({ email: "ana@x.bo", platform_role: "billing" }, { email: "ana@x.bo", platform_role: null })).toBe(
+      "ana@x.bo: rol Cobros → —",
+    );
+    expect(actionLabel("team.member_added")).toBe("Persona sumada al equipo");
+  });
+});

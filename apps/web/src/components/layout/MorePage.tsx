@@ -7,7 +7,8 @@ import { formatCurrency } from "@/lib/format/currency";
 import { formatTimeShort } from "@/lib/format/datetime";
 import { planLine } from "./plan";
 import { moreNavItems, type NavKey } from "./navigation";
-import { PLATFORM_ROLE_TEXT, SpaceSwitcherButton } from "./SpaceSwitcher";
+import { SpaceSwitcherButton } from "./SpaceSwitcher";
+import { PLATFORM_ROLE_TEXT } from "@/lib/platformRoles";
 import type { ShellStatus } from "./shellStatus";
 
 const hints: Record<NavKey, { owner: string; cashier: string }> = {

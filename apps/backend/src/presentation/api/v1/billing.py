@@ -4,8 +4,6 @@ from src.application.dto.billing_dto import (
     BillingHistoryResponse,
     BillingStatusResponse,
     CheckoutResponse,
-    ExtendGraceResponse,
-    RecordPaymentResponse,
 )
 from src.application.use_cases.billing.list_billing_history import (
     ListBillingHistoryInput,
@@ -31,7 +29,6 @@ from src.presentation.dependencies import (
     get_store_repo,
     require_owner,
 )
-from src.presentation.api.v1 import platform
 from src.presentation.subscription_policy import allow_in_archived
 
 router = APIRouter(prefix="/billing", tags=["billing"])
@@ -80,24 +77,3 @@ async def billing_history(
         ListBillingHistoryInput(store_id=user.store_id, limit=limit, offset=offset)
     )
     return BillingHistoryResponse(items=items)
-
-
-# Alias viejos de las rutas de plataforma (mismos handlers y permisos). Se
-# quitan cuando la web y los scripts usen /platform/*.
-router.add_api_route(
-    "/admin/stores/{store_id}/billing", platform.update_billing, methods=["PATCH"], deprecated=True
-)
-router.add_api_route(
-    "/admin/stores/{store_id}/grace",
-    platform.extend_grace,
-    methods=["POST"],
-    response_model=ExtendGraceResponse,
-    deprecated=True,
-)
-router.add_api_route(
-    "/admin/stores/{store_id}/payments",
-    platform.record_payment,
-    methods=["POST"],
-    response_model=RecordPaymentResponse,
-    deprecated=True,
-)

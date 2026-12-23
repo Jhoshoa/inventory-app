@@ -14,6 +14,7 @@ import type {
   StoreHistoryItem,
   StorePayment,
   StorePeople,
+  TeamMember,
 } from "./types";
 
 // Lecturas del panel desde el servidor (páginas de /plataforma). Las acciones
@@ -86,3 +87,5 @@ export const listFeatures = () => get<{ items: FeatureCatalogItem[] }>("/platfor
 
 export const getStoreFeatures = (storeId: string) =>
   get<StoreFeatures>(`/platform/stores/${encodeURIComponent(storeId)}/features`);
+
+export const listTeam = () => get<{ items: TeamMember[] }>("/platform/team");

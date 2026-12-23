@@ -11,6 +11,7 @@ from src.application.exceptions import EmailDeliveryError
 from src.application.ports.email_sender import BillingNotice, IEmailSender
 from src.infrastructure.services.email.templates import (
     payment_request_email,
+    platform_alert_email,
     BRAND_NAME,
     EmailContent,
     billing_notice_email,
@@ -84,6 +85,17 @@ class SmtpEmailSender(IEmailSender):
             store_name=store_name,
             requested_by=requested_by,
             panel_url=f"{self._config.site_url}/plataforma/por-cobrar",
+            logo_url=self._config.logo_url,
+            site_url=self._config.site_url,
+            brand_name=self._config.from_name or BRAND_NAME,
+        )
+        await self.send(to_email=to_email, content=content)
+
+    async def send_platform_alert(self, *, to_email: str, title: str, lines: list[str]) -> None:
+        content = platform_alert_email(
+            title=title,
+            lines=lines,
+            panel_url=f"{self._config.site_url}/plataforma/registro",
             logo_url=self._config.logo_url,
             site_url=self._config.site_url,
             brand_name=self._config.from_name or BRAND_NAME,

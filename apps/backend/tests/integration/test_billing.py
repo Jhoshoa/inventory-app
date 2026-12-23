@@ -49,7 +49,7 @@ async def test_billing_history_lists_entries_for_own_store_only(client, db_sessi
 
 async def test_admin_billing_requires_platform_admin_role(client):
     response = await client.patch(
-        f"/api/v1/billing/admin/stores/{dependencies.DEV_STORE_ID}/billing",
+        f"/api/v1/platform/stores/{dependencies.DEV_STORE_ID}/billing",
         json={"subscription_status": "active", "reason": "pago confirmado"},
     )
 
@@ -83,7 +83,7 @@ async def test_admin_billing_updates_any_store_when_platform_admin(client, db_se
 
     try:
         response = await client.patch(
-            f"/api/v1/billing/admin/stores/{dependencies.DEV_STORE_ID}/billing",
+            f"/api/v1/platform/stores/{dependencies.DEV_STORE_ID}/billing",
             json={"subscription_status": "active", "reason": "pago confirmado por transferencia"},
         )
     finally:
@@ -135,7 +135,7 @@ async def test_admin_billing_rejects_invalid_subscription_status(client, db_sess
 
     try:
         response = await client.patch(
-            f"/api/v1/billing/admin/stores/{dependencies.DEV_STORE_ID}/billing",
+            f"/api/v1/platform/stores/{dependencies.DEV_STORE_ID}/billing",
             json={"subscription_status": "not_a_real_status", "reason": "prueba invalida"},
         )
     finally:
@@ -171,7 +171,7 @@ async def test_admin_billing_rejects_short_reason(client, db_session):
 
     try:
         response = await client.patch(
-            f"/api/v1/billing/admin/stores/{dependencies.DEV_STORE_ID}/billing",
+            f"/api/v1/platform/stores/{dependencies.DEV_STORE_ID}/billing",
             json={"subscription_status": "active", "reason": "ok"},
         )
     finally:

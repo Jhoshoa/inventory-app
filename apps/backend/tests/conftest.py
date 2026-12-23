@@ -23,6 +23,10 @@ from src.infrastructure.services.rate_limit.in_memory_rate_limiter import (
     storefront_request_rate_limiter,
     storefront_slug_rate_limiter,
 )
+from src.infrastructure.services.rate_limit.in_memory_rate_limiter import (
+    platform_read_rate_limiter,
+    platform_write_rate_limiter,
+)
 from src.main import app
 from src.presentation import dependencies
 
@@ -141,6 +145,8 @@ async def client(db_session: AsyncSession) -> AsyncGenerator[AsyncClient, None]:
     storefront_slug_rate_limiter.reset()
     storefront_request_rate_limiter.reset()
     restricted_export_rate_limiter.reset()
+    platform_read_rate_limiter.reset()
+    platform_write_rate_limiter.reset()
 
     async def override_db_session():
         try:

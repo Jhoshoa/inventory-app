@@ -145,6 +145,15 @@ export interface PlatformOverview {
   recent: { created_at: string; actor_email: string; action: string; store_id: string | null; store_name: string | null }[];
 }
 
+export interface TeamMember {
+  id: string;
+  email: string;
+  full_name: string | null;
+  role: "admin" | "billing" | "support";
+  last_login_at: string | null;
+  is_me: boolean;
+}
+
 export interface StorePeople {
   people: {
     full_name: string | null;

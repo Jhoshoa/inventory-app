@@ -46,6 +46,8 @@ from src.application.use_cases.platform.audit import (
     changed_only,
 )
 from src.application.use_cases.platform.get_platform_actor import PlatformActor
+from src.application.use_cases.platform.alerts import PlatformAlerts
+from src.application.use_cases.platform.team import PlatformTeam
 from src.application.use_cases.platform.stores import (
     GetPlatformStoreUseCase,
     ListPlatformStoresUseCase,
@@ -84,6 +86,7 @@ from src.infrastructure.database.repositories.payment_request_repository import 
 from src.infrastructure.database.repositories.plan_repository import PlanRepository
 from src.infrastructure.database.repositories.platform_audit_log_repository import PlatformAuditLogRepository
 from src.infrastructure.database.repositories.store_feature_repository import StoreFeatureRepository
+from src.infrastructure.database.repositories.user_repository import UserRepository
 from src.infrastructure.database.repositories.store_repository import StoreRepository
 from src.infrastructure.database.repositories.sync_repository import SyncRepository
 from src.presentation.dependencies import (
@@ -96,6 +99,8 @@ from src.presentation.dependencies import (
     get_platform_queries,
     get_platform_audit_log_repo,
     get_store_feature_repo,
+    get_email_sender,
+    get_user_repo,
     get_store_repo,
     get_sync_repo,
     require_platform_permission,
@@ -112,6 +117,13 @@ class PlatformMeResponse(BaseModel):
     full_name: str | None = None
     role: str
     permissions: list[str]
+
+
+def get_platform_alerts(
+    user_repo: UserRepository = Depends(get_user_repo),
+    email_sender=Depends(get_email_sender),
+) -> PlatformAlerts:
+    return PlatformAlerts(user_repo, email_sender)
 
 
 @router.get("/me", response_model=PlatformMeResponse)
@@ -274,6 +286,7 @@ async def update_store_plan(
     audit_repo: BillingAuditLogRepository = Depends(get_billing_audit_log_repo),
     platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
     plan_repo: PlanRepository = Depends(get_plan_repo),
+    alerts: PlatformAlerts = Depends(get_platform_alerts),
 ):
     before_store = await store_repo.get_by_id(store_id)
     if before_store is None:
@@ -314,6 +327,9 @@ async def update_store_plan(
         old, new = changed_only(before, billing_snapshot(after_store))
         action = PlatformAction.EXEMPT_CHANGED if changed_exempt and not changed_plan else PlatformAction.STORE_PLAN_CHANGED
         await auditor.record(actor, action, store_id=store_id, before=old, after=new, reason=dto.reason)
+    if changed_exempt and after_store.billing_exempt:
+        # Sin cobro = deja de pagar: tan sensible como cambiar un precio.
+        await alerts.notify(actor, f"Tienda sin cobro: {after_store.name}", [f"{after_store.name} ya no paga."], dto.reason)
     return UpdateStorePlanResponse(
         changed=changed_plan or changed_exempt,
         billing_exempt=after_store.billing_exempt,
@@ -410,6 +426,7 @@ async def update_plan(
     plan_repo: PlanRepository = Depends(get_plan_repo),
     store_repo: StoreRepository = Depends(get_store_repo),
     platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
+    alerts: PlatformAlerts = Depends(get_platform_alerts),
 ):
     """Cambiar un precio no toca lo cobrado: vale desde ahora (PLAN §6.6)."""
     result = await UpdatePlanUseCase(plan_repo, store_repo).execute(
@@ -436,6 +453,13 @@ async def update_plan(
         await PlatformAuditor(platform_log).record(
             actor, PlatformAction.PLAN_UPDATED, before={"code": code, **old}, after={"code": code, **new}, reason=dto.reason
         )
+        prices = [
+            f"{label}: Bs {old.get(key) or '—'} → Bs {new.get(key) or '—'}"
+            for key, label in (("monthly_price", "Precio al mes"), ("extra_branch_price", "Sucursal extra"))
+            if key in new
+        ]
+        if prices:
+            await alerts.notify(actor, f"Precio del plan {result.after.name} cambiado", prices, dto.reason)
     return UpdatePlanResponse(changed=result.changed, plan=_plan(result.after), kept_stores=len(result.kept_store_ids))
 
 
@@ -744,6 +768,7 @@ async def void_payment(
     audit_repo: BillingAuditLogRepository = Depends(get_billing_audit_log_repo),
     payment_repo: BillingPaymentRepository = Depends(get_billing_payment_repo),
     platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
+    alerts: PlatformAlerts = Depends(get_platform_alerts),
 ):
     """Anula el ultimo pago de una tienda y la deja como estaba antes de ese pago."""
     payment = await payment_repo.get_by_id(payment_id)
@@ -760,6 +785,10 @@ async def void_payment(
         after={**(new or {}), "reference": result.reference, "payment_id": payment_id},
         reason=dto.reason,
     )
+    store = await store_repo.get_by_id(result.store_id)
+    name = store.name if store else str(result.store_id)
+    amount = f" · Bs {payment.amount:.2f}" if payment else ""
+    await alerts.notify(actor, f"Pago anulado: {name}", [f"Referencia {result.reference}{amount}"], dto.reason)
     return VoidPaymentResponse(
         store_id=result.store_id,
         reference=result.reference,
@@ -1368,7 +1397,7 @@ class BlockStoreRequest(BaseModel):
 
 
 async def _set_blocked(
-    store_id: UUID, dto: BlockStoreRequest, blocked: bool, actor, store_repo, audit_repo, platform_log
+    store_id: UUID, dto: BlockStoreRequest, blocked: bool, actor, store_repo, audit_repo, platform_log, alerts
 ):
     before = billing_snapshot(await store_repo.get_by_id(store_id))
     await SetStoreBlockedUseCase(store_repo, audit_repo).execute(
@@ -1384,6 +1413,12 @@ async def _set_blocked(
         after=new,
         reason=dto.reason,
     )
+    store = await store_repo.get_by_id(store_id)
+    name = store.name if store else str(store_id)
+    if blocked:
+        await alerts.notify(actor, f"Tienda bloqueada: {name}", [f"Nadie de {name} puede entrar."], dto.reason)
+    else:
+        await alerts.notify(actor, f"Tienda desbloqueada: {name}", [f"{name} vuelve a entrar."], dto.reason)
     return {"ok": True}
 
 
@@ -1395,9 +1430,10 @@ async def block_store(
     store_repo: StoreRepository = Depends(get_store_repo),
     audit_repo: BillingAuditLogRepository = Depends(get_billing_audit_log_repo),
     platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
-):
+
+    alerts: PlatformAlerts = Depends(get_platform_alerts),):
     """Nadie de la tienda puede entrar. Para fraude o abuso, no por falta de pago."""
-    return await _set_blocked(store_id, dto, True, actor, store_repo, audit_repo, platform_log)
+    return await _set_blocked(store_id, dto, True, actor, store_repo, audit_repo, platform_log, alerts)
 
 
 @router.post("/stores/{store_id}/unblock")
@@ -1408,5 +1444,113 @@ async def unblock_store(
     store_repo: StoreRepository = Depends(get_store_repo),
     audit_repo: BillingAuditLogRepository = Depends(get_billing_audit_log_repo),
     platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
+
+    alerts: PlatformAlerts = Depends(get_platform_alerts),):
+    return await _set_blocked(store_id, dto, False, actor, store_repo, audit_repo, platform_log, alerts)
+
+
+# --- Equipo de plataforma (§5, §6.8). Solo admin. ---
+
+
+class TeamMemberResponse(BaseModel):
+    id: UUID
+    email: str
+    full_name: str | None = None
+    role: str
+    last_login_at: datetime | None = None
+    is_me: bool = False
+
+
+class TeamListResponse(BaseModel):
+    items: list[TeamMemberResponse]
+
+
+class AddTeamMemberRequest(BaseModel):
+    email: str = Field(min_length=3, max_length=255)
+    role: Literal["admin", "billing", "support"]
+    reason: str = Field(min_length=3, max_length=500)
+
+
+class ChangeTeamRoleRequest(BaseModel):
+    role: Literal["admin", "billing", "support"]
+    reason: str = Field(min_length=3, max_length=500)
+
+
+class RemoveTeamMemberRequest(BaseModel):
+    reason: str = Field(min_length=3, max_length=500)
+
+
+def _member(user, actor: PlatformActor) -> TeamMemberResponse:
+    return TeamMemberResponse(
+        id=user.id,
+        email=user.email,
+        full_name=user.full_name,
+        role=user.platform_role,
+        last_login_at=user.last_login_at,
+        is_me=user.id == actor.id,
+    )
+
+
+ROLE_TEXT = {"admin": "Administrador", "billing": "Cobros", "support": "Soporte"}
+
+
+def _team(user_repo: UserRepository, platform_log: PlatformAuditLogRepository) -> PlatformTeam:
+    return PlatformTeam(user_repo, PlatformAuditor(platform_log))
+
+
+@router.get("/team", response_model=TeamListResponse)
+async def list_team(
+    actor: PlatformActor = Depends(require_platform_permission(P.TEAM_MANAGE)),
+    user_repo: UserRepository = Depends(get_user_repo),
+    platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
 ):
-    return await _set_blocked(store_id, dto, False, actor, store_repo, audit_repo, platform_log)
+    return TeamListResponse(items=[_member(u, actor) for u in await _team(user_repo, platform_log).list()])
+
+
+@router.post("/team", response_model=TeamMemberResponse, status_code=201)
+async def add_team_member(
+    body: AddTeamMemberRequest,
+    actor: PlatformActor = Depends(require_platform_permission(P.TEAM_MANAGE)),
+    user_repo: UserRepository = Depends(get_user_repo),
+    platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
+
+    alerts: PlatformAlerts = Depends(get_platform_alerts),):
+    change = await _team(user_repo, platform_log).add(actor, body.email, body.role, body.reason)
+    await alerts.notify(
+        actor, f"{change.user.email} entra a Plataforma", [f"Rol: {ROLE_TEXT[change.after]}"], body.reason
+    )
+    change.user.platform_role = change.after
+    return _member(change.user, actor)
+
+
+@router.put("/team/{user_id}", response_model=TeamMemberResponse)
+async def change_team_role(
+    user_id: UUID,
+    body: ChangeTeamRoleRequest,
+    actor: PlatformActor = Depends(require_platform_permission(P.TEAM_MANAGE)),
+    user_repo: UserRepository = Depends(get_user_repo),
+    platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
+
+    alerts: PlatformAlerts = Depends(get_platform_alerts),):
+    change = await _team(user_repo, platform_log).change_role(actor, user_id, body.role, body.reason)
+    await alerts.notify(
+        actor,
+        f"Rol de {change.user.email} cambiado",
+        [f"Rol: {ROLE_TEXT.get(change.before, change.before)} → {ROLE_TEXT[change.after]}"],
+        body.reason,
+    )
+    change.user.platform_role = change.after
+    return _member(change.user, actor)
+
+
+@router.post("/team/{user_id}/remove", status_code=204)
+async def remove_team_member(
+    user_id: UUID,
+    body: RemoveTeamMemberRequest,
+    actor: PlatformActor = Depends(require_platform_permission(P.TEAM_MANAGE)),
+    user_repo: UserRepository = Depends(get_user_repo),
+    platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
+
+    alerts: PlatformAlerts = Depends(get_platform_alerts),):
+    change = await _team(user_repo, platform_log).remove(actor, user_id, body.reason)
+    await alerts.notify(actor, f"{change.user.email} ya no entra a Plataforma", [], body.reason)

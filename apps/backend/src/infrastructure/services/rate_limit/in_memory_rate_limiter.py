@@ -69,6 +69,12 @@ storefront_slug_rate_limiter = InMemoryRateLimiter(max_requests=300, window_seco
 # minuto ni aunque reintente.
 storefront_request_rate_limiter = InMemoryRateLimiter(max_requests=5, window_seconds=600)
 
+# Plataforma (docs/plataforma/PLAN.md §9.1), por persona del personal: una
+# persona no registra 30 pagos por minuto; mas que eso es un script o una
+# cuenta robada. Lecturas generosas: cada pagina pide varias cosas.
+platform_write_rate_limiter = InMemoryRateLimiter(max_requests=30, window_seconds=60)
+platform_read_rate_limiter = InMemoryRateLimiter(max_requests=300, window_seconds=60)
+
 # Red de seguridad generosa para el resto de la API autenticada, por IP: no
 # busca limitar uso normal, solo frenar un cliente (o bot) que tumbe el
 # servicio para todos. Configurable via RATE_LIMIT_GLOBAL_*.
