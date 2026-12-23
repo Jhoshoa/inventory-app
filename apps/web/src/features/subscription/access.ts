@@ -30,6 +30,27 @@ export interface MeAccessPayload {
   can_pay?: boolean | null;
   read_only_since?: string | null;
   platform_role?: string | null;
+  subscription_status?: string | null;
+  days_until_trial_ends?: number | null;
+  grace_days_remaining?: number | null;
+  billing_exempt?: boolean | null;
+}
+
+/** Estado del cobro para el aviso del marco, al día (la cookie de sesión es del login). */
+export interface SubscriptionNotice {
+  status: string | null;
+  daysUntilTrialEnds: number | null;
+  graceDaysRemaining: number | null;
+  billingExempt: boolean;
+}
+
+export function subscriptionFromMe(payload: MeAccessPayload): SubscriptionNotice {
+  return {
+    status: payload.subscription_status ?? null,
+    daysUntilTrialEnds: payload.days_until_trial_ends ?? null,
+    graceDaysRemaining: payload.grace_days_remaining ?? null,
+    billingExempt: payload.billing_exempt === true,
+  };
 }
 
 export function accessFromMe(payload: MeAccessPayload | null | undefined): AccessState {

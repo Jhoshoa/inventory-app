@@ -142,6 +142,29 @@ describe("AppShell", () => {
     expect(within(sheet).getByText("Administrador · 3 por cobrar")).toBeInTheDocument();
   });
 
+  it("the trial/grace notice uses the fresh status from the API, not the login cookie", () => {
+    // La cookie dice "prueba, 9 días"; la API dice que ya está vencida con 4 días de gracia.
+    renderShell(ownerSession, {
+      ...status,
+      subscription: { status: "past_due", daysUntilTrialEnds: null, graceDaysRemaining: 4, billingExempt: false },
+    });
+    expect(screen.getByText("Tu suscripción está vencida. Quedan 4 días de gracia.")).toBeInTheDocument();
+  });
+
+  it("an exempt store sees no notice even if the login cookie says past due", () => {
+    renderShell({ ...ownerSession, subscriptionStatus: "past_due", daysUntilTrialEnds: null }, {
+      ...status,
+      subscription: { status: "past_due", daysUntilTrialEnds: null, graceDaysRemaining: 2, billingExempt: true },
+    });
+    expect(screen.queryByText(/suscripción está vencida/)).not.toBeInTheDocument();
+  });
+
+  it("without the API answer it falls back to the session, never showing null days", () => {
+    renderShell({ ...ownerSession, subscriptionStatus: "past_due", daysUntilTrialEnds: null }, { ...status, subscription: null });
+    expect(screen.getByText("Tu suscripción está vencida. Renueva tu plan para no perder acceso.")).toBeInTheDocument();
+    expect(screen.queryByText(/null/)).not.toBeInTheDocument();
+  });
+
   it("goes to Vender with F2", () => {
     pathname = "/dashboard";
     renderShell();

@@ -106,6 +106,10 @@ class CurrentUserDTO(BaseModel):
     days_until_trial_ends: int | None = None
     subscription_status: str = "trial"
     access_status: str = "active"
+    # Días que quedan de gracia con el pago vencido (solo en past_due) y tienda exenta de
+    # cobro: los usa el aviso del marco de la web, siempre al día (no el de la sesión).
+    grace_days_remaining: int | None = None
+    billing_exempt: bool = False
     # full | read_only | archived: lo que la tienda puede hacer (store_access.py).
     access_level: str = "full"
     can_pay: bool = False
