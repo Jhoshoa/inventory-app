@@ -63,12 +63,49 @@ describe("refreshSessionIfNeeded", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("no toca las rutas de auth (login, logout...)", async () => {
-    await refreshSessionIfNeeded(
-      request("/api/auth/login", { [ACCESS_TOKEN_COOKIE]: jwt(-100), [REFRESH_TOKEN_COOKIE]: "refresh-1" }),
+  it.each(["/api/auth/login", "/api/auth/logout", "/api/auth/register", "/api/auth/oauth/callback", "/api/auth/renew"])(
+    "no toca las rutas que manejan la sesión ellas mismas (%s)",
+    async (path) => {
+      await refreshSessionIfNeeded(
+        request(path, { [ACCESS_TOKEN_COOKIE]: jwt(-100), [REFRESH_TOKEN_COOKIE]: "refresh-1" }),
+      );
+
+      expect(fetchMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it("renueva en /api/auth/me: el chequeo de acceso de una pestaña sin uso ya no queda en 401", async () => {
+    fetchMock.mockResolvedValueOnce(backendOk());
+
+    const response = await refreshSessionIfNeeded(
+      request("/api/auth/me", { [ACCESS_TOKEN_COOKIE]: jwt(-10), [REFRESH_TOKEN_COOKIE]: "refresh-1" }),
     );
 
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(response.cookies.get(REFRESH_TOKEN_COOKIE)?.value).toBe("refresh-nuevo");
+  });
+
+  it("le dice a la página en qué dirección está (sin el _rsc de Next), y el navegador no puede inventarla", async () => {
+    const response = await refreshSessionIfNeeded(
+      request(
+        "/dashboard/sales?page=2&_rsc=abc",
+        { [ACCESS_TOKEN_COOKIE]: jwt(3000), [REFRESH_TOKEN_COOKIE]: "refresh-1" },
+        { "x-app-path": "https://otro-sitio.example/robar" },
+      ),
+    );
+
+    expect(response.headers.get("x-middleware-request-x-app-path")).toBe("/dashboard/sales?page=2");
+    expect(response.headers.get("x-middleware-request-x-session-renewed")).toBe("0");
+  });
+
+  it("le dice a la página si renovó la sesión en esta petición (diagnóstico de 401)", async () => {
+    fetchMock.mockResolvedValueOnce(backendOk());
+
+    const response = await refreshSessionIfNeeded(
+      request("/dashboard", { [ACCESS_TOKEN_COOKIE]: jwt(-10), [REFRESH_TOKEN_COOKIE]: "refresh-1" }, { "x-session-renewed": "0" }),
+    );
+
+    expect(response.headers.get("x-middleware-request-x-session-renewed")).toBe("1");
   });
 
   it("renueva un token vencido y deja las cookies nuevas en la respuesta Y en la peticion en curso", async () => {

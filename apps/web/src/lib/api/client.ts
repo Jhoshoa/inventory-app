@@ -1,5 +1,7 @@
 import { headers as requestHeaders } from "next/headers";
 import { redirect } from "next/navigation";
+import { decodeJwtExp } from "@/lib/auth/jwt";
+import { APP_PATH_HEADER, SESSION_RENEWED_HEADER, logSessionEvent, renewUrl } from "@/lib/auth/renew";
 import { getBackendApiUrl } from "@/lib/env/server";
 import { clientIpFromHeaders } from "@/lib/http/clientIp";
 import { ApiError, errorFromResponse } from "./errors";
@@ -84,13 +86,34 @@ export async function apiRequest<T>(
   const result = await doFetch();
 
   // La renovacion de la sesion la hace el middleware antes de que la peticion
-  // llegue aca (y es el unico que puede guardar las cookies nuevas). Un 401 con
-  // token a esta altura significa sesion invalida o revocada.
+  // llegue aca (aqui no se pueden guardar cookies). Si aun asi hay 401 con token,
+  // se renueva una vez y se vuelve a esta pagina; solo si la sesion de verdad no
+  // sirve termina en /login (src/lib/auth/renew.ts).
   if (!result.ok && result.error.status === 401 && token) {
-    redirect("/login?session=expired");
+    const page = await currentPage();
+    // Para saber en produccion por que el backend rechazo el token (sin el token).
+    const exp = decodeJwtExp(token);
+    logSessionEvent("session_401", {
+      api: path.split("?")[0],
+      page: page.path,
+      middleware: page.path !== null,
+      renewedInMiddleware: page.renewed,
+      tokenExpiresInSeconds: exp === null ? null : Math.round(exp - Date.now() / 1000),
+    });
+    redirect(renewUrl(page.path));
   }
 
   return result as ApiResult<T>;
+}
+
+async function currentPage(): Promise<{ path: string | null; renewed: boolean | null }> {
+  try {
+    const headers = await requestHeaders();
+    const renewed = headers.get(SESSION_RENEWED_HEADER);
+    return { path: headers.get(APP_PATH_HEADER), renewed: renewed === null ? null : renewed === "1" };
+  } catch {
+    return { path: null, renewed: null };
+  }
 }
 
 async function resolveClientIp(explicit: string | null | undefined) {

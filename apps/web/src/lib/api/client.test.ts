@@ -109,17 +109,49 @@ describe("apiRequest", () => {
     await expect(apiRequest("/health")).rejects.toThrow("Dynamic server usage");
   });
 
-  it("un 401 con token manda a /login SIN intentar renovar la sesión por su cuenta", async () => {
-    // Renovar acá rotaría el refresh token sin poder guardar las cookies nuevas.
+  it("un 401 con token pasa por la renovación y vuelve a la misma página (no renueva por su cuenta)", async () => {
+    // Renovar acá rotaría el refresh token sin poder guardar las cookies nuevas:
+    // lo hace /api/auth/renew, que sí puede, y luego vuelve a esta página.
     fetchMock.mockResolvedValueOnce(
       new Response(JSON.stringify({ detail: "Token inválido" }), { status: 401 }),
     );
+    requestHeadersMock.mockReturnValue(new Headers({ "x-app-path": "/dashboard/sales?page=2" }));
 
     await expect(apiRequest("/products", { token: "vencido" })).rejects.toThrow(
-      "NEXT_REDIRECT:/login?session=expired",
+      `NEXT_REDIRECT:/api/auth/renew?next=${encodeURIComponent("/dashboard/sales?page=2")}`,
     );
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("deja una línea de diagnóstico del 401, sin el token", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const exp = Math.floor(Date.now() / 1000) - 30;
+    const token = `cabecera.${Buffer.from(JSON.stringify({ exp })).toString("base64url")}.firma`;
+    fetchMock.mockResolvedValueOnce(new Response("{}", { status: 401 }));
+    requestHeadersMock.mockReturnValue(new Headers({ "x-app-path": "/dashboard", "x-session-renewed": "1" }));
+
+    await expect(apiRequest("/store-day/current?x=1", { token })).rejects.toThrow("NEXT_REDIRECT");
+
+    const line = JSON.parse(String(warn.mock.calls[0][0]));
+    expect(line).toMatchObject({
+      event: "session_401",
+      api: "/store-day/current",
+      page: "/dashboard",
+      middleware: true,
+      renewedInMiddleware: true,
+    });
+    expect(line.tokenExpiresInSeconds).toBeLessThanOrEqual(-29);
+    expect(String(warn.mock.calls[0][0])).not.toContain(token);
+    warn.mockRestore();
+  });
+
+  it("un 401 con token fuera de una página vuelve a Inicio después de renovar", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("{}", { status: 401 }));
+
+    await expect(apiRequest("/products", { token: "vencido" })).rejects.toThrow(
+      `NEXT_REDIRECT:/api/auth/renew?next=${encodeURIComponent("/dashboard")}`,
+    );
   });
 
   it("un 401 sin token (login fallido) se devuelve como error, sin redirigir", async () => {
