@@ -1,5 +1,6 @@
 import { headers as requestHeaders } from "next/headers";
 import { redirect } from "next/navigation";
+import { APP_PATH_HEADER, renewUrl } from "@/lib/auth/renew";
 import { getBackendApiUrl } from "@/lib/env/server";
 import { clientIpFromHeaders } from "@/lib/http/clientIp";
 import { ApiError, errorFromResponse } from "./errors";
@@ -84,13 +85,22 @@ export async function apiRequest<T>(
   const result = await doFetch();
 
   // La renovacion de la sesion la hace el middleware antes de que la peticion
-  // llegue aca (y es el unico que puede guardar las cookies nuevas). Un 401 con
-  // token a esta altura significa sesion invalida o revocada.
+  // llegue aca (aqui no se pueden guardar cookies). Si aun asi hay 401 con token,
+  // se renueva una vez y se vuelve a esta pagina; solo si la sesion de verdad no
+  // sirve termina en /login (src/lib/auth/renew.ts).
   if (!result.ok && result.error.status === 401 && token) {
-    redirect("/login?session=expired");
+    redirect(renewUrl(await currentAppPath()));
   }
 
   return result as ApiResult<T>;
+}
+
+async function currentAppPath(): Promise<string | null> {
+  try {
+    return (await requestHeaders()).get(APP_PATH_HEADER);
+  } catch {
+    return null;
+  }
 }
 
 async function resolveClientIp(explicit: string | null | undefined) {
