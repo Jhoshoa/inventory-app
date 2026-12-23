@@ -3,6 +3,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, Query
 
+from src.domain.entities.store_permissions import StorePermission
 from src.application.dto.sale_dto import (
     CreateSaleDTO,
     SaleListResponseDTO,
@@ -32,7 +33,7 @@ from src.presentation.dependencies import (
     get_sale_repo,
     get_store_business_day_repo,
     get_store_repo,
-    require_owner,
+    require_permission,
 )
 
 router = APIRouter(prefix="/sales", tags=["sales"])
@@ -103,7 +104,7 @@ async def void_sale(
     sale_id: UUID,
     dto: VoidSaleDTO,
     user: CurrentUserContext = Depends(require_active_user),
-    _owner=Depends(require_owner),
+    _owner=Depends(require_permission(StorePermission.SALES_VOID)),
     sale_repo: SaleRepository = Depends(get_sale_repo),
     product_repo: ProductRepository = Depends(get_product_repo),
 ):

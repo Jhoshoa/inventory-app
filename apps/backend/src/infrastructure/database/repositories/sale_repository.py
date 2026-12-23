@@ -385,7 +385,7 @@ class SaleRepository(ISaleRepository):
         user_ids = {
             user_id
             for model in models
-            for user_id in (model.created_by_user_id, model.voided_by_user_id)
+            for user_id in (model.created_by_user_id, model.voided_by_user_id, model.synced_by_user_id)
             if user_id is not None
         }
         if not user_ids:
@@ -432,4 +432,6 @@ class SaleRepository(ISaleRepository):
             voided_by_user_id=model.voided_by_user_id,
             created_by_name=(names or {}).get(model.created_by_user_id) if model.created_by_user_id else None,
             voided_by_name=(names or {}).get(model.voided_by_user_id) if model.voided_by_user_id else None,
+            synced_by_user_id=model.synced_by_user_id,
+            synced_by_name=(names or {}).get(model.synced_by_user_id) if model.synced_by_user_id else None,
         )

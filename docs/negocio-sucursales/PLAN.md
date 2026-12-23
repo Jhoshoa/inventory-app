@@ -497,7 +497,7 @@ Cosas baratas ahora que evitan rehacer después:
 | Fase | Qué | Visible para el usuario | Estimado |
 |---|---|---|---|
 | **0. Preparación** ✅ | Base sin conexión por negocio/sucursal con migración local; ventas pendientes con persona; `CurrentContext` y cabeceras; tests de contrato y capturas "antes"; script de ensayo con el backup real | Nada | 3 días |
-| **1. Jerarquía base** | En 4 PRs, cada uno desplegado y observado antes del siguiente: **1a** ✅ `branches` + Principal, `branch_id` con FK compuestas, jornada por sucursal; **1b** ✅ `product_stock` con escritura doble, conciliación y `STOCK_READ_SOURCE`; **1c** membresías con escritura doble, permisos, `CurrentContext` desde membresías, autor de la venta sin conexión (`synced_by`); **1d** sincronización dividida, compatibilidad con apps viejas, base sin conexión con sucursal | Nada: con 1 sucursal todo igual | 7 días |
+| **1. Jerarquía base** | En 4 PRs, cada uno desplegado y observado antes del siguiente: **1a** ✅ `branches` + Principal, `branch_id` con FK compuestas, jornada por sucursal; **1b** ✅ `product_stock` con escritura doble, conciliación y `STOCK_READ_SOURCE`; **1c** ✅ membresías con escritura doble, permisos, contexto desde membresías con `MEMBERSHIP_READ_SOURCE`, sucursal de la petición, autor de la venta sin conexión (`synced_by`); **1d** sincronización dividida, compatibilidad con apps viejas, base sin conexión con sucursal | Nada: con 1 sucursal todo igual | 7 días |
 | **2. Varios negocios por persona** | Selector al entrar, cambio de negocio, invitar a cuentas existentes, franja de contexto | Solo quien está en 2+ negocios | 3 días |
 | **3. Multi-sucursal** | Panel admin de funciones, sucursales, encargado, sucursal activa en Vender/Caja, stock por sucursal, reportes, pedidos, CSV con `sucursal` | Solo negocios con la función | 6 días |
 | **4. Transferencias** | Documento, lotes, enviar/recibir/cancelar idempotentes, diferencias, aviso en Inicio | Solo negocios con la función | 6 días |
@@ -676,6 +676,91 @@ venta sin conexión, dos anulaciones, borrado): las dos tablas iguales en cada p
 (versión 7 = 7 cambios). Como las dos tiendas todavía son de prueba, no se esperan días:
 `docker-compose.yml` pasa a `branch` por defecto (PR aparte). `legacy` sigue disponible
 como vuelta atrás con solo definir la variable.
+
+### 14.4 Fase 1c: membresías, permisos y autor de la venta (2026-12-23)
+
+- **Migración 058**: tabla `memberships` (`UNIQUE (user_id, store_id)`, rol `owner |
+  manager | cashier` con `CHECK`, `is_active`, `last_used_at` para la Fase 2) y
+  `membership_branches` (FK compuestas: la membresía y la sucursal son del mismo
+  negocio). Copia una membresía por persona con negocio (rol y estado iguales); los
+  cajeros quedan en la Principal y el Dueño sin filas (ve todas). Agrega
+  `sales.synced_by_user_id`. Una transacción, se puede repetir, se verifica sola (cada
+  persona con su membresía igual, cajeros con sucursal, ningún negocio pierde su dueño
+  activo) y aborta sin dejar nada. Antes revisa que no haya roles desconocidos. Bajarla
+  se niega si una persona ya está en varios negocios (Fase 2).
+- **Escritura doble con un trigger** (igual que la 1b): cada cambio de `users.store_id`,
+  `role` o `is_active` se copia a la membresía en la misma sentencia. Cubre registro,
+  invitaciones, cambio de rol y de estado, plataforma, SQL a mano y el código anterior
+  si se vuelve atrás (probado con la imagen de la 1b sobre la 058). Si cambia el negocio
+  de una persona (hoy no pasa), la membresía anterior queda inactiva, no se borra.
+- **Permisos en vez de roles** (`store_permissions.py`): cada ruta pide un permiso
+  (`catalog.edit`, `stock.adjust`, `cash.open_close`, `sales.void`, `reports.view`,
+  `people.manage`, `store.manage`, `billing.manage`…). Hoy el Dueño tiene todos y el
+  Cajero ninguno, así que **nada cambia**: las mismas 50 rutas, la misma respuesta 403
+  (un test congela la lista, ruta por ruta). El Encargado ya está definido pero no se
+  puede asignar hasta la Fase 3.
+- **`MEMBERSHIP_READ_SOURCE=legacy|membership`** (por defecto `legacy`, en
+  `docker-compose.yml`): de dónde sale el negocio, el rol y el estado en cada petición.
+  En `membership`, una cabecera `X-Store-Id` tiene que ser un negocio donde la persona
+  tiene membresía; sin cabecera, su negocio de siempre. Una membresía inactiva no entra
+  (como hoy con `users.is_active`). Cambiarla solo necesita recrear el contenedor.
+- **Sucursal de la petición**: el contexto lleva la sucursal (sin cabecera, la Principal)
+  y las sucursales permitidas (Dueño: todas). Una cabecera `X-Branch-Id` que no es una
+  sucursal activa del negocio donde la persona trabaja da 409 `branch_context_mismatch`
+  sin aplicar nada. La web todavía no la manda (Fase 3).
+- **Autor de la venta sin conexión**: la web manda `sold_by_user_id` (quién vendió en el
+  equipo). Si la envía otra persona del negocio, la venta queda a nombre de quien la hizo
+  y `synced_by_user_id` guarda quién la envió; el detalle de la venta muestra "Enviada
+  por". Solo se acepta si esa persona tiene (o tuvo) membresía en el negocio y puede
+  vender en una sucursal activa; si no, la venta queda a nombre de quien la envía (como
+  hoy) y se deja una línea en el log. Las apps viejas, sin el campo, siguen igual.
+- **Conciliación** (`membership_reconciliation.py`), solo avisa: persona sin membresía,
+  rol o estado distinto, membresía activa en otro negocio, cajero sin sucursal y negocio
+  sin dueño activo. Corre **cada día a las 08:25 UTC** (`"event":"membership_reconciliation"`,
+  solo ids) y a mano con `python -m scripts.reconcile_memberships`. El ensayo también
+  (`check_memberships`). La parte común con la del stock quedó en `reconciliation.py`.
+- **Ensayo con el backup de producción**: 055 → 058 en 0,96 s, segunda corrida sin
+  cambios; 4 membresías; conciliación en 0.
+- **Pruebas**: la suite completa pasa sin cambiar el comportamiento de ningún test
+  existente en SQLite (829) y Postgres (842), y también con `MEMBERSHIP_READ_SOURCE=membership`
+  y `STOCK_READ_SOURCE=branch` juntos. Tests nuevos: escritura doble en cada cambio,
+  contexto en los dos modos, cabeceras de negocio y de sucursal, autor de la venta (otra
+  persona, persona dada de baja, persona de otro negocio, cajero sin sucursal, cliente
+  viejo), conciliación de cada diferencia y sin datos personales, migración 058 contra
+  Postgres (copia, trigger para el código anterior, repetir, bajar, negarse, abortar con
+  un rol desconocido, RLS y permisos de la función) y la web manda quién vendió aunque
+  haya entrado otra persona. Stack local: cajero creado por invitación real, venta sin
+  conexión del cajero enviada por el dueño (pantalla: autora la cajera, "Enviada por" el
+  dueño), baja y alta del cajero; lo que se ve es **idéntico** en `legacy` y `membership`;
+  la imagen de la 1b sobre la 058 arranca y sus cambios quedan copiados (conciliación en 0).
+
+**Riesgos encontrados al implementar y cómo quedaron:**
+
+| Riesgo | Mitigación |
+|---|---|
+| Cambiar `require_owner` por permisos abre o cierra una ruta sin querer | Test que congela las 50 rutas con su permiso; comparación antes/después de todas las rutas (134) |
+| Un camino que cambia personas no actualiza la membresía (hay 6: registro, invitación, rol, estado, plataforma, persona local) | Trigger en la base: ninguno tiene que acordarse, tampoco el código anterior (probado) |
+| Alguien se registra entre la copia y el trigger | La migración toma `users` en modo `SHARE ROW EXCLUSIVE` y crea el trigger antes de copiar |
+| Un rol raro en `users` haría fallar la copia o daría permisos de más | Revisión previa con mensaje claro; el trigger convierte un rol desconocido en cajero (nunca más permisos) y la conciliación lo avisa |
+| Pasar a `membership` deja a alguien afuera | Antes, la conciliación tiene que dar 0; en `membership` lo que se ve es idéntico (probado); vuelta a `legacy` con solo recrear el contenedor |
+| Una persona dada de baja vuelve a entrar con una cabecera `X-Store-Id` | La cabecera solo elige entre sus membresías; una inactiva no entra |
+| Una venta sin conexión queda a nombre de otro negocio o de alguien inventado | `sold_by` solo se acepta con membresía en ese negocio y sucursal activa; si no, como hoy (a nombre de quien envía) y se avisa en el log |
+| Perder quién vendió si la persona ya no trabaja ahí | La membresía inactiva sigue contando como autora (dejó de trabajar después de vender) |
+| Una cabecera de sucursal de otro negocio aplica cambios ahí | 409 `branch_context_mismatch` antes de aplicar nada; sucursal inactiva o no asignada, igual |
+| La función del trigger expuesta por la API pública de Supabase | `REVOKE` a `PUBLIC`, `anon` y `authenticated` (probado); tablas con RLS como todas |
+| Datos de personas en el log de la conciliación | Solo cuenta y muestra ids (probado: ni nombres ni correos) |
+
+**Quedó para después** (sin cambio visible hoy): invitar con sucursales
+(`user_invitation_branches`, Fase 3), `/me/context` y elegir negocio al entrar (Fase 2/3),
+dejar de escribir `store_id` en los datos de la cuenta de Auth (Fase 2) y separar
+"cuenta suspendida" de "ya no trabaja aquí" en `users.is_active` (Fase 2).
+
+**Despliegue de la 1c**: backup (como siempre); la API migra al arrancar (057 → 058);
+luego, en el contenedor de la API, `python -m scripts.reconcile_memberships` debe dar
+`"problems": 0`. `MEMBERSHIP_READ_SOURCE` queda en `legacy`. Con todo en 0 (y probado en
+la app), pasar a `membership` (definir la variable y recrear el contenedor) y observar.
+Vuelta atrás: el código anterior funciona con la 058 aplicada (el trigger sigue
+copiando), así que no hace falta bajarla.
 
 ## 15. Cómo se prueba
 

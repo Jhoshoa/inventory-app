@@ -3,6 +3,7 @@ from datetime import UTC, date, datetime, time, timedelta
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 
+from src.domain.entities.store_permissions import StorePermission
 from src.application.use_cases.exports.export_cash_movements_csv import (
     ExportCashMovementsCsvUseCase,
 )
@@ -31,14 +32,14 @@ from src.presentation.dependencies import (
     get_product_repo,
     get_sale_repo,
     get_stock_movement_repo,
-    require_owner,
+    require_permission,
 )
 from src.presentation.subscription_policy import allow_in_archived
 
 router = APIRouter(prefix="/exports", tags=["exports"])
 
 
-async def restricted_export_quota(request: Request, user=Depends(require_owner)):
+async def restricted_export_quota(request: Request, user=Depends(require_permission(StorePermission.REPORTS_VIEW))):
     """Exportar es un derecho del dueno aunque no este al dia (sus datos son suyos),
     pero en consulta o archivada se limita por tipo y por dia: cada exportacion
     recorre toda la tienda. El contador es por proceso (aprox. con varios workers).

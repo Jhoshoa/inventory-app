@@ -61,6 +61,8 @@ export function SaleFacts({ sale }: { sale: Sale }) {
     ["Pago", paymentLabel(sale.payment_method)],
     ["Cliente", sale.customer_name?.trim() || "—"],
     ["Registrada", saleSourceLabel(sale.device_id)],
+    // Hecha sin conexión por una persona y enviada luego desde la sesión de otra.
+    ...(sale.synced_by_name ? [["Enviada por", sale.synced_by_name]] : []),
   ];
   return (
     <dl className="space-y-1.5 text-sm">

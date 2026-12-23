@@ -3,6 +3,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 
+from src.domain.entities.store_permissions import StorePermission
 from src.application.dto.auth_dto import AuthResponseDTO
 from src.application.dto.user_invitation_dto import (
     AcceptUserInvitationDTO,
@@ -54,7 +55,7 @@ from src.presentation.dependencies import (
     get_store_repo,
     get_user_invitation_repo,
     get_user_repo,
-    require_owner,
+    require_permission,
 )
 
 logger = logging.getLogger(__name__)
@@ -72,7 +73,7 @@ def _client_ip(request: Request) -> str:
 @router.post("", response_model=UserInvitationCreatedDTO, status_code=201)
 async def create_user_invitation(
     dto: CreateUserInvitationDTO,
-    current_user=Depends(require_owner),
+    current_user=Depends(require_permission(StorePermission.PEOPLE_MANAGE)),
     invitation_repo: UserInvitationRepository = Depends(get_user_invitation_repo),
     user_repo: UserRepository = Depends(get_user_repo),
     store_repo: StoreRepository = Depends(get_store_repo),
@@ -101,7 +102,7 @@ async def create_user_invitation(
 async def list_user_invitations(
     limit: int = Query(default=50, ge=1, le=100),
     offset: int = Query(default=0, ge=0),
-    current_user=Depends(require_owner),
+    current_user=Depends(require_permission(StorePermission.PEOPLE_MANAGE)),
     invitation_repo: UserInvitationRepository = Depends(get_user_invitation_repo),
 ):
     items, total = await ListUserInvitationsUseCase(invitation_repo).execute(
@@ -113,7 +114,7 @@ async def list_user_invitations(
 @router.post("/{invitation_id}/revoke", response_model=UserInvitationResponseDTO)
 async def revoke_user_invitation(
     invitation_id: UUID,
-    current_user=Depends(require_owner),
+    current_user=Depends(require_permission(StorePermission.PEOPLE_MANAGE)),
     invitation_repo: UserInvitationRepository = Depends(get_user_invitation_repo),
 ):
     return await RevokeUserInvitationUseCase(invitation_repo).execute(
@@ -124,7 +125,7 @@ async def revoke_user_invitation(
 @router.post("/{invitation_id}/resend", response_model=UserInvitationCreatedDTO)
 async def resend_user_invitation(
     invitation_id: UUID,
-    current_user=Depends(require_owner),
+    current_user=Depends(require_permission(StorePermission.PEOPLE_MANAGE)),
     invitation_repo: UserInvitationRepository = Depends(get_user_invitation_repo),
     store_repo: StoreRepository = Depends(get_store_repo),
     email_sender=Depends(get_email_sender),

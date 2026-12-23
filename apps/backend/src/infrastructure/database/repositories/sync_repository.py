@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime, timezone
 from uuid import UUID, uuid4
 
@@ -7,6 +8,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import selectinload
 
+from src.domain.entities.store_permissions import StorePermission, role_can
 from src.application.dto.sync_dto import (
     ProductSyncPayloadDTO,
     SaleSyncPayloadDTO,
@@ -27,7 +29,9 @@ from src.application.use_cases.sales.create_sale import (
 )
 from src.domain.entities.store_access import OfflineCutoff
 from src.domain.repositories.sync_repository import ISyncRepository
+from src.infrastructure.database.models.branch_model import BranchModel
 from src.infrastructure.database.models.held_sync_change_model import HeldSyncChangeModel
+from src.infrastructure.database.models.membership_model import MembershipBranchModel, MembershipModel
 from src.infrastructure.database.models.product_model import ProductModel
 from src.infrastructure.database.models.sale_model import SaleModel
 from src.infrastructure.database.models.stock_movement_model import StockMovementModel
@@ -48,6 +52,8 @@ from src.infrastructure.database.stock_source import min_stock_column, stock_col
 
 # Estados finales: reenviar el mismo cambio no lo aplica de nuevo.
 _APPLIED_STATUSES = frozenset({SyncResultStatus.ACCEPTED.value, SyncResultStatus.DUPLICATE.value})
+
+logger = logging.getLogger(__name__)
 
 class SyncRepository(ISyncRepository):
     def __init__(self, session: AsyncSession):
@@ -225,10 +231,10 @@ class SyncRepository(ISyncRepository):
         change: SyncChangeDTO,
     ) -> SyncChangeResultDTO:
         # Editar el catalogo (crear/actualizar/borrar productos) es una accion
-        # de owner en el resto de la API (ver require_owner en products.py) —
+        # de owner en el resto de la API (ver StorePermission.CATALOG_EDIT en products.py) —
         # el push offline no debe ser una via alterna para que un cajero
         # cambie precio/costo/sku saltandose esa restriccion.
-        if change.entity == SyncEntity.PRODUCT and user_role != "owner":
+        if change.entity == SyncEntity.PRODUCT and not role_can(user_role, StorePermission.CATALOG_EDIT):
             return self._error_result(
                 change,
                 SyncResultStatus.REJECTED,
@@ -336,6 +342,19 @@ class SyncRepository(ISyncRepository):
         if existing is not None:
             raise ValueError("Venta ya existe")
 
+        # Quién hizo la venta en el equipo, si no es quien la envía (otra persona entró
+        # después en el mismo equipo): queda a su nombre solo si trabaja en este negocio.
+        author_id, synced_by = user_id, None
+        sold_by = payload.sold_by_user_id
+        if sold_by is not None and sold_by != user_id:
+            if await self._works_here(store_id, sold_by):
+                author_id, synced_by = sold_by, user_id
+            else:
+                logger.warning(
+                    "sync.sale_author_rejected store=%s sale=%s sold_by=%s sender=%s",
+                    store_id, change.entity_id, sold_by, user_id,
+                )
+
         # Reutiliza exactamente la misma logica de negocio que la venta online
         # (resolucion de descuentos, jornada abierta, precio autoritativo del
         # servidor, descuento de stock) para que una venta creada offline y
@@ -350,7 +369,7 @@ class SyncRepository(ISyncRepository):
             sale = await use_case.execute(
                 CreateSaleInput(
                     store_id=store_id,
-                    user_id=user_id,
+                    user_id=author_id,
                     items=[
                         SaleItemInput(product_id=item.product_id, quantity=item.quantity)
                         for item in payload.items
@@ -369,7 +388,33 @@ class SyncRepository(ISyncRepository):
             raise ValueError(exc.detail) from exc
 
         model = await self._session.get(SaleModel, sale.id)
+        if synced_by is not None:
+            model.synced_by_user_id = synced_by
+            await self._session.flush()
         return model.version, model.updated_at
+
+    async def _works_here(self, store_id: UUID, user_id: UUID) -> bool:
+        """Tiene (o tuvo: pudo dejar de trabajar después de vender) membresía en el negocio
+        y puede vender en una sucursal activa. Hasta la 1d la venta va a la única sucursal
+        del negocio; en la 1d se compara con la sucursal de la venta."""
+        membership = (
+            await self._session.execute(
+                select(MembershipModel.id, MembershipModel.role).where(
+                    MembershipModel.store_id == store_id, MembershipModel.user_id == user_id
+                )
+            )
+        ).first()
+        if membership is None:
+            return False
+        if membership.role == "owner":
+            return True
+        branch = await self._session.execute(
+            select(MembershipBranchModel.branch_id)
+            .join(BranchModel, BranchModel.id == MembershipBranchModel.branch_id)
+            .where(MembershipBranchModel.membership_id == membership.id, BranchModel.is_active.is_(True))
+            .limit(1)
+        )
+        return branch.first() is not None
 
     async def _apply_stock_movement_create(self, store_id: UUID, device_id: str, change: SyncChangeDTO) -> datetime:
         payload = StockMovementSyncPayloadDTO.model_validate(change.payload)

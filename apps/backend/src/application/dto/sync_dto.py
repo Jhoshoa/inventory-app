@@ -109,6 +109,9 @@ class SaleSyncPayloadDTO(BaseModel):
     discount_type: str | None = None
     discount_value: Decimal = Field(default=Decimal(0), ge=0)
     discount_source_override: str | None = None
+    # Quién hizo la venta en el equipo (Fase 1c). Si es otra persona del negocio que la
+    # que la envía, la venta queda a su nombre y se guarda quién la envió (synced_by).
+    sold_by_user_id: UUID | None = None
 
 
 class StockMovementSyncPayloadDTO(BaseModel):

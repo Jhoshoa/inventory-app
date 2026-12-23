@@ -133,6 +133,29 @@ describe("flushPendingSales", () => {
     expect(stored?.status).toBe("synced");
   });
 
+  it("sends who made the sale, even if another person sends it later", async () => {
+    await queueSale({
+      items: [{ product_id: "product-1", product_name: "Arroz", quantity: 1, unit_price: "10.00" }],
+      paymentMethod: "efectivo",
+      customerName: null,
+      discountType: null,
+      discountValue: "0",
+      discountSourceOverride: null,
+      totalEstimate: "10.00",
+    });
+    // Otra persona entra en el mismo equipo antes de que se envíe.
+    setOfflineScope({ storeId: "store-a", userId: "user-2" });
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ results: [], server_time: new Date().toISOString() }),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+
+    await flushPendingSales();
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body.changes[0].payload.sold_by_user_id).toBe("user-1");
+  });
+
   it("two syncs at the same time send once and the sale stays synced", async () => {
     const db = getOfflineDb();
     const sale = await queueSale({

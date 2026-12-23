@@ -52,9 +52,12 @@ class Sale:
     voided_at: datetime | None = None
     void_reason: str | None = None
     voided_by_user_id: UUID | None = None
+    # Quién envió una venta sin conexión hecha por otra persona (Fase 1c).
+    synced_by_user_id: UUID | None = None
     # Nombres para mostrar; se llenan al leer la venta.
     created_by_name: str | None = None
     voided_by_name: str | None = None
+    synced_by_name: str | None = None
 
     @staticmethod
     def create(

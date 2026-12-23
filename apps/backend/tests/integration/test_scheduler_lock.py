@@ -110,3 +110,4 @@ def test_the_daily_stock_reconciliation_is_scheduled(monkeypatch):
     monkeypatch.setattr(scheduler_module.scheduler, "start", lambda: None)
     scheduler_module.start_scheduler()
     assert (added["reconcile_stock"]["hour"], added["reconcile_stock"]["minute"]) == (8, 20)
+    assert (added["reconcile_memberships"]["hour"], added["reconcile_memberships"]["minute"]) == (8, 25)

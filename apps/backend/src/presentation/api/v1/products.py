@@ -4,6 +4,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, UploadFile
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.domain.entities.store_permissions import StorePermission
 from src.application.dto.product_dto import (
     CreateProductDTO,
     ImportJobListResponseDTO,
@@ -104,7 +105,7 @@ from src.presentation.dependencies import (
     get_store_location_repo,
     get_store_repo,
     require_active_user,
-    require_owner,
+    require_permission,
 )
 
 router = APIRouter(prefix="/products", tags=["products"])
@@ -139,7 +140,7 @@ async def _with_locations(
 
 def _for_viewer(items: list[ProductResponseDTO], user) -> list[ProductResponseDTO]:
     """El costo es solo del dueno: al cajero no se le envia."""
-    if user.role == "owner":
+    if user.can(StorePermission.CATALOG_VIEW_COST):
         return items
     return [item.model_copy(update={"cost_price": None}) for item in items]
 
@@ -306,7 +307,7 @@ async def list_product_batches(
 async def set_product_locations(
     product_id: UUID,
     dto: SetProductLocationsDTO,
-    user=Depends(require_owner),
+    user=Depends(require_permission(StorePermission.STOCK_ADJUST)),
     repo: ProductRepository = Depends(get_product_repo),
     location_repo: StoreLocationRepository = Depends(get_store_location_repo),
 ):
@@ -323,7 +324,7 @@ async def set_product_locations(
 @router.post("", response_model=ProductResponseDTO, status_code=201)
 async def create_product(
     dto: CreateProductDTO,
-    user=Depends(require_owner),
+    user=Depends(require_permission(StorePermission.CATALOG_EDIT)),
     repo: ProductRepository = Depends(get_product_repo),
     category_repo: ProductCategoryRepository = Depends(get_product_category_repo),
     store_repo: StoreRepository = Depends(get_store_repo),
@@ -378,7 +379,7 @@ async def get_product(
 async def update_product(
     product_id: UUID,
     dto: UpdateProductDTO,
-    user=Depends(require_owner),
+    user=Depends(require_permission(StorePermission.CATALOG_EDIT)),
     repo: ProductRepository = Depends(get_product_repo),
     category_repo: ProductCategoryRepository = Depends(get_product_category_repo),
     store_repo: StoreRepository = Depends(get_store_repo),
@@ -421,7 +422,7 @@ async def update_product(
 async def adjust_stock(
     product_id: UUID,
     dto: StockAdjustmentDTO,
-    user=Depends(require_owner),
+    user=Depends(require_permission(StorePermission.STOCK_ADJUST)),
     repo: ProductRepository = Depends(get_product_repo),
     location_repo: StoreLocationRepository = Depends(get_store_location_repo),
     store_repo: StoreRepository = Depends(get_store_repo),
@@ -448,7 +449,7 @@ async def upload_product_photo(
     product_id: UUID,
     file: UploadFile = File(...),
     version: int | None = Form(default=None),
-    user=Depends(require_owner),
+    user=Depends(require_permission(StorePermission.CATALOG_EDIT)),
     repo: ProductRepository = Depends(get_product_repo),
     storage: IPhotoStorage = Depends(get_photo_storage),
 ):
@@ -518,7 +519,7 @@ async def upload_product_photo(
 @router.delete("/{product_id}/photo", response_model=ProductResponseDTO)
 async def delete_product_photo(
     product_id: UUID,
-    user=Depends(require_owner),
+    user=Depends(require_permission(StorePermission.CATALOG_EDIT)),
     repo: ProductRepository = Depends(get_product_repo),
     storage: IPhotoStorage = Depends(get_photo_storage),
 ):
@@ -552,7 +553,7 @@ async def delete_product_photo(
 @router.delete("/{product_id}", status_code=204)
 async def delete_product(
     product_id: UUID,
-    user=Depends(require_owner),
+    user=Depends(require_permission(StorePermission.CATALOG_EDIT)),
     repo: ProductRepository = Depends(get_product_repo),
 ):
     await DeleteProductUseCase(repo).execute(user.store_id, product_id)
@@ -561,7 +562,7 @@ async def delete_product(
 @router.post("/import", response_model=ImportJobResponseDTO, status_code=201)
 async def import_products_csv(
     file: UploadFile = File(...),
-    user=Depends(require_owner),
+    user=Depends(require_permission(StorePermission.CATALOG_EDIT)),
     session: AsyncSession = Depends(get_db_session, scope="function"),
 ):
     if file.content_type not in {"text/csv", "application/vnd.ms-excel", "application/octet-stream"}:
@@ -585,7 +586,7 @@ async def import_products_csv(
 @router.get("/import", response_model=ImportJobListResponseDTO)
 async def list_import_jobs(
     limit: int = Query(default=50, ge=1, le=100),
-    user=Depends(require_owner),
+    user=Depends(require_permission(StorePermission.CATALOG_EDIT)),
     job_repo: ImportJobRepository = Depends(get_import_job_repo),
 ):
     jobs = await job_repo.list_by_store(user.store_id, limit)
@@ -597,7 +598,7 @@ async def list_import_jobs(
 @router.get("/import/{job_id}", response_model=ImportJobResponseDTO)
 async def get_import_job(
     job_id: UUID,
-    user=Depends(require_owner),
+    user=Depends(require_permission(StorePermission.CATALOG_EDIT)),
     job_repo: ImportJobRepository = Depends(get_import_job_repo),
 ):
     job = await job_repo.get_by_id(user.store_id, job_id)

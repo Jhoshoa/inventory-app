@@ -25,6 +25,25 @@ describe("SaleDetail", () => {
     expect(screen.getByRole("link", { name: /WhatsApp/ }).getAttribute("href")).toMatch(/^https:\/\/wa\.me\/\?text=/);
   });
 
+  it("says who sent an offline sale made by someone else", () => {
+    const { unmount } = render(<SaleDetail sale={makeSale()} role="owner" store={store} today="2026-11-10" />);
+    expect(screen.queryByText("Enviada por")).not.toBeInTheDocument();
+    unmount();
+
+    render(
+      <SaleDetail
+        sale={makeSale({ device_id: "device-abc", synced_by_name: "Ana" })}
+        role="owner"
+        store={store}
+        today="2026-11-10"
+      />,
+    );
+    const facts = screen.getByRole("region", { name: "Datos de la venta" });
+    expect(within(facts).getByText("Sin conexión, enviada después")).toBeInTheDocument();
+    expect(within(facts).getByText("Enviada por")).toBeInTheDocument();
+    expect(within(facts).getByText("Ana")).toBeInTheDocument();
+  });
+
   it("lets only the owner void a completed sale", () => {
     const { rerender } = render(<SaleDetail sale={makeSale()} role="cashier" store={store} today="2026-11-10" />);
     expect(screen.queryByRole("button", { name: "Anular venta" })).not.toBeInTheDocument();

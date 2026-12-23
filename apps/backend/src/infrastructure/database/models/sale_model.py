@@ -38,6 +38,9 @@ class SaleModel(Base):
     business_day_id = Column(GUID(), ForeignKey("store_business_days.id"))
     business_date = Column(Date)
     created_by_user_id = Column(GUID(), ForeignKey("users.id"))
+    # Quién envió la venta sin conexión, si no es quien la hizo (otra persona entró después
+    # en el mismo equipo). Vacío en las ventas en línea (plan de sucursales §7, Fase 1c).
+    synced_by_user_id = Column(GUID(), ForeignKey("users.id"))
     voided_at = Column(DateTime(timezone=True))
     voided_by_user_id = Column(GUID(), ForeignKey("users.id"))
     void_reason = Column(String(200))

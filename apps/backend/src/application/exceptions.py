@@ -67,6 +67,19 @@ class StoreContextMismatchError(ConflictError):
         )
 
 
+class BranchContextMismatchError(ConflictError):
+    """La petición pide una sucursal (cabecera X-Branch-Id) que no es del negocio, está
+    desactivada o la persona no trabaja ahí. No se aplica nada en otra sucursal."""
+
+    error = "branch_context_mismatch"
+
+    def __init__(self):
+        super().__init__(
+            "Esta sucursal no está disponible para ti. Vuelve a cargar la página.",
+            extra={"code": self.error},
+        )
+
+
 class UnauthorizedError(ApplicationError):
     status_code = 401
     error = "unauthorized"

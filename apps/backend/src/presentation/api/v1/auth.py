@@ -9,6 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 from supabase_auth.errors import AuthApiError, AuthRetryableError
 
+from src.domain.entities.store_permissions import StorePermission
 from src.application.dto.auth_dto import (
     AuthResponseDTO,
     CurrentUserDTO,
@@ -655,7 +656,7 @@ async def me(
         grace_days_remaining=store.grace_days_remaining if store else None,
         billing_exempt=store.billing_exempt if store else False,
         access_level=user.access_level,
-        can_pay=user.role == "owner",
+        can_pay=user.can(StorePermission.BILLING_MANAGE),
         read_only_since=user.read_only_since,
         platform_role=user.platform_role,
     )

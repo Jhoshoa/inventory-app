@@ -275,6 +275,9 @@ async function flushPendingSalesOnce(): Promise<FlushResult> {
       discount_type: sale.discount_type,
       discount_value: sale.discount_value,
       discount_source_override: sale.discount_source_override,
+      // Quién vendió en este equipo: si la envía otra persona (entró después), la venta
+      // queda a nombre de quien la hizo y el servidor guarda quién la envió.
+      sold_by_user_id: sale.userId ?? null,
     },
   }));
 

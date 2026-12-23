@@ -1,0 +1,54 @@
+"""Conciliación de las membresías (plan de sucursales §8.1, paso 3; Fase 1c).
+
+Compara lo viejo (`users.store_id`, `role`, `is_active`) con `memberships`. Mientras dure
+la escritura doble todo debe dar 0. Si algo no cuadra **solo avisa** (log): no corrige.
+
+`MEMBERSHIP_READ_SOURCE=membership` se activa después de ver esto en 0 en producción.
+Lo usan el trabajo diario (`scheduler.py`), el ensayo con el backup y
+`python -m scripts.reconcile_memberships`.
+"""
+
+from typing import Any
+
+from src.infrastructure.database.reconciliation import log_report, run_checks
+
+_ROLE = "CASE WHEN u.role IN ('owner', 'manager', 'cashier') THEN u.role ELSE 'cashier' END"
+
+# nombre → SQL que devuelve los ids (de personas o negocios) con el problema.
+CHECKS: dict[str, str] = {
+    # Persona con negocio sin su membresía: en "membership" no podría entrar.
+    "missing_membership": (
+        "SELECT u.id FROM users u WHERE u.store_id IS NOT NULL AND NOT EXISTS "
+        "(SELECT 1 FROM memberships m WHERE m.user_id = u.id AND m.store_id = u.store_id)"
+    ),
+    # Rol o estado distinto entre users y su membresía.
+    "different_from_user": (
+        "SELECT u.id FROM users u JOIN memberships m ON m.user_id = u.id AND m.store_id = u.store_id "
+        f"WHERE m.role <> {_ROLE} OR m.is_active <> COALESCE(u.is_active, true)"
+    ),
+    # Membresía activa en otro negocio que el de users (posible recién en la Fase 2).
+    "active_in_another_store": (
+        "SELECT m.user_id FROM memberships m JOIN users u ON u.id = m.user_id "
+        "WHERE m.is_active AND m.store_id IS DISTINCT FROM u.store_id"
+    ),
+    # Cajero o Encargado sin ninguna sucursal: no podría vender en ninguna.
+    "non_owner_without_branch": (
+        "SELECT m.user_id FROM memberships m WHERE m.role <> 'owner' AND NOT EXISTS "
+        "(SELECT 1 FROM membership_branches mb WHERE mb.membership_id = m.id)"
+    ),
+    # Negocio con personas pero sin ningún dueño activo (regla de siempre, ahora en memberships).
+    "store_without_active_owner": (
+        "SELECT DISTINCT m.store_id FROM memberships m WHERE NOT EXISTS "
+        "(SELECT 1 FROM memberships o WHERE o.store_id = m.store_id AND o.role = 'owner' AND o.is_active)"
+    ),
+}
+
+
+async def reconcile_memberships(conn) -> dict[str, Any]:
+    """Corre las revisiones con una conexión o sesión async. `problems` = 0 si todo cuadra."""
+    return await run_checks(conn, CHECKS, "SELECT COUNT(*) FROM memberships", "memberships")
+
+
+async def run_daily_membership_reconciliation(session) -> int:
+    """Trabajo del scheduler: deja una línea en el log y devuelve cuántos problemas hay."""
+    return log_report("membership_reconciliation", await reconcile_memberships(session))

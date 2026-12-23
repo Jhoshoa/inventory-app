@@ -2,6 +2,7 @@ from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 
+from src.domain.entities.store_permissions import StorePermission
 from src.application.dto.store_dto import StoreResponseDTO, StoreUpdateDTO
 from src.application.ports.image_validator import (
     ALLOWED_MIME_TYPES,
@@ -24,7 +25,7 @@ from src.presentation.dependencies import (
     require_active_user,
     get_photo_storage,
     get_store_repo,
-    require_owner,
+    require_permission,
 )
 from src.presentation.subscription_policy import allow_in_archived
 
@@ -44,7 +45,7 @@ async def get_store(
 async def update_store(
     dto: StoreUpdateDTO,
     user: CurrentUserContext = Depends(require_active_user),
-    _owner=Depends(require_owner),
+    _owner=Depends(require_permission(StorePermission.STORE_MANAGE)),
     repo: StoreRepository = Depends(get_store_repo),
 ):
     return await UpdateStoreUseCase(repo).execute(
@@ -150,7 +151,7 @@ def _register_storefront_image_routes(kind: str) -> None:
     async def upload(
         file: UploadFile = File(...),
         user: CurrentUserContext = Depends(require_active_user),
-        _owner=Depends(require_owner),
+        _owner=Depends(require_permission(StorePermission.STORE_MANAGE)),
         repo: StoreRepository = Depends(get_store_repo),
         storage: IPhotoStorage = Depends(get_photo_storage),
     ):
@@ -158,7 +159,7 @@ def _register_storefront_image_routes(kind: str) -> None:
 
     async def delete(
         user: CurrentUserContext = Depends(require_active_user),
-        _owner=Depends(require_owner),
+        _owner=Depends(require_permission(StorePermission.STORE_MANAGE)),
         repo: StoreRepository = Depends(get_store_repo),
         storage: IPhotoStorage = Depends(get_photo_storage),
     ):

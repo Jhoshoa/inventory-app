@@ -23,7 +23,7 @@ from src.application.use_cases.platform.get_platform_actor import (
     GetPlatformActorUseCase,
     PlatformActor,
 )
-from src.application.use_cases.auth.store_context import STORE_HEADER, check_requested_store
+from src.application.use_cases.auth.store_context import BRANCH_HEADER, STORE_HEADER, check_requested_store
 from src.application.use_cases.auth.get_current_user_context import (
     CurrentUserContext,
     GetCurrentUserContextUseCase,
@@ -31,6 +31,7 @@ from src.application.use_cases.auth.get_current_user_context import (
 from src.config.dev_constants import DEV_CASHIER_USER_ID, DEV_STORE_ID, DEV_USER_ID
 from src.config.settings import settings
 from src.domain.entities.platform_access import PlatformPermission
+from src.domain.entities.store_permissions import StorePermission
 from src.domain.entities.store import Store
 from src.infrastructure.auth.supabase_auth import verify_jwt
 from src.infrastructure.auth.token_cache import access_token_cache
@@ -53,6 +54,7 @@ from src.infrastructure.database.repositories.import_job_repository import (
     ImportJobRepository,
 )
 from src.infrastructure.database.repositories.lead_repository import LeadRepository
+from src.infrastructure.database.repositories.membership_repository import MembershipRepository
 from src.infrastructure.database.repositories.product_batch_repository import (
     ProductBatchRepository,
 )
@@ -205,6 +207,10 @@ def get_sync_repo(session: AsyncSession = Depends(get_db_session, scope="functio
     return SyncRepository(session)
 
 
+def get_membership_repo(session: AsyncSession = Depends(get_db_session, scope="function")) -> MembershipRepository:
+    return MembershipRepository(session)
+
+
 def get_store_repo(session: AsyncSession = Depends(get_db_session, scope="function")) -> StoreRepository:
     return StoreRepository(session)
 
@@ -294,10 +300,14 @@ async def get_current_user_context(
     raw_user: dict = Depends(get_current_user),
     user_repo: UserRepository = Depends(get_user_repo),
     store_repo: StoreRepository = Depends(get_store_repo),
+    membership_repo: MembershipRepository = Depends(get_membership_repo),
 ) -> CurrentUserContext:
-    context = await _resolve_user_context(raw_user, user_repo, store_repo)
+    requested_store = request.headers.get(STORE_HEADER)
+    context = await _resolve_user_context(
+        raw_user, user_repo, store_repo, membership_repo, requested_store, request.headers.get(BRANCH_HEADER)
+    )
     # El negocio que propone el navegador (opcional) tiene que ser el de la persona.
-    check_requested_store(request.headers.get(STORE_HEADER), context.store_id)
+    check_requested_store(requested_store, context.store_id)
     # Modo consulta: bloqueo por defecto de escrituras (subscription_policy.py).
     enforce_subscription_policy(request, access_level=context.access_level, role=context.role)
     return context
@@ -307,13 +317,17 @@ async def _resolve_user_context(
     raw_user: dict,
     user_repo: UserRepository,
     store_repo: StoreRepository,
+    membership_repo: MembershipRepository | None = None,
+    requested_store: str | None = None,
+    requested_branch: str | None = None,
 ) -> CurrentUserContext:
     try:
         use_case = GetCurrentUserContextUseCase(
             user_repo,
             store_repo if not settings.DEBUG else None,
+            membership_repo,
         )
-        return await use_case.execute(raw_user)
+        return await use_case.execute(raw_user, requested_store, requested_branch)
     except UnauthorizedError as exc:
         if not settings.DEBUG or exc.detail != "Usuario local no encontrado":
             raise
@@ -359,10 +373,25 @@ async def require_active_user(user: CurrentUserContext = Depends(get_current_use
     return user
 
 
-async def require_owner(user: CurrentUserContext = Depends(require_active_user)) -> CurrentUserContext:
-    if user.role != "owner":
-        raise ForbiddenError("Permiso requerido: owner")
-    return user
+def _permission_dependency(permission: StorePermission):
+    async def require_permission(user: CurrentUserContext = Depends(require_active_user)) -> CurrentUserContext:
+        if not user.can(permission):
+            # Mismo texto que antes de los permisos (plan de sucursales §9: la API no cambia).
+            raise ForbiddenError("Permiso requerido: owner")
+        return user
+
+    require_permission.permission = permission  # type: ignore[attr-defined]
+    return require_permission
+
+
+# Una dependencia por permiso (la misma función siempre): FastAPI la resuelve una vez
+# por petición aunque una ruta la pida dos veces.
+_PERMISSION_DEPENDENCIES = {permission: _permission_dependency(permission) for permission in StorePermission}
+
+
+def require_permission(permission: StorePermission):
+    """Exige un permiso del negocio (store_permissions.py), nunca un rol."""
+    return _PERMISSION_DEPENDENCIES[permission]
 
 
 def _client_ip(request: Request) -> str | None:
