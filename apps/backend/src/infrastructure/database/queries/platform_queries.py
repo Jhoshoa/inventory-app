@@ -25,6 +25,7 @@ from src.infrastructure.database.models import (
     StoreModel,
     UserModel,
 )
+from src.infrastructure.database.models.membership_model import MembershipModel
 from src.infrastructure.database.models.user_invitation_model import UserInvitationModel
 from src.infrastructure.database.repositories.billing_payment_repository import BillingPaymentRepository
 from src.infrastructure.database.repositories.store_repository import StoreRepository
@@ -55,14 +56,17 @@ class PlatformQueries(IPlatformQueries):
 
         owners: dict[UUID, list[StoreOwner]] = {}
         users: dict[UUID, int] = {}
-        for user in (
+        # Personas de cada negocio por membresía (Fase 2: alguien puede estar en varios).
+        for user, membership in (
             await self._session.execute(
-                select(UserModel).where(UserModel.store_id.in_(ids), UserModel.is_active.is_(True))
+                select(UserModel, MembershipModel)
+                .join(MembershipModel, MembershipModel.user_id == UserModel.id)
+                .where(MembershipModel.store_id.in_(ids), MembershipModel.is_active.is_(True))
             )
-        ).scalars():
-            users[user.store_id] = users.get(user.store_id, 0) + 1
-            if user.role == "owner":
-                owners.setdefault(user.store_id, []).append(StoreOwner(user.full_name, user.email))
+        ).all():
+            users[membership.store_id] = users.get(membership.store_id, 0) + 1
+            if membership.role == "owner":
+                owners.setdefault(membership.store_id, []).append(StoreOwner(user.full_name, user.email))
 
         last_payment = {}
         payments = (
@@ -122,26 +126,29 @@ class PlatformQueries(IPlatformQueries):
             select(func.max(SaleModel.created_at)).where(SaleModel.store_id == store_id, SaleModel.deleted_at.is_(None))
         )
         users = await self._session.scalar(
-            select(func.count()).select_from(UserModel).where(
-                UserModel.store_id == store_id, UserModel.is_active.is_(True)
-            )
+            select(func.count())
+            .select_from(MembershipModel)
+            .where(MembershipModel.store_id == store_id, MembershipModel.is_active.is_(True))
         )
         return StoreHealth(int(products or 0), int(sales or 0), int(users or 0), _aware(last_sale))
 
     async def store_people(self, store_id: UUID) -> tuple[list[StorePerson], list[StoreInvitation]]:
         users = await self._session.execute(
-            select(UserModel).where(UserModel.store_id == store_id).order_by(UserModel.created_at)
+            select(UserModel, MembershipModel)
+            .join(MembershipModel, MembershipModel.user_id == UserModel.id)
+            .where(MembershipModel.store_id == store_id)
+            .order_by(MembershipModel.created_at, UserModel.created_at)
         )
         people = [
             StorePerson(
                 full_name=u.full_name,
                 email=u.email,
-                role=u.role or "cashier",
-                is_active=bool(u.is_active),
+                role=m.role or "cashier",
+                is_active=bool(m.is_active),
                 last_login_at=_aware(u.last_login_at),
-                created_at=_aware(u.created_at),
+                created_at=_aware(m.created_at),
             )
-            for u in users.scalars()
+            for u, m in users.all()
         ]
         now = _naive(datetime.now(UTC))
         pending = await self._session.execute(

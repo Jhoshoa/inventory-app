@@ -1,7 +1,8 @@
 """Conciliación de las membresías (plan de sucursales §8.1, paso 3; Fase 1c).
 
 Compara lo viejo (`users.store_id`, `role`, `is_active`) con `memberships`. Mientras dure
-la escritura doble todo debe dar 0. Si algo no cuadra **solo avisa** (log): no corrige.
+la escritura doble todo debe dar 0. Desde la Fase 2 una persona puede estar en varios
+negocios: eso ya no es un problema, y lo viejo solo se compara para quien está en uno. Si algo no cuadra **solo avisa** (log): no corrige.
 
 `MEMBERSHIP_READ_SOURCE=membership` se activa después de ver esto en 0 en producción.
 Lo usan el trabajo diario (`scheduler.py`), el ensayo con el backup y
@@ -21,15 +22,12 @@ CHECKS: dict[str, str] = {
         "SELECT u.id FROM users u WHERE u.store_id IS NOT NULL AND NOT EXISTS "
         "(SELECT 1 FROM memberships m WHERE m.user_id = u.id AND m.store_id = u.store_id)"
     ),
-    # Rol o estado distinto entre users y su membresía.
+    # Rol o estado distinto entre users y su membresía. Solo quien está en un único
+    # negocio: con varios (Fase 2) `users.role`/`is_active` dejan de seguir a la membresía.
     "different_from_user": (
         "SELECT u.id FROM users u JOIN memberships m ON m.user_id = u.id AND m.store_id = u.store_id "
-        f"WHERE m.role <> {_ROLE} OR m.is_active <> COALESCE(u.is_active, true)"
-    ),
-    # Membresía activa en otro negocio que el de users (posible recién en la Fase 2).
-    "active_in_another_store": (
-        "SELECT m.user_id FROM memberships m JOIN users u ON u.id = m.user_id "
-        "WHERE m.is_active AND m.store_id IS DISTINCT FROM u.store_id"
+        f"WHERE (m.role <> {_ROLE} OR m.is_active <> COALESCE(u.is_active, true)) "
+        "AND (SELECT COUNT(*) FROM memberships o WHERE o.user_id = u.id) = 1"
     ),
     # Cajero o Encargado sin ninguna sucursal: no podría vender en ninguna.
     "non_owner_without_branch": (

@@ -33,18 +33,24 @@ export function MorePage({ session, status }: { session: Session; status: ShellS
     <div className="flex flex-col gap-4">
       <h1 className="text-2xl font-extrabold tracking-tight text-text-strong">Más</h1>
 
-      {status.platform ? (
+      {status.platform || session.storesCount > 1 ? (
         <SpaceSwitcherButton
           storeName={session.storeName}
           storeRoleText={owner ? "Dueño" : "Cajero"}
-          platform={status.platform}
+          platform={status.platform ?? null}
           current="store"
+          storesCount={session.storesCount}
+          currentStoreId={session.storeId}
           className="w-full rounded-card border border-app-border bg-app-surface p-4 hover:bg-app-surface-muted"
         >
           <span className="min-w-0 flex-1">
-            <span className="block text-base font-bold text-text-strong">Cambiar de espacio</span>
+            <span className="block text-base font-bold text-text-strong">
+              {status.platform ? "Cambiar de espacio" : "Cambiar de tienda"}
+            </span>
             <span className="block text-[13px] text-text-muted">
-              {session.storeName} · Panel de plataforma ({PLATFORM_ROLE_TEXT[status.platform.role] ?? status.platform.role})
+              {status.platform
+                ? `${session.storeName} · Panel de plataforma (${PLATFORM_ROLE_TEXT[status.platform.role] ?? status.platform.role})`
+                : `Estás en ${session.storeName} · ${session.storesCount} tiendas`}
             </span>
           </span>
         </SpaceSwitcherButton>

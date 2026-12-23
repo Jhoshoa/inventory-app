@@ -41,7 +41,10 @@ class IEmailSender(ABC):
         invited_by: str,
         role: str,
         expires_in_days: int,
-    ) -> None: ...
+        existing_account: bool = False,
+    ) -> None:
+        """`existing_account`: la persona ya usa la app (Fase 2); acepta entrando con su
+        cuenta, sin crear otra."""
 
     async def send_billing_notice(self, *, to_email: str, notice: BillingNotice) -> None:
         raise NotImplementedError

@@ -13,6 +13,7 @@ const owner: Session = {
   email: "rosa@example.com",
   storeId: "store-1",
   branchId: null,
+  storesCount: 1,
   storeName: "Tienda Local",
   fullName: "Rosa Quispe",
   role: "owner",

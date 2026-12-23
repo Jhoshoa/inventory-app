@@ -27,7 +27,7 @@ const recent = new Map<string, { auth: AuthResponse; expiresAt: number }>();
 
 export async function refreshAuthSession(
   refreshToken: string,
-  options: { clientIp?: string | null } = {},
+  options: { clientIp?: string | null; storeId?: string | null } = {},
 ): Promise<RefreshResult> {
   const cached = recent.get(refreshToken);
   if (cached) {
@@ -38,7 +38,7 @@ export async function refreshAuthSession(
   const pending = inflight.get(refreshToken);
   if (pending) return pending;
 
-  const request = requestRefresh(refreshToken, options.clientIp).finally(() => {
+  const request = requestRefresh(refreshToken, options.clientIp, options.storeId).finally(() => {
     inflight.delete(refreshToken);
   });
   inflight.set(refreshToken, request);
@@ -48,12 +48,18 @@ export async function refreshAuthSession(
 async function requestRefresh(
   refreshToken: string,
   clientIp: string | null | undefined,
+  storeId: string | null | undefined,
 ): Promise<RefreshResult> {
   let response: Response;
   try {
     response = await fetch(`${getBackendApiUrl()}/api/v1/auth/refresh`, {
       method: "POST",
-      headers: { "content-type": "application/json", ...forwardedForHeaders(clientIp) },
+      // La tienda de este equipo: renovar nunca la cambia (Fase 2).
+      headers: {
+        "content-type": "application/json",
+        ...forwardedForHeaders(clientIp),
+        ...(storeId ? { "x-store-id": storeId } : {}),
+      },
       body: JSON.stringify({ refresh_token: refreshToken }),
       cache: "no-store",
       signal: AbortSignal.timeout(REFRESH_TIMEOUT_MS),

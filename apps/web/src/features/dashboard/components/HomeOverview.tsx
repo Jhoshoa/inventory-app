@@ -64,14 +64,32 @@ export function HomeOverview({ session, data }: { session: Session; data: HomeDa
       {!data.summary.ok ? (
         <DataFetchError resource="el resumen de Inicio" error={data.summary.error.message} />
       ) : (
-        <HomeContent summary={data.summary.data} data={data} />
+        <HomeContent summary={data.summary.data} data={data} canAddProducts={session.role === "owner"} />
       )}
     </div>
   );
 }
 
-function HomeContent({ summary, data }: { summary: DashboardSummary; data: HomeData }) {
+function HomeContent({
+  summary,
+  data,
+  canAddProducts,
+}: {
+  summary: DashboardSummary;
+  data: HomeData;
+  canAddProducts: boolean;
+}) {
   if (summary.products_total === 0 && summary.sales_today_count === 0 && summary.latest_sales.length === 0) {
+    // Un cajero que recién se suma a una tienda nueva (Fase 2) no puede agregar productos.
+    if (!canAddProducts) {
+      return (
+        <EmptyState
+          icon={PackagePlus}
+          title="La tienda todavía no tiene productos"
+          description="Cuando el dueño los agregue, aquí verás las ventas del día."
+        />
+      );
+    }
     return (
       <EmptyState
         icon={PackagePlus}

@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/Button";
 import { AuthNotice } from "@/features/auth/components/AuthParts";
 import { AuthShell } from "@/features/auth/components/AuthShell";
 import { AcceptInvitationForm } from "@/features/users/components/AcceptInvitationForm";
+import { JoinWithAccountForm } from "@/features/users/components/JoinWithAccountForm";
 import { getInvitationPreview } from "@/features/users/api";
 import { getSession } from "@/lib/auth/session";
 
@@ -64,6 +65,16 @@ export default async function AcceptInvitationPage({ params }: { params: Promise
   const description = invited_by_name
     ? `${invited_by_name} te invitó a ${store_name} como ${roleLabel}.`
     : `Te invitaron a ${store_name} como ${roleLabel}.`;
+
+  // El correo ya tiene cuenta (Fase 2): se une con ella, sin crear otra.
+  if (preview.data.existing_account) {
+    const session = await getSession();
+    return (
+      <AuthShell title={`Únete a ${store_name}`} description={description}>
+        <JoinWithAccountForm token={token} email={email} storeName={store_name} sessionEmail={session?.email ?? null} />
+      </AuthShell>
+    );
+  }
 
   return (
     <AuthShell title={`Únete a ${store_name}`} description={description} footerText="¿Ya tienes cuenta?" footerHref="/login" footerLinkLabel="Entra">

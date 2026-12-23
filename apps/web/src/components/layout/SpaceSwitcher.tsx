@@ -6,12 +6,9 @@ import { useState } from "react";
 import { Check, ChevronDown, ChevronRight } from "lucide-react";
 import { Dialog, DialogBody, DialogTitle } from "@/components/ui/Dialog";
 import { BrandMark } from "@/features/marketing/components/BrandLogo";
+import { StoreOptions, storeInitials } from "@/features/stores/StoreOptions";
 
-
-export function initials(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  return ((words[0]?.[0] ?? "") + (words[1]?.[0] ?? "")).toUpperCase() || "T";
-}
+export const initials = storeInitials;
 
 export interface SpaceSwitcherProps {
   storeName: string;
@@ -19,11 +16,15 @@ export interface SpaceSwitcherProps {
   platform: { role: string; openRequests: number | null } | null;
   /** Dónde está la persona ahora: en su tienda o en Plataforma. */
   current: "store" | "platform";
+  /** Fase 2: tiendas donde trabaja hoy. Con 2 o más se listan las otras para cambiar. */
+  storesCount?: number;
+  currentStoreId?: string | null;
 }
 
 /**
  * Hoja "Cambiar de espacio" (mockup P1): Mis negocios y, al final, Plataforma solo para
- * quien tiene rol de plataforma. Con el plan de sucursales se listan aquí todos los negocios.
+ * quien tiene rol de plataforma. Desde la Fase 2 lista también las otras tiendas de la
+ * persona (mockup M2): cambiar no cierra sesión.
  */
 export function SpaceSwitcherSheet({
   open,
@@ -32,10 +33,12 @@ export function SpaceSwitcherSheet({
   storeRoleText,
   platform,
   current,
+  storesCount = 1,
+  currentStoreId = null,
 }: SpaceSwitcherProps & { open: boolean; onOpenChange: (open: boolean) => void }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange} position="sheet" size="sm">
-      <DialogTitle close>Cambiar de espacio</DialogTitle>
+      <DialogTitle close>{platform ? "Cambiar de espacio" : "Cambiar de tienda"}</DialogTitle>
       <DialogBody className="flex flex-col gap-2 pb-5">
         <p className="mt-2 text-xs font-bold uppercase tracking-wide text-text-muted">Mis negocios</p>
         <SpaceRow
@@ -46,6 +49,7 @@ export function SpaceSwitcherSheet({
           active={current === "store"}
           onNavigate={() => onOpenChange(false)}
         />
+        {open && storesCount > 1 ? <StoreOptions currentStoreId={currentStoreId} currentStoreName={storeName} /> : null}
         {platform ? (
           <>
             <p className="mt-3 text-xs font-bold uppercase tracking-wide text-text-muted">Plataforma</p>
@@ -112,7 +116,7 @@ function SpaceRow({
   );
 }
 
-/** Botón "Cambiar ▾" que abre la hoja. Sin rol de plataforma (y sin sucursales) no hay a dónde cambiar. */
+/** Botón "Cambiar ▾" que abre la hoja. Sin rol de plataforma ni otra tienda no hay a dónde cambiar. */
 export function SpaceSwitcherButton({
   className = "",
   children,

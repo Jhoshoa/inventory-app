@@ -1,7 +1,8 @@
 from collections import defaultdict
-from uuid import UUID
+from datetime import UTC, datetime
+from uuid import UUID, uuid4
 
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.domain.entities.membership import BranchRef, Membership
@@ -50,3 +51,58 @@ class MembershipRepository(IMembershipRepository):
             )
         ).all()
         return [BranchRef(id=row[0], name=row[1], is_primary=bool(row[2])) for row in rows]
+
+    async def touch_last_used(self, membership_id: UUID, when: datetime) -> None:
+        await self._session.execute(
+            update(MembershipModel).where(MembershipModel.id == membership_id).values(last_used_at=when)
+        )
+        await self._session.flush()
+
+    async def add(self, user_id: UUID, store_id: UUID, role: str, last_used_at: datetime | None = None) -> Membership:
+        now = datetime.now(UTC)
+        model = MembershipModel(
+            id=uuid4(),
+            user_id=user_id,
+            store_id=store_id,
+            role=role,
+            is_active=True,
+            last_used_at=last_used_at,
+            created_at=now,
+            updated_at=now,
+        )
+        self._session.add(model)
+        await self._session.flush()
+        branch_ids: frozenset[UUID] = frozenset()
+        if role != "owner":
+            branch_ids = await ensure_primary_branch(self._session, model.id, store_id)
+        return Membership(
+            id=model.id,
+            user_id=user_id,
+            store_id=store_id,
+            role=role,
+            is_active=True,
+            branch_ids=branch_ids,
+            last_used_at=last_used_at,
+        )
+
+
+async def ensure_primary_branch(session: AsyncSession, membership_id: UUID, store_id: UUID) -> frozenset[UUID]:
+    """Un Encargado o Cajero sin sucursal queda en la Principal (lo mismo que hace el
+    trigger de la 058 para el negocio de siempre). Devuelve sus sucursales."""
+    current = set(
+        (
+            await session.execute(
+                select(MembershipBranchModel.branch_id).where(MembershipBranchModel.membership_id == membership_id)
+            )
+        ).scalars()
+    )
+    if current:
+        return frozenset(current)
+    primary = await session.scalar(
+        select(BranchModel.id).where(BranchModel.store_id == store_id, BranchModel.is_primary.is_(True))
+    )
+    if primary is None:
+        return frozenset()
+    session.add(MembershipBranchModel(membership_id=membership_id, branch_id=primary, store_id=store_id))
+    await session.flush()
+    return frozenset({primary})

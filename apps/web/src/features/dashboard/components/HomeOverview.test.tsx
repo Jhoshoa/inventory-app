@@ -16,6 +16,7 @@ const session: Session = {
   email: "rosa@example.com",
   storeId: "s-1",
   branchId: null,
+  storesCount: 1,
   storeName: "Tienda Local",
   fullName: "Rosa Quispe",
   role: "owner",
@@ -216,6 +217,17 @@ describe("HomeOverview", () => {
     );
     expect(screen.getByText("Tu tienda todavía no tiene productos")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Agregar productos" })).toHaveAttribute("href", "/dashboard/products/new");
+  });
+
+  it("a cashier in a new store is not offered to add products", () => {
+    render(
+      <HomeOverview
+        session={{ ...session, role: "cashier" }}
+        data={data({ summary: { ok: true, data: summary({ products_total: 0, sales_today_count: 0, latest_sales: [] }) } })}
+      />,
+    );
+    expect(screen.getByText("La tienda todavía no tiene productos")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Agregar productos" })).not.toBeInTheDocument();
   });
 
   it("shows an error card when the summary fails", () => {

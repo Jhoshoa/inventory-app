@@ -66,6 +66,18 @@ class UserInvitationPreviewDTO(BaseModel):
     status: str
     expires_at: datetime
     invited_by_name: str | None = None
+    existing_account: bool = False
+
+
+class AcceptInvitationAsMemberDTO(BaseModel):
+    token: str = Field(..., min_length=1, max_length=200)
+
+
+class AcceptInvitationWithPasswordDTO(BaseModel):
+    """Aceptar con la contraseña de la cuenta que ya tiene (sin entrar antes)."""
+
+    token: str = Field(..., min_length=1, max_length=200)
+    password: str = Field(..., min_length=1, max_length=200)
 
 
 class AcceptUserInvitationDTO(BaseModel):

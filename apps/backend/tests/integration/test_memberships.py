@@ -383,7 +383,6 @@ async def test_reconciliation_finds_every_kind_of_difference(db_session):
     assert counts == {
         "missing_membership": 1,
         "different_from_user": 1,
-        "active_in_another_store": 1,
         # El cajero sin filas y la membresía nueva en la tienda sin dueño.
         "non_owner_without_branch": 2,
         "store_without_active_owner": 1,

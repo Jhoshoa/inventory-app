@@ -1,11 +1,12 @@
-import { getAuthToken } from "@/lib/auth/session";
+import { getAuthToken, getSessionStoreId } from "@/lib/auth/session";
 import { getBackendApiUrl } from "@/lib/env/server";
 import { clientIpFromHeaders, forwardedForHeaders } from "@/lib/http/clientIp";
 
 // user-agent: el registro de Plataforma guarda desde qué equipo se hizo cada acción
 // (sin esto llegaba el del servidor web, "node").
 // x-store-id: el negocio que propone el navegador (p. ej. el de una venta sin conexión);
-// la API lo valida contra la persona del token (plan de sucursales §3.6).
+// la API lo valida contra la persona del token (plan de sucursales §3.6). Si no viene, el
+// de la sesión de este equipo (Fase 2).
 // x-branch-id: la sucursal de una venta sin conexión o de la descarga (Fase 1d); igual.
 const FORWARDED_REQUEST_HEADERS = ["accept", "content-type", "user-agent", "x-store-id", "x-branch-id"] as const;
 // content-disposition: para descargar archivos (p. ej. CSV de pagos de Plataforma) con su nombre.
@@ -68,7 +69,14 @@ async function buildProxyHeaders(source: Headers) {
   }
 
   const token = await getAuthToken();
-  if (token) headers.set("authorization", `Bearer ${token}`);
+  if (token) {
+    headers.set("authorization", `Bearer ${token}`);
+    // Sin tienda propuesta por el navegador, la de la sesión de este equipo (Fase 2).
+    if (!headers.has("x-store-id")) {
+      const storeId = await getSessionStoreId();
+      if (storeId) headers.set("x-store-id", storeId);
+    }
+  }
 
   return headers;
 }

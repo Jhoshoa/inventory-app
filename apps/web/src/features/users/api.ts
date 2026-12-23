@@ -14,6 +14,8 @@ export interface UserInvitationPreview {
   status: "pending" | "accepted" | "revoked" | "expired";
   expires_at: string;
   invited_by_name?: string | null;
+  /** El correo ya tiene cuenta (Fase 2): se une con ella en vez de crear otra. */
+  existing_account?: boolean;
 }
 
 export async function getInvitationPreview(token: string): Promise<ApiResult<UserInvitationPreview>> {

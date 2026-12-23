@@ -5,6 +5,7 @@ import {
   REFRESH_TOKEN_COOKIE,
   SESSION_COOKIE,
   authCookies,
+  storeIdFromSession,
 } from "./cookies";
 import { decodeJwtExp } from "./jwt";
 import { APP_PATH_HEADER, RENEW_PATH, SESSION_RENEWED_HEADER, logSessionEvent } from "./renew";
@@ -58,6 +59,7 @@ export async function refreshSessionIfNeeded(request: NextRequest) {
 
   const result = await refreshAuthSession(refreshToken, {
     clientIp: clientIpFromHeaders(request.headers),
+    storeId: storeIdFromSession(request.cookies.get(SESSION_COOKIE)?.value),
   });
 
   if (result.status !== "ok") {
