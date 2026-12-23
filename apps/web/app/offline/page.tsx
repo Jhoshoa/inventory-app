@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { WifiOff } from "lucide-react";
 import { BRAND } from "@/lib/brand";
+import { OfflineActions } from "./OfflineActions";
 
 export const metadata: Metadata = {
   robots: { index: false, follow: false },
@@ -15,13 +16,14 @@ export default function OfflinePage() {
         </div>
         <h1 className="mt-4 text-xl font-semibold text-text-strong">Sin conexión</h1>
         <p className="mt-2 text-sm text-text-muted">
-          No se pudo cargar esta página porque no hay conexión a internet y todavía no
-          esta disponible en cache en este dispositivo.
+          No se pudo cargar esta página porque no hay conexión a internet. Sin internet se
+          puede vender desde Vender.
         </p>
         <p className="mt-2 text-sm text-text-muted">
-          Si estabas vendiendo en el punto de venta, las ventas ya realizadas quedaron
-          guardadas en este dispositivo y se enviarán automáticamente cuando vuelva la conexión.
+          Las ventas ya hechas quedaron guardadas en este equipo y se envían solas cuando
+          vuelva la conexión.
         </p>
+        <OfflineActions />
         <p className="mt-6 text-xs text-text-muted">{BRAND.name}</p>
       </section>
     </main>

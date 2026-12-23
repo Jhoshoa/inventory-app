@@ -2,7 +2,6 @@ import { expect, test } from "@playwright/test";
 import { mkdirSync } from "node:fs";
 import path from "node:path";
 import { addSession } from "./helpers";
-import { startVisualMockBackend } from "./visual-fixtures";
 
 const evidenceDir = path.resolve(
   process.cwd(),
@@ -38,15 +37,8 @@ const viewports = [
 ] as const;
 
 test.describe("visual baseline", () => {
-  let mockBackend: Awaited<ReturnType<typeof startVisualMockBackend>>;
-
-  test.beforeAll(async () => {
+  test.beforeAll(() => {
     mkdirSync(evidenceDir, { recursive: true });
-    mockBackend = await startVisualMockBackend();
-  });
-
-  test.afterAll(async () => {
-    await mockBackend.close();
   });
 
   for (const viewport of viewports) {

@@ -48,7 +48,7 @@ CAPABILITIES: tuple[Capability, ...] = (
                "Cobrar buscando por nombre o escaneando el código con la cámara, con descuentos dentro de los "
                "límites del dueño.", (OWNER, CASHIER)),
     Capability("offline_sales", "Ventas", "Vender sin internet",
-               "La web y el celular guardan las ventas sin conexión y las envían solas al volver.", (OWNER, CASHIER)),
+               "Vender se abre y vende sin conexión en la web y el celular; las ventas se envían solas al volver.", (OWNER, CASHIER)),
     Capability("sales_history", "Ventas", "Historial de ventas",
                "Cada venta con su detalle y un comprobante para imprimir.", (OWNER, CASHIER)),
     Capability("products", "Productos y stock", "Productos con foto",

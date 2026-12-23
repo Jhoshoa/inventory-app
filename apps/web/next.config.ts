@@ -7,6 +7,9 @@ const withPWA = withPWAInit({
   dest: "public",
   disable: process.env.NODE_ENV === "development",
   register: true,
+  // Sin la ruta "/" (start-url) de next-pwa: guardaba la portada pública, y su plugin
+  // tampoco funcionaba dentro de sw.js (ver offlineFallback en runtimeCaching.ts).
+  dynamicStartUrl: false,
   fallbacks: {
     document: "/offline",
   },
