@@ -12,6 +12,9 @@ export const RENEW_PATH = "/api/auth/renew";
 /** Direccion de la pagina en curso; la escribe el middleware (sessionMiddleware.ts). */
 export const APP_PATH_HEADER = "x-app-path";
 
+/** "1" si el middleware renovo la sesion en esta peticion; para el diagnostico de 401. */
+export const SESSION_RENEWED_HEADER = "x-session-renewed";
+
 /**
  * Marca de "ya se renovo hace un momento": si vuelve a haber 401 enseguida, la sesion
  * no sirve y se va a /login en lugar de renovar en bucle.
@@ -36,4 +39,12 @@ export function safeNextPath(value: string | null | undefined): string {
 
 export function renewUrl(currentPath: string | null | undefined): string {
   return `${RENEW_PATH}?next=${encodeURIComponent(safeNextPath(currentPath))}`;
+}
+
+/**
+ * Linea de log (JSON, una por evento) para seguir en produccion por que se cerro una
+ * sesion: docker logs <web> | grep session_. Nunca lleva tokens ni datos personales.
+ */
+export function logSessionEvent(event: string, details: Record<string, string | number | boolean | null>) {
+  console.warn(JSON.stringify({ event, at: new Date().toISOString(), ...details }));
 }

@@ -1,6 +1,7 @@
 import { headers as requestHeaders } from "next/headers";
 import { redirect } from "next/navigation";
-import { APP_PATH_HEADER, renewUrl } from "@/lib/auth/renew";
+import { decodeJwtExp } from "@/lib/auth/jwt";
+import { APP_PATH_HEADER, SESSION_RENEWED_HEADER, logSessionEvent, renewUrl } from "@/lib/auth/renew";
 import { getBackendApiUrl } from "@/lib/env/server";
 import { clientIpFromHeaders } from "@/lib/http/clientIp";
 import { ApiError, errorFromResponse } from "./errors";
@@ -89,17 +90,29 @@ export async function apiRequest<T>(
   // se renueva una vez y se vuelve a esta pagina; solo si la sesion de verdad no
   // sirve termina en /login (src/lib/auth/renew.ts).
   if (!result.ok && result.error.status === 401 && token) {
-    redirect(renewUrl(await currentAppPath()));
+    const page = await currentPage();
+    // Para saber en produccion por que el backend rechazo el token (sin el token).
+    const exp = decodeJwtExp(token);
+    logSessionEvent("session_401", {
+      api: path.split("?")[0],
+      page: page.path,
+      middleware: page.path !== null,
+      renewedInMiddleware: page.renewed,
+      tokenExpiresInSeconds: exp === null ? null : Math.round(exp - Date.now() / 1000),
+    });
+    redirect(renewUrl(page.path));
   }
 
   return result as ApiResult<T>;
 }
 
-async function currentAppPath(): Promise<string | null> {
+async function currentPage(): Promise<{ path: string | null; renewed: boolean | null }> {
   try {
-    return (await requestHeaders()).get(APP_PATH_HEADER);
+    const headers = await requestHeaders();
+    const renewed = headers.get(SESSION_RENEWED_HEADER);
+    return { path: headers.get(APP_PATH_HEADER), renewed: renewed === null ? null : renewed === "1" };
   } catch {
-    return null;
+    return { path: null, renewed: null };
   }
 }
 

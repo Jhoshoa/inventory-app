@@ -95,6 +95,17 @@ describe("refreshSessionIfNeeded", () => {
     );
 
     expect(response.headers.get("x-middleware-request-x-app-path")).toBe("/dashboard/sales?page=2");
+    expect(response.headers.get("x-middleware-request-x-session-renewed")).toBe("0");
+  });
+
+  it("le dice a la página si renovó la sesión en esta petición (diagnóstico de 401)", async () => {
+    fetchMock.mockResolvedValueOnce(backendOk());
+
+    const response = await refreshSessionIfNeeded(
+      request("/dashboard", { [ACCESS_TOKEN_COOKIE]: jwt(-10), [REFRESH_TOKEN_COOKIE]: "refresh-1" }, { "x-session-renewed": "0" }),
+    );
+
+    expect(response.headers.get("x-middleware-request-x-session-renewed")).toBe("1");
   });
 
   it("renueva un token vencido y deja las cookies nuevas en la respuesta Y en la peticion en curso", async () => {

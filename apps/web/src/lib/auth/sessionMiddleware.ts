@@ -7,7 +7,7 @@ import {
   authCookies,
 } from "./cookies";
 import { decodeJwtExp } from "./jwt";
-import { APP_PATH_HEADER, RENEW_PATH } from "./renew";
+import { APP_PATH_HEADER, RENEW_PATH, SESSION_RENEWED_HEADER, logSessionEvent } from "./renew";
 import { refreshAuthSession } from "./refresh";
 
 // Se renueva un poco antes de que venza para no mandar al backend un token que
@@ -60,6 +60,9 @@ export async function refreshSessionIfNeeded(request: NextRequest) {
     clientIp: clientIpFromHeaders(request.headers),
   });
 
+  if (result.status !== "ok") {
+    logSessionEvent("session_refresh", { result: result.status, path: request.nextUrl.pathname });
+  }
   if (result.status === "unavailable") return passThrough(request);
   if (result.status === "invalid") return sessionExpired(request);
 
@@ -67,7 +70,7 @@ export async function refreshSessionIfNeeded(request: NextRequest) {
   // peticion (por eso se escriben tambien en `request`) y al navegador (response).
   const cookies = authCookies(result.auth);
   for (const { name, value } of cookies) request.cookies.set(name, value);
-  const response = passThrough(request);
+  const response = passThrough(request, true);
   for (const { name, value, options } of cookies) response.cookies.set(name, value, options);
   return response;
 }
@@ -77,11 +80,12 @@ export async function refreshSessionIfNeeded(request: NextRequest) {
  * apiRequest la usa para volver ahi despues de renovar. Se escribe siempre aqui, asi
  * que el navegador no puede inventarla.
  */
-function passThrough(request: NextRequest) {
+function passThrough(request: NextRequest, renewed = false) {
   const url = request.nextUrl.clone();
   url.searchParams.delete("_rsc");
   const headers = new Headers(request.headers);
   headers.set(APP_PATH_HEADER, `${url.pathname}${url.search}`);
+  headers.set(SESSION_RENEWED_HEADER, renewed ? "1" : "0");
   return NextResponse.next({ request: { headers } });
 }
 
