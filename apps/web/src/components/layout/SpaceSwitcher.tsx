@@ -1,16 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { PLATFORM_ROLE_TEXT } from "@/lib/platformRoles";
 import { useState } from "react";
 import { Check, ChevronDown, ChevronRight } from "lucide-react";
 import { Dialog, DialogBody, DialogTitle } from "@/components/ui/Dialog";
 import { BrandMark } from "@/features/marketing/components/BrandLogo";
 
-export const PLATFORM_ROLE_TEXT: Record<string, string> = {
-  admin: "Administrador",
-  billing: "Cobros",
-  support: "Soporte",
-};
 
 export function initials(name: string): string {
   const words = name.trim().split(/\s+/).filter(Boolean);

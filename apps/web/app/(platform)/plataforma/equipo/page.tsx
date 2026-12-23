@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { DataFetchError } from "@/components/ui/DataFetchError";
-import { PLATFORM_ROLE_TEXT } from "@/components/layout/SpaceSwitcher";
+import { PLATFORM_ROLE_TEXT } from "@/lib/platformRoles";
 import { getPlatformMe, listTeam } from "@/features/platform/api";
 import { Card, PageTitle } from "@/features/platform/components/parts";
 import { AddTeamMemberButton, ChangeRoleButton, RemoveMemberButton } from "@/features/platform/components/TeamActions";

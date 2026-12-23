@@ -5,7 +5,7 @@ import { UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
-import { PLATFORM_ROLE_TEXT } from "@/components/layout/SpaceSwitcher";
+import { PLATFORM_ROLE_TEXT } from "@/lib/platformRoles";
 import { addTeamMember, changeTeamRole, removeTeamMember } from "../actions";
 import type { TeamMember } from "../types";
 import { ReasonDialog } from "./ReasonActions";

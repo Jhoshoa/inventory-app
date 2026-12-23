@@ -7,7 +7,8 @@ import type { LucideIcon } from "lucide-react";
 import { LogoutButton } from "@/features/auth/components/LogoutButton";
 import { BrandMark } from "@/features/marketing/components/BrandLogo";
 import { MoreIcon } from "@/components/layout/navigation";
-import { PLATFORM_ROLE_TEXT, SpaceSwitcherButton } from "@/components/layout/SpaceSwitcher";
+import { SpaceSwitcherButton } from "@/components/layout/SpaceSwitcher";
+import { PLATFORM_ROLE_TEXT } from "@/lib/platformRoles";
 import type { PlatformMe } from "../types";
 
 interface Item {

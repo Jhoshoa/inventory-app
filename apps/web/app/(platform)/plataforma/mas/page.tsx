@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ArrowLeft, ChevronRight, LogOut, ScrollText, Tags, ToggleRight, Users } from "lucide-react";
 import { LogoutButton } from "@/features/auth/components/LogoutButton";
 import { getPlatformMe } from "@/features/platform/api";
-import { PLATFORM_ROLE_TEXT } from "@/components/layout/SpaceSwitcher";
+import { PLATFORM_ROLE_TEXT } from "@/lib/platformRoles";
 import { requireSession } from "@/lib/auth/session";
 
 /** Más de Plataforma en el celular: Registro, volver a mi tienda y la cuenta. */
