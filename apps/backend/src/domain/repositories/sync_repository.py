@@ -7,7 +7,12 @@ from uuid import UUID
 class ISyncRepository(ABC):
     @abstractmethod
     async def get_updates_since(
-        self, store_id: UUID, since: datetime, *, include_cost: bool = True
+        self,
+        store_id: UUID,
+        since: datetime,
+        *,
+        include_cost: bool = True,
+        branch_id: UUID | None = None,
     ) -> list[Any]: ...
 
     @abstractmethod
@@ -20,6 +25,7 @@ class ISyncRepository(ABC):
         user_role: str | None = None,
         *,
         cutoff: Any = None,
+        branch_id: UUID | None = None,
     ) -> list[Any]: ...
 
     @abstractmethod

@@ -45,13 +45,19 @@ interface SyncPullResponse {
 const EPOCH = "1970-01-01T00:00:00.000Z";
 
 /** El negocio de esta base viaja en cada envío y descarga: si la sesión ya es de otro
- * negocio (otra pestaña), la API lo rechaza en vez de mezclar datos. */
-function syncHeaders(): Record<string, string> {
+ * negocio (otra pestaña), la API lo rechaza en vez de mezclar datos. La sucursal (Fase 1d):
+ * en la descarga, la de la sesión; en el envío, la de cada venta. */
+function syncHeaders(branchId?: string | null): Record<string, string> {
   const headers: Record<string, string> = { "content-type": "application/json" };
   const storeId = getOfflineScope()?.storeId;
   if (storeId) headers["x-store-id"] = storeId;
+  if (branchId) headers["x-branch-id"] = branchId;
   return headers;
 }
+
+/** La API dice que la sucursal ya no es de quien envía (o se desactivó). */
+export const BRANCH_GONE_MESSAGE =
+  "Esta venta es de una sucursal donde ya no puedes vender. Pídele al dueño que la revise.";
 
 // Igual que el envío: una sola descarga a la vez en esta pestaña. El marco y Vender la
 // pedían juntos al abrir la página (y la descarga repetía lo mismo).
@@ -75,7 +81,7 @@ async function pullCatalogOnce(): Promise<{ ok: boolean; updated: number }> {
   try {
     response = await fetch("/api/sync/pull", {
       method: "POST",
-      headers: syncHeaders(),
+      headers: syncHeaders(getOfflineScope()?.branchId),
       body: JSON.stringify({ device_id: getDeviceId(), since }),
     });
   } catch {
@@ -203,6 +209,7 @@ export async function queueSale(input: QueueSaleInput): Promise<PendingSale> {
     errorMessage: null,
     storeId: getOfflineScope()?.storeId,
     userId: getOfflineScope()?.userId,
+    branchId: getOfflineScope()?.branchId ?? undefined,
   };
 
   await db.transaction("rw", db.pendingSales, db.products, async () => {
@@ -261,7 +268,30 @@ async function flushPendingSalesOnce(): Promise<FlushResult> {
     .anyOf(pending.map((sale) => sale.id))
     .modify({ status: "syncing" });
 
-  const changes: SyncChangePayload[] = [...pending, ...held].map((sale) => ({
+  // Un envío por sucursal (Fase 1d): la sucursal sale de cada venta, no de la sesión.
+  const groups = new Map<string, PendingSale[]>();
+  for (const sale of [...pending, ...held]) {
+    const key = sale.branchId ?? "";
+    groups.set(key, [...(groups.get(key) ?? []), sale]);
+  }
+
+  const total: FlushResult = { synced: 0, conflicts: 0, held: 0 };
+  for (const [branchId, sales] of groups) {
+    const result = await pushGroup(db, sales, branchId || null);
+    total.synced += result.synced;
+    total.conflicts += result.conflicts;
+    total.held += result.held;
+  }
+  return total;
+}
+
+type OfflineDb = Awaited<ReturnType<typeof openOfflineDb>>;
+
+async function pushGroup(db: OfflineDb, sales: PendingSale[], branchId: string | null): Promise<FlushResult> {
+  const sendingIds = sales.filter((sale) => sale.status !== "held").map((sale) => sale.id);
+  const backToPending = () => db.pendingSales.where("id").anyOf(sendingIds).modify({ status: "pending" });
+
+  const changes: SyncChangePayload[] = sales.map((sale) => ({
     client_change_id: sale.id,
     entity: "sale",
     operation: "create",
@@ -285,22 +315,25 @@ async function flushPendingSalesOnce(): Promise<FlushResult> {
   try {
     response = await fetch("/api/sync/push", {
       method: "POST",
-      headers: syncHeaders(),
+      headers: syncHeaders(branchId),
       body: JSON.stringify({ device_id: getDeviceId(), changes }),
     });
   } catch {
-    await db.pendingSales
-      .where("id")
-      .anyOf(pending.map((sale) => sale.id))
-      .modify({ status: "pending" });
+    await backToPending();
     return { synced: 0, conflicts: 0, held: 0 };
   }
 
   if (!response.ok) {
-    await db.pendingSales
-      .where("id")
-      .anyOf(pending.map((sale) => sale.id))
-      .modify({ status: "pending" });
+    // La sucursal de estas ventas ya no es de quien envía: quedan "por revisar" (nunca se
+    // borran) en vez de reintentarse para siempre. Cualquier otro error: se reintenta.
+    if (response.status === 409 && branchId && (await errorCode(response)) === "branch_context_mismatch") {
+      await db.pendingSales
+        .where("id")
+        .anyOf(sendingIds)
+        .modify({ status: "conflict", errorMessage: BRANCH_GONE_MESSAGE });
+      return { synced: 0, conflicts: sendingIds.length, held: 0 };
+    }
+    await backToPending();
     return { synced: 0, conflicts: 0, held: 0 };
   }
 
@@ -328,6 +361,15 @@ async function flushPendingSalesOnce(): Promise<FlushResult> {
   }
 
   return { synced, conflicts, held: heldCount };
+}
+
+async function errorCode(response: Response): Promise<string | null> {
+  try {
+    const body = (await response.json()) as { code?: unknown };
+    return typeof body.code === "string" ? body.code : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function runFullSync(): Promise<void> {

@@ -6,7 +6,8 @@ import { clientIpFromHeaders, forwardedForHeaders } from "@/lib/http/clientIp";
 // (sin esto llegaba el del servidor web, "node").
 // x-store-id: el negocio que propone el navegador (p. ej. el de una venta sin conexión);
 // la API lo valida contra la persona del token (plan de sucursales §3.6).
-const FORWARDED_REQUEST_HEADERS = ["accept", "content-type", "user-agent", "x-store-id"] as const;
+// x-branch-id: la sucursal de una venta sin conexión o de la descarga (Fase 1d); igual.
+const FORWARDED_REQUEST_HEADERS = ["accept", "content-type", "user-agent", "x-store-id", "x-branch-id"] as const;
 // content-disposition: para descargar archivos (p. ej. CSV de pagos de Plataforma) con su nombre.
 const FORWARDED_RESPONSE_HEADERS = ["content-type", "content-disposition"] as const;
 

@@ -32,7 +32,7 @@ export function AppShell({
   return (
     <div className="theme-app min-h-screen font-app">
       {/* Primero: lo que sigue ya usa la base sin conexión de este negocio. */}
-      <OfflineScope storeId={session.storeId} userId={session.userId} />
+      <OfflineScope storeId={session.storeId} branchId={session.branchId} userId={session.userId} />
       <OfflinePages storeId={session.storeId} userId={session.userId} />
       <AccessProvider initial={status.access} userId={session.userId}>
         <ShortcutKeys />

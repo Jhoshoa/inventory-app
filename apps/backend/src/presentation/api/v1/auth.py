@@ -20,6 +20,7 @@ from src.application.dto.auth_dto import (
     RegisterSuccessDTO,
 )
 from src.application.exceptions import UnauthorizedError
+from src.application.use_cases.auth.default_branch import default_branch_id
 from src.application.use_cases.auth.ensure_local_user import (
     EnsureLocalUserInput,
     EnsureLocalUserUseCase,
@@ -37,6 +38,7 @@ from src.infrastructure.auth.password import hash_password, verify_password
 from src.infrastructure.auth.supabase_client import get_supabase_admin_client, get_supabase_client
 from src.infrastructure.auth.token_cache import access_token_cache
 from src.infrastructure.database.models.pkce_verifier_model import PkceVerifierModel
+from src.infrastructure.database.repositories.membership_repository import MembershipRepository
 from src.infrastructure.database.repositories.store_repository import StoreRepository
 from src.infrastructure.database.repositories.user_repository import UserRepository
 from src.infrastructure.services.rate_limit.in_memory_rate_limiter import (
@@ -51,6 +53,7 @@ from src.presentation.dependencies import (
     DEV_USER_ID,
     get_current_user_context,
     get_db_session,
+    get_membership_repo,
     get_store_repo,
     get_user_repo,
 )
@@ -140,6 +143,20 @@ def _ensure_store_access(store: Store | None) -> None:
     raise UnauthorizedError(access_denied_message(access))
 
 
+async def _with_branch(response: AuthResponseDTO, membership_repo: MembershipRepository) -> AuthResponseDTO:
+    """Suma la sucursal con la que entra la persona (Fase 1d): la web nombra con ella su
+    base sin conexión. Si no se sabe, no se manda (la web sigue con la base por negocio)."""
+    user = response.user
+    try:
+        user_id, store_id = UUID(str(user["id"])), UUID(str(user["store_id"]))
+    except (KeyError, TypeError, ValueError):
+        return response
+    branch_id = await default_branch_id(membership_repo, user_id, store_id, str(user.get("role") or "cashier"))
+    if branch_id is not None:
+        user["branch_id"] = str(branch_id)
+    return response
+
+
 def _enrich_with_trial(response: AuthResponseDTO, store: Store | None) -> None:
     """Agrega datos de trial al dict user de la respuesta."""
     if store is None:
@@ -177,6 +194,7 @@ async def login(
     request: Request,
     user_repo: UserRepository = Depends(get_user_repo),
     store_repo: StoreRepository = Depends(get_store_repo),
+    membership_repo: MembershipRepository = Depends(get_membership_repo),
 ):
     if not login_rate_limiter.is_allowed(_client_ip(request)):
         raise HTTPException(status_code=429, detail="Demasiados intentos. Intenta nuevamente en unos minutos.")
@@ -200,7 +218,7 @@ async def login(
             )
         )
         store = await store_repo.get_by_id(local_user.store_id)
-        return _auth_response(
+        return await _with_branch(_auth_response(
             str(local_user.id),
             "dev-refresh-123",
             user_id=local_user.id,
@@ -214,7 +232,7 @@ async def login(
             subscription_status=store.subscription_status if store else "trial",
             access_status=store.access_status if store else "active",
             access_level=store.access().level.value if store else "full",
-        )
+        ), membership_repo)
 
     supabase = get_supabase_client()
     try:
@@ -257,7 +275,7 @@ async def login(
     _ensure_store_access(store)
     if not local_user.is_active:
         raise UnauthorizedError("Usuario inactivo")
-    return _auth_response(
+    return await _with_branch(_auth_response(
         auth_response.access_token,
         auth_response.refresh_token,
         user_id=local_user.id,
@@ -271,7 +289,7 @@ async def login(
         subscription_status=store.subscription_status if store else "trial",
         access_status=store.access_status if store else "active",
         access_level=store.access().level.value if store else "full",
-    )
+    ), membership_repo)
 
 
 @router.post("/register", status_code=201)
@@ -280,6 +298,7 @@ async def register(
     request: Request,
     user_repo: UserRepository = Depends(get_user_repo),
     store_repo: StoreRepository = Depends(get_store_repo),
+    membership_repo: MembershipRepository = Depends(get_membership_repo),
 ):
     if not login_rate_limiter.is_allowed(_client_ip(request)):
         raise HTTPException(status_code=429, detail="Demasiados intentos. Intenta nuevamente en unos minutos.")
@@ -339,7 +358,7 @@ async def register(
             store_id=UUID(store_id),
         )
     )
-    return _auth_response(
+    return await _with_branch(_auth_response(
         auth_response.access_token,
         auth_response.refresh_token,
         user_id=result.user.id,
@@ -352,7 +371,7 @@ async def register(
         days_until_trial_ends=result.store.days_until_trial_ends,
         subscription_status=result.store.subscription_status,
         access_status=result.store.access_status,
-    )
+    ), membership_repo)
 
 
 @router.post("/refresh", response_model=AuthResponseDTO)
@@ -360,6 +379,7 @@ async def refresh_token(
     dto: RefreshTokenDTO,
     user_repo: UserRepository = Depends(get_user_repo),
     store_repo: StoreRepository = Depends(get_store_repo),
+    membership_repo: MembershipRepository = Depends(get_membership_repo),
 ):
     if settings.DEBUG:
         return _dev_auth_response()
@@ -388,7 +408,7 @@ async def refresh_token(
     store = await store_repo.get_by_id(local_user.store_id)
     _ensure_store_access(store)
 
-    return _auth_response(
+    return await _with_branch(_auth_response(
         auth_response.access_token,
         auth_response.refresh_token,
         user_id=local_user.id,
@@ -402,7 +422,7 @@ async def refresh_token(
         subscription_status=store.subscription_status if store else "trial",
         access_status=store.access_status if store else "active",
         access_level=store.access().level.value if store else "full",
-    )
+    ), membership_repo)
 
 
 @router.post("/logout", status_code=204)
@@ -499,6 +519,7 @@ async def oauth_callback(
     session: AsyncSession = Depends(get_db_session, scope="function"),
     user_repo: UserRepository = Depends(get_user_repo),
     store_repo: StoreRepository = Depends(get_store_repo),
+    membership_repo: MembershipRepository = Depends(get_membership_repo),
 ):
     if settings.DEBUG or settings.ENVIRONMENT == "local":
         return _dev_auth_response()
@@ -589,7 +610,7 @@ async def oauth_callback(
         store = await store_repo.get_by_id(local_user.store_id)
         _ensure_store_access(store)
 
-        return _auth_response(
+        return await _with_branch(_auth_response(
             supabase_session.access_token,
             supabase_session.refresh_token,
             user_id=local_user.id,
@@ -603,7 +624,7 @@ async def oauth_callback(
             subscription_status=store.subscription_status if store else "trial",
             access_status=store.access_status if store else "active",
             access_level=store.access().level.value if store else "full",
-        )
+        ), membership_repo)
     except UnauthorizedError:
         raise
     except Exception:

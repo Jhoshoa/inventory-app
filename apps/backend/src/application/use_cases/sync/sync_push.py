@@ -15,6 +15,8 @@ class SyncPushInput:
     user_role: str | None = None
     # Tienda en consulta o archivada: que cambios entran normal (None = todos).
     cutoff: OfflineCutoff | None = None
+    # Sucursal del envío (X-Branch-Id, ya validada): ahí quedan las ventas y el stock.
+    branch_id: UUID | None = None
 
 
 class SyncPushUseCase:
@@ -33,4 +35,5 @@ class SyncPushUseCase:
             input.user_id,
             input.user_role,
             cutoff=input.cutoff,
+            branch_id=input.branch_id,
         )

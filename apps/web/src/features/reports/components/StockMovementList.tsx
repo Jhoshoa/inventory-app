@@ -8,6 +8,7 @@ const TYPE_LABEL: Record<string, string> = {
   manual_adjustment: "Ajuste manual",
   import: "Importación",
   stock_movement: "Movimiento",
+  sync_stock_set: "Ajuste desde el celular",
 };
 
 /** "Envase roto" (la razón del ajuste) o el tipo: "Venta", "Anulación". */

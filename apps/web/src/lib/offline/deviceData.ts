@@ -1,6 +1,6 @@
 import { PAGES_CACHE } from "@/lib/pwa/runtimeCaching";
 import { invalidateOfflinePages } from "@/lib/pwa/offlinePages";
-import { clearOfflineStoreData, getOfflineScope, listOfflineStoreDbs, offlineDbName } from "./db";
+import { clearOfflineStoreData, getOfflineScope, isOfflineDbOfStore, listOfflineStoreDbs, offlineDbName } from "./db";
 
 /**
  * Datos de la tienda que quedan en el equipo (páginas guardadas y catálogo sin conexión)
@@ -45,7 +45,7 @@ export async function clearDeviceData(): Promise<void> {
   await deletePagesCache();
   const current = getOfflineScope();
   const names = new Set(await listOfflineStoreDbs().catch(() => []));
-  if (current) names.add(offlineDbName(current.storeId));
+  if (current) names.add(offlineDbName(current.storeId, current.branchId));
   await clearStores([...names]);
   writeLastUser(null);
 }
@@ -61,8 +61,10 @@ export async function forgetPreviousUser(userId: string, storeId: string | null)
   if (!previous || previous === userId) return false;
   invalidateOfflinePages();
   await deletePagesCache();
-  const keep = storeId ? offlineDbName(storeId) : null;
-  const names = (await listOfflineStoreDbs().catch(() => [])).filter((name) => name !== keep);
+  // Las del negocio actual se conservan (la de cada sucursal y la de antes de la 1d).
+  const names = (await listOfflineStoreDbs().catch(() => [])).filter(
+    (name) => !storeId || !isOfflineDbOfStore(name, storeId),
+  );
   await clearStores(names);
   return true;
 }

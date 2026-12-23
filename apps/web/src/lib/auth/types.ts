@@ -4,6 +4,9 @@ export interface AuthUser {
   id: string;
   email: string;
   store_id?: string;
+  /** Sucursal con la que entra (Fase 1d): nombra la base sin conexión. Las sesiones de
+   * antes no la traen hasta renovarse. */
+  branch_id?: string | null;
   store_name?: string | null;
   full_name?: string | null;
   role?: UserRole;

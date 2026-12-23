@@ -14,6 +14,8 @@ export interface Session {
   userId: string;
   email: string;
   storeId: string | null;
+  /** Sucursal con la que entra (Fase 1d); null en sesiones de antes hasta renovarse. */
+  branchId: string | null;
   storeName: string;
   fullName: string | null;
   role: UserRole;
@@ -52,6 +54,7 @@ function sessionFromUser(user: AuthUser): Session {
     userId: user.id,
     email: user.email,
     storeId: user.store_id ?? null,
+    branchId: user.branch_id ?? null,
     storeName: user.store_name ?? "Mi tienda",
     fullName: user.full_name ?? null,
     role: user.role ?? "cashier",

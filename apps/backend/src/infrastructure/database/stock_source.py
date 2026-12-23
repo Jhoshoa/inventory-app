@@ -37,14 +37,50 @@ def _primary_branch_value(column) -> ColumnElement:
     )
 
 
-def stock_column() -> ColumnElement:
-    """Stock del producto en la fuente elegida; sirve en SELECT, WHERE y ORDER BY."""
+def _branch_value(column, branch_id) -> ColumnElement:
+    return (
+        select(column)
+        .where(ProductStockModel.product_id == ProductModel.id, ProductStockModel.branch_id == branch_id)
+        .correlate(ProductModel)
+        .scalar_subquery()
+    )
+
+
+def stock_column(branch_id=None) -> ColumnElement:
+    """Stock del producto en la fuente elegida; sirve en SELECT, WHERE y ORDER BY.
+
+    `branch_id` (Fase 1d, la sincronización): el de esa sucursal; sin ella, la Principal.
+    En `legacy` siempre `products.stock` (= la Principal: es la vuelta atrás).
+    """
     if reads_branch_stock():
-        return func.coalesce(_primary_branch_value(ProductStockModel.quantity), 0)
+        value = _branch_value(ProductStockModel.quantity, branch_id) if branch_id else _primary_branch_value(ProductStockModel.quantity)
+        return func.coalesce(value, 0)
     return ProductModel.stock
 
 
-def min_stock_column() -> ColumnElement:
+def min_stock_column(branch_id=None) -> ColumnElement:
     if reads_branch_stock():
-        return func.coalesce(_primary_branch_value(ProductStockModel.min_stock), ProductModel.min_stock)
+        value = _branch_value(ProductStockModel.min_stock, branch_id) if branch_id else _primary_branch_value(ProductStockModel.min_stock)
+        return func.coalesce(value, ProductModel.min_stock)
     return ProductModel.min_stock
+
+
+def stock_version_column(branch_id=None) -> ColumnElement:
+    """Versión del stock del producto en la sucursal (sin ella, la Principal); 0 sin fila.
+    Sube con cada cambio del número (trigger de la 057), en las dos fuentes."""
+    value = _branch_value(ProductStockModel.version, branch_id) if branch_id else _primary_branch_value(ProductStockModel.version)
+    return func.coalesce(value, 0)
+
+
+def stock_changed_since(since, branch_id=None) -> ColumnElement:
+    """El stock del producto en la sucursal cambió después de `since` (aunque el producto
+    no). Lo usa la descarga: un cambio de stock que no tocó `products.updated_at` igual
+    tiene que llegar al equipo."""
+    query = select(ProductStockModel.product_id).where(
+        ProductStockModel.product_id == ProductModel.id, ProductStockModel.updated_at > since
+    )
+    if branch_id:
+        query = query.where(ProductStockModel.branch_id == branch_id)
+    else:
+        query = query.join(BranchModel, BranchModel.id == ProductStockModel.branch_id).where(BranchModel.is_primary.is_(True))
+    return query.correlate(ProductModel).exists()

@@ -86,7 +86,10 @@ class SyncPullResponseDTO(BaseModel):
 class ProductSyncPayloadDTO(BaseModel):
     name: str = Field(..., min_length=1, max_length=100)
     price: Decimal = Field(..., gt=0)
-    stock: int = Field(default=0, ge=0)
+    # Fase 1d: el catálogo viaja sin stock (el stock va con stock_movement.create).
+    # Sin el campo no se toca el stock (antes lo ponía en 0); un producto nuevo empieza
+    # en 0. Una app anterior que lo manda: se convierte en un cambio (+/−) registrado.
+    stock: int | None = Field(default=None, ge=0)
     category: str | None = None
     min_stock: int = Field(default=1, ge=0)
     unit: str = "unidad"
@@ -117,6 +120,8 @@ class SaleSyncPayloadDTO(BaseModel):
 class StockMovementSyncPayloadDTO(BaseModel):
     product_id: UUID
     quantity_delta: int
+    # Fase 1d: la sucursal del cambio. Si viene, tiene que ser la del envío (X-Branch-Id).
+    branch_id: UUID | None = None
     movement_type: str = Field(default="manual_adjustment", max_length=40)
     reason: str | None = Field(default=None, max_length=120)
     created_at: datetime | None = None
