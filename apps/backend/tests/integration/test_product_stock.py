@@ -1,0 +1,357 @@
+"""Stock por sucursal, Fase 1b (plan de sucursales §8.1).
+
+- Escritura doble: cada camino que cambia el stock deja la fila de la Principal en
+  `product_stock` igual a `products.stock` (trigger de la base, en SQLite y Postgres).
+- `STOCK_READ_SOURCE=branch` lee de `product_stock` en todas las pantallas, filtros,
+  catálogo y sincronización; `legacy` sigue leyendo `products`.
+- La conciliación da 0 cuando todo cuadra y encuentra cada tipo de diferencia.
+"""
+
+from datetime import UTC, date, datetime, timedelta
+from uuid import UUID, uuid4
+
+import pytest
+from sqlalchemy import select, text, update
+
+from src.config.settings import settings
+from src.infrastructure.database.models import BranchModel, ProductModel, ProductStockModel
+from src.infrastructure.database.stock_reconciliation import reconcile_stock, run_daily_reconciliation
+from src.presentation import dependencies
+
+SINCE = datetime(2020, 1, 1, tzinfo=UTC).isoformat()
+
+
+@pytest.fixture
+def read_branch(monkeypatch):
+    monkeypatch.setattr(settings, "STOCK_READ_SOURCE", "branch")
+
+
+async def _primary_row(session, product_id) -> ProductStockModel | None:
+    session.expire_all()
+    return (
+        await session.execute(
+            select(ProductStockModel)
+            .join(BranchModel, BranchModel.id == ProductStockModel.branch_id)
+            .where(ProductStockModel.product_id == UUID(str(product_id)), BranchModel.is_primary.is_(True))
+        )
+    ).scalar_one_or_none()
+
+
+async def _legacy(session, product_id) -> tuple[int, int]:
+    session.expire_all()
+    product = await session.get(ProductModel, UUID(str(product_id)))
+    return product.stock, product.min_stock
+
+
+async def _assert_mirrored(session, product_id, stock: int, min_stock: int | None = None) -> None:
+    legacy_stock, legacy_min = await _legacy(session, product_id)
+    row = await _primary_row(session, product_id)
+    assert row is not None
+    assert (legacy_stock, row.quantity) == (stock, stock)
+    assert row.min_stock == legacy_min
+    if min_stock is not None:
+        assert row.min_stock == min_stock
+
+
+async def _product(client, **overrides) -> str:
+    payload = {"name": f"Arroz {uuid4().hex[:6]}", "price": "10.00", "stock": 10, **overrides}
+    response = await client.post("/api/v1/products", json=payload)
+    assert response.status_code == 201, response.text
+    return response.json()["id"]
+
+
+async def _open_day(client) -> None:
+    current = await client.get("/api/v1/store-day/current")
+    if current.json()["status"] != "open":
+        assert (await client.post("/api/v1/store-day/open")).status_code == 201
+
+
+def _change(client_change_id: str, entity: str, operation: str, entity_id: str, payload: dict) -> dict:
+    return {
+        "client_change_id": client_change_id,
+        "entity": entity,
+        "operation": operation,
+        "entity_id": entity_id,
+        "client_created_at": datetime.now(UTC).isoformat(),
+        "payload": payload,
+    }
+
+
+async def _push(client, *changes) -> list[dict]:
+    response = await client.post("/api/v1/sync/push", json={"device_id": "device-1b", "changes": list(changes)})
+    assert response.status_code == 200, response.text
+    return response.json()["results"]
+
+
+async def _set_branch_stock(session, product_id, quantity: int, min_stock: int | None = None) -> None:
+    """Cambia solo product_stock (sin tocar products): para ver de dónde se lee."""
+    values = {"quantity": quantity}
+    if min_stock is not None:
+        values["min_stock"] = min_stock
+    await session.execute(
+        update(ProductStockModel).where(ProductStockModel.product_id == UUID(str(product_id))).values(**values)
+    )
+    await session.commit()
+
+
+# --- Escritura doble: cada camino ----------------------------------------------------------
+
+
+async def test_creating_a_product_creates_its_primary_row(client, db_session):
+    product_id = await _product(client, stock=7, min_stock=3)
+
+    await _assert_mirrored(db_session, product_id, 7, min_stock=3)
+    row = await _primary_row(db_session, product_id)
+    assert row.store_id == dependencies.DEV_STORE_ID
+    assert row.version == 1
+
+
+async def test_sale_and_void_move_both_stocks(client, db_session):
+    product_id = await _product(client, stock=10)
+    await _open_day(client)
+
+    sale = await client.post("/api/v1/sales", json={"items": [{"product_id": product_id, "quantity": 3}]})
+    assert sale.status_code == 201
+    await _assert_mirrored(db_session, product_id, 7)
+
+    voided = await client.post(f"/api/v1/sales/{sale.json()['id']}/void", json={"reason": "error"})
+    assert voided.status_code == 200
+    await _assert_mirrored(db_session, product_id, 10)
+
+
+async def test_manual_adjustment_and_min_stock_edit(client, db_session):
+    product_id = await _product(client, stock=5, min_stock=1)
+
+    assert (await client.patch(f"/api/v1/products/{product_id}/stock", json={"quantity": -5})).status_code == 200
+    await _assert_mirrored(db_session, product_id, 0)
+
+    assert (await client.patch(f"/api/v1/products/{product_id}", json={"min_stock": 4})).status_code == 200
+    await _assert_mirrored(db_session, product_id, 0, min_stock=4)
+
+
+async def test_editing_other_fields_does_not_bump_the_stock_version(client, db_session):
+    product_id = await _product(client, stock=5)
+
+    assert (await client.patch(f"/api/v1/products/{product_id}", json={"price": "11.00"})).status_code == 200
+    assert (await _primary_row(db_session, product_id)).version == 1
+
+    await client.patch(f"/api/v1/products/{product_id}/stock", json={"quantity": 2})
+    assert (await _primary_row(db_session, product_id)).version == 2
+
+
+async def test_offline_sale_stock_movement_and_product_upsert(client, db_session):
+    product_id = await _product(client, stock=10)
+    await _open_day(client)
+
+    [sale] = await _push(
+        client,
+        _change(
+            "sale-1b",
+            "sale",
+            "create",
+            str(uuid4()),
+            {"items": [{"product_id": product_id, "quantity": 2}], "payment_method": "efectivo"},
+        ),
+    )
+    assert sale["status"] == "accepted", sale
+    await _assert_mirrored(db_session, product_id, 8)
+
+    [movement] = await _push(
+        client,
+        _change(
+            "move-1b",
+            "stock_movement",
+            "create",
+            product_id,
+            {"product_id": product_id, "quantity_delta": 4, "movement_type": "manual_adjustment"},
+        ),
+    )
+    assert movement["status"] == "accepted", movement
+    await _assert_mirrored(db_session, product_id, 12)
+
+    new_id = str(uuid4())
+    [upsert] = await _push(
+        client,
+        _change("upsert-1b", "product", "upsert", new_id, {"name": "Fideos", "price": "4.00", "stock": 6, "min_stock": 2}),
+    )
+    assert upsert["status"] == "accepted", upsert
+    await _assert_mirrored(db_session, new_id, 6, min_stock=2)
+
+    [again] = await _push(
+        client,
+        _change("upsert-1b-2", "product", "upsert", new_id, {"name": "Fideos", "price": "4.00", "stock": 1, "min_stock": 2}),
+    )
+    assert again["status"] == "accepted", again
+    await _assert_mirrored(db_session, new_id, 1)
+
+
+async def test_csv_import(client, db_session):
+    content = "name,price,stock,min_stock\nYerba,8.00,9,2\nCafe,15.00,0,1\n"
+    response = await client.post("/api/v1/products/import", files={"file": ("p.csv", content, "text/csv")})
+    assert response.status_code == 201, response.text
+    products = (await client.get("/api/v1/products")).json()["items"]
+    for product in products:
+        await _assert_mirrored(db_session, product["id"], product["stock"], min_stock=product["min_stock"])
+    assert sorted(p["stock"] for p in products) == [0, 9]
+
+
+async def test_a_product_of_a_new_store_gets_its_row(db_session):
+    # Negocio y producto en la misma transacción (registro con catálogo de ejemplo).
+    from src.infrastructure.database.models import StoreModel
+
+    store_id, product_id = uuid4(), uuid4()
+    db_session.add(StoreModel(id=store_id, name="Nueva", timezone="America/La_Paz"))
+    await db_session.flush()
+    db_session.add(ProductModel(id=product_id, store_id=store_id, name="Sal", price=3, stock=4, min_stock=1))
+    await db_session.commit()
+
+    row = await _primary_row(db_session, product_id)
+    assert (row.store_id, row.quantity) == (store_id, 4)
+
+
+async def test_after_a_full_day_the_reconciliation_is_clean(client, db_session):
+    a = await _product(client, stock=10, min_stock=2)
+    b = await _product(client, stock=3, expires_on=(date.today() + timedelta(days=20)).isoformat())
+    await _open_day(client)
+    sale = await client.post(
+        "/api/v1/sales",
+        json={"items": [{"product_id": a, "quantity": 4}, {"product_id": b, "quantity": 1}]},
+    )
+    assert sale.status_code == 201
+    await client.patch(f"/api/v1/products/{b}/stock", json={"quantity": 5})
+    await client.post(f"/api/v1/sales/{sale.json()['id']}/void", json={"reason": "x"})
+    await client.delete(f"/api/v1/products/{a}")
+
+    report = await reconcile_stock(db_session)
+    assert report["problems"] == 0, report
+    assert report["products"] == 2
+
+
+# --- STOCK_READ_SOURCE -------------------------------------------------------------------
+
+
+async def test_legacy_reads_products_and_branch_reads_product_stock(client, db_session, monkeypatch):
+    monkeypatch.setattr(settings, "STOCK_READ_SOURCE", "legacy")
+    product_id = await _product(client, name="Leche", stock=5, min_stock=1)
+    await _set_branch_stock(db_session, product_id, 42, min_stock=50)
+
+    legacy = (await client.get(f"/api/v1/products/{product_id}")).json()
+    assert (legacy["stock"], legacy["min_stock"]) == (5, 1)
+
+    monkeypatch.setattr(settings, "STOCK_READ_SOURCE", "branch")
+    branch = (await client.get(f"/api/v1/products/{product_id}")).json()
+    assert (branch["stock"], branch["min_stock"]) == (42, 50)
+
+
+async def test_branch_source_is_used_by_every_read(client, db_session, read_branch):
+    plenty = await _product(client, name="Martillo", stock=0, min_stock=1)
+    empty = await _product(client, name="Clavos", stock=9, min_stock=1)
+    # Al revés que en products: así un lugar que siga leyendo products falla.
+    await _set_branch_stock(db_session, plenty, 30)
+    await _set_branch_stock(db_session, empty, 0)
+
+    listed = {p["name"]: p["stock"] for p in (await client.get("/api/v1/products")).json()["items"]}
+    assert listed == {"Martillo": 30, "Clavos": 0}
+
+    def names(response):
+        return [p["name"] for p in response.json()["items"]]
+
+    assert names(await client.get("/api/v1/products", params={"stock": "available"})) == ["Martillo"]
+    assert names(await client.get("/api/v1/products", params={"stock": "out"})) == ["Clavos"]
+    assert names(await client.get("/api/v1/products", params={"stock": "low"})) == ["Clavos"]
+    by_stock = await client.get("/api/v1/products", params={"sort": "stock", "direction": "desc"})
+    assert names(by_stock) == ["Martillo", "Clavos"]
+    assert [p["name"] for p in (await client.get("/api/v1/products/low-stock")).json()] == ["Clavos"]
+    pos = (await client.get("/api/v1/products/pos")).json()["items"]
+    assert {p["name"]: p["stock"] for p in pos} == {"Martillo": 30, "Clavos": 0}
+
+    pull = await client.post("/api/v1/sync/pull", json={"device_id": "d", "since": SINCE})
+    pulled = {c["payload"]["name"]: c["payload"]["stock"] for c in pull.json()["changes"] if c["entity"] == "product"}
+    assert pulled == {"Martillo": 30, "Clavos": 0}
+
+    export = await client.get("/api/v1/exports/products.csv")
+    assert export.status_code == 200
+    assert "Martillo" in export.text and ",30," in export.text
+
+
+async def test_branch_source_in_the_public_catalog(client, db_session, read_branch):
+    response = await client.patch(
+        "/api/v1/store",
+        json={
+            "storefront_slug": "tienda-1b",
+            "storefront_enabled": True,
+            "storefront_settings": {"hide_out_of_stock": True},
+        },
+    )
+    assert response.status_code == 200, response.text
+    shown = await _product(client, name="Pala", stock=0)
+    hidden = await _product(client, name="Balde", stock=4)
+    await _set_branch_stock(db_session, shown, 2)
+    await _set_branch_stock(db_session, hidden, 0)
+
+    items = (await client.get("/api/v1/public/storefront/tienda-1b/products")).json()["items"]
+    assert [(i["name"], i["available"]) for i in items] == [("Pala", True)]
+
+
+async def test_branch_source_without_a_row_reads_zero(client, db_session, read_branch):
+    product_id = await _product(client, stock=6, min_stock=2)
+    await db_session.execute(text("DELETE FROM product_stock"))
+    await db_session.commit()
+
+    product = (await client.get(f"/api/v1/products/{product_id}")).json()
+    assert (product["stock"], product["min_stock"]) == (0, 2)
+
+
+async def test_writes_keep_working_with_the_branch_source(client, db_session, read_branch):
+    product_id = await _product(client, stock=4)
+    await _open_day(client)
+
+    sale = await client.post("/api/v1/sales", json={"items": [{"product_id": product_id, "quantity": 4}]})
+    assert sale.status_code == 201
+    over = await client.post("/api/v1/sales", json={"items": [{"product_id": product_id, "quantity": 1}]})
+    assert over.status_code == 409
+    assert (await client.get(f"/api/v1/products/{product_id}")).json()["stock"] == 0
+    await _assert_mirrored(db_session, product_id, 0)
+
+
+# --- Conciliación ----------------------------------------------------------------------
+
+
+async def test_reconciliation_finds_each_kind_of_difference(client, db_session):
+    different = await _product(client, stock=5)
+    missing = await _product(client, stock=5)
+    over = await _product(client, stock=3, expires_on=(date.today() + timedelta(days=20)).isoformat())
+
+    await _set_branch_stock(db_session, different, 4)
+    await db_session.execute(text("DELETE FROM product_stock WHERE product_id = :p"), {"p": _db_id(missing)})
+    await db_session.commit()
+    # Lotes que suman más que el stock de su sucursal.
+    await _set_branch_stock(db_session, over, 1)
+
+    report = await reconcile_stock(db_session)
+    checks = report["checks"]
+    assert checks["different_from_primary"]["sample"] == sorted([different, over])
+    assert checks["missing_primary_row"]["sample"] == [missing]
+    assert checks["batches_over_branch_stock"]["sample"] == [over]
+    assert checks["store_without_primary"]["count"] == 0
+    assert checks["row_of_other_store"]["count"] == 0
+    assert report["problems"] == 4
+
+
+async def test_daily_job_logs_one_line_without_personal_data(client, db_session, caplog):
+    product_id = await _product(client, name="Producto secreto", stock=5)
+    assert await run_daily_reconciliation(db_session) == 0
+
+    await _set_branch_stock(db_session, product_id, 1)
+    with caplog.at_level("WARNING"):
+        assert await run_daily_reconciliation(db_session) == 1
+    [line] = [r.getMessage() for r in caplog.records if "stock_reconciliation" in r.getMessage()]
+    assert product_id in line
+    assert "secreto" not in line
+
+
+def _db_id(product_id: str):
+    # SQLite guarda el UUID como texto; Postgres como uuid.
+    from tests.conftest import IS_SQLITE
+
+    return product_id if IS_SQLITE else UUID(product_id)

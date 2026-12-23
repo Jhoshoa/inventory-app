@@ -35,6 +35,9 @@ services:
       READ_ONLY_MODE_ENABLED: ${READ_ONLY_MODE_ENABLED:-false}
       # Interruptor global de Multi-sucursal (docs/negocio-sucursales/PLAN.md §4.1).
       MULTI_BRANCH_RELEASED: ${MULTI_BRANCH_RELEASED:-false}
+      # De dónde se lee el stock (PLAN.md §8.1): legacy (products) o branch (product_stock).
+      # Se escribe siempre en los dos; cambiarla solo necesita recrear este contenedor.
+      STOCK_READ_SOURCE: ${STOCK_READ_SOURCE:-legacy}
       # Correo por SMTP (ver .env.example): la misma cuenta que usa Auth.
       EMAIL_ENABLED: ${EMAIL_ENABLED:-true}
       SMTP_HOST: ${SMTP_HOST:-}

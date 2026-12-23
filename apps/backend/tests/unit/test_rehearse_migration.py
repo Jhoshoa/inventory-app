@@ -5,6 +5,7 @@ import pytest
 from scripts.rehearse_migration import (
     assert_rehearsal_database,
     check_branches,
+    check_product_stock,
     compare_snapshots,
     take_snapshot,
 )
@@ -84,6 +85,30 @@ async def test_snapshot_of_a_real_store(client, db_session):
         "outside_primary": 0,
     }
     assert check_branches(snapshot) == []
+    # Stock por sucursal (057): la conciliación da 0 y el total por sucursal es el de products.
+    assert snapshot["store_totals"][store]["branch_stock_sum"] == 12
+    assert snapshot["stock_reconciliation"]["problems"] == 0
+    assert check_product_stock(snapshot) == []
+
+
+def test_product_stock_rules_on_a_snapshot():
+    assert check_product_stock({"tables": {}}) == []  # backup anterior a la 057
+    clean = {"problems": 0, "checks": {"missing_primary_row": {"count": 0, "sample": []}}}
+    snapshot = {
+        "stock_reconciliation": {
+            "problems": 2,
+            "checks": {
+                "missing_primary_row": {"count": 0, "sample": []},
+                "different_from_primary": {"count": 2, "sample": ["p1", "p2"]},
+            },
+        },
+        "store_totals": {"s1": {"stock_sum": 10, "branch_stock_sum": 9}, "s2": {"stock_sum": 4, "branch_stock_sum": 4}},
+    }
+    assert check_product_stock(snapshot) == [
+        "stock: different_from_primary en 2 productos (p. ej. p1, p2)",
+        "negocio s1: stock 10 en products y 9 por sucursal",
+    ]
+    assert check_product_stock({"stock_reconciliation": clean, "store_totals": {"s1": {"stock_sum": 0}}}) == []
 
 
 def test_branch_rules_on_a_snapshot():

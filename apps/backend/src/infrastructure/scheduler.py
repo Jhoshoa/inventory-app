@@ -13,6 +13,7 @@ from src.application.use_cases.trials.process_grace_period import (
 )
 from src.config.database import AsyncSessionLocal
 from src.infrastructure.database.advisory_lock import try_transaction_lock
+from src.infrastructure.database.stock_reconciliation import run_daily_reconciliation
 from src.infrastructure.database.repositories.billing_audit_log_repository import (
     BillingAuditLogRepository,
 )
@@ -98,6 +99,10 @@ async def _run_archive_stores() -> None:
     await run_locked_job("archive_stores", _archive_stores)
 
 
+async def _run_reconcile_stock() -> None:
+    await run_locked_job("reconcile_stock", run_daily_reconciliation)
+
+
 def start_scheduler() -> None:
     if scheduler.running:
         return
@@ -151,6 +156,16 @@ def start_scheduler() -> None:
         hour=8,
         minute=15,
         id="send_billing_notices",
+        misfire_grace_time=3600,
+        replace_existing=True,
+    )
+    # Conciliación del stock viejo con product_stock (plan de sucursales §8.1): solo avisa.
+    scheduler.add_job(
+        _run_reconcile_stock,
+        "cron",
+        hour=8,
+        minute=20,
+        id="reconcile_stock",
         misfire_grace_time=3600,
         replace_existing=True,
     )

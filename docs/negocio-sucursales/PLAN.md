@@ -356,7 +356,8 @@ Reglas:
 1. **Expandir** (Fase 1): tablas y columnas nuevas, copia de datos. Lo viejo sigue.
 2. **Escritura doble** (Fases 1–5): cada cambio de stock escribe `product_stock` **y**
    `products.stock` (= stock de la Principal) en la misma transacción. Lo mismo
-   `memberships` ↔ `users.store_id/role`.
+   `memberships` ↔ `users.store_id/role`. **(Fase 1b: lo hace un trigger de la base, en la
+   misma sentencia; ver §14.3.)**
 3. **Conciliación diaria**: una revisión compara `products.stock` con la Principal en
    `product_stock` y la suma de lotes por sucursal; avisa si algo no cuadra.
 4. **De dónde se lee**: `STOCK_READ_SOURCE=legacy|branch` (variable de entorno) cambia la
@@ -456,7 +457,8 @@ Reglas únicas e índices que cambian:
 | Un celular pisa el stock de otra sucursal | Stock solo como cambios (+/−) por sucursal; versiones separadas (§7) |
 | Romper funciones ya probadas (CSV, ventas, caja, sync) | Un solo modelo, cambios aditivos, tests viejos sin tocar, tests de contrato, comparación visual (§9) |
 | Perder o desfasar datos de las 2 tiendas al migrar | Ensayo con backup real, una transacción, verificación automática, backup del día (§8.2) |
-| No poder volver atrás | Escritura doble + conciliación + `STOCK_READ_SOURCE` + contraer al final (§8) |
+| No poder volver atrás | Escritura doble (trigger, §14.3) + conciliación + `STOCK_READ_SOURCE` + contraer al final (§8) |
+| Un camino que cambia el stock se olvida de `product_stock` | La copia la hace la base (trigger sobre `products`), no cada caso de uso; la conciliación diaria lo detectaría |
 | Algo nuevo falla en producción | `MULTI_BRANCH_RELEASED=false` lo apaga sin redesplegar |
 | Una consulta olvida filtrar por sucursal | Repositorios que exigen el contexto + FK compuestas + tests de aislamiento |
 | Fila con la sucursal de otro negocio | FK compuesta `(store_id, branch_id)` |
@@ -495,7 +497,7 @@ Cosas baratas ahora que evitan rehacer después:
 | Fase | Qué | Visible para el usuario | Estimado |
 |---|---|---|---|
 | **0. Preparación** ✅ | Base sin conexión por negocio/sucursal con migración local; ventas pendientes con persona; `CurrentContext` y cabeceras; tests de contrato y capturas "antes"; script de ensayo con el backup real | Nada | 3 días |
-| **1. Jerarquía base** | En 4 PRs, cada uno desplegado y observado antes del siguiente: **1a** ✅ `branches` + Principal, `branch_id` con FK compuestas, jornada por sucursal; **1b** `product_stock` con escritura doble, conciliación y `STOCK_READ_SOURCE`; **1c** membresías con escritura doble, permisos, `CurrentContext` desde membresías, autor de la venta sin conexión (`synced_by`); **1d** sincronización dividida, compatibilidad con apps viejas, base sin conexión con sucursal | Nada: con 1 sucursal todo igual | 7 días |
+| **1. Jerarquía base** | En 4 PRs, cada uno desplegado y observado antes del siguiente: **1a** ✅ `branches` + Principal, `branch_id` con FK compuestas, jornada por sucursal; **1b** ✅ `product_stock` con escritura doble, conciliación y `STOCK_READ_SOURCE`; **1c** membresías con escritura doble, permisos, `CurrentContext` desde membresías, autor de la venta sin conexión (`synced_by`); **1d** sincronización dividida, compatibilidad con apps viejas, base sin conexión con sucursal | Nada: con 1 sucursal todo igual | 7 días |
 | **2. Varios negocios por persona** | Selector al entrar, cambio de negocio, invitar a cuentas existentes, franja de contexto | Solo quien está en 2+ negocios | 3 días |
 | **3. Multi-sucursal** | Panel admin de funciones, sucursales, encargado, sucursal activa en Vender/Caja, stock por sucursal, reportes, pedidos, CSV con `sucursal` | Solo negocios con la función | 6 días |
 | **4. Transferencias** | Documento, lotes, enviar/recibir/cancelar idempotentes, diferencias, aviso en Inicio | Solo negocios con la función | 6 días |
@@ -600,6 +602,73 @@ API migra al arrancar; luego
 revisar en producción que cada negocio tenga su Principal y que no haya filas sin
 sucursal (las mismas consultas del ensayo). Vuelta atrás: el código anterior funciona con
 la 056 aplicada (el trigger completa `branch_id`), así que no hace falta bajarla.
+
+### 14.3 Fase 1b: stock por sucursal (2026-12-23)
+
+- **Migración 057**: tabla `product_stock` (PK `(product_id, branch_id)`, `quantity >= 0`,
+  `min_stock >= 0`, `version` para la 1d, FK compuesta a la sucursal del mismo negocio,
+  `ON DELETE CASCADE` con el producto). Copia `products.stock` y `min_stock` de **todos**
+  los productos (también los borrados, por si se restauran) a la Principal. Una
+  transacción, se puede correr dos veces, se verifica sola (filas, cada producto con su
+  fila e igual valor, totales por negocio) y aborta sin dejar nada si algo no cuadra. Antes
+  de copiar revisa que no haya stock negativo y lo dice claro. Bajarla se niega si hay
+  stock en una sucursal que no es la Principal.
+- **Escritura doble con un trigger (mejora sobre el plan):** en vez de tocar cada caso de
+  uso, la base copia cada cambio de `products.stock`/`min_stock` a la fila de la Principal
+  **en la misma sentencia** (`AFTER INSERT OR UPDATE OF stock, min_stock`). Así quedan
+  cubiertos todos los caminos (venta, anulación, ajuste, sincronización, CSV, catálogo de
+  ejemplo, SQL a mano) **y el código anterior si se vuelve atrás**. `version` sube solo
+  si el número cambió. Los tests crean el mismo trigger (SQLite y Postgres) con
+  `create_all`: prueban lo mismo que corre en producción. En la Fase 3, los cambios de
+  otras sucursales escriben `product_stock` directo; los de la Principal siguen pasando
+  por `products.stock` hasta contraer (Fase 6), que borra el trigger.
+- **`STOCK_READ_SOURCE=legacy|branch`** (por defecto `legacy`, en `docker-compose.yml`):
+  cambia de dónde se **lee**: lista, búsqueda, filtros (disponible, bajo, agotado), orden,
+  Vender, bajo stock de Inicio, detalle, lotes, catálogo público, sincronización y CSV. Un
+  solo lugar (`stock_source.py`). Sin fila, el stock es 0 y el mínimo el del producto. Las
+  escrituras y sus controles ("stock insuficiente") siguen sobre `products.stock`: el
+  trigger copia en la misma sentencia, así que es el mismo número. Cambiarla solo necesita
+  recrear el contenedor de la API (sin imagen nueva).
+- **Conciliación** (`stock_reconciliation.py`), solo avisa, no corrige: producto sin fila
+  en la Principal, stock o mínimo distinto, negocio sin Principal, fila con el producto
+  de otro negocio y lotes de una sucursal que suman más que su stock. Corre **cada día a
+  las 08:20 UTC** (una línea JSON en el log, `"event":"stock_reconciliation"`, solo ids) y
+  a mano con `python -m scripts.reconcile_stock` (sale con código 1 si algo no cuadra).
+  El ensayo de migraciones la corre también (`check_product_stock`).
+- **Ensayo con el backup de producción**: 055 → 056 → 057 en 0,75 s, segunda corrida sin
+  cambios; 63 productos y 63 filas en la Principal; stock total igual (502 = 502);
+  conciliación en 0.
+- **Pruebas**: la suite completa pasa **sin cambiar ningún test existente** en SQLite y
+  Postgres, y también con `STOCK_READ_SOURCE=branch`. Tests nuevos: cada camino del stock
+  deja las dos tablas iguales; `branch` se usa en todas las lecturas (con valores
+  distintos a propósito en las dos tablas, para que un lugar que lea la vieja falle);
+  conciliación de cada tipo de diferencia; migración 057 contra Postgres (copia, trigger
+  para código que no sabe de `product_stock`, repetir, bajar, negarse, abortar con stock
+  negativo, RLS y permisos de la función). Stack local: un día completo (alta, ajuste,
+  mínimo, venta, venta rechazada por stock, venta y ajuste sin conexión, producto desde el
+  celular, CSV, anulación, borrado) con `legacy`, otro con `branch` (lo que se ve es
+  idéntico en las dos) y **otro con la imagen anterior sobre la 057**: arranca, vende, y
+  el trigger copió todo (conciliación en 0).
+
+**Riesgos encontrados al implementar y cómo quedaron:**
+
+| Riesgo | Mitigación |
+|---|---|
+| Olvidar un camino que cambia el stock (hay 6: repositorio, 2 de sincronización, CSV, catálogo de ejemplo, seeds) | Trigger en la base: ningún camino tiene que acordarse |
+| Volver al código anterior deja `product_stock` desactualizado | El trigger vive en la base: el código anterior también queda copiado (probado) |
+| Una venta entre la copia y la creación del trigger se pierde en `product_stock` | La migración toma `products` en modo `SHARE ROW EXCLUSIVE` (las ventas esperan < 1 s) y crea el trigger antes de copiar |
+| Datos viejos con stock negativo harían fallar la copia con un error confuso | Revisión previa con mensaje claro; aborta sin dejar nada |
+| El ORM guarda en memoria el producto ya leído y mostraría un stock viejo en modo `branch` | El stock se lee como columna aparte en cada consulta, nunca del objeto en memoria |
+| Filtros por stock en `branch` sin índice | A estos volúmenes no importa (subconsulta por PK); los índices por sucursal van en la Fase 3 con sus consultas |
+| La función del trigger expuesta por la API pública de Supabase | `REVOKE` a `PUBLIC`, `anon` y `authenticated` (probado); la tabla queda con RLS como todas |
+| Conciliación con datos de personas en el log | Solo cuenta y muestra ids de productos (probado) |
+
+**Despliegue de la 1b**: backup (como siempre); la API migra al arrancar (056 → 057);
+luego, en el contenedor de la API, `python -m scripts.reconcile_stock` debe dar
+`"problems": 0`. `STOCK_READ_SOURCE` queda en `legacy`. Revisar la línea
+`stock_reconciliation` del log unos días; con todo en 0, pasar a `branch` (recrear el
+contenedor) y observar. Vuelta atrás: el código anterior funciona con la 057 aplicada (el
+trigger sigue copiando), así que no hace falta bajarla.
 
 ## 15. Cómo se prueba
 

@@ -13,8 +13,12 @@ Qué compara (lo que una migración no debe cambiar):
 - por negocio: stock total, stock mínimo, ventas y su total, caja, lotes, personas por rol.
 
 Sucursales (desde la migración 056, `check_branches`): cada negocio con exactamente una
-Principal, ninguna fila sin sucursal y ninguna con la sucursal de otro negocio. Las fases
-siguientes suman stock por sucursal (1b) y membresías (1c).
+Principal, ninguna fila sin sucursal y ninguna con la sucursal de otro negocio.
+
+Stock por sucursal (desde la migración 057, `check_product_stock`): la conciliación
+(`stock_reconciliation.py`) da 0 en todo: cada producto con su fila en la Principal, con
+el mismo stock y mínimo, y los lotes de cada sucursal sin superar su stock. Falta
+membresías (1c).
 """
 
 import asyncio
@@ -29,6 +33,8 @@ from urllib.parse import urlsplit
 from sqlalchemy import inspect, text
 from sqlalchemy.ext.asyncio import AsyncConnection, create_async_engine
 
+from src.infrastructure.database.stock_reconciliation import reconcile_stock
+
 # Totales por negocio: (nombre, tabla, columna que necesita, expresión). Se omiten si la
 # tabla o la columna no existen (backups viejos).
 STORE_TOTALS: list[tuple[str, str, str, str]] = [
@@ -39,6 +45,7 @@ STORE_TOTALS: list[tuple[str, str, str, str]] = [
     ("sales_voided", "sales", "voided_at", "COUNT(voided_at)"),
     ("cash_amount", "cash_movements", "amount", "COALESCE(SUM(amount), 0)"),
     ("batches_remaining", "product_batches", "quantity_remaining", "COALESCE(SUM(quantity_remaining), 0)"),
+    ("branch_stock_sum", "product_stock", "quantity", "COALESCE(SUM(quantity), 0)"),
 ]
 
 
@@ -90,6 +97,8 @@ async def take_snapshot(conn: AsyncConnection) -> dict[str, Any]:
     snapshot["store_totals"] = {store: dict(sorted(values.items())) for store, values in sorted(totals.items())}
     if "branches" in columns:
         snapshot["branches"] = await _branch_snapshot(conn, columns)
+    if "product_stock" in columns:
+        snapshot["stock_reconciliation"] = await reconcile_stock(conn)
     return snapshot
 
 
@@ -140,6 +149,24 @@ def check_branches(snapshot: dict[str, Any]) -> list[str]:
             problems.append(f"{table}: {counts['without_branch']} filas sin sucursal")
         if counts["other_store_branch"]:
             problems.append(f"{table}: {counts['other_store_branch']} filas con la sucursal de otro negocio")
+    return problems
+
+
+def check_product_stock(snapshot: dict[str, Any]) -> list[str]:
+    """Conciliación del stock sobre una foto. Vacío = cuadra (o la base aún no tiene product_stock)."""
+    report = snapshot.get("stock_reconciliation")
+    if report is None:
+        return []
+    problems = [
+        f"stock: {name} en {check['count']} productos (p. ej. {', '.join(check['sample'][:3])})"
+        for name, check in report["checks"].items()
+        if check["count"]
+    ]
+    for store, totals in snapshot["store_totals"].items():
+        if "stock_sum" in totals and totals.get("branch_stock_sum", 0) != totals["stock_sum"]:
+            problems.append(
+                f"negocio {store}: stock {totals['stock_sum']} en products y {totals.get('branch_stock_sum', 0)} por sucursal"
+            )
     return problems
 
 
@@ -201,7 +228,7 @@ def main() -> int:
     second_seconds = _upgrade()
     again = asyncio.run(_snapshot(url))
 
-    problems = compare_snapshots(before, after) + check_branches(after)
+    problems = compare_snapshots(before, after) + check_branches(after) + check_product_stock(after)
     if again != after:
         problems.append("la segunda corrida de la migración cambió datos (no es idempotente)")
     report = {

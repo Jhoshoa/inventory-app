@@ -12,6 +12,7 @@ from src.infrastructure.database.models.product_category_model import (
     ProductCategoryModel,
 )
 from src.infrastructure.database.models.product_model import ProductModel
+from src.infrastructure.database.stock_source import stock_column
 
 
 class ProductCategoryRepository(IProductCategoryRepository):
@@ -119,7 +120,7 @@ class ProductCategoryRepository(IProductCategoryRepository):
             & ProductModel.deleted_at.is_(None)
         )
         if in_stock_only:
-            visible = visible & (ProductModel.stock > 0)
+            visible = visible & (stock_column() > 0)
         result = await self._session.execute(
             select(ProductCategoryModel, func.count(ProductModel.id))
             .join(ProductModel, visible)

@@ -102,3 +102,11 @@ async def test_two_workers_at_once_run_the_job_only_once(db_session):
     assert first_result == 1
     assert second_result is None
     assert runs == [1]
+
+
+def test_the_daily_stock_reconciliation_is_scheduled(monkeypatch):
+    added = {}
+    monkeypatch.setattr(scheduler_module.scheduler, "add_job", lambda func, trigger, **kw: added.setdefault(kw["id"], kw))
+    monkeypatch.setattr(scheduler_module.scheduler, "start", lambda: None)
+    scheduler_module.start_scheduler()
+    assert (added["reconcile_stock"]["hour"], added["reconcile_stock"]["minute"]) == (8, 20)
