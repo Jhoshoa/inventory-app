@@ -6,8 +6,10 @@ from uuid import UUID, uuid4
 
 from src.application.exceptions import ConflictError
 from src.application.ports.email_sender import IEmailSender
+from src.application.use_cases.auth.session_store import reads_memberships
 from src.config.settings import settings
 from src.domain.entities.user_invitation import UserInvitation
+from src.domain.repositories.membership_repository import IMembershipRepository
 from src.domain.repositories.store_repository import IStoreRepository
 from src.domain.repositories.user_invitation_repository import IUserInvitationRepository
 from src.domain.repositories.user_repository import IUserRepository
@@ -39,16 +41,18 @@ class CreateUserInvitationUseCase:
         user_repo: IUserRepository,
         store_repo: IStoreRepository,
         email_sender: IEmailSender,
+        membership_repo: IMembershipRepository | None = None,
     ):
         self._invitation_repo = invitation_repo
         self._user_repo = user_repo
         self._store_repo = store_repo
         self._email_sender = email_sender
+        self._membership_repo = membership_repo
 
     async def execute(self, input: CreateUserInvitationInput) -> CreateUserInvitationResult:
-        existing_user = await self._user_repo.get_by_email(input.email)
-        if existing_user is not None:
-            raise ConflictError("Este email ya pertenece a un usuario existente")
+        existing_account = await existing_account_check(
+            self._user_repo, self._membership_repo, input.email, input.store_id
+        )
 
         existing_invitation = await self._invitation_repo.get_pending_by_store_and_email(
             input.store_id, input.email
@@ -81,5 +85,32 @@ class CreateUserInvitationUseCase:
             invited_by=input.invited_by_name,
             role=input.role,
             expires_in_days=settings.INVITATION_EXPIRE_DAYS,
+            # Solo cuando hace falta: otros remitentes (y los de las pruebas) no lo conocen.
+            **({"existing_account": True} if existing_account else {}),
         )
         return CreateUserInvitationResult(invitation=saved, raw_token=raw_token)
+
+
+ALREADY_MEMBER_MESSAGE = "Esta persona ya es parte de tu tienda"
+FORMER_MEMBER_MESSAGE = "Esta persona ya estuvo en tu tienda. Vuelve a darle acceso desde la lista de personas."
+EXISTING_USER_MESSAGE = "Este email ya pertenece a un usuario existente"
+
+
+async def existing_account_check(
+    user_repo: IUserRepository,
+    membership_repo: IMembershipRepository | None,
+    email: str,
+    store_id: UUID,
+) -> bool:
+    """¿El correo ya tiene cuenta? (Fase 2) Se la puede invitar a esta tienda si todavía no
+    está en ella: aceptará entrando con su cuenta. Sin membresías ("legacy") se niega como
+    siempre: ahí una persona solo puede estar en un negocio."""
+    existing_user = await user_repo.get_by_email(email)
+    if existing_user is None:
+        return False
+    if membership_repo is None or not reads_memberships():
+        raise ConflictError(EXISTING_USER_MESSAGE)
+    here = next((m for m in await membership_repo.list_for_user(existing_user.id) if m.store_id == store_id), None)
+    if here is not None:
+        raise ConflictError(ALREADY_MEMBER_MESSAGE if here.is_active else FORMER_MEMBER_MESSAGE)
+    return True

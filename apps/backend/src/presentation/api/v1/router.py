@@ -9,6 +9,7 @@ from src.presentation.api.v1 import (
     dashboard,
     exchange_rates,
     exports,
+    me,
     product_categories,
     products,
     public_leads,
@@ -39,6 +40,7 @@ api_v1_router.include_router(exchange_rates.router)
 api_v1_router.include_router(dashboard.router)
 api_v1_router.include_router(reports.router)
 api_v1_router.include_router(users.router)
+api_v1_router.include_router(me.router)
 api_v1_router.include_router(user_invitations.router)
 api_v1_router.include_router(stock_movements.router)
 api_v1_router.include_router(cash_movements.router)

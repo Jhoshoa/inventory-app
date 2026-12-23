@@ -10,6 +10,7 @@ import {
   getAuthToken,
   serializeSession,
 } from "@/lib/auth/session";
+import { authCookieOptions, authCookies } from "@/lib/auth/cookies";
 import type { AuthResponse } from "@/lib/auth/types";
 import { validateAcceptInvitationForm, validateInviteCashierForm } from "./schemas";
 import type {
@@ -191,4 +192,41 @@ export async function acceptInvitationAction(
   });
 
   return { ok: true };
+}
+
+export interface JoinStoreState {
+  ok: boolean;
+  message: string;
+}
+
+/**
+ * Unirse con la cuenta que ya tiene (Fase 2), escribiendo su contraseña: entra directo a
+ * la tienda nueva. La cuenta es siempre la del correo invitado (la API no acepta otra).
+ */
+export async function joinStoreWithPasswordAction(token: string, password: string): Promise<JoinStoreState> {
+  if (!token) return { ok: false, message: "Esta invitación ya no es válida." };
+  if (!password) return { ok: false, message: "Escribe tu contraseña." };
+  const result = await apiRequest<AuthResponse>("/user-invitations/accept-with-password", {
+    method: "POST",
+    body: { token, password },
+  });
+  if (!result.ok) return { ok: false, message: result.error.message };
+  const cookieStore = await cookies();
+  for (const { name, value, options } of authCookies(result.data)) cookieStore.set(name, value, options);
+  return { ok: true, message: "" };
+}
+
+/** Unirse con la sesión ya iniciada con el correo invitado (p. ej. quien entra con Google). */
+export async function joinStoreWithSessionAction(token: string): Promise<JoinStoreState> {
+  const authToken = await getAuthToken();
+  if (!authToken) return { ok: false, message: "Tu sesión terminó. Vuelve a entrar." };
+  const result = await apiRequest<{ user: AuthResponse["user"] }>("/user-invitations/accept-existing", {
+    method: "POST",
+    token: authToken,
+    body: { token },
+  });
+  if (!result.ok) return { ok: false, message: result.error.message };
+  const cookieStore = await cookies();
+  cookieStore.set(SESSION_COOKIE, serializeSession(result.data.user), authCookieOptions(AUTH_COOKIE_MAX_AGE_SECONDS));
+  return { ok: true, message: "" };
 }

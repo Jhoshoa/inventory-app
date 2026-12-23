@@ -5,6 +5,7 @@ import {
   REFRESH_TOKEN_COOKIE,
   SESSION_COOKIE,
   serializeSession,
+  storeIdFromSession,
 } from "./cookies";
 import type { AuthUser, UserRole } from "./types";
 
@@ -17,6 +18,8 @@ export interface Session {
   /** Sucursal con la que entra (Fase 1d); null en sesiones de antes hasta renovarse. */
   branchId: string | null;
   storeName: string;
+  /** Tiendas donde trabaja hoy (Fase 2); 1 en sesiones de antes. */
+  storesCount: number;
   fullName: string | null;
   role: UserRole;
   trialExpiresAt: string | null;
@@ -28,6 +31,12 @@ export interface Session {
 export async function getAuthToken() {
   const cookieStore = await cookies();
   return cookieStore.get(ACCESS_TOKEN_COOKIE)?.value ?? null;
+}
+
+/** Tienda de la sesión para `x-store-id` (ver storeIdFromSession). */
+export async function getSessionStoreId(): Promise<string | null> {
+  const cookieStore = await cookies();
+  return storeIdFromSession(cookieStore.get(SESSION_COOKIE)?.value);
 }
 
 export async function getSession(): Promise<Session | null> {
@@ -56,6 +65,7 @@ function sessionFromUser(user: AuthUser): Session {
     storeId: user.store_id ?? null,
     branchId: user.branch_id ?? null,
     storeName: user.store_name ?? "Mi tienda",
+    storesCount: typeof user.stores_count === "number" && user.stores_count > 0 ? user.stores_count : 1,
     fullName: user.full_name ?? null,
     role: user.role ?? "cashier",
     trialExpiresAt: user.trial_expires_at ?? null,

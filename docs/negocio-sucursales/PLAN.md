@@ -447,7 +447,8 @@ Reglas únicas e índices que cambian:
   dependencia, desde `X-Store-Id`/`X-Branch-Id` validados contra membresías. Los
   repositorios de datos de sucursal **exigen** el contexto (no se pueden llamar sin
   `branch_id`).
-- `GET /me/context`, `GET /me/memberships`, `POST /session/context` (cambiar).
+- `GET /me/memberships`, `POST /session/context` (cambiar) ✅ Fase 2. `GET /me/context`
+  no hizo falta: el login y `/auth/me` ya traen la tienda, el rol y la sucursal.
 - `CRUD /branches` (con la función). `GET /products/{id}/stock` (por sucursal).
 - `CRUD /stock-transfers`, `POST /stock-transfers/{id}/send`, `/receive`, `/cancel`
   (idempotentes).
@@ -506,7 +507,7 @@ Cosas baratas ahora que evitan rehacer después:
 |---|---|---|---|
 | **0. Preparación** ✅ | Base sin conexión por negocio/sucursal con migración local; ventas pendientes con persona; `CurrentContext` y cabeceras; tests de contrato y capturas "antes"; script de ensayo con el backup real | Nada | 3 días |
 | **1. Jerarquía base** | En 4 PRs, cada uno desplegado y observado antes del siguiente: **1a** ✅ `branches` + Principal, `branch_id` con FK compuestas, jornada por sucursal; **1b** ✅ `product_stock` con escritura doble, conciliación y `STOCK_READ_SOURCE`; **1c** ✅ membresías con escritura doble, permisos, contexto desde membresías con `MEMBERSHIP_READ_SOURCE`, sucursal de la petición, autor de la venta sin conexión (`synced_by`); **1d** ✅ sincronización dividida, compatibilidad con apps viejas, base sin conexión con sucursal | Nada: con 1 sucursal todo igual | 7 días |
-| **2. Varios negocios por persona** | Selector al entrar, cambio de negocio, invitar a cuentas existentes, franja de contexto | Solo quien está en 2+ negocios | 3 días |
+| **2. Varios negocios por persona** ✅ | Entrar a la última tienda elegida, cambio de negocio sin cerrar sesión, invitar a cuentas existentes, franja de contexto, Personas por tienda | Solo quien está en 2+ negocios | 3 días |
 | **3. Multi-sucursal** | Panel admin de funciones, sucursales, encargado, sucursal activa en Vender/Caja, stock por sucursal, reportes, pedidos, CSV con `sucursal` | Solo negocios con la función | 6 días |
 | **4. Transferencias** | Documento, lotes, enviar/recibir/cancelar idempotentes, diferencias, aviso en Inicio | Solo negocios con la función | 6 días |
 | **5. Plan y cobro** | Plan y pagos con Multi-sucursal, quitar la función (solo lectura), pruebas por tiempo | Dueños | 2 días |
@@ -852,6 +853,99 @@ no puede ajustar stock por sync, y una sucursal inventada da 409 sin aplicar nad
 atrás: la imagen anterior funciona igual; si un equipo ya movió sus ventas a la base por
 sucursal y se vuelve atrás, esas ventas esperan en el equipo hasta volver a esta versión
 (no se pierden).
+
+### 14.6 Fase 2: una persona en varios negocios (2026-12-23)
+
+Sin migración de base de datos ni variables nuevas. Necesita `MEMBERSHIP_READ_SOURCE=membership`
+(producción ya está así); en `legacy` todo sigue como antes (una persona, un negocio). Con
+una sola tienda no cambia nada visible.
+
+- **Con qué tienda se entra** (`session_store.py`): la última que la persona eligió
+  (`memberships.last_used_at`); si nunca eligió, la de siempre (`users.store_id`). Se salta
+  una tienda donde ya no trabaja o bloqueada si tiene otra donde sí puede entrar. **Mejora
+  sobre §6.1**: no hay pantalla "¿A qué tienda entras?" en cada login; recordar la última
+  ya resuelve el caso (y al aceptar una invitación la tienda nueva queda elegida). El
+  login devuelve `stores_count`.
+- **Renovar nunca cambia de tienda**: la web manda la tienda de su sesión (`X-Store-Id`)
+  al renovar y en cada petición (`apiRequest` y el proxy). Si en el PC se eligió otra, el
+  celular sigue en la suya. Si esa tienda ya no sirve (baja, bloqueo), la renovación
+  lleva a otra suya en vez de cerrar la sesión.
+- **Cada petición usa el rol de su tienda**: dueño en una y cajero en otra no mezcla
+  permisos (probado con Personas: 200 en una, 403 en la otra).
+- **Ver y cambiar de tienda** (§11): `GET /me/memberships` y `POST /session/context`. No
+  pasan por el contexto de una tienda (se puede salir de una bloqueada) pero siempre con
+  sesión (test que lo congela). La web guarda la sesión nueva en la cookie
+  (`/api/session/store`), borra las páginas guardadas para usar sin internet (eran de la
+  otra tienda) y recarga todo.
+- **Pantalla** (mockup M2): la hoja "Cambiar de espacio/tienda" lista las otras tiendas
+  (con el rol de cada una; una bloqueada aparece con el motivo y no se puede elegir).
+  Escritorio: el bloque de la tienda en la barra lateral la abre. Celular y tableta:
+  franja fina "Estás en Tienda B · Cambiar". En Más: "Cambiar de tienda". Todo solo con
+  2 o más tiendas.
+- **Ventas sin conexión al cambiar**: antes se envía lo pendiente; si algo queda (sin
+  internet o por revisar), se avisa y se cambia solo si la persona confirma. Cada tienda
+  tiene su base sin conexión: lo que quedó espera ahí y se envía (o se revisa) al volver.
+- **Invitar a quien ya tiene cuenta** (§6.3): ya no se niega; llega el mismo correo con
+  "entra con tu cuenta de siempre". La pantalla de la invitación pide **su contraseña**
+  (`/user-invitations/accept-with-password`, siempre la cuenta del correo invitado) o, si
+  ya entró con ese correo (p. ej. con Google), un botón (`/accept-existing`). Queda en la
+  tienda nueva con el rol invitado (un cajero, en la Principal) y entra a ella; sus otras
+  tiendas no cambian. Ya parte de la tienda o dada de baja ahí: se dice claro.
+- **Personas, dueños, avisos de cobro y Plataforma** leen las membresías: aparece quien se
+  sumó desde otra cuenta, y el rol y el estado son de cada tienda.
+- **Cajero en una tienda sin productos**: Inicio ya no le ofrece "Agregar productos".
+
+**Decisión cambiada (sobre §3.5):** `users.is_active` **no** pasa a significar "cuenta
+suspendida". Hoy solo copia la baja en la tienda de siempre (el trigger de la 058) y no
+existe la suspensión de cuentas en la plataforma; si se tomara como suspensión, alguien
+que dejó su única tienda nunca podría sumarse a otra. En `membership` el estado es solo el
+de la membresía. Si algún día hace falta suspender cuentas, va en una columna propia.
+
+**Lo viejo (`users.role`, `users.is_active`) para poder volver a `legacy`:** se sigue
+escribiendo solo para quien está en un único negocio (ahí es lo mismo que su membresía).
+Con varios negocios queda como estaba: si se escribiera, el trigger de la 058 copiaría ese
+estado a la membresía de siempre (p. ej. volvería a dar de alta a alguien dado de baja
+ahí). La conciliación compara lo viejo solo para quien está en un negocio y ya no cuenta
+como problema estar en varios.
+
+**Riesgos encontrados al implementar y cómo quedaron:**
+
+| Riesgo | Mitigación |
+|---|---|
+| Otro equipo elige otra tienda y el celular cambia solo al renovar (con ventas pendientes de la anterior) | Renovar y cada petición llevan la tienda de la sesión de ese equipo (probado con 2 equipos en el stack local) |
+| Quedarse afuera por una baja o un bloqueo en la última tienda elegida | Login y renovación pasan a otra tienda donde sí puede entrar; recargar lleva a la misma página en la otra tienda (probado) |
+| Permisos de una tienda usados en otra | El rol sale de la membresía de la tienda pedida en cada petición |
+| Salir de una tienda bloqueada | Ver y cambiar de tienda no pasan por el contexto de una tienda (pero piden sesión) |
+| Ver datos de la tienda anterior después de cambiar (pantallas, caché, páginas sin internet) | Recarga completa y se borran las páginas guardadas; las bases sin conexión ya eran por tienda |
+| Ventas sin enviar de la tienda anterior | Se envían antes de cambiar; lo que quede se avisa y espera en su base (probado) |
+| Aceptar una invitación con otra cuenta | La API compara el correo de la cuenta con el invitado; con contraseña, inicia sesión solo con el correo invitado (probado) |
+| Doble toque al aceptar | La membresía es única por persona y tienda: el segundo da "ya fue utilizada" |
+| Alguien dado de baja en su única tienda no podría aceptar (no puede entrar) | Acepta con su contraseña sin entrar antes; el estado es el de cada membresía (probado) |
+| Volver a `legacy` con personas en varias tiendas | Cambiar de tienda e invitar cuentas existentes se niegan en `legacy`; cada uno ve su tienda de siempre; el trigger no reactiva a nadie (probado) |
+| Una sesión guardada apunta a una tienda que la API ya no acepta (409 `store_context_mismatch`) | La web renueva la sesión y vuelve a la página en una tienda válida |
+
+**Quedó así a propósito:** quien se suma a otra tienda mientras tiene la sesión abierta ve
+"Cambiar" cuando la sesión se renueva (máximo 1 hora) o al volver a entrar. Quien entra
+solo con Google y ya no trabaja en ninguna tienda necesita crear una contraseña ("¿Olvidaste
+tu contraseña?") para aceptar. `user_metadata.store_id` no se toca: solo nombra la tienda
+de siempre y nunca se actualiza al cambiar, así que no hace daño. La app móvil (Expo) no
+manda `X-Store-Id`: usa la última tienda elegida (con una sola, igual que siempre).
+
+**Pruebas**: suite completa del backend en SQLite (904), Postgres (918) y con
+`STOCK_READ_SOURCE=branch` + `MEMBERSHIP_READ_SOURCE=membership` (904); 33 tests nuevos
+(`test_multi_store_phase2.py`) y la guarda de rutas con sesión. Web: 860 (nuevos: cambio de
+tienda, aviso de ventas sin enviar, ruta de la cookie, cabecera de tienda, invitación con
+cuenta). Stack local con Supabase real: la cajera de A invitada a B acepta con su
+contraseña (la incorrecta se rechaza) y entra a B; la dueña de A acepta con su sesión
+abierta y entra a B como cajera (sin Configuración); cambia a A y vuelve; el aviso de
+ventas por revisar aparece y la venta espera en la base de B; dada de baja en B, al
+recargar queda en la misma página en A sin cerrar sesión; renovar en el celular mantiene su
+tienda aunque el PC eligió otra; conciliación en 0.
+
+**Despliegue de la Fase 2**: no hay migración ni variables. Desplegar API y web juntas.
+Revisar que `MEMBERSHIP_READ_SOURCE=membership`. Vuelta atrás: la imagen anterior funciona;
+quien ya está en varias tiendas entra a su tienda de siempre y las invitaciones aceptadas
+quedan guardadas para cuando se vuelva a esta versión.
 
 ## 15. Cómo se prueba
 

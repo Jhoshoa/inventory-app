@@ -377,6 +377,25 @@ export async function runFullSync(): Promise<void> {
   await pullCatalog();
 }
 
+export interface UnsentSales {
+  /** Sin enviar todavía (esperan internet). */
+  pending: number;
+  /** Por revisar (la API no las aceptó). */
+  conflicts: number;
+}
+
+/** Ventas de la tienda actual que siguen en este equipo (para avisar antes de cambiar). */
+export async function countUnsentSales(): Promise<UnsentSales> {
+  if (!getOfflineScope()?.storeId) return { pending: 0, conflicts: 0 };
+  const db = await openOfflineDb();
+  const [pending, syncing, conflicts] = await Promise.all([
+    db.pendingSales.where("status").equals("pending").count(),
+    db.pendingSales.where("status").equals("syncing").count(),
+    db.pendingSales.where("status").equals("conflict").count(),
+  ]);
+  return { pending: pending + syncing, conflicts };
+}
+
 export async function listConflictedSales(): Promise<PendingSale[]> {
   const db = await openOfflineDb();
   const sales = await db.pendingSales.where("status").anyOf("conflict", "rejected").toArray();

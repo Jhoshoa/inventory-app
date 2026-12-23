@@ -10,6 +10,7 @@ from src.config.settings import settings
 from src.domain.entities.user_invitation import UserInvitation
 from src.domain.repositories.store_repository import IStoreRepository
 from src.domain.repositories.user_invitation_repository import IUserInvitationRepository
+from src.domain.repositories.user_repository import IUserRepository
 
 
 @dataclass
@@ -31,10 +32,12 @@ class ResendUserInvitationUseCase:
         repo: IUserInvitationRepository,
         store_repo: IStoreRepository,
         email_sender: IEmailSender,
+        user_repo: IUserRepository | None = None,
     ):
         self._repo = repo
         self._store_repo = store_repo
         self._email_sender = email_sender
+        self._user_repo = user_repo
 
     async def execute(self, input: ResendUserInvitationInput) -> ResendUserInvitationResult:
         invitation = await self._repo.get_by_store(input.store_id, input.invitation_id)
@@ -60,5 +63,9 @@ class ResendUserInvitationUseCase:
             invited_by=input.invited_by_name,
             role=invitation.role,
             expires_in_days=settings.INVITATION_EXPIRE_DAYS,
+            **({"existing_account": True} if await self._has_account(invitation.email) else {}),
         )
         return ResendUserInvitationResult(invitation=saved, raw_token=raw_token)
+
+    async def _has_account(self, email: str) -> bool:
+        return self._user_repo is not None and await self._user_repo.get_by_email(email) is not None

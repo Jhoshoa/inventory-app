@@ -1,5 +1,11 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { REFRESH_TOKEN_COOKIE, authCookieOptions, authCookies } from "@/lib/auth/cookies";
+import {
+  REFRESH_TOKEN_COOKIE,
+  SESSION_COOKIE,
+  authCookieOptions,
+  authCookies,
+  storeIdFromSession,
+} from "@/lib/auth/cookies";
 import { refreshAuthSession } from "@/lib/auth/refresh";
 import { RENEW_GUARD_COOKIE, RENEW_GUARD_SECONDS, logSessionEvent, safeNextPath } from "@/lib/auth/renew";
 import { expiredRedirect, publicUrl } from "@/lib/auth/sessionMiddleware";
@@ -23,6 +29,7 @@ export async function GET(request: NextRequest) {
 
   const result = await refreshAuthSession(refreshToken, {
     clientIp: clientIpFromHeaders(request.headers),
+    storeId: storeIdFromSession(request.cookies.get(SESSION_COOKIE)?.value),
   });
   logSessionEvent("session_renew", { result: result.status, next });
 

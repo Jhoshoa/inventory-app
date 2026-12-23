@@ -20,7 +20,7 @@ from src.application.dto.auth_dto import (
     RegisterSuccessDTO,
 )
 from src.application.exceptions import UnauthorizedError
-from src.application.use_cases.auth.default_branch import default_branch_id
+from src.application.use_cases.auth.store_context import STORE_HEADER
 from src.application.use_cases.auth.ensure_local_user import (
     EnsureLocalUserInput,
     EnsureLocalUserUseCase,
@@ -33,7 +33,6 @@ from src.application.use_cases.trials.expire_trials import ExpireTrialsUseCase
 from src.application.use_cases.trials.trial_status import BillingStatusUseCase
 from src.config.settings import settings
 from src.domain.entities.store import Store
-from src.domain.entities.store_access import AccessLevel, access_denied_message
 from src.infrastructure.auth.password import hash_password, verify_password
 from src.infrastructure.auth.supabase_client import get_supabase_admin_client, get_supabase_client
 from src.infrastructure.auth.token_cache import access_token_cache
@@ -45,6 +44,11 @@ from src.infrastructure.services.rate_limit.in_memory_rate_limiter import (
     login_rate_limiter,
 )
 from src.presentation.api.v1._auth_errors import translate_auth_error
+from src.presentation.api.v1.session_payload import (
+    _auth_response,
+    _with_branch,
+    session_auth_response,
+)
 from src.presentation.dependencies import (
     DEV_ACCESS_TOKEN,
     DEV_CASHIER_ACCESS_TOKEN,
@@ -90,71 +94,6 @@ def _auth_response_from_supabase(response) -> AuthResponseDTO:
             "role": user.user_metadata.get("role"),
         },
     )
-
-
-def _auth_response(
-    access_token: str,
-    refresh_token: str,
-    *,
-    user_id,
-    email,
-    store_id,
-    full_name,
-    role: str,
-    store_name: str | None = None,
-    trial_expires_at: datetime | None = None,
-    days_until_trial_ends: int | None = None,
-    subscription_status: str = "trial",
-    access_status: str = "active",
-    access_level: str = "full",
-) -> AuthResponseDTO:
-    return AuthResponseDTO(
-        access_token=access_token,
-        refresh_token=refresh_token,
-        user={
-            "id": str(user_id),
-            "email": email,
-            "store_id": str(store_id),
-            "store_name": store_name,
-            "full_name": full_name,
-            "role": role,
-            "trial_expires_at": trial_expires_at.isoformat() if trial_expires_at else None,
-            "days_until_trial_ends": days_until_trial_ends,
-            "subscription_status": subscription_status,
-            "access_status": access_status,
-            "access_level": access_level,
-        },
-    )
-
-
-def _ensure_store_access(store: Store | None) -> None:
-    """Corta el login/refresh si la tienda no puede entrar (store_access.py).
-
-    Con el modo consulta activado, una tienda en consulta o archivada si entra
-    (para consultar y pagar); solo una tienda bloqueada no entra.
-    """
-    if store is None:
-        return
-    access = store.access()
-    if access.is_full:
-        return
-    if settings.READ_ONLY_MODE_ENABLED and access.level in (AccessLevel.READ_ONLY, AccessLevel.ARCHIVED):
-        return
-    raise UnauthorizedError(access_denied_message(access))
-
-
-async def _with_branch(response: AuthResponseDTO, membership_repo: MembershipRepository) -> AuthResponseDTO:
-    """Suma la sucursal con la que entra la persona (Fase 1d): la web nombra con ella su
-    base sin conexión. Si no se sabe, no se manda (la web sigue con la base por negocio)."""
-    user = response.user
-    try:
-        user_id, store_id = UUID(str(user["id"])), UUID(str(user["store_id"]))
-    except (KeyError, TypeError, ValueError):
-        return response
-    branch_id = await default_branch_id(membership_repo, user_id, store_id, str(user.get("role") or "cashier"))
-    if branch_id is not None:
-        user["branch_id"] = str(branch_id)
-    return response
 
 
 def _enrich_with_trial(response: AuthResponseDTO, store: Store | None) -> None:
@@ -271,25 +210,9 @@ async def login(
             touch_login=True,
         )
     )
-    store = await store_repo.get_by_id(local_user.store_id)
-    _ensure_store_access(store)
-    if not local_user.is_active:
-        raise UnauthorizedError("Usuario inactivo")
-    return await _with_branch(_auth_response(
-        auth_response.access_token,
-        auth_response.refresh_token,
-        user_id=local_user.id,
-        email=local_user.email,
-        store_id=local_user.store_id,
-        store_name=store.name if store else None,
-        full_name=local_user.full_name,
-        role=local_user.role,
-        trial_expires_at=store.trial_expires_at if store else None,
-        days_until_trial_ends=store.days_until_trial_ends if store else None,
-        subscription_status=store.subscription_status if store else "trial",
-        access_status=store.access_status if store else "active",
-        access_level=store.access().level.value if store else "full",
-    ), membership_repo)
+    return await session_auth_response(
+        auth_response.access_token, auth_response.refresh_token, local_user, store_repo, membership_repo
+    )
 
 
 @router.post("/register", status_code=201)
@@ -377,6 +300,7 @@ async def register(
 @router.post("/refresh", response_model=AuthResponseDTO)
 async def refresh_token(
     dto: RefreshTokenDTO,
+    request: Request,
     user_repo: UserRepository = Depends(get_user_repo),
     store_repo: StoreRepository = Depends(get_store_repo),
     membership_repo: MembershipRepository = Depends(get_membership_repo),
@@ -402,27 +326,17 @@ async def refresh_token(
             touch_login=True,
         )
     )
-    if not local_user.is_active:
-        raise UnauthorizedError("Usuario inactivo")
-
-    store = await store_repo.get_by_id(local_user.store_id)
-    _ensure_store_access(store)
-
-    return await _with_branch(_auth_response(
+    # La tienda de la sesión de este equipo (X-Store-Id): renovar nunca cambia de tienda
+    # aunque en otro equipo se haya elegido otra (Fase 2).
+    return await session_auth_response(
         auth_response.access_token,
         auth_response.refresh_token,
-        user_id=local_user.id,
-        email=local_user.email,
-        store_id=local_user.store_id,
-        store_name=store.name if store else None,
-        full_name=local_user.full_name,
-        role=local_user.role,
-        trial_expires_at=store.trial_expires_at if store else None,
-        days_until_trial_ends=store.days_until_trial_ends if store else None,
-        subscription_status=store.subscription_status if store else "trial",
-        access_status=store.access_status if store else "active",
-        access_level=store.access().level.value if store else "full",
-    ), membership_repo)
+        local_user,
+        store_repo,
+        membership_repo,
+        requested_store_id=request.headers.get(STORE_HEADER),
+        check_active_first=True,
+    )
 
 
 @router.post("/logout", status_code=204)
@@ -604,27 +518,14 @@ async def oauth_callback(
             )
         )
 
-        if not local_user.is_active:
-            raise UnauthorizedError("Usuario inactivo")
-
-        store = await store_repo.get_by_id(local_user.store_id)
-        _ensure_store_access(store)
-
-        return await _with_branch(_auth_response(
+        return await session_auth_response(
             supabase_session.access_token,
             supabase_session.refresh_token,
-            user_id=local_user.id,
-            email=local_user.email,
-            store_id=local_user.store_id,
-            store_name=store.name if store else None,
-            full_name=local_user.full_name,
-            role=local_user.role,
-            trial_expires_at=store.trial_expires_at if store else None,
-            days_until_trial_ends=store.days_until_trial_ends if store else None,
-            subscription_status=store.subscription_status if store else "trial",
-            access_status=store.access_status if store else "active",
-            access_level=store.access().level.value if store else "full",
-        ), membership_repo)
+            local_user,
+            store_repo,
+            membership_repo,
+            check_active_first=True,
+        )
     except UnauthorizedError:
         raise
     except Exception:

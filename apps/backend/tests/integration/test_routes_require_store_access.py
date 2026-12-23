@@ -84,6 +84,15 @@ PUBLIC_PREFIXES = (
     "/api/v1/public/",
 )
 
+# Fase 2: ver tus tiendas, cambiar de tienda y aceptar una invitación con tu cuenta. A
+# propósito sin el contexto de UNA tienda (para poder irse de una bloqueada o donde ya no
+# trabaja), pero siempre con sesión (test de abajo).
+SESSION_ROUTES = {
+    ("GET", "/api/v1/me/memberships"),
+    ("POST", "/api/v1/session/context"),
+    ("POST", "/api/v1/user-invitations/accept-existing"),
+}
+
 
 def test_every_authenticated_route_goes_through_the_user_context():
     offenders = []
@@ -94,6 +103,20 @@ def test_every_authenticated_route_goes_through_the_user_context():
         # Plataforma usa su propia puerta (test_platform_access.py).
         if "get_platform_actor" in deps:
             continue
+        if any((method, route.path) in SESSION_ROUTES for method in route.methods):
+            continue
         if "get_current_user_context" not in deps:
             offenders.append(f"{sorted(route.methods)} {route.path}")
     assert offenders == [], "Rutas sin contexto de usuario: " + ", ".join(offenders)
+
+
+def test_session_routes_still_need_a_signed_in_person():
+    found = set()
+    for route in app.routes:
+        if not isinstance(route, APIRoute):
+            continue
+        for method in route.methods:
+            if (method, route.path) in SESSION_ROUTES:
+                found.add((method, route.path))
+                assert "get_current_user" in _dependency_names(route.dependant), route.path
+    assert found == SESSION_ROUTES

@@ -70,8 +70,11 @@ class GetCurrentUserContextUseCase:
                 raise UnauthorizedError("Usuario sin tienda asignada")
             user.store_id = membership.store_id
             user.role = membership.role
-            # La cuenta suspendida en la plataforma o la membresia inactiva: no entra.
-            user.is_active = bool(user.is_active) and membership.is_active
+            # Fase 2: el estado es el de la membresia (dado de baja en ESTE negocio).
+            # `users.is_active` solo copia el del negocio de siempre (trigger de la 058) y
+            # no existe todavia la suspension de cuentas en la plataforma: si algun dia
+            # existe, tendra su propia columna en vez de mezclarse con esta.
+            user.is_active = membership.is_active
             membership_branch_ids = membership.branch_ids
         if user.store_id is None:
             raise UnauthorizedError("Usuario sin tienda asignada")

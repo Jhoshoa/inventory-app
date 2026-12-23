@@ -26,6 +26,23 @@ export function serializeSession(user: AuthUser) {
   return Buffer.from(JSON.stringify(user), "utf8").toString("base64url");
 }
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Tienda de la sesión de este equipo (Fase 2). Va como `x-store-id` en cada petición y al
+ * renovar: la API usa esa tienda (si la persona todavía trabaja ahí), aunque en otro
+ * equipo se haya elegido otra. Sin cookie o con algo raro: null (la API elige).
+ */
+export function storeIdFromSession(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  try {
+    const user = JSON.parse(Buffer.from(raw, "base64url").toString("utf8")) as Partial<AuthUser>;
+    return typeof user.store_id === "string" && UUID_PATTERN.test(user.store_id) ? user.store_id : null;
+  } catch {
+    return null;
+  }
+}
+
 export function authCookieOptions(maxAge: number): AuthCookie["options"] {
   return {
     httpOnly: true,

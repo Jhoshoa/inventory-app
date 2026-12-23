@@ -1,5 +1,6 @@
-import { headers as requestHeaders } from "next/headers";
+import { cookies as requestCookies, headers as requestHeaders } from "next/headers";
 import { redirect } from "next/navigation";
+import { SESSION_COOKIE, storeIdFromSession } from "@/lib/auth/cookies";
 import { decodeJwtExp } from "@/lib/auth/jwt";
 import { APP_PATH_HEADER, SESSION_RENEWED_HEADER, logSessionEvent, renewUrl } from "@/lib/auth/renew";
 import { getBackendApiUrl } from "@/lib/env/server";
@@ -33,6 +34,12 @@ export async function apiRequest<T>(
 
   if (options.token) {
     headers.set("authorization", `Bearer ${options.token}`);
+    // La tienda de la sesión de este equipo (Fase 2): con varias tiendas, la API usa esta
+    // y no la que se haya elegido en otro equipo.
+    if (!headers.has("x-store-id")) {
+      const storeId = await sessionStoreId();
+      if (storeId) headers.set("x-store-id", storeId);
+    }
   }
 
   const {
@@ -89,7 +96,9 @@ export async function apiRequest<T>(
   // llegue aca (aqui no se pueden guardar cookies). Si aun asi hay 401 con token,
   // se renueva una vez y se vuelve a esta pagina; solo si la sesion de verdad no
   // sirve termina en /login (src/lib/auth/renew.ts).
-  if (!result.ok && result.error.status === 401 && token) {
+  // 409 store_context_mismatch: la tienda de la sesión ya no es de la persona (p. ej. la
+  // API volvió a leer `users`): renovar trae la sesión de una tienda donde sí trabaja.
+  if (!result.ok && token && (result.error.status === 401 || isStoreMismatch(result.error))) {
     const page = await currentPage();
     // Para saber en produccion por que el backend rechazo el token (sin el token).
     const exp = decodeJwtExp(token);
@@ -104,6 +113,21 @@ export async function apiRequest<T>(
   }
 
   return result as ApiResult<T>;
+}
+
+function isStoreMismatch(error: ApiError) {
+  const details = error.details as { code?: unknown } | null | undefined;
+  return error.status === 409 && details?.code === "store_context_mismatch";
+}
+
+async function sessionStoreId(): Promise<string | null> {
+  try {
+    return storeIdFromSession((await requestCookies()).get(SESSION_COOKIE)?.value);
+  } catch (error) {
+    // Fuera de una petición (tests, build) no hay sesión.
+    if (isNextControlFlowError(error)) throw error;
+    return null;
+  }
 }
 
 async function currentPage(): Promise<{ path: string | null; renewed: boolean | null }> {

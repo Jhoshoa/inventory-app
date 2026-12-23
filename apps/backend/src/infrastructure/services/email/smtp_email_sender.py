@@ -57,8 +57,10 @@ class SmtpEmailSender(IEmailSender):
         invited_by: str,
         role: str,
         expires_in_days: int,
+        existing_account: bool = False,
     ) -> None:
         content = invitation_email(
+            existing_account=existing_account,
             store_name=store_name,
             invited_by=invited_by,
             role=role,

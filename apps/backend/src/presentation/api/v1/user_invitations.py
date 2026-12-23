@@ -1,17 +1,29 @@
 import logging
+from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from sqlalchemy.exc import IntegrityError
+from starlette.concurrency import run_in_threadpool
+from supabase_auth.errors import AuthApiError, AuthRetryableError
 
 from src.domain.entities.store_permissions import StorePermission
 from src.application.dto.auth_dto import AuthResponseDTO
 from src.application.dto.user_invitation_dto import (
+    AcceptInvitationAsMemberDTO,
+    AcceptInvitationWithPasswordDTO,
     AcceptUserInvitationDTO,
     CreateUserInvitationDTO,
     UserInvitationCreatedDTO,
     UserInvitationListResponseDTO,
     UserInvitationPreviewDTO,
     UserInvitationResponseDTO,
+)
+from src.application.exceptions import ConflictError, UnauthorizedError
+from src.application.use_cases.auth.session_store import choose_session_store
+from src.application.use_cases.user_invitations.accept_invitation_as_member import (
+    AcceptInvitationAsMemberInput,
+    AcceptInvitationAsMemberUseCase,
 )
 from src.application.use_cases.user_invitations.accept_user_invitation import (
     AcceptUserInvitationInput,
@@ -42,6 +54,7 @@ from src.infrastructure.auth.supabase_client import (
     get_supabase_admin_client,
     get_supabase_client,
 )
+from src.infrastructure.database.repositories.membership_repository import MembershipRepository
 from src.infrastructure.database.repositories.store_repository import StoreRepository
 from src.infrastructure.database.repositories.user_invitation_repository import (
     UserInvitationRepository,
@@ -50,8 +63,14 @@ from src.infrastructure.database.repositories.user_repository import UserReposit
 from src.infrastructure.services.rate_limit.in_memory_rate_limiter import (
     invitation_accept_rate_limiter,
 )
+from src.application.use_cases.user_invitations.accept_user_invitation import pending_invitation
+from src.infrastructure.auth.password import verify_password
+from src.presentation.api.v1._auth_errors import translate_auth_error
+from src.presentation.api.v1.session_payload import chosen_store_response
 from src.presentation.dependencies import (
+    get_current_user,
     get_email_sender,
+    get_membership_repo,
     get_store_repo,
     get_user_invitation_repo,
     get_user_repo,
@@ -78,9 +97,10 @@ async def create_user_invitation(
     user_repo: UserRepository = Depends(get_user_repo),
     store_repo: StoreRepository = Depends(get_store_repo),
     email_sender=Depends(get_email_sender),
+    membership_repo: MembershipRepository = Depends(get_membership_repo),
 ):
     result = await CreateUserInvitationUseCase(
-        invitation_repo, user_repo, store_repo, email_sender
+        invitation_repo, user_repo, store_repo, email_sender, membership_repo
     ).execute(
         CreateUserInvitationInput(
             store_id=current_user.store_id,
@@ -129,8 +149,9 @@ async def resend_user_invitation(
     invitation_repo: UserInvitationRepository = Depends(get_user_invitation_repo),
     store_repo: StoreRepository = Depends(get_store_repo),
     email_sender=Depends(get_email_sender),
+    user_repo: UserRepository = Depends(get_user_repo),
 ):
-    result = await ResendUserInvitationUseCase(invitation_repo, store_repo, email_sender).execute(
+    result = await ResendUserInvitationUseCase(invitation_repo, store_repo, email_sender, user_repo).execute(
         ResendUserInvitationInput(
             store_id=current_user.store_id,
             invitation_id=invitation_id,
@@ -166,6 +187,99 @@ async def preview_user_invitation(
         status=result.status,
         expires_at=result.expires_at,
         invited_by_name=result.invited_by_name,
+        # Ya usa la app (Fase 2): la pantalla pide entrar con su cuenta en vez de crear otra.
+        existing_account=result.status == "pending" and await user_repo.get_by_email(result.email) is not None,
+    )
+
+
+async def _join_store(
+    token: str,
+    user_id: UUID,
+    access_token: str,
+    refresh_token: str,
+    invitation_repo: UserInvitationRepository,
+    user_repo: UserRepository,
+    store_repo: StoreRepository,
+    membership_repo: MembershipRepository,
+) -> AuthResponseDTO:
+    """Suma la cuenta a la tienda invitada y devuelve la sesión ya en ella (o en otra suya
+    si la nueva no se puede abrir ahora, p. ej. bloqueada)."""
+    try:
+        membership = await AcceptInvitationAsMemberUseCase(invitation_repo, user_repo, membership_repo).execute(
+            AcceptInvitationAsMemberInput(token=token, user_id=user_id)
+        )
+    except IntegrityError as exc:
+        # Dos aceptaciones a la vez (doble toque): la segunda no crea otra membresía.
+        raise ConflictError("Esta invitación ya fue utilizada") from exc
+    user = await user_repo.get_by_id(user_id)
+    chosen = await choose_session_store(
+        membership_repo,
+        store_repo,
+        user_id=user_id,
+        home_store_id=user.store_id if user else None,
+        requested_store_id=membership.store_id,
+    )
+    logger.info(
+        "invitation.accepted_by_existing_account",
+        extra={"user_id": str(user_id), "store_id": str(membership.store_id)},
+    )
+    return await chosen_store_response(access_token, refresh_token, user, chosen, membership_repo)
+
+
+@router.post("/accept-existing")
+async def accept_user_invitation_as_member(
+    dto: AcceptInvitationAsMemberDTO,
+    request: Request,
+    raw_user: dict = Depends(get_current_user),
+    invitation_repo: UserInvitationRepository = Depends(get_user_invitation_repo),
+    user_repo: UserRepository = Depends(get_user_repo),
+    store_repo: StoreRepository = Depends(get_store_repo),
+    membership_repo: MembershipRepository = Depends(get_membership_repo),
+):
+    """Aceptar con la sesión ya iniciada (p. ej. quien entra con Google). Los tokens no
+    cambian: devuelve solo el `user` de la sesión en la tienda nueva."""
+    if not invitation_accept_rate_limiter.is_allowed(_client_ip(request)):
+        raise HTTPException(status_code=429, detail="Demasiados intentos. Intenta nuevamente en unos minutos.")
+    response = await _join_store(
+        dto.token, UUID(str(raw_user["id"])), "", "", invitation_repo, user_repo, store_repo, membership_repo
+    )
+    return {"user": response.user}
+
+
+@router.post("/accept-with-password", response_model=AuthResponseDTO)
+async def accept_user_invitation_with_password(
+    dto: AcceptInvitationWithPasswordDTO,
+    request: Request,
+    invitation_repo: UserInvitationRepository = Depends(get_user_invitation_repo),
+    user_repo: UserRepository = Depends(get_user_repo),
+    store_repo: StoreRepository = Depends(get_store_repo),
+    membership_repo: MembershipRepository = Depends(get_membership_repo),
+):
+    """Aceptar con la contraseña de la cuenta que ya tiene, sin entrar antes (Fase 2). La
+    cuenta es siempre la del correo invitado: nunca otra. Sirve también a quien ya no
+    trabaja en ninguna tienda (no podría entrar para aceptar)."""
+    if not invitation_accept_rate_limiter.is_allowed(_client_ip(request)):
+        raise HTTPException(status_code=429, detail="Demasiados intentos. Intenta nuevamente en unos minutos.")
+    invitation = await pending_invitation(invitation_repo, dto.token, datetime.now(UTC))
+
+    if settings.DEBUG:
+        found = await user_repo.get_by_email_with_password(invitation.email)
+        if not found or not found[1] or not verify_password(dto.password, found[1]):
+            raise UnauthorizedError("Credenciales inválidas")
+        user_id, access_token, refresh_token = found[0].id, str(found[0].id), "dev-refresh-123"
+    else:
+        try:
+            signed_in = await run_in_threadpool(
+                get_supabase_client().auth.sign_in_with_password,
+                {"email": invitation.email, "password": dto.password},
+            )
+        except (AuthApiError, AuthRetryableError) as exc:
+            raise translate_auth_error(exc, action="login") from exc
+        user_id = UUID(str(signed_in.user.id))
+        access_token, refresh_token = signed_in.session.access_token, signed_in.session.refresh_token
+
+    return await _join_store(
+        dto.token, user_id, access_token, refresh_token, invitation_repo, user_repo, store_repo, membership_repo
     )
 
 

@@ -68,3 +68,13 @@ export async function forgetPreviousUser(userId: string, storeId: string | null)
   await clearStores(names);
   return true;
 }
+
+/**
+ * Antes de cambiar de tienda (Fase 2): las páginas guardadas para usar sin internet son de
+ * la tienda actual; sin borrarlas, sin conexión se verían en la otra. Las bases sin
+ * conexión no se tocan: cada tienda tiene la suya y sus ventas sin enviar esperan ahí.
+ */
+export async function forgetPagesOfThisStore(): Promise<void> {
+  invalidateOfflinePages();
+  await deletePagesCache();
+}

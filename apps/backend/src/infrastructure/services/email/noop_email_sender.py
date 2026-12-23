@@ -22,6 +22,7 @@ class NoopEmailSender(IEmailSender):
         invited_by: str,
         role: str,
         expires_in_days: int,
+        existing_account: bool = False,
     ) -> None:
         logger.info(
             "Correo desactivado (EMAIL_ENABLED=false): invitacion para %s a '%s' como %s (invito %s): %s",

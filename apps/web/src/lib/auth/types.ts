@@ -8,6 +8,8 @@ export interface AuthUser {
    * antes no la traen hasta renovarse. */
   branch_id?: string | null;
   store_name?: string | null;
+  /** Tiendas donde trabaja hoy (Fase 2). Con 2 o más se muestra dónde está y cómo cambiar. */
+  stores_count?: number | null;
   full_name?: string | null;
   role?: UserRole;
   is_active?: boolean;

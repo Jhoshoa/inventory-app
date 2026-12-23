@@ -1,7 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildBackendUrl, proxyRequest } from "./proxy";
 
-vi.mock("@/lib/auth/session", () => ({ getAuthToken: async () => "token-1" }));
+vi.mock("@/lib/auth/session", () => ({
+  getAuthToken: async () => "token-1",
+  getSessionStoreId: async () => "store-session",
+}));
 
 describe("buildBackendUrl", () => {
   it("forwards path and query to the backend API", () => {
@@ -60,7 +63,7 @@ describe("proxyRequest", () => {
     await proxyRequest(new Request("http://localhost:3010/api/products"), { path: ["products"] });
 
     expect((fetchMock.mock.calls[0][1].headers as Headers).get("x-store-id")).toBe("store-a");
-    // Sin la cabecera no se inventa ninguna: la API usa el negocio de la persona.
-    expect((fetchMock.mock.calls[1][1].headers as Headers).get("x-store-id")).toBeNull();
+    // Sin la cabecera, la tienda de la sesión de este equipo (Fase 2).
+    expect((fetchMock.mock.calls[1][1].headers as Headers).get("x-store-id")).toBe("store-session");
   });
 });

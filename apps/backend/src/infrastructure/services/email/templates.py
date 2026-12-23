@@ -154,6 +154,7 @@ def invitation_email(
     logo_url: str,
     site_url: str,
     brand_name: str = BRAND_NAME,
+    existing_account: bool = False,
 ) -> EmailContent:
     store = one_line(store_name) or "tu tienda"
     inviter = one_line(invited_by) or "Alguien"
@@ -167,10 +168,17 @@ def invitation_email(
         f"como <strong>{escape(role_label)}</strong> en {escape(brand_name)}."
     )
     details = f'<strong style="color:{_INK};">Como {escape(role_label)}</strong><br>{escape(role_detail)}'
-    note = (
-        f"La invitación vence en {days}. Si no esperabas este correo, puedes ignorarlo: "
-        "no se creará ninguna cuenta."
-    )
+    if existing_account:
+        # Ya usa la app (Fase 2): entra con su cuenta de siempre; no se crea otra.
+        note = (
+            f"Para aceptarla, entra con tu cuenta de siempre (este mismo correo). La invitación "
+            f"vence en {days}. Si no esperabas este correo, puedes ignorarlo: no cambia nada."
+        )
+    else:
+        note = (
+            f"La invitación vence en {days}. Si no esperabas este correo, puedes ignorarlo: "
+            "no se creará ninguna cuenta."
+        )
     html = render_layout(
         preheader=f"Únete como {role_label}. La invitación vence en {days}.",
         title=title,

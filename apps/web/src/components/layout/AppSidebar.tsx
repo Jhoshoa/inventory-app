@@ -36,12 +36,14 @@ export function AppSidebar({ session, status }: { session: Session; status: Shel
           narrow ? "" : "lg:flex"
         }`}
       >
-        {status.platform ? (
+        {status.platform || session.storesCount > 1 ? (
           <SpaceSwitcherButton
             storeName={session.storeName}
             storeRoleText={session.role === "owner" ? "Dueño" : "Cajero"}
-            platform={status.platform}
+            platform={status.platform ?? null}
             current="store"
+            storesCount={session.storesCount}
+            currentStoreId={session.storeId}
             className="rounded-[10px] px-1.5 py-1 hover:bg-app-surface-muted"
           >
             <StoreBlock session={session} />

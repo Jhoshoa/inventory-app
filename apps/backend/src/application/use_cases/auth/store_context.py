@@ -4,9 +4,9 @@
 El navegador solo *propone* el negocio (cabecera X-Store-Id) y la sucursal (X-Branch-Id);
 la API decide en cada petición:
 
-- **Negocio**: sin cabecera, el de la persona (como siempre). Con cabecera, tiene que ser
-  uno donde la persona tiene membresía; si no, 409 `store_context_mismatch` sin aplicar
-  nada (Fase 0). Desde la 1c se valida contra las membresías cuando
+- **Negocio**: sin cabecera, el de la persona (Fase 2: el último que eligió). Con cabecera,
+  tiene que ser uno donde la persona tiene membresía; si no, 409 `store_context_mismatch`
+  sin aplicar nada (Fase 0). Desde la 1c se valida contra las membresías cuando
   `MEMBERSHIP_READ_SOURCE=membership`.
 - **Sucursal** (Fase 1c): sin cabecera, la Principal (o la primera donde trabaja la
   persona). Con cabecera, tiene que ser una sucursal activa del negocio donde la persona
@@ -48,21 +48,38 @@ def pick_membership(
     memberships: Sequence[Membership], preferred_store_id: UUID | None, requested: str | None
 ) -> Membership | None:
     """La membresía de esta petición. Una inactiva se devuelve igual (la persona no entra,
-    como hoy con users.is_active); None = no tiene negocio."""
+    como hoy con users.is_active); None = no tiene negocio.
+
+    Con cabecera: esa (si no es de la persona, 409). Sin cabecera (Fase 2): la activa
+    usada por última vez; si nunca eligió, la de su negocio de siempre (`users.store_id`).
+    Con una sola membresía, siempre esa: igual que antes."""
     requested_id = _requested_id(requested, StoreContextMismatchError)
     if requested_id is not None:
         for membership in memberships:
             if membership.store_id == requested_id:
                 return membership
         raise StoreContextMismatchError()
-    for membership in memberships:
-        if membership.store_id == preferred_store_id:
-            return membership
-    active = [m for m in memberships if m.is_active]
-    if not active:
-        return memberships[0] if memberships else None
-    # Fase 2: el último negocio usado.
-    return max(active, key=lambda m: (m.last_used_at is not None, m.last_used_at or 0, str(m.store_id)))
+    ordered = order_memberships(memberships, preferred_store_id)
+    active = [m for m in ordered if m.is_active]
+    if active:
+        return active[0]
+    return ordered[0] if ordered else None
+
+
+def order_memberships(memberships: Sequence[Membership], preferred_store_id: UUID | None) -> list[Membership]:
+    """Orden de preferencia (Fase 2): la última usada primero; las nunca usadas después,
+    con el negocio de siempre adelante. Siempre el mismo orden (desempate por id)."""
+
+    def key(membership: Membership):
+        used = membership.last_used_at
+        return (
+            0 if used is not None else 1,
+            -used.timestamp() if used is not None else 0,
+            0 if membership.store_id == preferred_store_id else 1,
+            str(membership.store_id),
+        )
+
+    return sorted(memberships, key=key)
 
 
 def resolve_branch(
