@@ -1,19 +1,25 @@
 # Panel de plataforma: administrar tiendas, planes, pagos y funciones — plan
 
-> Estado: **A0–A3 hechos** (PR #16, #18, #19, #20 y ajustes posteriores). Faltan **A4**
-> (seguridad reforzada), **A5** (opcional) y **A6** (pasarela, plan aparte). Mockups en
-> [`mockups/`](mockups/) (se abren en el navegador, celular y PC). Fecha: 2026-12-22.
+> Estado: **terminado** (2026-12-22). A0–A4 hechos; el 2FA quedó pospuesto por decisión
+> del dueño del producto (§9.1, D-P2). **A5** es opcional y **A6** (pasarela) tiene su propio
+> plan. Mockups en [`mockups/`](mockups/) (se abren en el navegador, celular y PC).
 >
 > | Fase | Estado | Notas |
 > |---|---|---|
-> | A0 · Base segura | Hecha | `platform_role`, `platform_audit_log`, exenta, anular pago, historial del dueño con textos fijos |
-> | A1 · Panel para cobrar | Hecha | Resumen, Tiendas, Ficha, Por cobrar, Registro |
-> | A2 · Planes y precios | Hecha | `plans` (migración 052), precio especial, pagos del periodo y CSV |
-> | A3 · Funciones | Hecha | `store_features` y `plans.features` (migración 053), `MULTI_BRANCH_RELEASED`. Ninguna pantalla de la tienda las usa todavía: llega con el plan de sucursales |
-> | Ajustes | Hechos | Registro con filtros, IP y equipo (solo admin); funciones vencidas visibles; totales de pagos exactos |
-> | A4 · Seguridad reforzada | Pendiente | 2FA, alertas por correo, Equipo, límites en `/platform/*`, quitar las rutas viejas `/billing/admin/*` (nada las usa) |
-> | A5 · Acceso de soporte | Opcional | — |
+> | A0 · Base segura | Hecha (#16) | `platform_role`, `platform_audit_log`, exenta, anular pago, historial del dueño con textos fijos |
+> | A1 · Panel para cobrar | Hecha (#18) | Resumen, Tiendas, Ficha, Por cobrar, Registro |
+> | A2 · Planes y precios | Hecha (#19) | `plans` (migración 052), precio especial, pagos del periodo y CSV |
+> | A3 · Funciones | Hecha (#20) | `store_features` y `plans.features` (migración 053), `MULTI_BRANCH_RELEASED`. Ninguna pantalla de la tienda las usa todavía: llega con el plan de sucursales |
+> | Ajustes | Hechos (#21, #22) | Registro con filtros, IP y equipo (solo admin); funciones vencidas visibles; totales de pagos exactos; solicitudes de 7 días marcadas (D-P6); Tiendas con filtro por función, "sin actividad 14 días" y CSV; pestaña Personas con enlace de acceso |
+> | A4 · Seguridad reforzada | Hecha, sin 2FA | Equipo (sumar, cambiar rol, quitar; siempre un admin), alertas por correo a los admins, límites por persona en `/platform/*`, rutas viejas `/billing/admin/*` quitadas. **2FA pospuesto** (D-P2) |
+> | A5 · Acceso de soporte | Opcional, no hecha | Solo si un día hace falta ver la tienda como el dueño (§9.4) |
 > | A6 · Pasarela | Plan aparte | `docs/pasarela-pagos/` |
+>
+> **Lo que sigue fuera de este plan:** que las pantallas de la tienda usen las funciones y el
+> precio por sucursal extra (hoy 0) llegan con el [plan de sucursales](../negocio-sucursales/PLAN.md).
+> Antes de desplegar en producción: migraciones 047–053 ensayadas con backup,
+> `MULTI_BRANCH_RELEASED=false`, revisar `READ_ONLY_MODE_ENABLED`, y fijar el precio real
+> del plan Estándar desde Planes y precios (decisión de negocio, no de código).
 >
 > Se apoya en el plan de [suscripción](../suscripcion/PLAN.md) (ya en producción) y encaja
 > con el de [negocios y sucursales](../negocio-sucursales/PLAN.md): usa su selector de
@@ -106,7 +112,8 @@ plataforma es de la **persona**.
 - **Hoy solo existe Admin** (tú). Los otros dos quedan definidos y el código pregunta por
   **permiso** (`platform.payments.record`), no por rol, para sumarlos sin reescribir.
 - **Al menos un admin activo** siempre (no se puede quitar el último).
-- Cambiar el rol de alguien es una acción auditada que exige segundo factor.
+- Cambiar el rol de alguien es una acción auditada, con motivo y alerta por correo a los
+  admins (**hecho en A4**, página Equipo). El segundo factor quedó pospuesto (§9.1).
 
 ## 6. Pantallas
 
@@ -146,7 +153,9 @@ Pestañas (en celular, secciones apiladas):
 3. **Plan y funciones**: plan, precio especial, exenta; funciones con interruptor, límite
    y fecha de fin (§8). Mockup P6.
 4. **Personas**: quiénes y con qué rol (solo ver; reenviar invitación del dueño si se
-   perdió el acceso).
+   perdió el acceso). **Hecho así:** el dueño no se invita (se registra solo), así que lo
+   que se envía es el enlace de "Olvidé mi contraseña" al correo de la persona; el personal
+   nunca ve ni pone contraseñas.
 5. **Historial**: lo del registro para esa tienda (cobro, funciones, bloqueos).
 6. **Zona de cuidado** (al final, separada): bloquear/desbloquear, extender gracia.
    Bloquear pide escribir el nombre de la tienda y un motivo (mockup P7).
@@ -201,6 +210,8 @@ Pestañas (en celular, secciones apiladas):
 - **Registro**: todas las acciones del personal, filtrables por persona, tienda, tipo y
   fecha; muestra antes/después y motivo. No se puede editar ni borrar desde la app.
 - **Equipo** (cuando haya más personas): invitar con rol de plataforma, quitar acceso.
+  **Hecho (A4):** la persona primero crea su cuenta; el admin le da el rol, lo cambia o se lo
+  quita, con motivo. Nunca queda la plataforma sin admin.
 
 ## 7. Datos (resumen)
 
@@ -252,9 +263,17 @@ platform_audit_log         → actor_id, actor_email, action, store_id, before, 
 - **Segundo factor obligatorio** (TOTP de Supabase Auth) para entrar a Plataforma: sin
   `aal2` en el token, las rutas `/platform/*` responden 403 "Activa la verificación en dos
   pasos". La tienda propia sigue funcionando sin él.
+  **Pospuesto (2026-12-22, decisión del dueño del producto).** Mientras no esté, lo
+  compensan: las alertas por correo de abajo, los límites por persona, el Registro con IP y
+  equipo, un equipo chico y una contraseña fuerte y única en las cuentas de plataforma.
+  Retomarlo antes de sumar a alguien de fuera del equipo de confianza.
 - **Correo de alerta** a todos los admins en acciones sensibles: bloquear, cambiar roles,
   anular un pago, cambiar precios.
-- Límite de intentos y registro de IP y equipo en cada acción.
+- Límite de intentos y registro de IP y equipo en cada acción. **Hecho:** 30 cambios y 300
+  lecturas por minuto por persona (en memoria de cada worker), además del límite global por IP.
+- **Hecho (A4):** el correo de alerta sale en bloquear o desbloquear, sumar, cambiar o quitar
+  a alguien del equipo, anular un pago, cambiar precios de un plan y marcar una tienda sin
+  cobro; dice quién, desde qué IP y equipo, y el motivo.
 
 ### 9.2 Mínimo privilegio y motivo
 
@@ -268,7 +287,7 @@ platform_audit_log         → actor_id, actor_email, action, store_id, before, 
 - `/api/v1/platform/*` con su propia dependencia (`require_platform_permission`): no usa
   `get_current_user_context` ni la regla de acceso de la tienda propia. Los endpoints de
   hoy (`/billing/admin/...`) pasan ahí; los viejos quedan un tiempo como alias y luego se
-  borran.
+  borran. **Hecho:** los alias se quitaron en A4.
 - Un test recorre todas las rutas `/platform/*` y verifica que exigen permiso y segundo
   factor (como el que ya recorre las rutas de la tienda).
 
@@ -299,7 +318,11 @@ GET    /platform/payment-requests?status=open
 POST   /platform/payment-requests/{id}/dismiss
 GET    /platform/payments?from=&to=         + CSV
 GET    /platform/plans | PUT /platform/plans/{code}
-GET    /platform/audit?actor=&store=&action=&from=
+GET    /platform/audit?actor=&store=&action=&from=&to=   + /platform/audit/actors
+GET    /platform/stores?…&feature=&inactive=&format=csv
+GET    /platform/stores/{id}/people         personas e invitaciones (solo ver)
+POST   /platform/stores/{id}/people/access-link   enlace de "Olvidé mi contraseña"
+GET    /platform/team | POST /platform/team | PUT /platform/team/{id} | POST …/{id}/remove
 POST   /billing/checkout                    (del dueño: ahora crea la solicitud y avisa)
 ```
 
@@ -341,7 +364,7 @@ POST   /billing/checkout                    (del dueño: ahora crea la solicitud
 | **A1. Panel para cobrar** | Espacio Plataforma (selector, armazón celular/PC), Resumen, Tiendas, Ficha (resumen, pagos, historial, zona de cuidado), Por cobrar con `payment_requests` y correo al admin, Registrar/Anular pago | Tú | 4–5 días |
 | **A2. Planes y precios** | `plans`, plan y precio especial por tienda, monto precargado, ingreso mensual, exportar CSV | Tú | 2–3 días |
 | **A3. Funciones** | Pestaña Plan y funciones, catálogo de funciones, estado del global (requiere `store_features`: se crea aquí si el plan de sucursales aún no llegó) | Tú | 2 días |
-| **A4. Seguridad reforzada** | 2FA obligatorio en Plataforma, alertas por correo, equipo de plataforma con roles | Tú y tu equipo | 2–3 días |
+| **A4. Seguridad reforzada** | 2FA obligatorio en Plataforma, alertas por correo, equipo de plataforma con roles | Tú y tu equipo | 2–3 días (hecha sin 2FA) |
 | **A5. Acceso de soporte** *(opcional)* | Permiso del dueño, solo lectura, franja, registro | Soporte | 3 días |
 | **A6. Pasarela** | Webhook del banco → `ActivateSubscription` (ver `docs/pasarela-pagos`) | Automático | plan aparte |
 
@@ -360,8 +383,8 @@ Cada fase en su PR, con tests y probada en local, como S0–S4.
 
 ## 15. Cómo se prueba
 
-- **Permisos**: test que recorre `/platform/*` (sin rol → 403, sin 2FA → 403, con permiso
-  → OK) y que ninguna ruta de plataforma use la regla de acceso de la tienda propia.
+- **Permisos**: test que recorre `/platform/*` (sin rol → 403, sin 2FA → 403 cuando exista,
+  con permiso → OK) y que ninguna ruta de plataforma use la regla de acceso de la tienda propia.
 - **Admin con tienda vencida, archivada o sin tienda**: entra a Plataforma y registra
   pagos.
 - **Historial del dueño**: nunca contiene el motivo libre ni correos del personal.
@@ -374,14 +397,14 @@ Cada fase en su PR, con tests y probada en local, como S0–S4.
 - **Migración**: `is_platform_admin → platform_role`, `2099 → exenta`, subir/bajar con el
   backup.
 
-## 16. Decisiones pendientes
+## 16. Decisiones
 
-| Id | Decisión | Recomendación |
+| Id | Decisión | Resultado |
 |---|---|---|
-| D-P1 | ¿Ruta `/plataforma` o subdominio `admin.`? | Ruta en la misma web: misma sesión, menos configuración; se puede mover después |
-| D-P2 | ¿2FA obligatorio desde A1 o desde A4? | Desde A4 (antes de sumar personas); antes si quieres |
-| D-P3 | ¿El personal ve datos de negocio de las tiendas? | No; solo conteos. Soporte con permiso del dueño (A5) |
-| D-P4 | ¿Cobro solo mensual o también anual con descuento? | Mensual; "12 meses" ya se puede registrar. Anual con descuento cuando haya pasarela |
-| D-P5 | ¿Quién recibe el correo de "pidió pagar"? | Quien tenga `platform.payments.record` |
-| D-P6 | ¿Qué hacer con una solicitud abierta hace 7 días? | Queda en la bandeja con aviso; no se cierra sola |
-| D-P7 | Nombre del espacio | "Plataforma" (el usuario final nunca lo ve) |
+| D-P1 | ¿Ruta `/plataforma` o subdominio `admin.`? | Ruta en la misma web (hecho) |
+| D-P2 | ¿2FA obligatorio desde A1 o desde A4? | **Pospuesto** por el dueño del producto (2026-12-22); compensado con alertas, límites y registro (§9.1) |
+| D-P3 | ¿El personal ve datos de negocio de las tiendas? | No; solo conteos y fechas (hecho). Soporte con permiso del dueño queda para A5 |
+| D-P4 | ¿Cobro solo mensual o también anual con descuento? | Mensual; "12 meses" se registra en un pago (hecho). Anual con descuento cuando haya pasarela |
+| D-P5 | ¿Quién recibe el correo de "pidió pagar"? | Quien tenga `platform.payments.record`: hoy admin y cobros, una vez por solicitud (hecho) |
+| D-P6 | ¿Qué hacer con una solicitud abierta hace 7 días? | Queda en la bandeja, marcada en rojo y contada en el Resumen; no se cierra sola (hecho) |
+| D-P7 | Nombre del espacio | "Plataforma"; solo lo ve quien tiene rol de plataforma (hecho) |
