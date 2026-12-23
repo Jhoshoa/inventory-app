@@ -42,6 +42,7 @@ from src.infrastructure.database.repositories.store_location_repository import (
     StoreLocationRepository,
 )
 from src.infrastructure.database.repositories.store_repository import StoreRepository
+from src.infrastructure.database.stock_source import min_stock_column, stock_column
 
 
 
@@ -58,12 +59,19 @@ class SyncRepository(ISyncRepository):
         changes: list[SyncPullChangeDTO] = []
 
         product_result = await self._session.execute(
-            select(ProductModel).where(
+            select(
+                ProductModel,
+                stock_column().label("current_stock"),
+                min_stock_column().label("current_min_stock"),
+            ).where(
                 ProductModel.store_id == store_id,
                 ProductModel.updated_at > since,
             )
         )
-        products = list(product_result.scalars().all())
+        # Stock de la fuente elegida (STOCK_READ_SOURCE, stock_source.py).
+        rows = product_result.all()
+        products = [row[0] for row in rows]
+        current_stock = {row[0].id: (row[1], row[2]) for row in rows}
         # El POS sin conexion muestra donde esta cada producto.
         locations = await StoreLocationRepository(self._session).for_products(
             store_id, [product.id for product in products if product.deleted_at is None]
@@ -80,9 +88,9 @@ class SyncRepository(ISyncRepository):
                         "id": str(product.id),
                         "name": product.name,
                         "price": str(product.price),
-                        "stock": product.stock,
+                        "stock": current_stock[product.id][0],
                         "category": product.category,
-                        "min_stock": product.min_stock,
+                        "min_stock": current_stock[product.id][1],
                         "unit": product.unit,
                         "sku": product.sku,
                         "cost_price": (

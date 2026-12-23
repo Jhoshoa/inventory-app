@@ -15,6 +15,7 @@ from src.infrastructure.database.models.product_category_model import (
     ProductCategoryModel,
 )
 from src.infrastructure.database.models.product_model import ProductModel
+from src.infrastructure.database.models.product_stock_model import ProductStockModel
 from src.infrastructure.database.models.sale_model import SaleItemModel, SaleModel
 from src.infrastructure.database.models.stock_movement_model import StockMovementModel
 from src.infrastructure.database.models.store_business_day_event_model import (
@@ -46,6 +47,7 @@ from src.infrastructure.database.models.user_model import UserModel
 __all__ = [
     "BranchModel",
     "ProductModel",
+    "ProductStockModel",
     "ProductCategoryModel",
     "SaleModel",
     "SaleItemModel",

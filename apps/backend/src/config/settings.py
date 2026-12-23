@@ -41,6 +41,10 @@ class Settings(BaseSettings):
     # Interruptor global de Multi-sucursal (plan de sucursales §4.1). Apagado, ninguna
     # tienda la usa aunque su plan o una fila de store_features la incluya.
     MULTI_BRANCH_RELEASED: bool = False
+    # De dónde se lee el stock (plan de sucursales §8.1): "legacy" = products.stock;
+    # "branch" = product_stock de la sucursal. Se escribe siempre en los dos (Fase 1b).
+    # Pasar a "branch" solo cuando la conciliación diaria lleve días sin diferencias.
+    STOCK_READ_SOURCE: Literal["legacy", "branch"] = "legacy"
     # Exportaciones CSV por tipo y por dia para una tienda en consulta/archivada.
     READ_ONLY_EXPORTS_PER_DAY: int = 1
     # Rango maximo de reportes para una tienda en consulta (los rangos largos cuestan).

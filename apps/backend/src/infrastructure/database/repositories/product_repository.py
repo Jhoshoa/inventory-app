@@ -14,6 +14,7 @@ from src.infrastructure.database.models.product_model import ProductModel
 from src.infrastructure.database.models.sale_model import SaleItemModel, SaleModel
 from src.infrastructure.database.models.stock_movement_model import StockMovementModel
 from src.infrastructure.database.repositories import batch_ledger
+from src.infrastructure.database.stock_source import min_stock_column, stock_column
 
 # Ventana del orden "Mas pedidos" del catalogo publico.
 POPULAR_WINDOW_DAYS = 90
@@ -48,14 +49,32 @@ class ProductRepository(IProductRepository):
         await self._session.flush()
         return product
 
-    def _to_entity(self, model: ProductModel) -> Product:
+    @staticmethod
+    def _select():
+        """Productos con su stock de la fuente elegida (STOCK_READ_SOURCE, stock_source.py)."""
+        return select(
+            ProductModel,
+            stock_column().label("current_stock"),
+            min_stock_column().label("current_min_stock"),
+        )
+
+    def _entities(self, result) -> list[Product]:
+        return [self._to_entity(model, stock, min_stock) for model, stock, min_stock in result.all()]
+
+    def _entity_or_none(self, result) -> Product | None:
+        row = result.one_or_none()
+        return self._to_entity(*row) if row else None
+
+    def _to_entity(self, model: ProductModel, stock: int | None = None, min_stock: int | None = None) -> Product:
+        """Sin `stock`/`min_stock` usa los de `products` (después de escribirlos: son iguales
+        a los de la Principal porque el trigger copia en la misma sentencia)."""
         return Product(
             id=model.id,
             store_id=model.store_id,
             name=model.name,
             price=model.price,
-            stock=model.stock,
-            min_stock=model.min_stock,
+            stock=model.stock if stock is None else stock,
+            min_stock=model.min_stock if min_stock is None else min_stock,
             category_id=model.category_id,
             category=model.category,
             sku=model.sku,
@@ -72,32 +91,29 @@ class ProductRepository(IProductRepository):
 
     async def get_by_ids(self, store_id: UUID, product_ids: list[UUID]) -> list[Product]:
         result = await self._session.execute(
-            select(ProductModel).where(
+            self._select().where(
                 ProductModel.store_id == store_id,
                 ProductModel.id.in_(product_ids),
                 ProductModel.deleted_at.is_(None),
             )
         )
-        return [self._to_entity(m) for m in result.scalars().all()]
+        return self._entities(result)
 
     async def get_by_id(self, store_id: UUID, product_id: UUID) -> Product | None:
         result = await self._session.execute(
-            select(ProductModel).where(
+            self._select().where(
                 ProductModel.store_id == store_id,
                 ProductModel.id == product_id,
                 ProductModel.deleted_at.is_(None),
             )
         )
-        model = result.scalar_one_or_none()
-        if not model:
-            return None
-        return self._to_entity(model)
+        return self._entity_or_none(result)
 
     async def list_by_store(self, store_id: UUID) -> list[Product]:
         result = await self._session.execute(
-            select(ProductModel).where(ProductModel.store_id == store_id, ProductModel.deleted_at.is_(None))
+            self._select().where(ProductModel.store_id == store_id, ProductModel.deleted_at.is_(None))
         )
-        return [self._to_entity(m) for m in result.scalars().all()]
+        return self._entities(result)
 
     async def search(
         self,
@@ -128,11 +144,11 @@ class ProductRepository(IProductRepository):
         if category_id:
             filters.append(ProductModel.category_id == category_id)
         if stock == "available":
-            filters.append(ProductModel.stock > 0)
+            filters.append(stock_column() > 0)
         elif stock == "low":
-            filters.append(ProductModel.stock <= ProductModel.min_stock)
+            filters.append(stock_column() <= min_stock_column())
         elif stock == "out":
-            filters.append(ProductModel.stock <= 0)
+            filters.append(stock_column() <= 0)
         elif stock == "expiring":
             # Vencidos o dentro del aviso, con unidades (mismo criterio que Inicio).
             filters.append(
@@ -150,7 +166,7 @@ class ProductRepository(IProductRepository):
 
         sort_columns = {
             "name": ProductModel.name,
-            "stock": ProductModel.stock,
+            "stock": stock_column(),
             "updated_at": ProductModel.updated_at,
             "price": ProductModel.price,
         }
@@ -158,13 +174,13 @@ class ProductRepository(IProductRepository):
         order_by = sort_column.desc() if direction == "desc" else sort_column.asc()
 
         result = await self._session.execute(
-            select(ProductModel)
+            self._select()
             .where(*filters)
             .order_by(order_by, ProductModel.id.asc())
             .limit(limit)
             .offset(offset)
         )
-        return [self._to_entity(m) for m in result.scalars().all()], total
+        return self._entities(result), total
 
     async def list_public(
         self,
@@ -188,7 +204,7 @@ class ProductRepository(IProductRepository):
         if category_id:
             filters.append(ProductModel.category_id == category_id)
         if in_stock_only:
-            filters.append(ProductModel.stock > 0)
+            filters.append(stock_column() > 0)
         if on_sale:
             filters.append(ProductModel.discount_type.isnot(None))
             filters.append(
@@ -201,7 +217,7 @@ class ProductRepository(IProductRepository):
         total_result = await self._session.execute(select(func.count()).select_from(ProductModel).where(*filters))
         total = int(total_result.scalar_one())
 
-        query = select(ProductModel).where(*filters)
+        query = self._select().where(*filters)
         if sort == "popular":
             # Unidades vendidas en los ultimos 90 dias (ventas completadas). Solo
             # ordena: la cantidad nunca sale del backend.
@@ -231,7 +247,7 @@ class ProductRepository(IProductRepository):
         result = await self._session.execute(
             query.order_by(ProductModel.id.asc()).limit(limit).offset(offset)
         )
-        return [self._to_entity(m) for m in result.scalars().all()], total
+        return self._entities(result), total
 
     async def list_public_by_ids(
         self, store_id: UUID, product_ids: list[UUID], *, in_stock_only: bool = False
@@ -245,34 +261,32 @@ class ProductRepository(IProductRepository):
             ProductModel.is_active.is_(True),
         ]
         if in_stock_only:
-            filters.append(ProductModel.stock > 0)
-        result = await self._session.execute(select(ProductModel).where(*filters))
-        by_id = {m.id: self._to_entity(m) for m in result.scalars().all()}
+            filters.append(stock_column() > 0)
+        result = await self._session.execute(self._select().where(*filters))
+        by_id = {product.id: product for product in self._entities(result)}
         # En el orden que eligio el dueno, no en el de la base.
         return [by_id[pid] for pid in product_ids if pid in by_id]
 
     async def get_public_by_id(self, store_id: UUID, product_id: UUID) -> Product | None:
         result = await self._session.execute(
-            select(ProductModel).where(
+            self._select().where(
                 ProductModel.store_id == store_id,
                 ProductModel.id == product_id,
                 ProductModel.deleted_at.is_(None),
                 ProductModel.is_active.is_(True),
             )
         )
-        model = result.scalar_one_or_none()
-        return self._to_entity(model) if model else None
+        return self._entity_or_none(result)
 
     async def get_by_qr_code(self, store_id: UUID, qr_code: str) -> Product | None:
         result = await self._session.execute(
-            select(ProductModel).where(
+            self._select().where(
                 ProductModel.store_id == store_id,
                 ProductModel.qr_code == qr_code,
                 ProductModel.deleted_at.is_(None),
             )
         )
-        model = result.scalar_one_or_none()
-        return self._to_entity(model) if model else None
+        return self._entity_or_none(result)
 
     async def qr_code_exists(self, store_id: UUID, qr_code: str, exclude_product_id: UUID | None = None) -> bool:
         # Unico por tienda: el mismo codigo de barras puede estar en dos tiendas.
@@ -348,16 +362,16 @@ class ProductRepository(IProductRepository):
 
     async def list_low_stock(self, store_id: UUID, limit: int = 20) -> list[Product]:
         result = await self._session.execute(
-            select(ProductModel)
+            self._select()
             .where(
                 ProductModel.store_id == store_id,
                 ProductModel.deleted_at.is_(None),
-                ProductModel.stock <= ProductModel.min_stock,
+                stock_column() <= min_stock_column(),
             )
-            .order_by(ProductModel.stock.asc(), ProductModel.name.asc())
+            .order_by(stock_column().asc(), ProductModel.name.asc())
             .limit(limit)
         )
-        return [self._to_entity(m) for m in result.scalars().all()]
+        return self._entities(result)
 
     async def count_by_store(self, store_id: UUID) -> int:
         result = await self._session.execute(
@@ -373,7 +387,7 @@ class ProductRepository(IProductRepository):
             select(func.count()).select_from(ProductModel).where(
                 ProductModel.store_id == store_id,
                 ProductModel.deleted_at.is_(None),
-                ProductModel.stock <= ProductModel.min_stock,
+                stock_column() <= min_stock_column(),
             )
         )
         return int(result.scalar_one())
@@ -383,18 +397,18 @@ class ProductRepository(IProductRepository):
             select(func.count()).select_from(ProductModel).where(
                 ProductModel.store_id == store_id,
                 ProductModel.deleted_at.is_(None),
-                ProductModel.stock <= 0,
+                stock_column() <= 0,
             )
         )
         return int(result.scalar_one())
 
     async def list_for_export(self, store_id: UUID) -> list[Product]:
         result = await self._session.execute(
-            select(ProductModel)
+            self._select()
             .where(ProductModel.store_id == store_id, ProductModel.deleted_at.is_(None))
             .order_by(ProductModel.name.asc(), ProductModel.id.asc())
         )
-        return [self._to_entity(model) for model in result.scalars().all()]
+        return self._entities(result)
 
     async def delete(self, store_id: UUID, product_id: UUID) -> None:
         result = await self._session.execute(
