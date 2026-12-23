@@ -762,6 +762,14 @@ la app), pasar a `membership` (definir la variable y recrear el contenedor) y ob
 Vuelta atrás: el código anterior funciona con la 058 aplicada (el trigger sigue
 copiando), así que no hace falta bajarla.
 
+**Desplegada y verificada (2026-12-23):** 058 aplicada; 4 personas y 4 membresías,
+conciliación de membresías y de stock en 0. Prueba en la app: venta en línea, baja y alta
+del cajero (copiadas a su membresía), cajero vendiendo sin poder editar, y una venta sin
+conexión del cajero enviada después desde la sesión del dueño: quedó a nombre del cajero
+con "Enviada por" el dueño. Sin errores en el log. `docker-compose.yml` pasa a
+`MEMBERSHIP_READ_SOURCE=membership` por defecto (PR aparte); `legacy` sigue disponible
+como vuelta atrás con solo definir la variable.
+
 ## 15. Cómo se prueba
 
 - **Lo ya probado:** suite actual sin cambiar lo que verifica, tests de contrato y

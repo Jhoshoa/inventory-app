@@ -34,8 +34,10 @@ services:
       # entra, consulta y paga (402 en lo demas). Con false, sin pago no entra.
       READ_ONLY_MODE_ENABLED: ${READ_ONLY_MODE_ENABLED:-false}
       # De dónde sale el negocio, el rol y el estado de cada persona (PLAN.md §14.4):
-      # legacy (users) o membership (memberships). Se escribe siempre en los dos.
-      MEMBERSHIP_READ_SOURCE: ${MEMBERSHIP_READ_SOURCE:-legacy}
+      # membership (memberships) o legacy (users). Se escribe siempre en los dos; volver
+      # a legacy solo necesita definir la variable y recrear este contenedor.
+      # membership desde que la 1c quedó verificada en producción.
+      MEMBERSHIP_READ_SOURCE: ${MEMBERSHIP_READ_SOURCE:-membership}
       # Interruptor global de Multi-sucursal (docs/negocio-sucursales/PLAN.md §4.1).
       MULTI_BRANCH_RELEASED: ${MULTI_BRANCH_RELEASED:-false}
       # De dónde se lee el stock (PLAN.md §8.1): branch (product_stock) o legacy (products).
