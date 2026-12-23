@@ -145,6 +145,22 @@ export interface PlatformOverview {
   recent: { created_at: string; actor_email: string; action: string; store_id: string | null; store_name: string | null }[];
 }
 
+export interface Capability {
+  key: string;
+  name: string;
+  description: string;
+  who: string[];
+  kind: "base" | "optional";
+  feature: string | null;
+  global_on: boolean | null;
+  plans: string[];
+}
+
+export interface CapabilityCatalog {
+  areas: { name: string; items: Capability[] }[];
+  plans: string[];
+}
+
 export interface TeamMember {
   id: string;
   email: string;

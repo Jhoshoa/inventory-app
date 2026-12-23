@@ -71,11 +71,16 @@ describe("Plan y pagos", () => {
       reason: "Pago registrado · 3 meses",
       who: "Equipo de Tu Tiendamiga",
     });
-    expect(line("grace_extended", "team", { grace_ends_at: "2026-12-30T00:00:00Z" }).reason).toBe(
+    expect(line("grace_extended", "team", { grace_ends_at: "2026-12-30T15:00:00Z" }).reason).toBe(
       "Plazo extendido hasta el 30/12",
     );
     expect(line("grace_ended", "system").reason).toBe("Pasó a modo consulta");
     expect(line("features_updated", "team").reason).toBe("Funciones actualizadas");
+    // 23:59 de Bolivia es 03:59 UTC del día siguiente: se muestra el día de Bolivia.
+    expect(line("due_date_changed", "team", { next_billing_date: "2027-01-22T03:59:59Z" }).reason).toBe(
+      "Vencimiento ajustado · al día hasta el 21/01",
+    );
+    expect(line("due_date_changed", "team", { trial_expires_at: "2027-01-22T03:59:59Z" }).reason).toBe("Prueba hasta el 21/01");
   });
 
   it("never shows anything but the fixed text for unknown kinds", () => {

@@ -35,6 +35,7 @@ from src.application.use_cases.billing.admin_update_billing import (
 from src.application.use_cases.billing.billing_notices import BillingNotifier
 from src.application.use_cases.billing.extend_grace import ExtendGraceInput, ExtendGraceUseCase
 from src.application.use_cases.billing.void_payment import VoidPaymentInput, VoidPaymentUseCase
+from src.application.use_cases.billing.set_due_date import SetDueDateInput, SetDueDateUseCase
 from src.application.use_cases.billing.set_billing_exempt import (
     SetBillingExemptInput,
     SetBillingExemptUseCase,
@@ -77,6 +78,8 @@ from src.application.use_cases.platform.payment_requests import (
 from src.config.settings import settings
 from src.infrastructure.services.rate_limit.in_memory_rate_limiter import password_reset_rate_limiter
 from src.presentation.api.v1.auth_recovery import send_password_reset_email
+from src.domain.entities.capabilities import AREAS as CAPABILITY_AREAS
+from src.domain.entities.capabilities import CAPABILITIES
 from src.domain.entities.features import CATALOG as FEATURE_CATALOG
 from src.domain.entities.platform_access import SUPPORT_MAX_GRACE_DAYS, PlatformPermission
 from src.infrastructure.database.repositories.billing_audit_log_repository import BillingAuditLogRepository
@@ -255,6 +258,58 @@ async def record_payment(
         next_billing_date=result.next_billing_date,
         held_sales_applied=result.held_sales_applied,
     )
+
+
+class SetDueDateRequest(BaseModel):
+    date: date
+    reason: str = Field(min_length=3, max_length=500)
+
+
+class SetDueDateResponse(BaseModel):
+    field: str
+    before: datetime | None = None
+    after: datetime
+    reactivated: bool
+    held_sales_applied: int = 0
+
+
+@router.post("/stores/{store_id}/due-date", response_model=SetDueDateResponse)
+async def set_due_date(
+    store_id: UUID,
+    dto: SetDueDateRequest,
+    actor: PlatformActor = Depends(require_platform_permission(P.BILLING_MANAGE)),
+    store_repo: StoreRepository = Depends(get_store_repo),
+    audit_repo: BillingAuditLogRepository = Depends(get_billing_audit_log_repo),
+    sync_repo: SyncRepository = Depends(get_sync_repo),
+    notifier: BillingNotifier = Depends(get_billing_notifier),
+    platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
+    alerts: PlatformAlerts = Depends(get_platform_alerts),
+):
+    """Corregir vencimiento (Planes v2 §3.1): fecha y estado juntos, como un pago sin monto."""
+    store = await store_repo.get_by_id(store_id)
+    before = billing_snapshot(store)
+    result = await SetDueDateUseCase(store_repo, audit_repo, sync_repo, notifier).execute(
+        SetDueDateInput(store_id=store_id, day=dto.date, reason=dto.reason, admin_id=actor.id, admin_email=actor.email)
+    )
+    old, new = changed_only(before, billing_snapshot(await store_repo.get_by_id(store_id)))
+    if result.field == "trial_expires_at":
+        old = {**(old or {}), "trial_expires_at": result.before}
+        new = {**(new or {}), "trial_expires_at": result.after}
+    await PlatformAuditor(platform_log).record(
+        actor, PlatformAction.DUE_DATE_CHANGED, store_id=store_id, before=old, after=new, reason=dto.reason
+    )
+    what = "Fin de la prueba" if result.field == "trial_expires_at" else "Vence"
+
+    def fmt(value: datetime | None) -> str:
+        return value.astimezone(BILLING_TZ).strftime("%d/%m/%Y") if value else "—"
+
+    await alerts.notify(
+        actor,
+        f"Vencimiento corregido: {store.name if store else store_id}",
+        [f"{what}: {fmt(result.before)} → {fmt(result.after)}"],
+        dto.reason,
+    )
+    return SetDueDateResponse(**vars(result))
 
 
 class UpdateStorePlanRequest(BaseModel):
@@ -466,6 +521,60 @@ async def update_plan(
 def feature_globals() -> dict[str, bool]:
     """Interruptores globales del despliegue (variables de entorno, se cambian en Dokploy)."""
     return {f.key: bool(getattr(settings, f.global_setting, False)) for f in FEATURE_CATALOG}
+
+
+class CapabilityResponse(BaseModel):
+    key: str
+    name: str
+    description: str
+    who: list[str]
+    kind: str
+    feature: str | None = None
+    # Solo opcionales: interruptor global y planes que la incluyen.
+    global_on: bool | None = None
+    plans: list[str] = []
+
+
+class CapabilityAreaResponse(BaseModel):
+    name: str
+    items: list[CapabilityResponse]
+
+
+class CapabilityListResponse(BaseModel):
+    areas: list[CapabilityAreaResponse]
+    plans: list[str]
+
+
+@router.get("/capabilities", response_model=CapabilityListResponse)
+async def list_capabilities(
+    _actor: PlatformActor = Depends(require_platform_permission(P.STORES_READ)),
+    plan_repo: PlanRepository = Depends(get_plan_repo),
+):
+    """Catálogo de funcionalidades (Planes v2 §3.2): básicas en todos los planes, opcionales por plan."""
+    plans = list((await plan_repo.current()).values())
+    globals_on = feature_globals()
+    areas = []
+    for area in CAPABILITY_AREAS:
+        items = []
+        for c in CAPABILITIES:
+            if c.area != area:
+                continue
+            optional = c.feature is not None
+            items.append(
+                CapabilityResponse(
+                    key=c.key,
+                    name=c.name,
+                    description=c.description,
+                    who=list(c.who),
+                    kind=c.kind,
+                    feature=c.feature,
+                    global_on=globals_on.get(c.feature, False) if optional else None,
+                    plans=[p.name for p in plans if c.feature in p.features] if optional else [p.name for p in plans],
+                )
+            )
+        if items:
+            areas.append(CapabilityAreaResponse(name=area, items=items))
+    return CapabilityListResponse(areas=areas, plans=[p.name for p in plans])
 
 
 class FeatureCatalogItemResponse(BaseModel):

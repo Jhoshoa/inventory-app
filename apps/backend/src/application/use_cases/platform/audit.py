@@ -29,6 +29,7 @@ class PlatformAction(StrEnum):
     STORE_PLAN_CHANGED = "store.plan_changed"
     FEATURE_CHANGED = "store.feature_changed"
     ACCESS_LINK_SENT = "store.access_link_sent"
+    DUE_DATE_CHANGED = "store.due_date_changed"
     TEAM_MEMBER_ADDED = "team.member_added"
     TEAM_ROLE_CHANGED = "team.role_changed"
     TEAM_MEMBER_REMOVED = "team.member_removed"

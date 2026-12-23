@@ -32,7 +32,7 @@ export interface BillingHistoryEntry {
   kind: string;
   actor: "store" | "team" | "system";
   created_at: string;
-  details: { months?: number; next_billing_date?: string; grace_ends_at?: string };
+  details: { months?: number; next_billing_date?: string; grace_ends_at?: string; trial_expires_at?: string };
 }
 
 export async function getBillingHistory(): Promise<BillingHistoryEntry[]> {

@@ -81,6 +81,9 @@ export const changeTeamRole = (userId: string, role: string, reason: string) =>
 
 export const removeTeamMember = (userId: string, reason: string) => call("POST", `team/${id(userId)}/remove`, { reason });
 
+export const setDueDate = (storeId: string, date: string, reason: string) =>
+  call("POST", `stores/${id(storeId)}/due-date`, { date, reason });
+
 export const unblockStore = (storeId: string, reason: string) => call("POST", `stores/${id(storeId)}/unblock`, { reason });
 
 export interface UpdatePlanInput {

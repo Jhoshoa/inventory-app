@@ -1,20 +1,32 @@
 import { DataFetchError } from "@/components/ui/DataFetchError";
-import { listFeatures } from "@/features/platform/api";
+import { listCapabilities, listFeatures } from "@/features/platform/api";
 import { Card, PageTitle } from "@/features/platform/components/parts";
 
-/** Funciones (PLAN §6.7, mockup P6 C): en qué planes vienen, cuántas tiendas y el global. */
+/**
+ * Funcionalidades (Planes v2 §3.2): todo lo que hace la app. Arriba las opcionales (por plan,
+ * con su global y cuántas tiendas); abajo lo que viene en todos los planes, por área.
+ */
 export default async function FeaturesPage() {
-  const result = await listFeatures();
+  const [result, catalog] = await Promise.all([listFeatures(), listCapabilities()]);
   if (!result.ok) return <DataFetchError resource="las funciones" error={result.error.message} />;
   const items = result.data.items;
+  const baseAreas = catalog.ok
+    ? catalog.data.areas
+        .map((area) => ({ ...area, items: area.items.filter((c) => c.kind === "base") }))
+        .filter((area) => area.items.length)
+    : [];
   const anyOff = items.some((f) => !f.global_on);
 
   return (
     <div className="flex flex-col gap-4">
       <PageTitle
-        title="Funciones"
-        description="Una tienda tiene una función si el interruptor global está encendido y su plan la incluye o se la prendieron a mano. Se cambian en la ficha de cada tienda."
+        title="Funcionalidades"
+        description="Todo lo que hace la app. Las opcionales se incluyen por plan o se prenden a mano en la ficha de cada tienda; el resto viene en todos los planes."
       />
+      <h2 className="text-lg font-bold text-text-strong">Opcionales</h2>
+      <p className="-mt-2 text-sm text-text-muted">
+        Una tienda tiene una opcional si el interruptor global está encendido y su plan la incluye o se la prendieron a mano.
+      </p>
       {anyOff ? (
         <p className="rounded-card border border-status-warningBorder bg-status-warningBg p-3 text-sm text-status-warning">
           Los interruptores globales se cambian en el servidor (Dokploy), no aquí. Con el global apagado, ninguna tienda ve esa
@@ -75,6 +87,29 @@ export default async function FeaturesPage() {
           </tbody>
         </table>
       </div>
+
+      <h2 className="mt-2 text-lg font-bold text-text-strong">En todos los planes</h2>
+      {catalog.ok ? (
+        <div className="grid gap-3 md:grid-cols-2">
+          {baseAreas.map((area) => (
+            <Card key={area.name} title={area.name}>
+              <ul className="flex flex-col gap-3">
+                {area.items.map((c) => (
+                  <li key={c.key}>
+                    <p className="text-sm font-bold text-text-strong">
+                      {c.name}
+                      <span className="ml-2 text-xs font-normal text-text-muted">{c.who.join(" y ")}</span>
+                    </p>
+                    <p className="text-xs text-text-muted">{c.description}</p>
+                  </li>
+                ))}
+              </ul>
+            </Card>
+          ))}
+        </div>
+      ) : (
+        <DataFetchError resource="el catálogo" error={catalog.error.message} />
+      )}
     </div>
   );
 }

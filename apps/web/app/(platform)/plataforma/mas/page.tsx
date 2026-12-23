@@ -34,8 +34,8 @@ export default async function PlatformMorePage() {
               <ToggleRight className="h-[18px] w-[18px]" aria-hidden="true" />
             </span>
             <span className="flex-1">
-              <span className="block text-[15px] font-semibold text-text-strong">Funciones</span>
-              <span className="block text-xs text-text-muted">Qué trae cada plan y el interruptor global</span>
+              <span className="block text-[15px] font-semibold text-text-strong">Funcionalidades</span>
+              <span className="block text-xs text-text-muted">Todo lo que hace la app y qué trae cada plan</span>
             </span>
             <ChevronRight className="h-[18px] w-[18px] text-text-disabled" aria-hidden="true" />
           </Link>

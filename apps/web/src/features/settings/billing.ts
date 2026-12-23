@@ -95,9 +95,16 @@ export function planFacts(billing: BillingStatus) {
   return rows;
 }
 
+const DAY_MONTH = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "2-digit", timeZone: "America/La_Paz" });
+
+/** "21/01" en hora de Bolivia: un vencimiento a las 23:59 no debe salir como el día siguiente. */
 function shortDate(iso: string) {
-  const [, month, day] = iso.slice(0, 10).split("-");
-  return `${day}/${month}`;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) {
+    const [, month, day] = iso.slice(0, 10).split("-");
+    return `${day}/${month}`;
+  }
+  return DAY_MONTH.format(date);
 }
 
 const ACTOR_TEXT: Record<BillingHistoryEntry["actor"], string> = {
@@ -108,7 +115,7 @@ const ACTOR_TEXT: Record<BillingHistoryEntry["actor"], string> = {
 
 /** Texto fijo por tipo de evento: el dueño nunca ve el motivo que escribe el personal. */
 function historyText(entry: BillingHistoryEntry): string {
-  const { months, next_billing_date: until, grace_ends_at: grace } = entry.details;
+  const { months, next_billing_date: until, grace_ends_at: grace, trial_expires_at: trialEnd } = entry.details;
   switch (entry.kind) {
     case "payment_requested":
       return "Pediste pagar";
@@ -132,6 +139,9 @@ function historyText(entry: BillingHistoryEntry): string {
       return "Vuelve a tener cobro";
     case "features_updated":
       return "Funciones actualizadas";
+    case "due_date_changed":
+      if (trialEnd) return `Prueba hasta el ${shortDate(trialEnd)}`;
+      return until ? `Vencimiento ajustado · al día hasta el ${shortDate(until)}` : "Vencimiento ajustado";
     default:
       return until ? `Plan actualizado · al día hasta el ${shortDate(until)}` : "Plan actualizado";
   }

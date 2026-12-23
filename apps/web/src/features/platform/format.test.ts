@@ -155,3 +155,12 @@ describe("Plataforma · cambios del equipo", () => {
     expect(actionLabel("team.member_added")).toBe("Persona sumada al equipo");
   });
 });
+
+describe("corregir vencimiento · fechas", () => {
+  it("works with Bolivia calendar days", async () => {
+    const { todayBo, addDaysIso, daysBetween } = await import("./format");
+    expect(todayBo(new Date("2026-12-23T02:00:00Z"))).toBe("2026-12-22"); // 22:00 en Bolivia
+    expect(addDaysIso("2026-12-22", 24)).toBe("2027-01-15");
+    expect(daysBetween("2026-12-22", "2027-01-15")).toBe(24);
+  });
+});

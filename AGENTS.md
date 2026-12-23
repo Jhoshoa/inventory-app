@@ -49,6 +49,10 @@ Use Python 3.12+ for backend code. Keep backend modules aligned with the existin
 
 Use TypeScript for web and mobile. Prefer feature-oriented files and React component names in PascalCase. Keep environment-specific values out of source code.
 
+## Product Capabilities
+
+When you add a user-facing capability, describe it in `apps/backend/src/domain/entities/capabilities.py` (the catalog shown in Plataforma → Funcionalidades). If it is optional per plan, add it to `features.CATALOG` too; a unit test fails when an optional feature is missing from the catalog.
+
 ## Testing Guidelines
 
 Backend tests use `pytest` and `pytest-asyncio`; test files should be named `test_*.py`. Place integration tests under `apps/backend/tests/integration/` and focused unit tests under `apps/backend/tests/unit/`. Add or update tests when changing API behavior, persistence, sync, sales, products, or auth flows.

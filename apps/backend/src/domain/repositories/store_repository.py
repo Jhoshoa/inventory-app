@@ -86,6 +86,10 @@ class IStoreRepository(ABC):
         """Deja el precio de antes como precio especial a las tiendas actuales del plan."""
 
     @abstractmethod
+    async def set_trial_end(self, store_id: UUID, trial_expires_at: datetime) -> None:
+        """Cambia el fin de la prueba (Corregir vencimiento, Planes v2 §3.1)."""
+
+    @abstractmethod
     async def update_subscription(
         self,
         store_id: UUID,

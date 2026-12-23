@@ -1,0 +1,98 @@
+"""Catálogo de funcionalidades de la app (docs/planes-v2/PLAN.md §3.2).
+
+Todo lo que hace la app, por área, para que el equipo de plataforma lo conozca y
+arme planes. "base" viene en todos los planes; "optional" es una función de
+features.CATALOG (se incluye por plan o se prende a mano, con su global).
+
+Vive en código y no en la base: describe lo que el código hace y se versiona con
+él. Al agregar una funcionalidad nueva, agrégala aquí (AGENTS.md lo pide y un
+test falla si una función opcional no está).
+"""
+
+from dataclasses import dataclass
+
+from src.domain.entities.features import CATALOG_BY_KEY
+
+BASE = "base"
+OPTIONAL = "optional"
+OWNER = "Dueño"
+CASHIER = "Cajero"
+
+
+@dataclass(frozen=True)
+class Capability:
+    key: str
+    area: str
+    name: str
+    description: str
+    who: tuple[str, ...] = (OWNER,)
+    kind: str = BASE
+    # Solo las opcionales: la clave en features.CATALOG.
+    feature: str | None = None
+
+
+AREAS = (
+    "Ventas",
+    "Productos y stock",
+    "Caja",
+    "Reportes",
+    "Catálogo público",
+    "Equipo",
+    "Configuración",
+    "Celular",
+    "Sucursales",
+)
+
+CAPABILITIES: tuple[Capability, ...] = (
+    Capability("pos", "Ventas", "Punto de venta",
+               "Cobrar buscando por nombre o escaneando el código con la cámara, con descuentos dentro de los "
+               "límites del dueño.", (OWNER, CASHIER)),
+    Capability("offline_sales", "Ventas", "Vender sin internet",
+               "La web y el celular guardan las ventas sin conexión y las envían solas al volver.", (OWNER, CASHIER)),
+    Capability("sales_history", "Ventas", "Historial de ventas",
+               "Cada venta con su detalle y un comprobante para imprimir.", (OWNER, CASHIER)),
+    Capability("products", "Productos y stock", "Productos con foto",
+               "Alta y edición de productos con foto, precio, stock y categoría.", (OWNER, CASHIER)),
+    Capability("csv_import", "Productos y stock", "Carga por CSV",
+               "Subir muchos productos de una vez desde una planilla."),
+    Capability("locations", "Productos y stock", "Lugares de la tienda",
+               "Dónde está cada producto (estante, depósito) para encontrarlo rápido."),
+    Capability("labels", "Productos y stock", "Etiquetas",
+               "Imprimir etiquetas con nombre, precio y código."),
+    Capability("stock_movements", "Productos y stock", "Movimientos de stock",
+               "Entradas, salidas y ajustes de stock con su motivo.", (OWNER, CASHIER)),
+    Capability("cash_register", "Caja", "Caja del día",
+               "Abrir y cerrar la caja contando el efectivo; el cajero ve si está abierta.", (OWNER, CASHIER)),
+    Capability("cash_movements", "Caja", "Movimientos de efectivo",
+               "Ingresos y retiros de efectivo con motivo; se pueden anular."),
+    Capability("sales_reports", "Reportes", "Reportes de ventas",
+               "Totales del período comparados con el período anterior.", (OWNER, CASHIER)),
+    Capability("store_days", "Reportes", "Cierres de caja",
+               "El historial de cada día: lo vendido, lo contado y la diferencia."),
+    Capability("exports", "Reportes", "Descargas",
+               "Ventas, productos y movimientos en CSV para Excel o el contador."),
+    Capability("storefront", "Catálogo público", "Catálogo público",
+               "Una página para compartir (tutiendamiga…/t/mi-tienda) con los productos destacados."),
+    Capability("storefront_orders", "Catálogo público", "Pedidos del catálogo",
+               "Lo que los clientes piden desde el catálogo, para atenderlo desde la tienda.", (OWNER, CASHIER)),
+    Capability("team", "Equipo", "Cajeros",
+               "Invitar personas por correo; el cajero vende sin ver lo que es solo del dueño."),
+    Capability("store_settings", "Configuración", "Datos de la tienda",
+               "Nombre, teléfono y datos de facturación (NIT, razón social)."),
+    Capability("discount_limits", "Configuración", "Límites de descuento",
+               "Hasta cuánto se puede rebajar al cobrar y en cada producto."),
+    Capability("exchange_rates", "Configuración", "Tipo de cambio",
+               "El tipo de cambio del día a la vista en el inicio."),
+    Capability("billing", "Configuración", "Plan y pagos",
+               "El dueño ve su plan, su historial y toca \"Pagar ahora\"."),
+    Capability("mobile_app", "Celular", "App del celular",
+               "Inicio, productos y vender desde el celular, también sin conexión.", (OWNER, CASHIER)),
+    Capability("multi_branch", "Sucursales", "Multi-sucursal",
+               CATALOG_BY_KEY["multi_branch"].description, kind=OPTIONAL, feature="multi_branch"),
+    Capability("transfers", "Sucursales", "Transferencias",
+               CATALOG_BY_KEY["transfers"].description, kind=OPTIONAL, feature="transfers"),
+    Capability("branch_manager_role", "Sucursales", "Rol encargado",
+               CATALOG_BY_KEY["branch_manager_role"].description, kind=OPTIONAL, feature="branch_manager_role"),
+    Capability("consolidated_reports", "Sucursales", "Reportes consolidados",
+               CATALOG_BY_KEY["consolidated_reports"].description, kind=OPTIONAL, feature="consolidated_reports"),
+)

@@ -18,6 +18,7 @@ import { RecordPaymentButton } from "@/features/platform/components/RecordPaymen
 import {
   AccessLinkButton,
   BlockStoreButton,
+  DueDateButton,
   ExtendGraceButton,
   UnblockStoreButton,
   VoidPaymentButton,
@@ -137,6 +138,7 @@ function Summary({ store: s, can }: { store: PlatformStoreDetail; can: (p: Platf
   const graceMax = can("platform.grace.extend") ? 30 : can("platform.grace.extend_short") ? 7 : 0;
   const showGrace = graceMax > 0 && !s.billing_exempt && s.state !== "blocked" && s.state !== "archived";
   const blockable = can("platform.stores.block") && s.state !== "archived";
+  const dueEditable = can("platform.billing.manage") && !s.billing_exempt && s.state !== "blocked";
 
   return (
     <div className="grid gap-4 lg:grid-cols-2">
@@ -209,11 +211,12 @@ function Summary({ store: s, can }: { store: PlatformStoreDetail; can: (p: Platf
         <p className="mt-3 text-xs text-text-muted">Solo conteos. Desde Plataforma no se ven los productos ni las ventas de la tienda.</p>
       </Card>
 
-      {showGrace || blockable ? (
+      {showGrace || blockable || dueEditable ? (
         <section aria-label="Zona de cuidado" className="rounded-card border border-status-dangerBorder bg-app-surface p-4 lg:col-span-2">
           <h2 className="text-base font-bold text-status-danger">Zona de cuidado</h2>
           <p className="mt-1 text-sm text-text-muted">Cada acción pide un motivo y queda en el registro.</p>
           <div className="mt-3 flex flex-wrap gap-2">
+            {dueEditable ? <DueDateButton store={s} /> : null}
             {showGrace ? <ExtendGraceButton store={s} maxDays={graceMax} /> : null}
             {blockable ? s.state === "blocked" ? <UnblockStoreButton store={s} /> : <BlockStoreButton store={s} /> : null}
           </div>

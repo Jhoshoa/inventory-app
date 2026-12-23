@@ -209,3 +209,13 @@ async def test_owner_history_says_features_updated_without_the_note(client, worl
     response = await client.get("/api/v1/billing/history")
     assert response.json()["items"][0]["kind"] == "features_updated"
     assert "secreta" not in response.text and "staff@platform.dev" not in response.text
+
+
+async def test_capability_catalog_lists_base_and_optional(client, world):
+    body = (await client.get("/api/v1/platform/capabilities")).json()
+    areas = {a["name"]: a["items"] for a in body["areas"]}
+    pos = next(i for i in areas["Ventas"] if i["key"] == "pos")
+    assert pos["kind"] == "base" and set(pos["plans"]) == set(body["plans"])
+    multi = next(i for i in areas["Sucursales"] if i["key"] == "multi_branch")
+    assert multi["kind"] == "optional" and multi["global_on"] is False
+    assert multi["plans"] == ["Multi-sucursal"]  # Estándar no la incluye

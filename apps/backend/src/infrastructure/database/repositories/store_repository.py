@@ -183,6 +183,14 @@ class StoreRepository(IStoreRepository):
         result = await self._session.execute(stmt)
         return [self._to_entity(row) for row in result.scalars()]
 
+    async def set_trial_end(self, store_id: UUID, trial_expires_at: datetime) -> None:
+        await self._session.execute(
+            update(StoreModel)
+            .where(StoreModel.id == store_id)
+            .values(trial_expires_at=_naive_if_aware(trial_expires_at))
+        )
+        await self._session.flush()
+
     async def update_access_status(self, store_id: UUID, access_status: str) -> None:
         values: dict = {
             "access_status": access_status,
