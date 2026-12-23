@@ -670,6 +670,13 @@ luego, en el contenedor de la API, `python -m scripts.reconcile_stock` debe dar
 contenedor) y observar. Vuelta atrás: el código anterior funciona con la 057 aplicada (el
 trigger sigue copiando), así que no hace falta bajarla.
 
+**Desplegada y verificada (2026-12-23):** 057 aplicada, 63 productos y 63 filas, stock 502 =
+502, conciliación en 0. Prueba en la app (alta, ajuste, mínimo, venta, venta rechazada,
+venta sin conexión, dos anulaciones, borrado): las dos tablas iguales en cada paso
+(versión 7 = 7 cambios). Como las dos tiendas todavía son de prueba, no se esperan días:
+`docker-compose.yml` pasa a `branch` por defecto (PR aparte). `legacy` sigue disponible
+como vuelta atrás con solo definir la variable.
+
 ## 15. Cómo se prueba
 
 - **Lo ya probado:** suite actual sin cambiar lo que verifica, tests de contrato y
