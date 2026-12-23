@@ -1,6 +1,6 @@
 # Negocios, sucursales y personas en varios negocios — plan (v2)
 
-> Estado: **en implementación — Fase 0 hecha** (2026-12-22, ver §14.1). Mockups en [`mockups/`](mockups/) (se abren en el
+> Estado: **en implementación — Fase 0 y Fase 1a hechas** (ver §14.1 y §14.2). Mockups en [`mockups/`](mockups/) (se abren en el
 > navegador). **Ya existe** (lo hizo el panel de plataforma, fase A3, 2026-12-22):
 > la tabla `store_features` (migración 053, tal como §4.2), `plans.features`, el
 > interruptor `MULTI_BRANCH_RELEASED` (por defecto `false`) y el panel para prender o
@@ -420,14 +420,17 @@ Columnas nuevas `branch_id` (NOT NULL después de copiar, con FK compuesta
 `(store_id, branch_id)`): `product_batches`, `batch_consumptions`, `store_locations`,
 `product_locations`, `store_business_days`, `store_business_day_events`,
 `cash_movements`, `sales`, `stock_movements`, `storefront_requests`, `sync_changes`,
-`import_jobs`.
+`held_sync_changes` **(Fase 1a: agregada; las ventas "por revisar" también son de una
+sucursal)** e `import_jobs`. **Hecho en la migración 056.**
 
 Reglas únicas e índices que cambian:
 - `uq_store_business_days_store_date` → `(branch_id, business_date)`.
 - `UNIQUE (store_id, id)` en `branches` (para las FK compuestas).
 - `product_stock`: PK `(product_id, branch_id)`, `CHECK (quantity >= 0)`.
 - Índices `(branch_id, …)` donde hoy hay `(store_id, …)` en ventas, jornadas, caja y
-  movimientos; se mantienen los de `store_id` para el consolidado.
+  movimientos; se mantienen los de `store_id` para el consolidado. **(Fase 1a: se crean
+  en la Fase 3, junto con las consultas por sucursal que los usan; hoy ninguna consulta
+  filtra por sucursal y un índice sin consulta solo cuesta en cada escritura.)**
 
 ## 11. API (resumen)
 
@@ -492,12 +495,23 @@ Cosas baratas ahora que evitan rehacer después:
 | Fase | Qué | Visible para el usuario | Estimado |
 |---|---|---|---|
 | **0. Preparación** ✅ | Base sin conexión por negocio/sucursal con migración local; ventas pendientes con persona; `CurrentContext` y cabeceras; tests de contrato y capturas "antes"; script de ensayo con el backup real | Nada | 3 días |
-| **1. Jerarquía base** | `branches` + Principal, `branch_id` con FK compuestas, `product_stock` con escritura doble y conciliación, sincronización dividida, membresías, `store_features`, permisos, interruptores globales, compatibilidad, migración de las 2 tiendas | Nada: con 1 sucursal todo igual | 7 días |
+| **1. Jerarquía base** | En 4 PRs, cada uno desplegado y observado antes del siguiente: **1a** ✅ `branches` + Principal, `branch_id` con FK compuestas, jornada por sucursal; **1b** `product_stock` con escritura doble, conciliación y `STOCK_READ_SOURCE`; **1c** membresías con escritura doble, permisos, `CurrentContext` desde membresías, autor de la venta sin conexión (`synced_by`); **1d** sincronización dividida, compatibilidad con apps viejas, base sin conexión con sucursal | Nada: con 1 sucursal todo igual | 7 días |
 | **2. Varios negocios por persona** | Selector al entrar, cambio de negocio, invitar a cuentas existentes, franja de contexto | Solo quien está en 2+ negocios | 3 días |
 | **3. Multi-sucursal** | Panel admin de funciones, sucursales, encargado, sucursal activa en Vender/Caja, stock por sucursal, reportes, pedidos, CSV con `sucursal` | Solo negocios con la función | 6 días |
 | **4. Transferencias** | Documento, lotes, enviar/recibir/cancelar idempotentes, diferencias, aviso en Inicio | Solo negocios con la función | 6 días |
 | **5. Plan y cobro** | Plan y pagos con Multi-sucursal, quitar la función (solo lectura), pruebas por tiempo | Dueños | 2 días |
 | **6. Contraer** | Tras ≥ 2 semanas de conciliación limpia: borrar `products.stock`, `users.store_id`, `users.role`, compatibilidad e interruptores globales | Nada | 1 día |
+
+**Total: unas 5–6 semanas** de trabajo (v1 decía 3–4; subió por la sincronización
+dividida, la escritura doble, los lotes en transferencias y la protección de lo probado),
+más la espera de la Fase 6.
+
+**Encendido:**
+1. Desplegar con `MULTI_BRANCH_RELEASED=false`: las 2 tiendas no notan nada.
+2. Encenderlo y activar la función **solo para un negocio demo** en producción; probar en
+   celular y PC.
+3. Activarla a mano para el primer cliente real, con seguimiento.
+4. Con el cobro, `store_features` se alimenta desde el plan.
 
 ### 14.1 Fase 0: qué quedó hecho (2026-12-22)
 
@@ -539,16 +553,53 @@ Cosas baratas ahora que evitan rehacer después:
 | Restaurar un backup de Supabase en otra base choca con roles y permisos | El ensayo usa la misma imagen y restaura solo `public`, sin dueños ni permisos (no cambian los datos) |
 | **Pendiente para la Fase 1:** una venta sin conexión de la persona A enviada cuando ya entró B en el mismo equipo queda a nombre de B (como hoy) | La venta ya guarda `userId`. En la Fase 1, con membresías, la API aceptará ese autor solo si es miembro de esa sucursal y guardará también quién la envió (`synced_by`) |
 
-**Total: unas 5–6 semanas** de trabajo (v1 decía 3–4; subió por la sincronización
-dividida, la escritura doble, los lotes en transferencias y la protección de lo probado),
-más la espera de la Fase 6.
+### 14.2 Fase 1a: sucursales en la base (2026-12-23)
 
-**Encendido:**
-1. Desplegar con `MULTI_BRANCH_RELEASED=false`: las 2 tiendas no notan nada.
-2. Encenderlo y activar la función **solo para un negocio demo** en producción; probar en
-   celular y PC.
-3. Activarla a mano para el primer cliente real, con seguimiento.
-4. Con el cobro, `store_features` se alimenta desde el plan.
+- **Migración 056**: tabla `branches` (con `kind`, `timezone`, una sola Principal por
+  negocio y `UNIQUE (store_id, id)` para las FK compuestas). Cada negocio recibe su
+  **Principal** con su dirección y teléfono. `branch_id NOT NULL` con FK compuesta
+  `(store_id, branch_id) → branches(store_id, id)` en las 13 tablas de §10; las filas
+  existentes quedan en la Principal de su negocio. La jornada pasa a ser única por
+  `(branch_id, business_date)`.
+- **Se verifica sola**: al final cuenta que cada negocio tenga exactamente una
+  Principal, que ninguna tabla haya ganado o perdido filas y que ninguna fila nombre la
+  sucursal de otro negocio; si algo no cuadra, aborta y no queda nada (una transacción).
+  Se puede correr dos veces y se puede bajar (se niega si ya hay dos jornadas del mismo
+  día en un negocio, porque perdería la regla).
+- **Sucursal implícita** (`branch_defaults.py`): ningún caso de uso cambió. Antes de cada
+  guardado, un negocio nuevo recibe su Principal en la misma transacción y lo que se
+  guarda sin sucursal va a **la única sucursal activa** del negocio. Si hay varias activas
+  no se adivina: error. En Postgres un trigger aplica la misma regla a lo que no pasa por
+  la app.
+- **Ensayo con el backup de producción**: 055 → 056 en 0,8 s, las 2 tiendas con su
+  Principal, las 13 tablas en su sucursal, mismas filas y mismos totales (stock, ventas,
+  caja, lotes, personas). El ensayo ahora revisa sucursales (`check_branches`).
+- **Pruebas**: la suite completa pasa **sin cambiar ningún test existente** (SQLite y
+  Postgres), el test de contrato sigue igual (la API no cambió), tests nuevos de la
+  sucursal implícita y de la migración con el trigger contra Postgres real (en el CI). En
+  el stack local: registro real de un negocio nuevo y un día completo (productos, stock,
+  lotes, lugares, caja, venta, venta sin conexión, anulación, reapertura y cierre, CSV,
+  descargas, pedido del catálogo): todo quedó en su Principal.
+
+**Riesgos encontrados al implementar y cómo quedaron:**
+
+| Riesgo | Mitigación |
+|---|---|
+| Durante el despliegue el contenedor anterior (sin `branch_id`) podría seguir guardando unos segundos y fallar con `NOT NULL` | Trigger `fill_branch_id` en Postgres: llena la sucursal si falta. Las apps sin conexión además reintentan |
+| Un negocio creado por el código anterior en esa ventana quedaría sin Principal | El trigger y la app le crean la Principal la primera vez que la necesita |
+| Con varias sucursales, una fila sin sucursal terminaría en la Principal en silencio (venta en el local equivocado) | La regla solo completa si hay **una** sucursal activa; con más, rechaza. La Fase 3 pasa la sucursal activa explícita |
+| SQLAlchemy no garantiza el orden de los INSERT entre tablas sin `relationship()`: la Principal podía insertarse antes que su negocio | La Principal se inserta justo después de la fila del negocio (`after_insert`), en la misma conexión |
+| La migración espera detrás de un backup o una consulta larga y deja en fila a todas las demás | `lock_timeout = 15s`: falla limpia y se reintenta al reiniciar el contenedor |
+| Supabase expone funciones de `public` | `REVOKE` de la función a `PUBLIC`, `anon` y `authenticated`; la tabla nueva queda con RLS como todas (`rls_lockdown`) |
+| Índices nuevos que nadie usa todavía | Se dejan para la Fase 3, con las consultas por sucursal (§10) |
+| **Volver a la imagen anterior dejaba la API reiniciándose sin parar**: su `alembic upgrade head` no conoce la 056 y `set -e` corta el arranque (reproducido) | `scripts/migrate_on_start.py` (PR aparte, **desplegado antes que la 1a**): si la base es más nueva que el código, avisa y arranca. Probado: el código anterior arranca sobre la 056 y un día completo (incluido registrar un negocio) funciona; el trigger pone todo en la Principal |
+
+**Despliegue de la 1a**: primero el arreglo del arranque (`migrate_on_start.py`), solo, para
+que la versión a la que se volvería ya lo tenga. Después: backup (como en la Fase 0); la
+API migra al arrancar; luego
+revisar en producción que cada negocio tenga su Principal y que no haya filas sin
+sucursal (las mismas consultas del ensayo). Vuelta atrás: el código anterior funciona con
+la 056 aplicada (el trigger completa `branch_id`), así que no hace falta bajarla.
 
 ## 15. Cómo se prueba
 

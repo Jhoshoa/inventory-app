@@ -1,6 +1,7 @@
 from src.infrastructure.database.models.billing_audit_log_model import (
     BillingAuditLogModel,
 )
+from src.infrastructure.database.models.branch_model import BranchModel
 from src.infrastructure.database.models.cash_movement_model import CashMovementModel
 from src.infrastructure.database.models.exchange_rate_model import ExchangeRateModel
 from src.infrastructure.database.models.import_job_model import ImportJobModel
@@ -43,6 +44,7 @@ from src.infrastructure.database.models.sync_change_model import SyncChangeModel
 from src.infrastructure.database.models.user_model import UserModel
 
 __all__ = [
+    "BranchModel",
     "ProductModel",
     "ProductCategoryModel",
     "SaleModel",
@@ -75,3 +77,6 @@ __all__ = [
     "ProductBatchModel",
     "BatchConsumptionModel",
 ]
+
+# Sucursal implícita al guardar (registra el listener de SQLAlchemy).
+from src.infrastructure.database import branch_defaults as _branch_defaults  # noqa: E402,F401

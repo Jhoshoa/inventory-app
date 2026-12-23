@@ -3,6 +3,7 @@ from datetime import datetime, timezone
 
 from sqlalchemy import Column, DateTime, ForeignKey, Index, Numeric, String
 
+from src.infrastructure.database.models.branch_model import branch_fk, branch_id_column
 from src.infrastructure.database.models.product_model import Base
 from src.infrastructure.database.types import GUID
 
@@ -12,6 +13,7 @@ class CashMovementModel(Base):
 
     id = Column(GUID(), primary_key=True, default=uuid.uuid4)
     store_id = Column(GUID(), ForeignKey("stores.id"), nullable=False)
+    branch_id = branch_id_column()
     business_day_id = Column(GUID(), ForeignKey("store_business_days.id"), nullable=False)
     movement_type = Column(String(30), nullable=False)
     amount = Column(Numeric(12, 2), nullable=False)
@@ -28,4 +30,5 @@ class CashMovementModel(Base):
         Index("ix_cash_movements_store_occurred", "store_id", "occurred_at"),
         Index("ix_cash_movements_store_type_occurred", "store_id", "movement_type", "occurred_at"),
         Index("ix_cash_movements_business_day_occurred", "business_day_id", "occurred_at"),
+        branch_fk("cash_movements"),
     )

@@ -13,6 +13,7 @@ from sqlalchemy import (
     Text,
 )
 
+from src.infrastructure.database.models.branch_model import branch_fk, branch_id_column
 from src.infrastructure.database.models.product_model import Base
 from src.infrastructure.database.types import GUID
 
@@ -22,6 +23,7 @@ class StorefrontRequestModel(Base):
 
     id = Column(GUID(), primary_key=True, default=uuid.uuid4)
     store_id = Column(GUID(), ForeignKey("stores.id"), nullable=False)
+    branch_id = branch_id_column()
     product_id = Column(GUID(), ForeignKey("products.id", ondelete="SET NULL"), nullable=True)
     product_name = Column(String(100), nullable=False)
     customer_name = Column(String(150), nullable=False)
@@ -36,6 +38,7 @@ class StorefrontRequestModel(Base):
     __table_args__ = (
         Index("ix_storefront_requests_store_status", "store_id", "status"),
         Index("ix_storefront_requests_store_created", "store_id", "created_at"),
+        branch_fk("storefront_requests"),
     )
 
 

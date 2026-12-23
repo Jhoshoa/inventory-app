@@ -13,6 +13,7 @@ from sqlalchemy import (
     UniqueConstraint,
 )
 
+from src.infrastructure.database.models.branch_model import branch_fk, branch_id_column
 from src.infrastructure.database.models.product_model import Base
 from src.infrastructure.database.types import GUID
 
@@ -22,6 +23,7 @@ class StoreBusinessDayModel(Base):
 
     id = Column(GUID(), primary_key=True, default=uuid.uuid4)
     store_id = Column(GUID(), ForeignKey("stores.id"), nullable=False)
+    branch_id = branch_id_column()
     business_date = Column(Date, nullable=False)
     status = Column(String(20), nullable=False)
     opened_at = Column(DateTime(timezone=True), nullable=False)
@@ -57,8 +59,10 @@ class StoreBusinessDayModel(Base):
     )
 
     __table_args__ = (
-        UniqueConstraint("store_id", "business_date", name="uq_store_business_days_store_date"),
+        # Una jornada por sucursal y día (migración 056; antes era por negocio y día).
+        UniqueConstraint("branch_id", "business_date", name="uq_store_business_days_branch_date"),
         Index("ix_store_business_days_store_status", "store_id", "status"),
         Index("ix_store_business_days_store_date", "store_id", "business_date"),
         Index("ix_store_business_days_store_opened_closed", "store_id", "opened_at", "closed_at"),
+        branch_fk("store_business_days"),
     )
