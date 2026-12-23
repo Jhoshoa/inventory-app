@@ -25,4 +25,5 @@ class PlanModel(Base):
     features = Column(JSON, nullable=False, default=list, server_default="[]")
     effective_from = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(UTC))
     created_by_email = Column(String(255), nullable=True)
+    retired_at = Column(DateTime(timezone=True), nullable=True)
     created_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(UTC))

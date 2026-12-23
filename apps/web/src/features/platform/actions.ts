@@ -99,6 +99,21 @@ export interface UpdatePlanInput {
 export const updatePlan = (code: string, input: UpdatePlanInput) =>
   call<{ changed: boolean; kept_stores: number }>("PUT", `plans/${id(code)}`, input);
 
+export interface CreatePlanInput {
+  name: string;
+  monthly_price: string;
+  extra_branch_price: string | null;
+  description: string | null;
+  features: string[];
+  is_public: boolean;
+  copy_from: string | null;
+  reason: string;
+}
+
+export const createPlan = (input: CreatePlanInput) => call<{ code: string; name: string }>("POST", "plans", input);
+
+export const retirePlan = (code: string, reason: string) => call("POST", `plans/${id(code)}/retire`, { reason });
+
 export interface UpdateStorePlanInput {
   plan_code?: string;
   /** Un monto pone precio especial; null lo quita; sin la clave no se toca. */

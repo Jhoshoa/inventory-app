@@ -26,6 +26,8 @@ class PlatformAction(StrEnum):
     STORE_BLOCKED = "store.blocked"
     STORE_UNBLOCKED = "store.unblocked"
     PLAN_UPDATED = "plan.updated"
+    PLAN_CREATED = "plan.created"
+    PLAN_RETIRED = "plan.retired"
     STORE_PLAN_CHANGED = "store.plan_changed"
     FEATURE_CHANGED = "store.feature_changed"
     ACCESS_LINK_SENT = "store.access_link_sent"

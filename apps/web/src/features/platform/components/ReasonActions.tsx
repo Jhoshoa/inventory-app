@@ -13,6 +13,7 @@ import {
   blockStore,
   dismissRequest,
   extendGrace,
+  retirePlan,
   sendAccessLink,
   setDueDate,
   unblockStore,
@@ -249,6 +250,30 @@ export function DueDateButton({
           </p>
         </div>
       </ReasonDialog>
+    </>
+  );
+}
+
+/** Retirar un plan (Planes v2 §3.3): solo sin tiendas. Deja de poder elegirse; su historia queda. */
+export function RetirePlanButton({ plan }: { plan: { code: string; name: string; stores: number } }) {
+  const { open, setOpen } = useOpen();
+  if (plan.stores > 0 || plan.code === "standard") return null;
+  return (
+    <>
+      <Button variant="secondary" className="h-9" onClick={() => setOpen(true)}>
+        Retirar
+      </Button>
+      <ReasonDialog
+        open={open}
+        onOpenChange={setOpen}
+        title={`Retirar ${plan.name}`}
+        description={<>Ya no se podrá elegir para ninguna tienda. Sus precios anteriores quedan en el historial.</>}
+        placeholder="Ej.: lo reemplaza el plan Pro"
+        confirmLabel="Retirar plan"
+        danger
+        onSubmit={(reason) => retirePlan(plan.code, reason)}
+        success={`${plan.name} retirado`}
+      />
     </>
   );
 }
