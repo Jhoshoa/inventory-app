@@ -45,6 +45,7 @@ from src.infrastructure.database.repositories.billing_notification_repository im
 from src.infrastructure.database.repositories.billing_payment_repository import (
     BillingPaymentRepository,
 )
+from src.infrastructure.database.repositories.stock_transfer_repository import StockTransferRepository
 from src.infrastructure.database.repositories.branch_repository import BranchRepository
 from src.infrastructure.database.repositories.cash_movement_repository import (
     CashMovementRepository,
@@ -216,6 +217,12 @@ def get_membership_repo(session: AsyncSession = Depends(get_db_session, scope="f
 
 def get_branch_repo(session: AsyncSession = Depends(get_db_session, scope="function")) -> BranchRepository:
     return BranchRepository(session)
+
+
+def get_stock_transfer_repo(
+    session: AsyncSession = Depends(get_db_session, scope="function"),
+) -> StockTransferRepository:
+    return StockTransferRepository(session)
 
 
 def get_store_repo(session: AsyncSession = Depends(get_db_session, scope="function")) -> StoreRepository:

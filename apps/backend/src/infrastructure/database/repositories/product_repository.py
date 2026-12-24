@@ -5,9 +5,10 @@ from uuid import UUID, uuid4
 from sqlalchemy import func, or_, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.application.exceptions import StockConflictError
+from src.application.exceptions import ConflictError, StockConflictError
 from src.domain.entities.product import Product
 from src.domain.entities.product_batch import NewBatch
+from src.domain.entities.stock_transfer import TransferItemBatch
 from src.domain.repositories.product_repository import IProductRepository
 from src.infrastructure.database import branch_stock
 from src.infrastructure.database.branch_defaults import BranchScope, branch_filter, request_branch
@@ -15,6 +16,7 @@ from src.infrastructure.database.models.product_batch_model import ProductBatchM
 from src.infrastructure.database.models.product_model import ProductModel
 from src.infrastructure.database.models.sale_model import SaleItemModel, SaleModel
 from src.infrastructure.database.models.stock_movement_model import StockMovementModel
+from src.infrastructure.database.models.stock_transfer_model import StockTransferItemModel, StockTransferModel
 from src.infrastructure.database.repositories import batch_ledger
 from src.infrastructure.database.stock_source import min_stock_column, stock_column
 
@@ -453,6 +455,22 @@ class ProductRepository(IProductRepository):
         return self._entities(result)
 
     async def delete(self, store_id: UUID, product_id: UUID) -> None:
+        # Fase 4a: lo que está en camino tiene que llegar (o volver) a una sucursal.
+        in_transit = await self._session.scalar(
+            select(StockTransferItemModel.id)
+            .join(StockTransferModel, StockTransferModel.id == StockTransferItemModel.transfer_id)
+            .where(
+                StockTransferItemModel.store_id == store_id,
+                StockTransferItemModel.product_id == product_id,
+                StockTransferModel.status == "sent",
+            )
+            .limit(1)
+        )
+        if in_transit is not None:
+            raise ConflictError(
+                "Este producto está en una transferencia en camino. Recíbela o cancélala antes de borrarlo.",
+                {"code": "product_in_transit"},
+            )
         result = await self._session.execute(
             select(ProductModel).where(ProductModel.store_id == store_id, ProductModel.id == product_id)
         )
@@ -471,6 +489,7 @@ class ProductRepository(IProductRepository):
         device_id: str | None = None,
         branch_id: UUID | None = None,
     ) -> None:
+        await self.lock_stock_rows(store_id, [item[0] for item in items], branch_id=branch_id)
         for product_id, quantity, movement_type, reason, item_sale_id, item_device_id in items:
             await self.update_stock(
                 store_id,
@@ -482,6 +501,25 @@ class ProductRepository(IProductRepository):
                 device_id=item_device_id or device_id,
                 branch_id=branch_id,
             )
+
+    async def lock_stock_rows(self, store_id: UUID, product_ids: list[UUID], *, branch_id: UUID | None = None) -> None:
+        """Bloquea las filas de stock de varios productos **en orden de `product_id`** antes de
+        cambiarlas (Fase 4a, §6.6 v2): una venta y una transferencia del mismo local nunca se
+        esperan en cruz. Los cambios siguen en el orden de siempre (el del carrito), así lo
+        que recibe la sincronización no cambia. Con un producto no hace falta."""
+        ids = sorted(set(product_ids), key=str)
+        if len(ids) < 2:
+            return
+        scope = await branch_stock.write_branch(self._session, store_id, branch_id)
+        if scope.is_primary:
+            await self._session.execute(
+                select(ProductModel.id)
+                .where(ProductModel.store_id == store_id, ProductModel.id.in_(ids))
+                .order_by(ProductModel.id)
+                .with_for_update()
+            )
+        else:
+            await branch_stock.lock_rows(self._session, product_ids=ids, branch_id=scope.branch_id)
 
     async def update_stock(
         self,
@@ -538,6 +576,76 @@ class ProductRepository(IProductRepository):
             branch_id=scope.branch_id,
         )
         return entity
+
+    async def move_out(
+        self, store_id: UUID, product_id: UUID, quantity: int, *, branch_id: UUID, reason: str
+    ) -> list[TransferItemBatch]:
+        """Sale de la sucursal origen al enviar una transferencia (lotes por FEFO). Devuelve
+        de qué lotes salió, con sus fechas."""
+        await self.update_stock(
+            store_id, product_id, -quantity, movement_type="transfer_out", reason=reason, branch_id=branch_id
+        )
+        taken = await batch_ledger.taken_by_movement(self._session, self.last_movement.id)
+        return [
+            TransferItemBatch(
+                source_batch_id=batch.id,
+                expires_on=batch.expires_on,
+                alert_days=batch.alert_days,
+                quantity=amount,
+            )
+            for batch, amount in taken
+        ]
+
+    async def move_in(
+        self,
+        store_id: UUID,
+        product_id: UUID,
+        quantity: int,
+        *,
+        branch_id: UUID,
+        reason: str,
+        batches: list[tuple[TransferItemBatch, int]],
+    ) -> None:
+        """Entra a la sucursal destino lo recibido; las partes con fecha vuelven a ser lotes
+        con **la misma fecha** (el resto queda sin lote)."""
+        if quantity <= 0:
+            return
+        await self.update_stock(
+            store_id, product_id, quantity, movement_type="transfer_in", reason=reason, branch_id=branch_id
+        )
+        for batch, amount in batches:
+            if amount > 0:
+                await batch_ledger.add_batch(
+                    self._session,
+                    store_id=store_id,
+                    product_id=product_id,
+                    quantity=amount,
+                    batch=NewBatch(expires_on=batch.expires_on, alert_days=batch.alert_days),
+                    branch_id=branch_id,
+                )
+        await self._session.flush()
+
+    async def move_back(
+        self,
+        store_id: UUID,
+        product_id: UUID,
+        quantity: int,
+        *,
+        branch_id: UUID,
+        reason: str,
+        batches: list[TransferItemBatch],
+    ) -> None:
+        """Cancelar una transferencia enviada: vuelve al origen, a los mismos lotes."""
+        await self.update_stock(
+            store_id, product_id, quantity, movement_type="transfer_cancel", reason=reason, branch_id=branch_id
+        )
+        await batch_ledger.return_to_batches(
+            self._session,
+            store_id=store_id,
+            parts=[(batch.source_batch_id, batch.quantity) for batch in batches],
+            movement_id=self.last_movement.id,
+            reason="transfer_cancel",
+        )
 
     async def _change_primary_stock(self, store_id: UUID, product_id: UUID, quantity: int) -> tuple[ProductModel, int]:
         """La Principal: `products.stock` (el trigger de la 057 copia a su fila)."""

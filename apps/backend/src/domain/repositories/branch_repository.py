@@ -29,6 +29,10 @@ class IBranchRepository(ABC):
     @abstractmethod
     async def stock_units(self, branch_id: UUID) -> int: ...
 
+    async def open_transfers(self, store_id: UUID, branch_id: UUID) -> int:
+        """Fase 4a. No abstracto: sin transferencias, 0."""
+        return 0
+
     @abstractmethod
     async def product_stock(self, store_id: UUID, product_id: UUID) -> list[tuple[Branch, int, int]] | None: ...
 

@@ -14,6 +14,7 @@ from src.infrastructure.database.models.sale_model import SaleModel
 from src.infrastructure.database.models.store_business_day_model import StoreBusinessDayModel
 from src.infrastructure.database.models.store_model import StoreModel
 from src.infrastructure.database.stock_source import reads_branch_stock
+from src.infrastructure.database.repositories.stock_transfer_repository import StockTransferRepository
 
 
 class BranchRepository(IBranchRepository):
@@ -101,6 +102,10 @@ class BranchRepository(IBranchRepository):
                 quantity, min_stock = rows.get(branch.id, (0, None))
             result.append((branch, int(quantity or 0), int(min_stock if min_stock is not None else product.min_stock or 0)))
         return result
+
+    async def open_transfers(self, store_id: UUID, branch_id: UUID) -> int:
+        """Fase 4a: borradores que salen de la sucursal y enviadas que salen o llegan."""
+        return await StockTransferRepository(self._session).open_for_branch(store_id, branch_id)
 
     async def stock_units(self, branch_id: UUID) -> int:
         return int(

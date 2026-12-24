@@ -106,6 +106,12 @@ class ManageBranchesUseCase:
             )
         if await self._repo.has_open_day(branch.id):
             raise ConflictError("La caja de esta sucursal está abierta. Ciérrala antes de desactivarla.")
+        transfers = await self._repo.open_transfers(store_id, branch.id)
+        if transfers:
+            raise ConflictError(
+                "Esta sucursal tiene transferencias en camino o en borrador. Recíbelas o cancélalas antes de desactivarla.",
+                {"code": "branch_has_transfers", "transfers": transfers},
+            )
         people = await self._repo.people_only_here(store_id, branch.id)
         if people:
             raise ConflictError(

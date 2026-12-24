@@ -36,6 +36,10 @@ class StorePermission(StrEnum):
     # Ver el costo de los productos (catálogo, sincronización).
     CATALOG_VIEW_COST = "catalog.view_cost"
     STOCK_ADJUST = "stock.adjust"
+    # Fase 4 (transferencias entre sucursales, §6.6): crear, editar, enviar y cancelar
+    # desde la sucursal origen; recibir en la destino. La API revisa también la sucursal.
+    TRANSFERS_SEND = "transfers.send"
+    TRANSFERS_RECEIVE = "transfers.receive"
     REPORTS_VIEW = "reports.view"
     PEOPLE_MANAGE = "people.manage"
     # Datos del negocio, catálogo público, cobro en QR, tipo de cambio (y sucursales, Fase 3).
@@ -49,14 +53,23 @@ ROLE_PERMISSIONS: dict[StoreRole, frozenset[StorePermission]] = {
     StoreRole.OWNER: frozenset(StorePermission),
     # Fase 3 (con la función): en sus sucursales.
     StoreRole.MANAGER: frozenset(
-        {_P.CASH_OPEN_CLOSE, _P.CASH_MOVEMENTS, _P.SALES_VOID, _P.STOCK_ADJUST, _P.REPORTS_VIEW}
+        {
+            _P.CASH_OPEN_CLOSE,
+            _P.CASH_MOVEMENTS,
+            _P.SALES_VOID,
+            _P.STOCK_ADJUST,
+            _P.REPORTS_VIEW,
+            _P.TRANSFERS_SEND,
+            _P.TRANSFERS_RECEIVE,
+        }
     ),
     StoreRole.CASHIER: frozenset(),
 }
 
 
 # Lo que el dueño puede darle al Cajero (y nada más: nunca caja, catálogo ni personas).
-CASHIER_GRANTABLE: frozenset[StorePermission] = frozenset({_P.SALES_VOID_OWN})
+# Fase 4: recibir transferencias en su sucursal (D-B3).
+CASHIER_GRANTABLE: frozenset[StorePermission] = frozenset({_P.SALES_VOID_OWN, _P.TRANSFERS_RECEIVE})
 
 
 def parse_store_role(value: str | None) -> StoreRole | None:

@@ -128,6 +128,17 @@ async def change_stock(
     return int(row[0]), int(row[1])
 
 
+async def lock_rows(session: AsyncSession, *, product_ids: list[UUID], branch_id: UUID) -> None:
+    """Bloquea en orden de producto las filas que existen (sin fila, el stock es 0: no hay
+    nada que bloquear hasta que entre stock)."""
+    await session.execute(
+        select(ProductStockModel.product_id)
+        .where(ProductStockModel.branch_id == branch_id, ProductStockModel.product_id.in_(product_ids))
+        .order_by(ProductStockModel.product_id)
+        .with_for_update()
+    )
+
+
 async def branch_quantity(session: AsyncSession, *, product_id: UUID, branch_id: UUID) -> int:
     value = await session.scalar(
         select(ProductStockModel.quantity).where(

@@ -18,6 +18,12 @@ from src.domain.entities.store_permissions import (
 from src.main import app
 
 ROUTE_PERMISSIONS = {
+    # Fase 4a: transferencias entre sucursales (enviar desde el origen, recibir en el destino).
+    "POST /api/v1/stock-transfers": "transfers.send",
+    "PUT /api/v1/stock-transfers/{transfer_id}": "transfers.send",
+    "POST /api/v1/stock-transfers/{transfer_id}/send": "transfers.send",
+    "POST /api/v1/stock-transfers/{transfer_id}/cancel": "transfers.send",
+    "POST /api/v1/stock-transfers/{transfer_id}/receive": "transfers.receive",
     "DELETE /api/v1/products/{product_id}": "catalog.edit",
     "DELETE /api/v1/products/{product_id}/photo": "catalog.edit",
     "DELETE /api/v1/store-locations/{location_id}": "stock.adjust",
@@ -127,6 +133,8 @@ def test_manager_is_defined_but_never_sees_people_catalog_or_billing():
         StorePermission.BILLING_MANAGE,
     ):
         assert denied not in manager
+    # Fase 4a: el Encargado envía y recibe en sus sucursales.
+    assert {StorePermission.TRANSFERS_SEND, StorePermission.TRANSFERS_RECEIVE} <= manager
 
 
 @pytest.mark.parametrize("value", [None, "", "admin", "OWNER", "dueño"])
@@ -149,7 +157,7 @@ def test_context_asks_by_permission():
 def test_only_limited_permissions_can_be_given_to_the_cashier():
     from src.domain.entities.store_permissions import CASHIER_GRANTABLE, clean_cashier_permissions
 
-    assert CASHIER_GRANTABLE == frozenset({StorePermission.SALES_VOID_OWN})
+    assert CASHIER_GRANTABLE == frozenset({StorePermission.SALES_VOID_OWN, StorePermission.TRANSFERS_RECEIVE})
     assert clean_cashier_permissions(["sales.void_own", "sales.void", "people.manage", "sales.void_own"]) == [
         "sales.void_own"
     ]
