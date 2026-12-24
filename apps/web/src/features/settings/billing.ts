@@ -1,3 +1,4 @@
+import { formatCurrency } from "@/lib/format/currency";
 import type { BillingHistoryEntry, BillingStatus } from "./api/billing";
 
 // Plan y pagos (tablero P12): la tarjeta de arriba cambia según el estado.
@@ -151,4 +152,22 @@ function historyText(entry: BillingHistoryEntry): string {
 export function historyLine(entry: BillingHistoryEntry) {
   const date = shortDate(entry.created_at);
   return { date, reason: historyText(entry), who: ACTOR_TEXT[entry.actor] ?? "Sistema" };
+}
+
+
+/**
+ * Fase 5a: las filas de "Lo que pagas al mes". Cada línea dice su cuenta ("2 × Bs 25,00")
+ * cuando hay más de una unidad, así el total se puede sumar a mano.
+ */
+export function priceRows(billing: BillingStatus): { rows: { label: string; detail: string | null; amount: string }[]; total: string } | null {
+  const lines = billing.price_lines ?? [];
+  if (billing.billing_exempt || lines.length === 0 || !billing.monthly_amount) return null;
+  return {
+    rows: lines.map((line) => ({
+      label: line.concept,
+      detail: line.quantity > 1 || line.kind === "extra_branches" ? `${line.quantity} × ${formatCurrency(line.unit_price)}` : null,
+      amount: formatCurrency(line.amount),
+    })),
+    total: formatCurrency(billing.monthly_amount),
+  };
 }

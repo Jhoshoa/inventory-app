@@ -53,6 +53,12 @@ export default async function PlansPage() {
             {plan.extra_branch_price ? (
               <p className="text-sm text-text-body">+ {money(plan.extra_branch_price)} por sucursal extra</p>
             ) : null}
+            {plan.features.includes("multi_branch") ? (
+              <p className="text-sm text-text-muted">
+                {(plan.branches_included ?? 1) === 1 ? "Incluye la Principal" : `Incluye ${plan.branches_included} sucursales`} ·{" "}
+                {plan.branches_max ? `hasta ${plan.branches_max} activas` : "sin tope de sucursales"}
+              </p>
+            ) : null}
             <p className="mt-3 text-sm text-text-body">
               <span className="font-semibold text-text-strong">Incluye: </span>
               {plan.features.length ? (

@@ -50,6 +50,8 @@ class StoreSummary:
     # De dónde sale el precio (Planes v2 §3.4): exempt, custom, promotion o plan.
     price_source: str = SOURCE_PLAN
     promotion: Promotion | None = None
+    # Fase 5a: el detalle del monto (plan o promoción, sucursales extra, precio especial).
+    price_lines: tuple = ()
 
     @property
     def store(self):
@@ -64,7 +66,7 @@ def summarize(row: PlatformStoreRow, now: datetime, plans: dict[str, Plan] | Non
         price = monthly_amount(last.amount, last.months) if last and not store.billing_exempt else None
         return StoreSummary(row=row, state=platform_state(store, now), monthly_amount=price)
     plan = plans.get(store.plan_code)
-    quote = quote_price(store, plan, getattr(plans, "promotions", ()), now)
+    quote = quote_price(store, plan, getattr(plans, "promotions", ()), now, row.active_branches)
     return StoreSummary(
         row=row,
         state=platform_state(store, now),
@@ -72,6 +74,7 @@ def summarize(row: PlatformStoreRow, now: datetime, plans: dict[str, Plan] | Non
         plan=plan,
         price_source=quote.source,
         promotion=quote.promotion,
+        price_lines=quote.lines,
     )
 
 
@@ -253,7 +256,12 @@ class PreviewPaymentUseCase:
         if plans is not None:
             # Mes por mes: la promoción solo en los meses que empiezan mientras está vigente.
             breakdown = suggest_amount(
-                store, plans.get(store.plan_code), plans.promotions, [add_months(start, i) for i in range(months)], paid_at
+                store,
+                plans.get(store.plan_code),
+                plans.promotions,
+                [add_months(start, i) for i in range(months)],
+                paid_at,
+                rows[0].active_branches if rows else 1,
             )
             suggested = breakdown.total
         else:

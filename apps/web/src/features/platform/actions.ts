@@ -89,6 +89,8 @@ export const unblockStore = (storeId: string, reason: string) => call("POST", `s
 export interface UpdatePlanInput {
   monthly_price?: string;
   extra_branch_price?: string | null;
+  branches_included?: number;
+  branches_max?: number | null;
   is_public?: boolean;
   description?: string;
   features?: string[];

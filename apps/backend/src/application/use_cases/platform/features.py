@@ -14,6 +14,7 @@ from uuid import UUID
 from src.application.exceptions import ApplicationError, NotFoundError
 from src.domain.entities.billing_audit_log import BillingAuditLogEntry
 from src.domain.entities.features import (
+    plan_limits,
     CATALOG,
     CATALOG_BY_KEY,
     MANUAL,
@@ -109,7 +110,7 @@ class GetStoreFeaturesUseCase:
         rows = await self._features.list_by_store(store_id)
         return StoreFeatures(
             plan_name=plan.name if plan else None,
-            items=resolve_features(set(plan.features) if plan else set(), rows, globals_on),
+            items=resolve_features(set(plan.features) if plan else set(), rows, globals_on, plan_limits=plan_limits(plan)),
         )
 
 

@@ -12,6 +12,20 @@ import { normalizeAmount, updatePlan } from "../actions";
 import { money } from "../format";
 import type { PlanItem } from "../types";
 
+/** Sucursales incluidas (1 a 50) y tope (vacío = sin tope; no menor que las incluidas). */
+export function parseBranches(
+  included: string,
+  cap: string,
+): { ok: true; included: number; max: number | null } | { ok: false; message: string } {
+  const inc = Number(included.trim());
+  if (!Number.isInteger(inc) || inc < 1 || inc > 50) return { ok: false, message: "Sucursales incluidas: un número de 1 a 50." };
+  if (!cap.trim()) return { ok: true, included: inc, max: null };
+  const max = Number(cap.trim());
+  if (!Number.isInteger(max) || max < 1 || max > 50) return { ok: false, message: "Tope de sucursales: un número de 1 a 50, o vacío." };
+  if (max < inc) return { ok: false, message: "El tope no puede ser menor que las sucursales incluidas." };
+  return { ok: true, included: inc, max };
+}
+
 /**
  * Cambiar el precio de un plan (PLAN §6.6, mockup P6 C). Vale desde ahora: lo cobrado no
  * cambia. Opción para que las tiendas actuales se queden con el precio de antes.
@@ -21,6 +35,8 @@ export function EditPlanButton({ plan, catalog }: { plan: PlanItem; catalog: { k
   const [open, setOpen] = useState(false);
   const [price, setPrice] = useState(plan.monthly_price);
   const [extra, setExtra] = useState(plan.extra_branch_price ?? "");
+  const [included, setIncluded] = useState(String(plan.branches_included ?? 1));
+  const [cap, setCap] = useState(plan.branches_max ? String(plan.branches_max) : "");
   const [isPublic, setIsPublic] = useState(plan.is_public);
   const [description, setDescription] = useState(plan.description ?? "");
   const [features, setFeatures] = useState<string[]>(plan.features);
@@ -33,7 +49,13 @@ export function EditPlanButton({ plan, catalog }: { plan: PlanItem; catalog: { k
   const normalizedExtra = extra.trim() ? normalizeAmount(extra) : "";
   const priceChanged = normalizedPrice !== "" && normalizedPrice !== plan.monthly_price;
   const paying = plan.plan_price_stores;
-  const ready = normalizedPrice !== "" && (extra.trim() === "" || normalizedExtra !== "") && reason.trim().length >= 3;
+  const multi = features.includes("multi_branch");
+  const branches = parseBranches(included, cap);
+  const ready =
+    normalizedPrice !== "" &&
+    (extra.trim() === "" || normalizedExtra !== "") &&
+    (!multi || branches.ok) &&
+    reason.trim().length >= 3;
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -43,6 +65,7 @@ export function EditPlanButton({ plan, catalog }: { plan: PlanItem; catalog: { k
     const result = await updatePlan(plan.code, {
       monthly_price: normalizedPrice,
       ...(plan.extra_branch_price !== null || normalizedExtra ? { extra_branch_price: normalizedExtra || null } : {}),
+      ...(multi && branches.ok ? { branches_included: branches.included, branches_max: branches.max } : {}),
       is_public: isPublic,
       description,
       features,
@@ -85,6 +108,25 @@ export function EditPlanButton({ plan, catalog }: { plan: PlanItem; catalog: { k
                 <Input id="plan-extra" inputMode="decimal" value={extra} onChange={(e) => setExtra(e.target.value)} placeholder="No aplica" />
               </div>
             </div>
+            {multi ? (
+              <div className="grid gap-4 sm:grid-cols-2">
+                <div className="space-y-2">
+                  <Label htmlFor="plan-included">Sucursales incluidas</Label>
+                  <Input id="plan-included" inputMode="numeric" value={included} onChange={(e) => setIncluded(e.target.value)} />
+                  <p className="text-xs text-text-muted">La Principal cuenta. Las demás se cobran como extra.</p>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="plan-cap">Tope de sucursales</Label>
+                  <Input id="plan-cap" inputMode="numeric" value={cap} onChange={(e) => setCap(e.target.value)} placeholder="Sin tope" />
+                  <p className="text-xs text-text-muted">Activas a la vez. Bajarlo no desactiva ninguna: solo impide crear más.</p>
+                </div>
+                {!branches.ok ? (
+                  <p role="alert" className="text-sm font-semibold text-status-danger sm:col-span-2">
+                    {branches.message}
+                  </p>
+                ) : null}
+              </div>
+            ) : null}
             <div className="space-y-2">
               <Label htmlFor="plan-description">Qué incluye</Label>
               <Input id="plan-description" value={description} onChange={(e) => setDescription(e.target.value)} maxLength={300} />

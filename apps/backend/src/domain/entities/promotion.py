@@ -13,7 +13,15 @@ from datetime import datetime
 from decimal import Decimal
 from uuid import UUID, uuid4
 
-from src.domain.entities.plan import Plan, effective_price
+from src.domain.entities.plan import (
+    LINE_PROMOTION,
+    Plan,
+    PriceLine,
+    extra_branch_line,
+    lines_total,
+    money,
+    plan_lines,
+)
 
 CENTS = Decimal("0.01")
 
@@ -80,18 +88,32 @@ class PriceQuote:
     amount: Decimal | None
     source: str
     promotion: Promotion | None = None
+    # Fase 5a: el detalle del monto (plan o promoción, sucursales extra, precio especial).
+    lines: tuple[PriceLine, ...] = ()
 
 
-def quote_price(store, plan: Plan | None, promotions=(), at: datetime | None = None) -> PriceQuote:
-    """Lo que paga la tienda al mes en ese momento y por qué (§3.4)."""
+def quote_price(
+    store, plan: Plan | None, promotions=(), at: datetime | None = None, active_branches: int = 1
+) -> PriceQuote:
+    """Lo que paga la tienda al mes en ese momento y por qué (§3.4), en líneas (Fase 5a).
+
+    La promoción reemplaza el precio del plan; las sucursales extra se suman igual (con 1
+    sucursal, como todas las tiendas de hoy, el monto es el mismo de antes)."""
     if store.billing_exempt:
         return PriceQuote(None, SOURCE_EXEMPT)
     if store.custom_price is not None:
-        return PriceQuote(effective_price(store, plan), SOURCE_CUSTOM)
+        lines = tuple(plan_lines(store, plan, active_branches))
+        return PriceQuote(lines_total(list(lines)), SOURCE_CUSTOM, lines=lines)
     promotion = best_promotion(store, promotions, at) if at is not None else None
     if promotion is not None:
-        return PriceQuote(Decimal(promotion.monthly_price).quantize(CENTS), SOURCE_PROMOTION, promotion)
-    return PriceQuote(effective_price(store, plan), SOURCE_PLAN)
+        price = money(promotion.monthly_price)
+        lines = [PriceLine(LINE_PROMOTION, f"Promoción {promotion.name}", 1, price, price)]
+        extra = extra_branch_line(plan, active_branches)
+        if extra is not None:
+            lines.append(extra)
+        return PriceQuote(lines_total(lines), SOURCE_PROMOTION, promotion, tuple(lines))
+    lines = tuple(plan_lines(store, plan, active_branches))
+    return PriceQuote(lines_total(list(lines)), SOURCE_PLAN, lines=lines)
 
 
 @dataclass(frozen=True)
@@ -104,17 +126,24 @@ class SuggestedAmount:
     promotion: Promotion | None
 
 
-def suggest_amount(store, plan: Plan | None, promotions, month_starts: list[datetime], paid_at: datetime) -> SuggestedAmount:
+def suggest_amount(
+    store,
+    plan: Plan | None,
+    promotions,
+    month_starts: list[datetime],
+    paid_at: datetime,
+    active_branches: int = 1,
+) -> SuggestedAmount:
     """Monto sugerido mes por mes: la promoción solo cuenta en los meses que empiezan
     mientras está vigente (3 meses con 1 de promo = 1 × promo + 2 × normal). Un mes ya
     empezado se mira en el momento del pago: si hoy hay promo, el mes en curso la tiene."""
-    regular = quote_price(store, plan).amount
+    regular = quote_price(store, plan, active_branches=active_branches).amount
     total = Decimal("0.00")
     promo_months = 0
     promo_price = None
     used = None
     for start in month_starts:
-        quote = quote_price(store, plan, promotions, max(start, paid_at))
+        quote = quote_price(store, plan, promotions, max(start, paid_at), active_branches)
         if quote.amount is None:
             return SuggestedAmount(None, 0, len(month_starts), None, regular, None)
         total += quote.amount

@@ -1,5 +1,5 @@
 import type { BillingHistoryEntry, BillingStatus } from "../api/billing";
-import { historyLine, planCard, planFacts, type PlanTone } from "../billing";
+import { historyLine, planCard, planFacts, priceRows, type PlanTone } from "../billing";
 import { PaymentRequestButton } from "./PaymentRequestButton";
 import { SettingsCard } from "./SettingsField";
 
@@ -17,6 +17,7 @@ const TONE: Record<PlanTone, string> = {
  */
 export function PlanOverview({ billing, history }: { billing: BillingStatus; history: BillingHistoryEntry[] }) {
   const card = planCard(billing);
+  const price = priceRows(billing);
   return (
     <div className="flex flex-col gap-4">
       <section aria-label="Estado del plan" className={`flex flex-col gap-2 rounded-card border p-4 sm:p-5 ${TONE[card.tone]}`}>
@@ -29,6 +30,29 @@ export function PlanOverview({ billing, history }: { billing: BillingStatus; his
           </div>
         ) : null}
       </section>
+
+      {price ? (
+        <SettingsCard
+          title="Lo que pagas al mes"
+          description="Cuentan las sucursales activas. Si desactivas una, deja de contar desde el próximo cobro."
+        >
+          <dl className="flex flex-col gap-2 text-sm">
+            {price.rows.map((row) => (
+              <div key={row.label} className="flex justify-between gap-3">
+                <dt className="text-text-body">
+                  {row.label}
+                  {row.detail ? <span className="text-text-muted"> · {row.detail}</span> : null}
+                </dt>
+                <dd className="text-right tabular-nums font-semibold text-text-strong">{row.amount}</dd>
+              </div>
+            ))}
+            <div className="flex justify-between gap-3 border-t border-app-border pt-2">
+              <dt className="font-bold text-text-strong">Total al mes</dt>
+              <dd className="text-right tabular-nums font-extrabold text-text-strong">{price.total}</dd>
+            </div>
+          </dl>
+        </SettingsCard>
+      ) : null}
 
       <SettingsCard title="Suscripción">
         <dl className="flex flex-col gap-2 text-sm">

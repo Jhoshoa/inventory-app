@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BillingStatus } from "./api/billing";
-import { historyLine, planCard, planFacts } from "./billing";
+import { historyLine, planCard, planFacts, priceRows } from "./billing";
 
 const base: BillingStatus = {
   subscription_status: "trial",
@@ -86,5 +86,22 @@ describe("Plan y pagos", () => {
   it("never shows anything but the fixed text for unknown kinds", () => {
     const line = historyLine({ id: "1", kind: "algo_nuevo", actor: "team", details: {}, created_at: "2026-11-05T12:00:00Z" });
     expect(line).toEqual({ date: "05/11", reason: "Plan actualizado", who: "Equipo de Tu Tiendamiga" });
+  });
+
+  it("shows what is paid each month, line by line", () => {
+    const price = priceRows({
+      ...base,
+      monthly_amount: "150.00",
+      price_lines: [
+        { kind: "plan", concept: "Plan Multi-sucursal", quantity: 1, unit_price: "100.00", amount: "100.00" },
+        { kind: "extra_branches", concept: "Sucursales extra", quantity: 2, unit_price: "25.00", amount: "50.00" },
+      ],
+    });
+    expect(price?.rows.map((r) => [r.label, r.detail])).toEqual([
+      ["Plan Multi-sucursal", null],
+      ["Sucursales extra", expect.stringMatching(/^2 × Bs\s?25,00$/)],
+    ]);
+    expect(price?.total).toMatch(/150,00/);
+    expect(priceRows({ ...base, billing_exempt: true, monthly_amount: "70.00", price_lines: [] })).toBeNull();
   });
 });

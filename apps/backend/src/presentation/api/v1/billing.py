@@ -15,6 +15,9 @@ from src.application.use_cases.billing.request_manual_payment import (
     RequestManualPaymentUseCase,
 )
 from src.application.use_cases.trials.trial_status import BillingStatusUseCase
+from src.infrastructure.database.repositories.branch_repository import BranchRepository
+from src.infrastructure.database.repositories.plan_repository import PlanRepository
+from src.infrastructure.database.repositories.promotion_repository import PromotionRepository
 from src.infrastructure.database.repositories.billing_audit_log_repository import (
     BillingAuditLogRepository,
 )
@@ -24,6 +27,9 @@ from src.infrastructure.database.repositories.store_repository import StoreRepos
 from src.infrastructure.database.repositories.user_repository import UserRepository
 from src.presentation.dependencies import (
     get_billing_audit_log_repo,
+    get_branch_repo,
+    get_plan_repo,
+    get_promotion_repo,
     get_email_sender,
     get_payment_request_repo,
     get_user_repo,
@@ -40,8 +46,11 @@ router = APIRouter(prefix="/billing", tags=["billing"])
 async def billing_status(
     user=Depends(require_permission(StorePermission.BILLING_MANAGE)),
     store_repo: StoreRepository = Depends(get_store_repo),
+    plan_repo: PlanRepository = Depends(get_plan_repo),
+    promo_repo: PromotionRepository = Depends(get_promotion_repo),
+    branch_repo: BranchRepository = Depends(get_branch_repo),
 ):
-    uc = BillingStatusUseCase(store_repo)
+    uc = BillingStatusUseCase(store_repo, plan_repo, promo_repo, branch_repo)
     return await uc.execute(user.store_id)
 
 
