@@ -9,11 +9,15 @@ const TYPE_LABEL: Record<string, string> = {
   import: "Importación",
   stock_movement: "Movimiento",
   sync_stock_set: "Ajuste desde el celular",
+  transfer_out: "Transferencia enviada",
+  transfer_in: "Transferencia recibida",
+  transfer_cancel: "Transferencia cancelada",
 };
 
-/** "Envase roto" (la razón del ajuste) o el tipo: "Venta", "Anulación". */
+/** "Envase roto" (la razón del ajuste), "Transferencia T-0003 a Centro" o el tipo: "Venta", "Anulación". */
 export function stockMovementLabel(movement: Pick<StockMovement, "movement_type" | "reason">) {
   if (movement.movement_type === "manual_adjustment" && movement.reason?.trim()) return movement.reason.trim();
+  if (movement.movement_type.startsWith("transfer_") && movement.reason?.trim()) return `Transferencia ${movement.reason.trim()}`;
   return TYPE_LABEL[movement.movement_type] ?? "Movimiento";
 }
 

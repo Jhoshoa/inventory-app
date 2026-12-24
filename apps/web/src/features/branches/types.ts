@@ -35,4 +35,6 @@ export interface BranchStock {
   is_primary: boolean;
   quantity: number;
   min_stock: number;
+  /** Fase 4b: lo que viene en camino a esta sucursal (transferencias enviadas). */
+  in_transit?: number;
 }

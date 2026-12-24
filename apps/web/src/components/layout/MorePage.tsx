@@ -9,6 +9,7 @@ import { planLine } from "./plan";
 import { moreNavItems, type NavKey } from "./navigation";
 import { SpaceSwitcherButton, placeName } from "./SpaceSwitcher";
 import { PLATFORM_ROLE_TEXT } from "@/lib/platformRoles";
+import { showsTransfers } from "@/features/transfers/visibility";
 import type { ShellStatus } from "./shellStatus";
 
 const hints: Record<NavKey, { owner: string; cashier: string }> = {
@@ -18,6 +19,7 @@ const hints: Record<NavKey, { owner: string; cashier: string }> = {
   ventas: { owner: "", cashier: "" },
   caja: { owner: "Abrir, cerrar y movimientos de efectivo", cashier: "Ver si la caja está abierta" },
   pedidos: { owner: "Lo que te piden desde el catálogo", cashier: "Lo que te piden desde el catálogo" },
+  transferencias: { owner: "Mover stock entre sucursales", cashier: "Lo que llega de otra sucursal" },
   reportes: { owner: "Ventas, cierres de caja y descargas", cashier: "Ventas y movimientos de stock" },
   configuracion: { owner: "Tienda, precios, catálogo y equipo", cashier: "" },
 };
@@ -25,7 +27,7 @@ const hints: Record<NavKey, { owner: string; cashier: string }> = {
 /** Pantalla Más del celular (tablero "A · Menú Más"). En escritorio también funciona como índice. */
 export function MorePage({ session, status }: { session: Session; status: ShellStatus }) {
   const owner = isOwner(session.role);
-  const items = moreNavItems(session.role).filter((item) => item.key !== "caja");
+  const items = moreNavItems(session.role, { transfers: showsTransfers(status) }).filter((item) => item.key !== "caja");
   const cash = status.cash;
   const plan = planLine(session);
 
@@ -88,7 +90,12 @@ export function MorePage({ session, status }: { session: Session; status: ShellS
         {items.map((item, index) => {
           const Icon = item.icon;
           const hint = owner || (session.role === "manager" && item.key !== "configuracion") ? hints[item.key].owner : hints[item.key].cashier;
-          const badge = item.key === "pedidos" && status.pendingOrders ? status.pendingOrders : null;
+          const badge =
+            item.key === "pedidos" && status.pendingOrders
+              ? status.pendingOrders
+              : item.key === "transferencias"
+                ? status.transfers?.incoming || null
+                : null;
           return (
             <li key={item.href} className={index > 0 ? "border-t border-[#F2F4F7]" : ""}>
               <Link href={item.href} className="flex min-h-14 items-center gap-3 px-4 py-2 hover:bg-app-surface-muted">
@@ -102,7 +109,7 @@ export function MorePage({ session, status }: { session: Session; status: ShellS
                 {badge ? (
                   <span className="rounded-full bg-status-danger px-2 text-xs font-extrabold leading-5 text-text-inverse">
                     {badge}
-                    <span className="sr-only"> sin responder</span>
+                    <span className="sr-only">{item.key === "transferencias" ? " por recibir" : " sin responder"}</span>
                   </span>
                 ) : null}
                 <ChevronRight className="h-[18px] w-[18px] text-text-disabled" aria-hidden="true" />

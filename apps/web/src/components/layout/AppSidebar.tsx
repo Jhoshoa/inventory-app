@@ -12,10 +12,17 @@ import { canOpenCloseStore, roleText } from "@/lib/auth/permissions";
 import { planLine } from "./plan";
 import { SpaceSwitcherButton } from "./SpaceSwitcher";
 import { isNavItemActive, usesNarrowSidebar, visibleNavItems, type NavItem } from "./navigation";
+import { showsTransfers } from "@/features/transfers/visibility";
 import type { ShellStatus } from "./shellStatus";
 
 function badgeFor(item: NavItem, status: ShellStatus) {
+  if (item.key === "transferencias") return status.transfers?.incoming || null;
   return item.key === "pedidos" && status.pendingOrders ? status.pendingOrders : null;
+}
+
+/** Lo que oye el lector junto al número. */
+export function badgeText(item: Pick<NavItem, "key">) {
+  return item.key === "transferencias" ? " por recibir" : " sin responder";
 }
 
 /**
@@ -26,7 +33,7 @@ function badgeFor(item: NavItem, status: ShellStatus) {
 export function AppSidebar({ session, status }: { session: Session; status: ShellStatus }) {
   const pathname = usePathname() ?? "";
   const narrow = usesNarrowSidebar(pathname);
-  const items = visibleNavItems(session.role);
+  const items = visibleNavItems(session.role, { transfers: showsTransfers(status) });
 
   return (
     <>
@@ -88,7 +95,7 @@ export function AppSidebar({ session, status }: { session: Session; status: Shel
                 {badge ? (
                   <span className="min-w-5 rounded-full bg-status-danger px-1.5 text-center text-xs font-bold leading-5 text-text-inverse">
                     {badge}
-                    <span className="sr-only"> sin responder</span>
+                    <span className="sr-only">{badgeText(item)}</span>
                   </span>
                 ) : null}
               </Link>
@@ -137,7 +144,7 @@ export function AppSidebar({ session, status }: { session: Session; status: Shel
               {badge ? (
                 <span className="absolute right-2 top-1.5 min-w-[18px] rounded-full border-2 border-app-surface bg-status-danger px-1 text-center text-[10px] font-extrabold leading-[14px] text-text-inverse">
                   {badge}
-                  <span className="sr-only"> sin responder</span>
+                  <span className="sr-only">{badgeText(item)}</span>
                 </span>
               ) : null}
             </Link>

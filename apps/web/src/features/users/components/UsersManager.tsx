@@ -216,7 +216,7 @@ export function UsersManager({
         </ul>
       </section>
 
-      {cashierPermissions ? <CashierPermissions initial={cashierPermissions} /> : null}
+      {cashierPermissions ? <CashierPermissions initial={cashierPermissions} transfers={managerRole} /> : null}
 
       <section aria-labelledby="roles-title" className="rounded-card border border-app-border bg-app-surface p-4 text-sm">
         <h2 id="roles-title" className="text-[15px] font-bold text-text-strong">

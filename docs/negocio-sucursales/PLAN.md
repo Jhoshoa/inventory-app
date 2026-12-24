@@ -1191,6 +1191,20 @@ el stock del origen a la vista), enviar, recibir con diferencias, cancelar, deta
 quién y cuándo; "en camino" en "Stock por sucursal" del producto; aviso en Inicio de la
 sucursal destino; etiquetas de los movimientos nuevos.
 
+**4b hecho (2026-12-24).** Menú lateral y Más → Transferencias (solo con Multi-sucursal o
+con algo en camino; el número es lo que hay por recibir); Por recibir · Enviadas · Todas;
+Nueva (la fila en rojo si se pide más de lo que hay y no se envía; si el envío falla el
+borrador queda guardado); detalle con historial, lotes, Recibir (lo que llegó y por qué
+faltó) y Cancelar; aviso en Inicio de la sucursal destino; "+N en camino" en Stock por
+sucursal; "Transferencia T-0001 a Centro" en los movimientos; Configuración → Personas →
+"Recibir transferencias" para el cajero. API nueva para esto: `GET
+/stock-transfers/destinations` (todas las sucursales activas: el Encargado de Centro envía
+a la Principal aunque no la vea en Sucursales), `can_send` en `/summary`, `in_transit` en
+`/branches/stock/{id}`. Riesgo cuidado: las tiendas con una sola sucursal no hacen ninguna
+llamada nueva (el dueño con 1 sucursal no pregunta por transferencias). Encontrado al
+probar en la app: la lista (servidor, UTC) mostraba otra hora que el detalle; ahora las dos
+usan la hora de Bolivia, como el resto del panel.
+
 **4c. Cargar stock de una sucursal por CSV**: archivo `codigo,cantidad` (SKU o código
 QR), vista previa con errores por fila, se aplica **todo o nada** en una transacción, como
 `stock_load` en la sucursal elegida (en orden de `product_id`). Nunca crea productos. Para

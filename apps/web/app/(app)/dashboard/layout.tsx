@@ -16,7 +16,7 @@ export default async function DashboardLayout({
   children: React.ReactNode;
 }) {
   const session = await requireSession();
-  const status = await loadShellStatus(session.role);
+  const status = await loadShellStatus(session.role, session.branchesCount);
 
   return (
     <div className={inter.variable}>

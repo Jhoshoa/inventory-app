@@ -19,6 +19,7 @@ from src.main import app
 
 ROUTE_PERMISSIONS = {
     # Fase 4a: transferencias entre sucursales (enviar desde el origen, recibir en el destino).
+    "GET /api/v1/stock-transfers/destinations": "transfers.send",
     "POST /api/v1/stock-transfers": "transfers.send",
     "PUT /api/v1/stock-transfers/{transfer_id}": "transfers.send",
     "POST /api/v1/stock-transfers/{transfer_id}/send": "transfers.send",

@@ -337,7 +337,7 @@ async def test_a_manager_sends_from_their_branch_and_only_the_destination_receiv
     incoming = await client.get(f"{API}/stock-transfers", params={"box": "incoming"}, headers=_at(principal))
     assert [t["code"] for t in incoming.json()["items"]] == [draft["code"]]
     summary = await client.get(f"{API}/stock-transfers/summary", headers=_at(principal))
-    assert summary.json() == {"incoming": 1, "outgoing": 0, "drafts": 0}
+    assert summary.json() == {"incoming": 1, "outgoing": 0, "drafts": 0, "can_send": True}
     assert (await _step(client, draft["id"], "receive", branch=principal)).status_code == 200
     assert await _seen_stock(client, product["id"]) == 2
     assert await _seen_stock(client, product["id"], centro) == 4

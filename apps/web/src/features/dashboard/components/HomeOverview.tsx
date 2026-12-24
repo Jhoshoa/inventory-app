@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowRight, CalendarClock, PackageMinus, PackagePlus, ShoppingBag } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, CalendarClock, PackageMinus, PackagePlus, ShoppingBag } from "lucide-react";
 import { DataFetchError } from "@/components/ui/DataFetchError";
 import { EmptyState } from "@/components/ui/EmptyState";
 import type { ShellStatus } from "@/components/layout/shellStatus";
@@ -29,6 +29,8 @@ export interface HomeData {
   comparisonLabel: string;
   pendingOrders: { count: number; oldestAt: string | null } | null;
   cash: ShellStatus["cash"];
+  /** Transferencias por recibir en esta sucursal (Fase 4b); 0 o null = no se avisa. */
+  incomingTransfers?: number | null;
 }
 
 const SALES_LABEL: Record<HomePeriod, string> = {
@@ -61,12 +63,33 @@ export function HomeOverview({ session, data }: { session: Session; data: HomeDa
         </div>
       </header>
 
+      {data.incomingTransfers ? <IncomingTransfers count={data.incomingTransfers} /> : null}
+
       {!data.summary.ok ? (
         <DataFetchError resource="el resumen de Inicio" error={data.summary.error.message} />
       ) : (
         <HomeContent summary={data.summary.data} data={data} canAddProducts={session.role === "owner"} />
       )}
     </div>
+  );
+}
+
+/** Aviso de Inicio: algo viene en camino de otra sucursal (tablero M6). */
+export function IncomingTransfers({ count }: { count: number }) {
+  return (
+    <Link
+      href="/dashboard/products/transferencias"
+      className="flex items-center gap-3 rounded-card border border-status-warningBorder bg-status-warningBg p-4 text-sm hover:brightness-[0.98]"
+    >
+      <ArrowLeftRight className="h-5 w-5 shrink-0 text-status-warning" aria-hidden="true" />
+      <span className="min-w-0 flex-1">
+        <span className="block font-bold text-text-strong">
+          {count === 1 ? "Tienes 1 transferencia por recibir" : `Tienes ${count} transferencias por recibir`}
+        </span>
+        <span className="block text-[13px] text-text-body">Cuando llegue, confírmala para que el stock entre a esta sucursal.</span>
+      </span>
+      <ArrowRight className="h-4 w-4 shrink-0 text-text-muted" aria-hidden="true" />
+    </Link>
   );
 }
 

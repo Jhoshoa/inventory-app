@@ -48,6 +48,8 @@ describe("product detail helpers", () => {
     expect(movementLabel({ movement_type: "manual_adjustment", reason: "Envase roto", sale_id: null })).toBe("Ajuste: Envase roto");
     expect(movementLabel({ movement_type: "sale_void", reason: null, sale_id: "s" })).toBe("Anulación de venta");
     expect(movementLabel({ movement_type: "other", reason: null, sale_id: null })).toBe("Movimiento");
+    expect(movementLabel({ movement_type: "transfer_out", reason: "T-0003 a Centro", sale_id: null })).toBe("Transferencia T-0003 a Centro");
+    expect(movementLabel({ movement_type: "transfer_in", reason: null, sale_id: null })).toBe("Transferencia recibida");
   });
 
   it("says Hoy / Ayer / date for movements", () => {

@@ -3,6 +3,9 @@ import { getCurrentClosingPreview, getCurrentStoreDay } from "@/features/store-d
 import { FULL_ACCESS, type AccessState, type SubscriptionNotice } from "@/features/subscription/access";
 import { getMe } from "@/features/subscription/api";
 import { listPaymentRequests } from "@/features/platform/api";
+import { getTransferSummary } from "@/features/transfers/api";
+import type { TransferSummary } from "@/features/transfers/types";
+import { asksTransfers } from "@/features/transfers/visibility";
 import { canOpenCloseStore } from "@/lib/auth/permissions";
 import type { UserRole } from "@/lib/auth/types";
 
@@ -21,6 +24,8 @@ export interface ShellStatus {
   } | null;
   /** Personal de plataforma: el selector "Cambiar" suma "Panel de plataforma" (PLAN de plataforma §4). */
   platform?: { role: string; openRequests: number | null } | null;
+  /** Transferencias de la sucursal (Fase 4b); null = no tiene o no aplica. */
+  transfers?: TransferSummary | null;
 }
 
 export const EMPTY_SHELL_STATUS: ShellStatus = {
@@ -29,14 +34,16 @@ export const EMPTY_SHELL_STATUS: ShellStatus = {
   pendingOrders: null,
   cash: null,
   platform: null,
+  transfers: null,
 };
 
 /** Nunca falla: si la API no responde, el marco se muestra sin esos datos. */
-export async function loadShellStatus(role: UserRole): Promise<ShellStatus> {
-  const [me, requests, storeDay] = await Promise.all([
+export async function loadShellStatus(role: UserRole, branchesCount = 1): Promise<ShellStatus> {
+  const [me, requests, storeDay, transfers] = await Promise.all([
     getMe(),
     listStorefrontRequests(1, 0).catch(() => null),
     getCurrentStoreDay().catch(() => null),
+    asksTransfers(role, branchesCount) ? getTransferSummary().catch(() => null) : Promise.resolve(null),
   ]);
   const isOpen = storeDay?.ok ? storeDay.data.status === "open" : null;
   let expectedCash: string | null = null;
@@ -53,6 +60,7 @@ export async function loadShellStatus(role: UserRole): Promise<ShellStatus> {
       ? { role: me.platformRole, openRequests: platformRequests?.ok ? platformRequests.data.items.length : null }
       : null,
     pendingOrders: requests?.ok ? requests.data.pending_count : null,
+    transfers,
     cash:
       storeDay?.ok && isOpen !== null
         ? { isOpen, openedAt: storeDay.data.opened_at, expectedCash }
