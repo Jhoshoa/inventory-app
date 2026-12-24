@@ -104,6 +104,7 @@ class IProductRepository(ABC):
         *,
         sale_id: UUID | None = None,
         device_id: str | None = None,
+        branch_id: UUID | None = None,
     ) -> None: ...
 
     @abstractmethod
@@ -119,4 +120,5 @@ class IProductRepository(ABC):
         device_id: str | None = None,
         batch_id: UUID | None = None,
         new_batch: NewBatch | None = None,
+        branch_id: UUID | None = None,
     ) -> Product: ...

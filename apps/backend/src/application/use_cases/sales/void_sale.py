@@ -40,6 +40,8 @@ class VoidSaleUseCase:
                 (item.product_id, item.quantity, "sale_void", input.reason, sale.id, sale.device_id)
                 for item in sale.items
             ],
+            # El stock vuelve a la sucursal de la venta, no a la de quien anula.
+            branch_id=sale.branch_id,
         )
 
         voided = await self._sale_repo.mark_voided(input.store_id, input.sale_id, input.reason, input.user_id)

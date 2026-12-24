@@ -6,9 +6,9 @@
   producto llega también si solo cambió su stock ahí. Ventas y movimientos, de esa sucursal.
 - La próxima descarga empieza 2 minutos antes (no se pierde un cambio que terminó durante
   la descarga) y nunca antes de lo que pidió el equipo.
-- El envío deja todo en la sucursal de la petición (aunque el negocio tenga varias); una
-  venta o un ajuste de una sucursal que no es la Principal queda "por revisar" (hasta la
-  Fase 3 el stock vive en `products.stock` = la Principal).
+- El envío deja todo en la sucursal de la petición (aunque el negocio tenga varias). (En
+  la 1d una venta de otra sucursal quedaba "por revisar"; desde la 3a descuenta el stock de
+  esa sucursal: `test_branch_operations_3a.py`.)
 - Ajustar el stock por la sincronización pide `stock.adjust` (antes cualquiera podía).
 - Catálogo sin stock: `product.upsert` sin `stock` no lo toca (antes lo ponía en 0). Una app
   anterior que manda `stock`: se fija contra la Principal y queda un cambio registrado.
@@ -236,7 +236,9 @@ async def test_an_offline_sale_lands_in_the_branch_of_the_request_even_with_seve
     assert await _stock(db_session, product_id) == 9
 
 
-async def test_a_sale_of_a_branch_that_is_not_the_primary_waits_for_review(client, db_session):
+async def test_a_sale_of_another_branch_uses_that_branch_and_never_the_primary(client, db_session):
+    # Fase 3a: ya no queda "por revisar" por ser de otra sucursal. Va a la sucursal de la
+    # venta: sin su jornada abierta (ni su stock) no se aplica, y nunca toca la Principal.
     product_id = await _product(client, stock=10)
     await _open_day(client)
     other = await _other_branch(db_session)
@@ -244,12 +246,11 @@ async def test_a_sale_of_a_branch_that_is_not_the_primary_waits_for_review(clien
     change = _sale(product_id)
     result = await _push(client, change, branch=other)
     assert result["status"] == "conflict"
-    assert result["error"]["code"] == "branch_not_ready"
     db_session.expire_all()
     assert await db_session.get(SaleModel, UUID(change["entity_id"])) is None
     assert await _stock(db_session, product_id) == 10
 
-    # El mismo cambio, cuando se pueda, se acepta (no queda como "duplicado").
+    # El mismo cambio, en la Principal, se acepta (no queda como "duplicado").
     assert (await _push(client, change))["status"] == "accepted"
 
 
@@ -335,12 +336,15 @@ async def test_a_stock_change_returns_the_branch_stock_version(client, db_sessio
     assert await _stock(db_session, product_id) == 8
 
 
-async def test_a_stock_change_of_another_branch_waits_for_review(client, db_session):
+async def test_a_stock_change_of_another_branch_goes_to_that_branch(client, db_session):
+    # Fase 3a: antes quedaba "por revisar"; ahora suma en esa sucursal y no en la Principal.
     product_id = await _product(client, stock=10)
     other = await _other_branch(db_session)
     result = await _push(client, _change("stock_movement", "create", product_id, {"product_id": product_id, "quantity_delta": 5}), branch=other)
-    assert (result["status"], result["error"]["code"]) == ("conflict", "branch_not_ready")
+    assert result["status"] == "accepted", result
     assert await _stock(db_session, product_id) == 10
+    row = await db_session.get(ProductStockModel, (UUID(product_id), other))
+    assert row.quantity == 5
 
 
 # --- Catálogo sin stock y apps anteriores -----------------------------------------------------

@@ -93,6 +93,7 @@ from src.infrastructure.database.repositories.user_invitation_repository import 
     UserInvitationRepository,
 )
 from src.infrastructure.database.repositories.user_repository import UserRepository
+from src.infrastructure.database.branch_defaults import set_request_branch
 from src.infrastructure.database.session import get_session
 from src.infrastructure.services.cloudinary.photo_storage import (
     CloudinaryPhotoStorage,
@@ -302,6 +303,7 @@ async def get_current_user_context(
     user_repo: UserRepository = Depends(get_user_repo),
     store_repo: StoreRepository = Depends(get_store_repo),
     membership_repo: MembershipRepository = Depends(get_membership_repo),
+    session: AsyncSession = Depends(get_db_session, scope="function"),
 ) -> CurrentUserContext:
     requested_store = request.headers.get(STORE_HEADER)
     context = await _resolve_user_context(
@@ -309,6 +311,9 @@ async def get_current_user_context(
     )
     # El negocio que propone el navegador (opcional) tiene que ser el de la persona.
     check_requested_store(requested_store, context.store_id)
+    # Fase 3a: todo lo de esta petición (lo que se guarda, el stock, la caja, las ventas
+    # que se leen) es de su sucursal. La sesión es la misma que usan los repositorios.
+    set_request_branch(session, context.store_id, context.branch_id, is_primary=context.branch_is_primary)
     # Modo consulta: bloqueo por defecto de escrituras (subscription_policy.py).
     enforce_subscription_policy(request, access_level=context.access_level, role=context.role)
     return context

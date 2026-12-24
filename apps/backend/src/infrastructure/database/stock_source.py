@@ -1,8 +1,12 @@
 """De dónde se lee el stock (plan de sucursales §8.1, `STOCK_READ_SOURCE`).
 
 - `legacy` (por defecto): `products.stock` y `products.min_stock`, como siempre.
-- `branch`: `product_stock` de la sucursal (hasta la Fase 3, la Principal). Sin fila, el
-  stock es 0 y el mínimo es el del producto.
+- `branch`: `product_stock` de la sucursal. Sin fila, el stock es 0 y el mínimo es el del
+  producto.
+
+La variable solo elige para la **Principal**: el stock de otra sucursal vive solo en
+`product_stock` y se lee de ahí siempre (Fase 3a). Así `legacy` sigue siendo la vuelta
+atrás de la Principal sin esconder el stock de las demás.
 
 Las dos fuentes tienen lo mismo mientras dure la escritura doble (trigger de la migración
 057), así que cambiar la variable no cambia lo que se ve: sirve para probar la lectura
@@ -10,14 +14,16 @@ nueva en producción antes de que haya stock en otras sucursales, y para volver 
 `legacy` sin redesplegar (solo reiniciar el contenedor).
 
 Solo cambia la **lectura** (pantallas, filtros, orden, catálogo, sincronización). Las
-escrituras siguen en `products.stock` y sus controles ("stock insuficiente") también:
-el trigger copia en la misma sentencia, así que leen el mismo número.
+escrituras de la Principal siguen en `products.stock` y sus controles ("stock
+insuficiente") también: el trigger copia en la misma sentencia. Las de otra sucursal van
+a `product_stock` (`branch_stock.py`).
 """
 
 from sqlalchemy import func, select
 from sqlalchemy.sql.elements import ColumnElement
 
 from src.config.settings import settings
+from src.infrastructure.database.branch_defaults import BranchScope
 from src.infrastructure.database.models.branch_model import BranchModel
 from src.infrastructure.database.models.product_model import ProductModel
 from src.infrastructure.database.models.product_stock_model import ProductStockModel
@@ -46,23 +52,31 @@ def _branch_value(column, branch_id) -> ColumnElement:
     )
 
 
-def stock_column(branch_id=None) -> ColumnElement:
-    """Stock del producto en la fuente elegida; sirve en SELECT, WHERE y ORDER BY.
+def _uses_products(scope: BranchScope | None) -> bool:
+    """`legacy` lee `products.stock` solo para la Principal (= ese número, escritura doble).
+    Otra sucursal no está en `products`: siempre `product_stock` (Fase 3a)."""
+    return not reads_branch_stock() and (scope is None or scope.is_primary)
 
-    `branch_id` (Fase 1d, la sincronización): el de esa sucursal; sin ella, la Principal.
-    En `legacy` siempre `products.stock` (= la Principal: es la vuelta atrás).
+
+def stock_column(scope: BranchScope | None = None) -> ColumnElement:
+    """Stock del producto en la sucursal; sirve en SELECT, WHERE y ORDER BY.
+
+    `scope` None (sin contexto: catálogo público, tareas) = la Principal. Sin fila en
+    `product_stock`, 0.
     """
-    if reads_branch_stock():
-        value = _branch_value(ProductStockModel.quantity, branch_id) if branch_id else _primary_branch_value(ProductStockModel.quantity)
-        return func.coalesce(value, 0)
-    return ProductModel.stock
+    if _uses_products(scope):
+        return ProductModel.stock
+    branch_id = scope.branch_id if scope is not None else None
+    value = _branch_value(ProductStockModel.quantity, branch_id) if branch_id else _primary_branch_value(ProductStockModel.quantity)
+    return func.coalesce(value, 0)
 
 
-def min_stock_column(branch_id=None) -> ColumnElement:
-    if reads_branch_stock():
-        value = _branch_value(ProductStockModel.min_stock, branch_id) if branch_id else _primary_branch_value(ProductStockModel.min_stock)
-        return func.coalesce(value, ProductModel.min_stock)
-    return ProductModel.min_stock
+def min_stock_column(scope: BranchScope | None = None) -> ColumnElement:
+    if _uses_products(scope):
+        return ProductModel.min_stock
+    branch_id = scope.branch_id if scope is not None else None
+    value = _branch_value(ProductStockModel.min_stock, branch_id) if branch_id else _primary_branch_value(ProductStockModel.min_stock)
+    return func.coalesce(value, ProductModel.min_stock)
 
 
 def stock_version_column(branch_id=None) -> ColumnElement:

@@ -9,6 +9,8 @@ from src.application.exceptions import StockConflictError
 from src.domain.entities.product import Product
 from src.domain.entities.product_batch import NewBatch
 from src.domain.repositories.product_repository import IProductRepository
+from src.infrastructure.database import branch_stock
+from src.infrastructure.database.branch_defaults import BranchScope, branch_filter, request_branch
 from src.infrastructure.database.models.product_batch_model import ProductBatchModel
 from src.infrastructure.database.models.product_model import ProductModel
 from src.infrastructure.database.models.sale_model import SaleItemModel, SaleModel
@@ -23,16 +25,33 @@ POPULAR_WINDOW_DAYS = 90
 class ProductRepository(IProductRepository):
     def __init__(self, session: AsyncSession):
         self._session = session
+        # El último movimiento de stock que guardó `update_stock` (lo usa la sincronización).
+        self.last_movement: StockMovementModel | None = None
 
     async def save(self, product: Product) -> Product:
+        """Guarda el catálogo del producto.
+
+        El stock y el mínimo que trae `product` son los de la sucursal de la petición
+        (así se leyó). En la Principal se escriben en `products` (como siempre: el trigger
+        los copia). En otra sucursal **no se tocan** `products.stock` ni `min_stock` (son
+        de la Principal): el mínimo va a la fila de esa sucursal y el stock solo cambia
+        con cambios (+/−) (`update_stock`); un producto nuevo entra con su stock inicial
+        en esa sucursal y 0 en la Principal.
+        """
+        scope = await branch_stock.write_branch(self._session, product.store_id)
         model = await self._session.get(ProductModel, product.id)
+        is_new = model is None
         if model is None:
             model = ProductModel(id=product.id, store_id=product.store_id)
             self._session.add(model)
+        if scope.is_primary:
+            model.stock = product.stock
+            model.min_stock = product.min_stock
+        elif is_new:
+            model.stock = 0
+            model.min_stock = product.min_stock
         model.name = product.name
         model.price = product.price
-        model.stock = product.stock
-        model.min_stock = product.min_stock
         model.category_id = product.category_id
         model.category = product.category
         model.sku = product.sku
@@ -47,15 +66,37 @@ class ProductRepository(IProductRepository):
         model.discount_ends_at = product.discount_ends_at
         model.updated_at = datetime.now(UTC)
         await self._session.flush()
+        if not scope.is_primary:
+            await branch_stock.set_min_stock(
+                self._session,
+                store_id=product.store_id,
+                product_id=product.id,
+                branch_id=scope.branch_id,
+                min_stock=product.min_stock,
+            )
+            if is_new and product.stock > 0:
+                await branch_stock.change_stock(
+                    self._session,
+                    store_id=product.store_id,
+                    product_id=product.id,
+                    branch_id=scope.branch_id,
+                    delta=product.stock,
+                    min_stock=product.min_stock,
+                )
         return product
 
-    @staticmethod
-    def _select():
-        """Productos con su stock de la fuente elegida (STOCK_READ_SOURCE, stock_source.py)."""
+    def _scope(self, store_id: UUID) -> BranchScope | None:
+        """Sucursal de la petición (Fase 3a): su stock y su mínimo. Sin contexto (catálogo
+        público), la Principal."""
+        return request_branch(self._session, store_id)
+
+    def _select(self, store_id: UUID):
+        """Productos con el stock de la sucursal de la petición (stock_source.py)."""
+        scope = self._scope(store_id)
         return select(
             ProductModel,
-            stock_column().label("current_stock"),
-            min_stock_column().label("current_min_stock"),
+            stock_column(scope).label("current_stock"),
+            min_stock_column(scope).label("current_min_stock"),
         )
 
     def _entities(self, result) -> list[Product]:
@@ -91,7 +132,7 @@ class ProductRepository(IProductRepository):
 
     async def get_by_ids(self, store_id: UUID, product_ids: list[UUID]) -> list[Product]:
         result = await self._session.execute(
-            self._select().where(
+            self._select(store_id).where(
                 ProductModel.store_id == store_id,
                 ProductModel.id.in_(product_ids),
                 ProductModel.deleted_at.is_(None),
@@ -101,7 +142,7 @@ class ProductRepository(IProductRepository):
 
     async def get_by_id(self, store_id: UUID, product_id: UUID) -> Product | None:
         result = await self._session.execute(
-            self._select().where(
+            self._select(store_id).where(
                 ProductModel.store_id == store_id,
                 ProductModel.id == product_id,
                 ProductModel.deleted_at.is_(None),
@@ -111,7 +152,7 @@ class ProductRepository(IProductRepository):
 
     async def list_by_store(self, store_id: UUID) -> list[Product]:
         result = await self._session.execute(
-            self._select().where(ProductModel.store_id == store_id, ProductModel.deleted_at.is_(None))
+            self._select(store_id).where(ProductModel.store_id == store_id, ProductModel.deleted_at.is_(None))
         )
         return self._entities(result)
 
@@ -144,17 +185,18 @@ class ProductRepository(IProductRepository):
         if category_id:
             filters.append(ProductModel.category_id == category_id)
         if stock == "available":
-            filters.append(stock_column() > 0)
+            filters.append(stock_column(self._scope(store_id)) > 0)
         elif stock == "low":
-            filters.append(stock_column() <= min_stock_column())
+            filters.append(stock_column(self._scope(store_id)) <= min_stock_column(self._scope(store_id)))
         elif stock == "out":
-            filters.append(stock_column() <= 0)
+            filters.append(stock_column(self._scope(store_id)) <= 0)
         elif stock == "expiring":
             # Vencidos o dentro del aviso, con unidades (mismo criterio que Inicio).
             filters.append(
                 ProductModel.id.in_(
                     select(ProductBatchModel.product_id).where(
                         ProductBatchModel.store_id == store_id,
+                        *branch_filter(self._session, store_id, ProductBatchModel.branch_id),
                         ProductBatchModel.quantity_remaining > 0,
                         ProductBatchModel.alert_on <= (today or date.today()),
                     )
@@ -166,7 +208,7 @@ class ProductRepository(IProductRepository):
 
         sort_columns = {
             "name": ProductModel.name,
-            "stock": stock_column(),
+            "stock": stock_column(self._scope(store_id)),
             "updated_at": ProductModel.updated_at,
             "price": ProductModel.price,
         }
@@ -174,7 +216,7 @@ class ProductRepository(IProductRepository):
         order_by = sort_column.desc() if direction == "desc" else sort_column.asc()
 
         result = await self._session.execute(
-            self._select()
+            self._select(store_id)
             .where(*filters)
             .order_by(order_by, ProductModel.id.asc())
             .limit(limit)
@@ -204,7 +246,7 @@ class ProductRepository(IProductRepository):
         if category_id:
             filters.append(ProductModel.category_id == category_id)
         if in_stock_only:
-            filters.append(stock_column() > 0)
+            filters.append(stock_column(self._scope(store_id)) > 0)
         if on_sale:
             filters.append(ProductModel.discount_type.isnot(None))
             filters.append(
@@ -217,7 +259,7 @@ class ProductRepository(IProductRepository):
         total_result = await self._session.execute(select(func.count()).select_from(ProductModel).where(*filters))
         total = int(total_result.scalar_one())
 
-        query = self._select().where(*filters)
+        query = self._select(store_id).where(*filters)
         if sort == "popular":
             # Unidades vendidas en los ultimos 90 dias (ventas completadas). Solo
             # ordena: la cantidad nunca sale del backend.
@@ -261,15 +303,15 @@ class ProductRepository(IProductRepository):
             ProductModel.is_active.is_(True),
         ]
         if in_stock_only:
-            filters.append(stock_column() > 0)
-        result = await self._session.execute(self._select().where(*filters))
+            filters.append(stock_column(self._scope(store_id)) > 0)
+        result = await self._session.execute(self._select(store_id).where(*filters))
         by_id = {product.id: product for product in self._entities(result)}
         # En el orden que eligio el dueno, no en el de la base.
         return [by_id[pid] for pid in product_ids if pid in by_id]
 
     async def get_public_by_id(self, store_id: UUID, product_id: UUID) -> Product | None:
         result = await self._session.execute(
-            self._select().where(
+            self._select(store_id).where(
                 ProductModel.store_id == store_id,
                 ProductModel.id == product_id,
                 ProductModel.deleted_at.is_(None),
@@ -280,7 +322,7 @@ class ProductRepository(IProductRepository):
 
     async def get_by_qr_code(self, store_id: UUID, qr_code: str) -> Product | None:
         result = await self._session.execute(
-            self._select().where(
+            self._select(store_id).where(
                 ProductModel.store_id == store_id,
                 ProductModel.qr_code == qr_code,
                 ProductModel.deleted_at.is_(None),
@@ -362,13 +404,13 @@ class ProductRepository(IProductRepository):
 
     async def list_low_stock(self, store_id: UUID, limit: int = 20) -> list[Product]:
         result = await self._session.execute(
-            self._select()
+            self._select(store_id)
             .where(
                 ProductModel.store_id == store_id,
                 ProductModel.deleted_at.is_(None),
-                stock_column() <= min_stock_column(),
+                stock_column(self._scope(store_id)) <= min_stock_column(self._scope(store_id)),
             )
-            .order_by(stock_column().asc(), ProductModel.name.asc())
+            .order_by(stock_column(self._scope(store_id)).asc(), ProductModel.name.asc())
             .limit(limit)
         )
         return self._entities(result)
@@ -387,7 +429,7 @@ class ProductRepository(IProductRepository):
             select(func.count()).select_from(ProductModel).where(
                 ProductModel.store_id == store_id,
                 ProductModel.deleted_at.is_(None),
-                stock_column() <= min_stock_column(),
+                stock_column(self._scope(store_id)) <= min_stock_column(self._scope(store_id)),
             )
         )
         return int(result.scalar_one())
@@ -397,14 +439,14 @@ class ProductRepository(IProductRepository):
             select(func.count()).select_from(ProductModel).where(
                 ProductModel.store_id == store_id,
                 ProductModel.deleted_at.is_(None),
-                stock_column() <= 0,
+                stock_column(self._scope(store_id)) <= 0,
             )
         )
         return int(result.scalar_one())
 
     async def list_for_export(self, store_id: UUID) -> list[Product]:
         result = await self._session.execute(
-            self._select()
+            self._select(store_id)
             .where(ProductModel.store_id == store_id, ProductModel.deleted_at.is_(None))
             .order_by(ProductModel.name.asc(), ProductModel.id.asc())
         )
@@ -427,6 +469,7 @@ class ProductRepository(IProductRepository):
         *,
         sale_id: UUID | None = None,
         device_id: str | None = None,
+        branch_id: UUID | None = None,
     ) -> None:
         for product_id, quantity, movement_type, reason, item_sale_id, item_device_id in items:
             await self.update_stock(
@@ -437,6 +480,7 @@ class ProductRepository(IProductRepository):
                 reason=reason,
                 sale_id=item_sale_id or sale_id,
                 device_id=item_device_id or device_id,
+                branch_id=branch_id,
             )
 
     async def update_stock(
@@ -451,11 +495,52 @@ class ProductRepository(IProductRepository):
         device_id: str | None = None,
         batch_id: UUID | None = None,
         new_batch: NewBatch | None = None,
+        branch_id: UUID | None = None,
     ) -> Product:
+        """Cambio (+/−) del stock de una sucursal: `branch_id` si se da (p. ej. la de la
+        venta que se anula), si no la de la petición, si no la Principal."""
         if batch_id is not None and quantity >= 0:
             raise ValueError("Solo se elige un lote al descontar stock")
         if new_batch is not None and quantity <= 0:
             raise ValueError("Un lote nuevo solo entra con un ingreso de stock")
+        scope = await branch_stock.write_branch(self._session, store_id, branch_id)
+        if scope.is_primary:
+            model, stock_after = await self._change_primary_stock(store_id, product_id, quantity)
+            entity = self._to_entity(model)
+        else:
+            model, stock_after, min_stock = await self._change_branch_stock(store_id, product_id, quantity, scope.branch_id)
+            entity = self._to_entity(model, stock_after, min_stock)
+        movement_id = uuid4()
+        self.last_movement = StockMovementModel(
+            id=movement_id,
+            store_id=store_id,
+            branch_id=scope.branch_id,
+            product_id=product_id,
+            sale_id=sale_id,
+            movement_type=movement_type,
+            quantity_delta=quantity,
+            stock_after=stock_after,
+            reason=reason,
+            device_id=device_id,
+        )
+        self._session.add(self.last_movement)
+        await self._session.flush()
+        await self._apply_to_batches(
+            store_id,
+            product_id,
+            quantity,
+            stock_after=stock_after,
+            movement_type=movement_type,
+            movement_id=movement_id,
+            sale_id=sale_id,
+            batch_id=batch_id,
+            new_batch=new_batch,
+            branch_id=scope.branch_id,
+        )
+        return entity
+
+    async def _change_primary_stock(self, store_id: UUID, product_id: UUID, quantity: int) -> tuple[ProductModel, int]:
+        """La Principal: `products.stock` (el trigger de la 057 copia a su fila)."""
         filters = [
             ProductModel.store_id == store_id,
             ProductModel.id == product_id,
@@ -487,33 +572,38 @@ class ProductRepository(IProductRepository):
                     requested_quantity=abs(quantity),
                 )
             raise ValueError("No se pudo actualizar stock")
-        movement_id = uuid4()
-        self._session.add(
-            StockMovementModel(
-                id=movement_id,
-                store_id=store_id,
-                product_id=product_id,
-                sale_id=sale_id,
-                movement_type=movement_type,
-                quantity_delta=quantity,
-                stock_after=model.stock,
-                reason=reason,
-                device_id=device_id,
+        return model, model.stock
+
+    async def _change_branch_stock(
+        self, store_id: UUID, product_id: UUID, quantity: int, branch_id: UUID
+    ) -> tuple[ProductModel, int, int]:
+        """Otra sucursal: solo su fila de `product_stock` (branch_stock.py)."""
+        model = await self._session.scalar(
+            select(ProductModel).where(
+                ProductModel.store_id == store_id,
+                ProductModel.id == product_id,
+                ProductModel.deleted_at.is_(None),
             )
         )
-        await self._session.flush()
-        await self._apply_to_batches(
-            store_id,
-            product_id,
-            quantity,
-            stock_after=model.stock,
-            movement_type=movement_type,
-            movement_id=movement_id,
-            sale_id=sale_id,
-            batch_id=batch_id,
-            new_batch=new_batch,
-        )
-        return self._to_entity(model)
+        if model is None:
+            raise ValueError("Producto no encontrado")
+        try:
+            stock_after, min_stock = await branch_stock.change_stock(
+                self._session,
+                store_id=store_id,
+                product_id=product_id,
+                branch_id=branch_id,
+                delta=quantity,
+                min_stock=model.min_stock,
+            )
+        except branch_stock.BranchStockShortage as exc:
+            raise StockConflictError(
+                product_id=str(model.id),
+                product_name=model.name,
+                available_stock=exc.available,
+                requested_quantity=abs(quantity),
+            ) from exc
+        return model, stock_after, min_stock
 
     async def _apply_to_batches(
         self,
@@ -527,8 +617,9 @@ class ProductRepository(IProductRepository):
         sale_id: UUID | None,
         batch_id: UUID | None,
         new_batch: NewBatch | None,
+        branch_id: UUID | None,
     ) -> None:
-        """Lleva los lotes junto con el stock (ver batch_ledger)."""
+        """Lleva los lotes de la sucursal junto con su stock (ver batch_ledger)."""
         if quantity < 0:
             await batch_ledger.consume(
                 self._session,
@@ -540,10 +631,16 @@ class ProductRepository(IProductRepository):
                 movement_id=movement_id,
                 reason=movement_type,
                 batch_id=batch_id,
+                branch_id=branch_id,
             )
         elif new_batch is not None:
             await batch_ledger.add_batch(
-                self._session, store_id=store_id, product_id=product_id, quantity=quantity, batch=new_batch
+                self._session,
+                store_id=store_id,
+                product_id=product_id,
+                quantity=quantity,
+                batch=new_batch,
+                branch_id=branch_id,
             )
             await self._session.flush()
         elif movement_type == "sale_void" and sale_id is not None:

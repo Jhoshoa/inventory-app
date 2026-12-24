@@ -3,7 +3,8 @@
 El stock del producto es la fuente de verdad. Los lotes llevan la cuenta de
 cuantas de esas unidades tienen una fecha de vencimiento conocida, con una
 regla que se mantiene siempre: la suma de quantity_remaining de los lotes
-de un producto nunca supera products.stock. Lo que sobra es stock "sin lote".
+de un producto **en una sucursal** nunca supera el stock de esa sucursal
+(Fase 3a: cada local tiene sus lotes). Lo que sobra es stock "sin lote".
 
 Cuando sale stock sin indicar un lote (ventas, ajustes, sync):
   1. lotes vigentes, del que vence antes al que vence despues;
@@ -12,9 +13,11 @@ Cuando sale stock sin indicar un lote (ventas, ajustes, sync):
      tuvieron que salir de ahi). Asi una venta no "esconde" un vencido: ese
      se retira a mano desde el producto, eligiendo el lote.
 
-Estas funciones se llaman en la misma transaccion y despues del UPDATE de
-products, que bloquea la fila del producto: los cambios de stock de un mismo
-producto quedan en fila y sus lotes no se pisan.
+Estas funciones se llaman en la misma transaccion y despues del UPDATE del
+stock (products en la Principal, product_stock en las demas), que bloquea esa
+fila: los cambios de stock de un mismo producto en una sucursal quedan en fila
+y sus lotes no se pisan. `branch_id` None solo existe para negocios anteriores
+a la migracion 056 (sin sucursales): no filtra.
 """
 
 from datetime import date, timedelta
@@ -37,13 +40,20 @@ async def store_today(session: AsyncSession, store_id: UUID) -> date:
     return local_business_date(timezone_name)
 
 
-async def _open_batches(session: AsyncSession, store_id: UUID, product_id: UUID) -> list[ProductBatchModel]:
+def _in_branch(column, branch_id: UUID | None) -> list:
+    return [column == branch_id] if branch_id is not None else []
+
+
+async def _open_batches(
+    session: AsyncSession, store_id: UUID, product_id: UUID, branch_id: UUID | None
+) -> list[ProductBatchModel]:
     result = await session.execute(
         select(ProductBatchModel)
         .where(
             ProductBatchModel.store_id == store_id,
             ProductBatchModel.product_id == product_id,
             ProductBatchModel.quantity_remaining > 0,
+            *_in_branch(ProductBatchModel.branch_id, branch_id),
         )
         .order_by(ProductBatchModel.expires_on.asc(), ProductBatchModel.created_at.asc())
     )
@@ -64,6 +74,8 @@ def _take(
         BatchConsumptionModel(
             id=uuid4(),
             store_id=batch.store_id,
+            # El consumo es de la sucursal del lote (aunque la petición sea de otra).
+            branch_id=batch.branch_id,
             batch_id=batch.id,
             product_id=batch.product_id,
             sale_id=sale_id,
@@ -81,12 +93,14 @@ async def add_batch(
     product_id: UUID,
     quantity: int,
     batch: NewBatch,
+    branch_id: UUID | None,
 ) -> ProductBatchModel:
     if quantity <= 0:
         raise ValueError("Un lote necesita una cantidad positiva")
     model = ProductBatchModel(
         id=uuid4(),
         store_id=store_id,
+        branch_id=branch_id,
         product_id=product_id,
         expires_on=batch.expires_on,
         alert_days=batch.alert_days,
@@ -109,14 +123,20 @@ async def consume(
     movement_id: UUID | None = None,
     reason: str = "sale",
     batch_id: UUID | None = None,
+    branch_id: UUID | None,
 ) -> None:
-    """Descuenta `quantity` unidades que ya salieron de products.stock."""
+    """Descuenta `quantity` unidades que ya salieron del stock de la sucursal."""
     if quantity <= 0:
         return
 
     if batch_id is not None:
         batch = await session.get(ProductBatchModel, batch_id)
-        if batch is None or batch.store_id != store_id or batch.product_id != product_id:
+        if (
+            batch is None
+            or batch.store_id != store_id
+            or batch.product_id != product_id
+            or (branch_id is not None and batch.branch_id != branch_id)
+        ):
             raise NotFoundError("Lote no encontrado")
         if batch.quantity_remaining < quantity:
             raise ConflictError(
@@ -127,7 +147,7 @@ async def consume(
         await session.flush()
         return
 
-    batches = await _open_batches(session, store_id, product_id)
+    batches = await _open_batches(session, store_id, product_id, branch_id)
     if not batches:
         return
 
@@ -154,7 +174,7 @@ async def consume(
         pending -= taken
 
     await session.flush()
-    await enforce_limit(session, store_id=store_id, product_id=product_id, stock=stock_after)
+    await enforce_limit(session, store_id=store_id, product_id=product_id, stock=stock_after, branch_id=branch_id)
 
 
 async def restore_sale(
@@ -208,10 +228,12 @@ async def restore_sale(
     return restored
 
 
-async def enforce_limit(session: AsyncSession, *, store_id: UUID, product_id: UUID, stock: int) -> None:
-    """Si los lotes suman mas que el stock (p. ej. un sync que fijo el stock),
-    recorta el exceso en el mismo orden en que sale el stock."""
-    batches = await _open_batches(session, store_id, product_id)
+async def enforce_limit(
+    session: AsyncSession, *, store_id: UUID, product_id: UUID, stock: int, branch_id: UUID | None
+) -> None:
+    """Si los lotes de la sucursal suman mas que su stock (p. ej. un sync que fijo el
+    stock), recorta el exceso en el mismo orden en que sale el stock."""
+    batches = await _open_batches(session, store_id, product_id, branch_id)
     excess = sum(batch.quantity_remaining for batch in batches) - max(stock, 0)
     if excess <= 0:
         return

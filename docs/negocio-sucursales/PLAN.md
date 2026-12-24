@@ -508,7 +508,7 @@ Cosas baratas ahora que evitan rehacer después:
 | **0. Preparación** ✅ | Base sin conexión por negocio/sucursal con migración local; ventas pendientes con persona; `CurrentContext` y cabeceras; tests de contrato y capturas "antes"; script de ensayo con el backup real | Nada | 3 días |
 | **1. Jerarquía base** | En 4 PRs, cada uno desplegado y observado antes del siguiente: **1a** ✅ `branches` + Principal, `branch_id` con FK compuestas, jornada por sucursal; **1b** ✅ `product_stock` con escritura doble, conciliación y `STOCK_READ_SOURCE`; **1c** ✅ membresías con escritura doble, permisos, contexto desde membresías con `MEMBERSHIP_READ_SOURCE`, sucursal de la petición, autor de la venta sin conexión (`synced_by`); **1d** ✅ sincronización dividida, compatibilidad con apps viejas, base sin conexión con sucursal | Nada: con 1 sucursal todo igual | 7 días |
 | **2. Varios negocios por persona** ✅ | Entrar a la última tienda elegida, cambio de negocio sin cerrar sesión, invitar a cuentas existentes, franja de contexto, Personas por tienda | Solo quien está en 2+ negocios | 3 días |
-| **3. Multi-sucursal** | Panel admin de funciones, sucursales, encargado, sucursal activa en Vender/Caja, stock por sucursal, reportes, pedidos, CSV con `sucursal` | Solo negocios con la función | 6 días |
+| **3. Multi-sucursal** | En 4 PRs encadenados: **3a** stock, caja, ventas, lotes y lugares de la sucursal de cada petición (sin pantallas); **3b** crear sucursales y elegir la activa; **3c** encargado y personas por sucursal; **3d** reportes por sucursal y consolidado, pedidos con retiro, CSV con `sucursal`, stock por sucursal en el producto | Solo negocios con la función | 6 días |
 | **4. Transferencias** | Documento, lotes, enviar/recibir/cancelar idempotentes, diferencias, aviso en Inicio | Solo negocios con la función | 6 días |
 | **5. Plan y cobro** | Plan y pagos con Multi-sucursal, quitar la función (solo lectura), pruebas por tiempo | Dueños | 2 días |
 | **6. Contraer** | Tras ≥ 2 semanas de conciliación limpia: borrar `products.stock`, `users.store_id`, `users.role`, compatibilidad e interruptores globales | Nada | 1 día |
@@ -946,6 +946,53 @@ tienda aunque el PC eligió otra; conciliación en 0.
 Revisar que `MEMBERSHIP_READ_SOURCE=membership`. Vuelta atrás: la imagen anterior funciona;
 quien ya está en varias tiendas entra a su tienda de siempre y las invitaciones aceptadas
 quedan guardadas para cuando se vuelva a esta versión.
+
+### 14.7 Fase 3a: lo de un local es de su sucursal (2026-12-23)
+
+Sin migración ni variables nuevas. Nada visible: todavía no se pueden crear sucursales
+(3b). Con una sola sucursal todo es igual (suite completa sin cambiar lo que verifica).
+
+- **Sucursal de cada petición**: el contexto (ya validado contra la membresía) la registra
+  en la sesión de base de datos de esa petición (`set_request_branch`). Lo que se guarda va
+  ahí (antes: "la única activa"), y lo que se lee "del local" es de ahí: stock y mínimo,
+  jornada abierta y cierres, caja, ventas (listas, resúmenes, reportes, descargas),
+  movimientos de stock, lotes y lugares. Una venta por su id se encuentra en todo el
+  negocio. Sin contexto (catálogo público, tareas, scripts): la Principal y todo el
+  negocio, como antes.
+- **Stock de otra sucursal solo en `product_stock`** (`branch_stock.py`): cambios (+/−) con
+  la condición `quantity >= -d` en el mismo `UPDATE` (bloquea esa fila; sucursales
+  distintas no se esperan), fila creada recién cuando entra stock, `version` sube. La
+  Principal sigue en `products.stock` + trigger: `legacy` sigue siendo su vuelta atrás, y
+  el stock de las demás se lee siempre de `product_stock`.
+- **Producto**: editarlo en otra sucursal no toca `products.stock` ni `min_stock` (son de la
+  Principal); el mínimo va a la fila de esa sucursal. Creado en otra sucursal: su stock
+  inicial queda ahí y 0 en la Principal.
+- **Lotes por sucursal** (§6.5): FEFO, tope y consumos dentro de la sucursal; el consumo
+  lleva la sucursal del lote.
+- **Anular** devuelve el stock (y los lotes) a la sucursal **de la venta**, aunque se anule
+  desde otra.
+- **Sincronización**: ya no deja "por revisar" la venta o el ajuste de otra sucursal; usa el
+  mismo camino que en línea (`update_stock`) con la sucursal del envío. La app anterior que
+  fija `stock` sigue contra la Principal.
+- Índices `(branch_id, …)`: siguen pendientes; las consultas filtran por `store_id` y
+  sucursal sobre pocos datos. Se agregan cuando haya negocios con varias sucursales y
+  volumen (se mide antes).
+
+| Riesgo | Mitigación |
+|---|---|
+| Editar un producto desde otra sucursal escribe su stock en la Principal | `save` no toca `products.stock`/`min_stock` fuera de la Principal (test de mutación) |
+| Anular desde otra sucursal devuelve el stock al lugar equivocado | `branch_id` de la venta (test de mutación) |
+| Dos ventas a la vez en la misma sucursal dejan stock negativo | `UPDATE ... WHERE quantity >= -d` + `CHECK (quantity >= 0)` |
+| Consultas sin sucursal con 2 sucursales abiertas (`MultipleResultsFound`) | Toda petición con sesión tiene sucursal; sin ella, solo caminos sin jornada |
+| La sucursal de una petición queda para la siguiente | En producción cada petición tiene su sesión; los tests la limpian entre peticiones |
+| `legacy` escondería el stock de otras sucursales | `legacy` solo elige la fuente de la Principal |
+
+**Pruebas**: suite completa SQLite 934, Postgres 948, `branch` + `membership` 934, sin
+cambiar ningún test salvo los dos de la 1d que fijaban "por revisar" para otra sucursal
+(ahora verifican el comportamiento nuevo). Nuevo `test_branch_operations_3a.py` (14, en
+`legacy` y `branch`): stock, mínimo, ajuste, venta sin fila, jornadas separadas, cierre de
+una sola, anular desde otra, caja, lotes, lugares, venta sin conexión, catálogo público,
+conciliación en 0 con dos sucursales.
 
 ## 15. Cómo se prueba
 

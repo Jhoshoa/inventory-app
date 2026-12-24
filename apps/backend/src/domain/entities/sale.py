@@ -54,6 +54,8 @@ class Sale:
     voided_by_user_id: UUID | None = None
     # Quién envió una venta sin conexión hecha por otra persona (Fase 1c).
     synced_by_user_id: UUID | None = None
+    # Sucursal donde se hizo (Fase 3a: anularla devuelve el stock a esa sucursal).
+    branch_id: UUID | None = None
     # Nombres para mostrar; se llenan al leer la venta.
     created_by_name: str | None = None
     voided_by_name: str | None = None

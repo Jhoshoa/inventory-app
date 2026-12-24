@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.domain.entities.stock_movement import StockMovement
 from src.domain.repositories.stock_movement_repository import IStockMovementRepository
+from src.infrastructure.database.branch_defaults import branch_filter
 from src.infrastructure.database.models.product_model import ProductModel
 from src.infrastructure.database.models.stock_movement_model import StockMovementModel
 
@@ -35,7 +36,7 @@ class StockMovementRepository(IStockMovementRepository):
         limit: int = 50,
         offset: int = 0,
     ) -> tuple[list[StockMovement], int]:
-        filters = [StockMovementModel.store_id == store_id]
+        filters = [StockMovementModel.store_id == store_id, *branch_filter(self._session, store_id, StockMovementModel.branch_id)]
         if product_id is not None:
             filters.append(StockMovementModel.product_id == product_id)
         if movement_type is not None:
@@ -66,7 +67,7 @@ class StockMovementRepository(IStockMovementRepository):
         from_date: datetime,
         to_date: datetime,
     ) -> list[StockMovement]:
-        filters = [StockMovementModel.store_id == store_id]
+        filters = [StockMovementModel.store_id == store_id, *branch_filter(self._session, store_id, StockMovementModel.branch_id)]
         if from_date is not None:
             filters.append(StockMovementModel.created_at >= from_date)
         if to_date is not None:

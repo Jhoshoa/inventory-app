@@ -8,14 +8,21 @@ from src.domain.entities.store_business_day import StoreBusinessDay
 from src.domain.repositories.store_business_day_repository import (
     IStoreBusinessDayRepository,
 )
+from src.infrastructure.database.branch_defaults import branch_filter
 from src.infrastructure.database.models.store_business_day_model import (
     StoreBusinessDayModel,
 )
 
 
 class StoreBusinessDayRepository(IStoreBusinessDayRepository):
+    """Jornadas de caja. Cada sucursal abre y cierra la suya (§6.7): "la jornada abierta",
+    "la de hoy" y la lista de cierres son de la sucursal de la petición (Fase 3a)."""
+
     def __init__(self, session: AsyncSession):
         self._session = session
+
+    def _here(self, store_id: UUID) -> list:
+        return branch_filter(self._session, store_id, StoreBusinessDayModel.branch_id)
 
     async def save(self, business_day: StoreBusinessDay) -> StoreBusinessDay:
         model = StoreBusinessDayModel(
@@ -57,6 +64,7 @@ class StoreBusinessDayRepository(IStoreBusinessDayRepository):
         result = await self._session.execute(
             select(StoreBusinessDayModel).where(
                 StoreBusinessDayModel.store_id == store_id,
+                *self._here(store_id),
                 StoreBusinessDayModel.status == "open",
             )
         )
@@ -67,6 +75,7 @@ class StoreBusinessDayRepository(IStoreBusinessDayRepository):
         result = await self._session.execute(
             select(StoreBusinessDayModel).where(
                 StoreBusinessDayModel.store_id == store_id,
+                *self._here(store_id),
                 StoreBusinessDayModel.business_date == business_date,
             )
         )
@@ -93,6 +102,7 @@ class StoreBusinessDayRepository(IStoreBusinessDayRepository):
     ) -> tuple[list[StoreBusinessDay], int]:
         filters = [
             StoreBusinessDayModel.store_id == store_id,
+            *self._here(store_id),
             StoreBusinessDayModel.business_date >= from_date,
             StoreBusinessDayModel.business_date <= to_date,
         ]

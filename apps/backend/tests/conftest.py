@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from sqlalchemy.pool import NullPool, StaticPool
 
 from src.config.settings import settings
+from src.infrastructure.database.branch_defaults import forget_request_branches
 from src.infrastructure.auth.token_cache import access_token_cache
 from src.infrastructure.database import models as _models
 from src.infrastructure.database.models import StoreModel, UserModel
@@ -149,12 +150,17 @@ async def client(db_session: AsyncSession) -> AsyncGenerator[AsyncClient, None]:
     platform_write_rate_limiter.reset()
 
     async def override_db_session():
+        # Los tests comparten una sesión entre peticiones; en producción cada petición
+        # tiene la suya. La sucursal de una petición no puede quedar para la siguiente.
+        forget_request_branches(db_session)
         try:
             yield db_session
             await db_session.commit()
         except Exception:
             await db_session.rollback()
             raise
+        finally:
+            forget_request_branches(db_session)
 
     async def override_current_user():
         return {
