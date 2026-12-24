@@ -1,10 +1,10 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { DataFetchError } from "@/components/ui/DataFetchError";
-import { getAuditActors, getPlatformAudit, getPlatformMe, getPlatformStore } from "@/features/platform/api";
+import { getAuditActors, getPlatformAudit, getPlatformMe, getPlatformStore, listFeatures } from "@/features/platform/api";
 import { auditHref, parseAuditFilters } from "@/features/platform/auditFilters";
 import { Card, PageTitle } from "@/features/platform/components/parts";
-import { ACTION_FILTERS, actionLabel, changeSummary, dateTime, deviceLabel } from "@/features/platform/format";
+import { ACTION_FILTERS, actionLabel, changeSummary, dateTime, deviceLabel, featureNames } from "@/features/platform/format";
 
 const LIMIT = 50;
 const field = "h-11 rounded-control border border-app-border bg-app-surface px-3 text-sm text-text-strong";
@@ -20,11 +20,13 @@ export default async function PlatformAuditPage({
   const raw = await searchParams;
   const filters = parseAuditFilters(raw);
   const offset = Math.max(Number(Array.isArray(raw.offset) ? raw.offset[0] : raw.offset) || 0, 0);
-  const [result, actors, store] = await Promise.all([
+  const [result, actors, store, catalog] = await Promise.all([
     getPlatformAudit({ ...filters, limit: LIMIT + 1, offset }),
     getAuditActors(),
     filters.store_id ? getPlatformStore(filters.store_id) : null,
+    listFeatures(),
   ]);
+  const names = featureNames(catalog.ok ? catalog.data.items : []);
   if (!result.ok) return <DataFetchError resource="el registro" error={result.error.message} />;
   const items = result.data.items.slice(0, LIMIT);
   const more = result.data.items.length > LIMIT;
@@ -93,7 +95,7 @@ export default async function PlatformAuditPage({
         {items.length ? (
           <ul className="flex flex-col">
             {items.map((entry, index) => {
-              const summary = changeSummary(entry.before, entry.after);
+              const summary = changeSummary(entry.before, entry.after, names);
               return (
                 <li key={entry.id} className={`py-3 ${index ? "border-t border-[#F2F4F7]" : ""}`}>
                   <p className="flex flex-wrap items-baseline gap-x-2 text-sm">

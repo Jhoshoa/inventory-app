@@ -5,7 +5,7 @@ import { CreatePlanButton } from "@/features/platform/components/CreatePlanDialo
 import { EditPlanButton } from "@/features/platform/components/EditPlanDialog";
 import { RetirePlanButton } from "@/features/platform/components/ReasonActions";
 import { Card, PageTitle } from "@/features/platform/components/parts";
-import { FEATURE_NAMES, longDate, money } from "@/features/platform/format";
+import { longDate, money } from "@/features/platform/format";
 
 /** Planes y precios (PLAN §6.6, mockup P6 C). */
 export default async function PlansPage() {
@@ -13,7 +13,7 @@ export default async function PlansPage() {
   if (!plans.ok) return <DataFetchError resource="los planes" error={plans.error.message} />;
   const canEdit = me.ok && me.data.permissions.includes("platform.plans.manage");
   const catalog = features.ok ? features.data.items.map((f) => ({ key: f.key, name: f.name })) : [];
-  const nameOf = (key: string) => catalog.find((f) => f.key === key)?.name ?? FEATURE_NAMES[key] ?? key;
+  const nameOf = (key: string) => catalog.find((f) => f.key === key)?.name ?? key;
 
   return (
     <div className="flex flex-col gap-4">

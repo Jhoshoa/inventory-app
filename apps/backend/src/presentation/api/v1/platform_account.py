@@ -14,8 +14,8 @@ from uuid import UUID
 
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query
-from pydantic import BaseModel, Field
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from pydantic import BaseModel, Field, computed_field
 
 from src.application.use_cases.billing.account import (
     CreateChargeInput,
@@ -328,7 +328,18 @@ from src.application.use_cases.platform.store_requests import (  # noqa: E402
 from src.domain.entities.store_request import DEFAULT_PAY_DAYS, MAX_PAY_DAYS, MAX_TRIAL_DAYS  # noqa: E402
 from src.infrastructure.database.repositories.membership_repository import MembershipRepository  # noqa: E402
 from src.infrastructure.database.repositories.user_repository import UserRepository  # noqa: E402
-from src.presentation.dependencies import get_membership_repo, get_store_request_repo, get_user_repo  # noqa: E402
+from src.presentation.dependencies import (  # noqa: E402
+    get_email_sender,
+    get_membership_repo,
+    get_store_request_repo,
+    get_user_repo,
+)
+from src.application.use_cases.platform.account_mail import (  # noqa: E402
+    AccountMailer,
+    feature_name,
+    new_store_mail,
+    request_decided_mail,
+)
 
 
 class AccountStore(BaseModel):
@@ -363,6 +374,12 @@ class StoreRequestItem(BaseModel):
     created_at: datetime
     # Los negocios que ya tiene esa cuenta (con sus pruebas).
     account_stores: list[AccountStore] = []
+
+    @computed_field
+    @property
+    def feature_name(self) -> str | None:
+        """El nombre del catálogo (Fase 5e): la web no repite la lista."""
+        return feature_name(self.feature_key) if self.feature_key else None
 
 
 async def _account_stores(user_id: UUID, membership_repo, store_repo, user_repo=None) -> list[AccountStore]:
@@ -429,11 +446,14 @@ class DecideRequest(BaseModel):
 
 @router.post("/store-requests/{request_id}/decide", response_model=StoreRequestItem)
 async def decide_store_request(
+    background: BackgroundTasks,
     request_id: UUID,
     dto: DecideRequest,
     actor=Depends(require_platform_permission(P.BILLING_MANAGE)),
     request_repo=Depends(get_store_request_repo),
     platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
+    store_repo: StoreRepository = Depends(get_store_repo),
+    email_sender=Depends(get_email_sender),
 ):
     """Rechazar con motivo, o marcar aprobada una solicitud de sucursales o de función (después
     de hacer el cambio en la ficha). Un negocio nuevo se aprueba creándolo."""
@@ -445,6 +465,10 @@ async def decide_store_request(
         after={"request_id": r.id, "kind": r.kind, "status": r.status},
         reason=dto.note,
     )
+    # Fase 5e: el dueño se entera por correo (después de guardar; si falla, nada se deshace).
+    asking = await store_repo.get_by_id(r.store_id) if r.store_id else None
+    mail = request_decided_mail(r, r.status == "approved", dto.note, asking.name if asking else None)
+    background.add_task(AccountMailer(email_sender).send, mail)
     return StoreRequestItem(**{k: getattr(r, k) for k in StoreRequestItem.model_fields if hasattr(r, k)})
 
 
@@ -486,6 +510,7 @@ class CreateStoreResponse(BaseModel):
 
 @router.post("/accounts/stores", response_model=CreateStoreResponse, status_code=201)
 async def create_store_for_account(
+    background: BackgroundTasks,
     dto: CreateStoreRequest,
     actor=Depends(require_platform_permission(P.STORES_CREATE)),
     store_repo: StoreRepository = Depends(get_store_repo),
@@ -494,6 +519,7 @@ async def create_store_for_account(
     request_repo=Depends(get_store_request_repo),
     plan_repo: PlanRepository = Depends(get_plan_repo),
     platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
+    email_sender=Depends(get_email_sender),
 ):
     """Crea otro negocio para una cuenta: con su Principal, la membresía de dueño y su inicio de
     cobro (prueba de N días, o sin prueba con N días para pagar). Con la misma clave no crea dos."""
@@ -530,6 +556,8 @@ async def create_store_for_account(
             },
             reason=dto.reason,
         )
+        # Fase 5e: un solo correo (también cierra la solicitud, si venía de una).
+        background.add_task(AccountMailer(email_sender).send, new_store_mail(store, created.owner_email))
     return CreateStoreResponse(
         already_applied=created.already_applied,
         store_id=store.id,

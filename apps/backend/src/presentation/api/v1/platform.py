@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 from decimal import Decimal
 from typing import Literal
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Response
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
 from src.application.dto.billing_dto import (
@@ -104,6 +104,7 @@ from src.infrastructure.database.repositories.store_feature_repository import St
 from src.infrastructure.database.repositories.user_repository import UserRepository
 from src.infrastructure.database.repositories.store_repository import StoreRepository
 from src.infrastructure.database.repositories.sync_repository import SyncRepository
+from src.application.use_cases.platform.account_mail import AccountMailer, addon_mail, billing_recipients
 from src.application.use_cases.billing.account import (
     PriceQuoter,
     preview_plan_change,
@@ -1093,6 +1094,7 @@ class SetStoreFeatureResponse(BaseModel):
 
 @router.put("/stores/{store_id}/features/{feature}", response_model=SetStoreFeatureResponse)
 async def set_store_feature(
+    background: BackgroundTasks,
     store_id: UUID,
     feature: str,
     dto: SetStoreFeatureRequest,
@@ -1104,6 +1106,8 @@ async def set_store_feature(
     platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
     addon_repo=Depends(get_addon_repo),
     charge_repo=Depends(get_billing_charge_repo),
+    user_repo: UserRepository = Depends(get_user_repo),
+    email_sender=Depends(get_email_sender),
 ):
     price = None
     if dto.charged:
@@ -1167,6 +1171,12 @@ async def set_store_feature(
             )
         else:
             charge = None
+    if dto.charged and price is not None and not was_charged and result.changed:
+        # Fase 5e: se le sumó un complemento cobrado; el dueño se entera por correo.
+        store = await store_repo.get_by_id(store_id)
+        recipients = await billing_recipients(store, user_repo)
+        mail = addon_mail(store, recipients, feature, price, charge.amount if charge else None)
+        background.add_task(AccountMailer(email_sender).send, mail)
     return SetStoreFeatureResponse(
         changed=result.changed,
         feature=_feature(result.after, (await addon_repo.prices()).get(feature)),

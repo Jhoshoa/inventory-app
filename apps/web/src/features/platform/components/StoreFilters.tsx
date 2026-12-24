@@ -5,10 +5,17 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Search } from "lucide-react";
 import { Chip } from "@/components/ui/Chip";
 import { Input } from "@/components/ui/Input";
-import { FEATURE_NAMES, STATE_FILTERS } from "../format";
+import { STATE_FILTERS } from "../format";
 
 /** Buscar y filtrar por estado (PLAN §6.2). Todo vive en la URL: se puede compartir y volver atrás. */
-export function StoreFilters({ counts }: { counts: Record<string, number> }) {
+export function StoreFilters({
+  counts,
+  features,
+}: {
+  counts: Record<string, number>;
+  /** Del catálogo de la API (Fase 5e). Vacío si no cargó: el filtro no se muestra. */
+  features: { key: string; name: string }[];
+}) {
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -91,21 +98,23 @@ export function StoreFilters({ counts }: { counts: Record<string, number> }) {
           Sin actividad 14 días
           {counts.inactive ? <span className="ml-1.5 opacity-70">{counts.inactive}</span> : null}
         </Chip>
-        <label className="flex items-center gap-2 text-sm text-text-muted">
-          Con la función
-          <select
-            value={params.get("feature") ?? ""}
-            onChange={(event) => go({ feature: event.target.value || null })}
-            className="h-9 rounded-control border border-app-border bg-app-surface px-2 text-sm text-text-body"
-          >
-            <option value="">Cualquiera</option>
-            {Object.entries(FEATURE_NAMES).map(([key, name]) => (
-              <option key={key} value={key}>
-                {name}
-              </option>
-            ))}
-          </select>
-        </label>
+        {features.length ? (
+          <label className="flex items-center gap-2 text-sm text-text-muted">
+            Con la función
+            <select
+              value={params.get("feature") ?? ""}
+              onChange={(event) => go({ feature: event.target.value || null })}
+              className="h-9 rounded-control border border-app-border bg-app-surface px-2 text-sm text-text-body"
+            >
+              <option value="">Cualquiera</option>
+              {features.map((f) => (
+                <option key={f.key} value={f.key}>
+                  {f.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
       </div>
     </div>
   );

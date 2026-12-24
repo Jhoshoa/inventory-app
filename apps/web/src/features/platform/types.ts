@@ -47,6 +47,8 @@ export interface PlatformStoreRequest {
   business_type: string | null;
   city: string | null;
   feature_key: string | null;
+  /** Fase 5e: el nombre del catálogo (lo manda la API). */
+  feature_name: string | null;
   branches_wanted: number | null;
   note: string | null;
   decision_note: string | null;

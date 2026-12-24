@@ -25,6 +25,21 @@ class BillingNotice:
     date: datetime | None = None
 
 
+@dataclass(frozen=True)
+class AccountNotice:
+    """Correo al dueño sobre su cuenta (Fase 5e): un negocio nuevo, la respuesta a una
+    solicitud o un complemento sumado. Todo el texto llega armado; la plantilla lo escapa."""
+
+    subject: str
+    title: str
+    paragraphs: tuple[str, ...]
+    button_label: str
+    # Ruta dentro de la app ("/dashboard/settings/billing"); el remitente le pone el sitio.
+    button_path: str
+    # Recuadro aparte (la respuesta de la plataforma), opcional.
+    details: tuple[str, ...] = ()
+
+
 class IEmailSender(ABC):
     @property
     @abstractmethod
@@ -55,4 +70,8 @@ class IEmailSender(ABC):
 
     async def send_platform_alert(self, *, to_email: str, title: str, lines: list[str]) -> None:
         """Alerta a los admins de una accion sensible del personal (PLAN.md §9.1)."""
+        raise NotImplementedError
+
+    async def send_account_notice(self, *, to_email: str, notice: AccountNotice) -> None:
+        """Aviso al dueño sobre su cuenta (Fase 5e)."""
         raise NotImplementedError

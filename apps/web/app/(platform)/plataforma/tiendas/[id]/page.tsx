@@ -8,6 +8,7 @@ import {
   getStoreAccount,
   getStoreFeatures,
   getStoreHistory,
+  listFeatures,
   getStorePeople,
   listPlans,
   listStorePayments,
@@ -30,6 +31,7 @@ import { Card, StateBadge, WhatsAppLink, storeHref } from "@/features/platform/c
 import {
   ago,
   changeSummary,
+  featureNames,
   dateTime,
   historyReason,
   longDate,
@@ -385,7 +387,8 @@ async function People({ storeId }: { storeId: string }) {
 }
 
 async function History({ storeId }: { storeId: string }) {
-  const result = await getStoreHistory(storeId);
+  const [result, catalog] = await Promise.all([getStoreHistory(storeId), listFeatures()]);
+  const names = featureNames(catalog.ok ? catalog.data.items : []);
   if (!result.ok) return <DataFetchError resource="el historial" error={result.error.message} />;
   const items = result.data.items;
   const inLog = (
@@ -406,7 +409,7 @@ async function History({ storeId }: { storeId: string }) {
       <ul className="flex flex-col">
         {items.map((entry, index) => {
           const reason = historyReason(entry.reason);
-          const summary = changeSummary(entry.old_values, entry.new_values);
+          const summary = changeSummary(entry.old_values, entry.new_values, names);
           return (
             <li key={entry.id} className={`py-3 ${index ? "border-t border-[#F2F4F7]" : ""}`}>
               <p className="text-sm">

@@ -1617,6 +1617,37 @@ el admin la aprueba con las opciones de §14.12.5.
   - `test_addon_lines.py`;
   - `test_migration_066_addon_prices.py`.
 
+#### 14.12.14 5e hecho (2026-12-24): correos al dueño y nombres desde el catálogo
+
+Cierra dos de los pendientes de 5c y 5d. Los demás (precio cerrado, complementos con cantidad,
+descuento en %) esperan a que un cliente los pida.
+
+- **Correos al dueño:**
+  - **Negocio creado:** desde una solicitud o directo. Dice cómo entrar (elegirlo arriba a la
+    izquierda) y su prueba hasta tal día, o hasta cuándo pagar el primer mes.
+  - **Solicitud respondida:** aprobada o rechazada (más sucursales, una función u otro
+    negocio rechazado), con la respuesta de la plataforma, que el dueño ya ve en Plan.
+  - **Complemento cobrado sumado:** con el precio al mes y, si se prorrateó, lo cargado hoy.
+    Va a quien paga: el correo de facturación o los dueños activos, como los avisos de cobro.
+    Un regalo o una prueba (sin marcar) no avisa nada. Volver a guardar algo que ya se cobraba
+    no repite el correo.
+  - **No van:** el correo de quien respondió, la nota interna de un alta directa ni datos de
+    otras tiendas.
+  - **Cuándo salen:** después de guardar, como tarea de fondo de la respuesta. Si el SMTP falla,
+    el negocio, la respuesta o el complemento ya quedaron hechos y en el registro, y se anota en
+    el log. Con `EMAIL_ENABLED=false` solo se anotan en el log.
+- **Nombres de funciones:** la web ya no repite la lista.
+  - Las solicitudes traen `feature_name`.
+  - El dueño elige entre `GET /billing/feature-options`.
+  - Tiendas, Registro, Historial y Planes usan el catálogo de `/platform/features`.
+  - Una función nueva solo se agrega en `features.CATALOG`. Si el catálogo no carga, se ve la
+    clave, nunca un hueco.
+- **Pruebas:**
+  - `test_billing_5e.py`: alta con y sin prueba, un solo correo y sin nota interna; rechazo con
+    respuesta y nada si la decisión se rechaza; aprobación de función; complemento una sola vez
+    y nada por un regalo; nombres en las solicitudes; un correo que falla no deshace nada;
+  - `test_account_mail.py`: textos por tipo, montos, plantilla escapada y enlace solo al sitio.
+
 #### 14.12.9 Fases de la 5 (cada una en su PR, en orden)
 
 - **5a. Cobro correcto de sucursales.** Sin tablas nuevas de cobro.
