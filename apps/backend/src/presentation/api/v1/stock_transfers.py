@@ -33,6 +33,7 @@ from src.infrastructure.database.repositories.product_repository import ProductR
 from src.infrastructure.database.repositories.stock_transfer_repository import StockTransferRepository
 from src.infrastructure.database.repositories.store_feature_repository import StoreFeatureRepository
 from src.infrastructure.database.repositories.store_repository import StoreRepository
+from src.presentation.branch_guard import branch_read_only
 from src.presentation.dependencies import (
     get_branch_repo,
     get_plan_repo,
@@ -138,6 +139,8 @@ class TransferSummaryDTO(BaseModel):
     drafts: int
     # Fase 4b: si esta persona puede crear y enviar ahora (permiso y función activa).
     can_send: bool = False
+    # Fase 4d: la sucursal de la petición está en solo lectura (sin Multi-sucursal, no es la Principal).
+    branch_read_only: bool = False
 
 
 class DestinationDTO(BaseModel):
@@ -285,11 +288,14 @@ async def transfer_summary(
 ):
     store_id = UUID(str(user.store_id))
     summary = await repo.summary(store_id, _branch(user))
-    can_send = user.can(StorePermission.TRANSFERS_SEND) and await included_feature_active(
-        stores, plans, features, store_id, FEATURE
-    )
+    active = await included_feature_active(stores, plans, features, store_id, FEATURE)
     return TransferSummaryDTO(
-        incoming=summary.incoming, outgoing=summary.outgoing, drafts=summary.drafts, can_send=can_send
+        incoming=summary.incoming,
+        outgoing=summary.outgoing,
+        drafts=summary.drafts,
+        can_send=user.can(StorePermission.TRANSFERS_SEND) and active,
+        # La misma regla que bloquea las escrituras (branch_guard): solo Multi-sucursal.
+        branch_read_only=await branch_read_only(user, stores, plans, features),
     )
 
 

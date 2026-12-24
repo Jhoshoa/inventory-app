@@ -62,6 +62,7 @@ from src.infrastructure.database.repositories.store_business_day_repository impo
 )
 from src.infrastructure.database.repositories.store_repository import StoreRepository
 from src.infrastructure.database.repositories.sync_repository import SyncRepository
+from src.presentation.branch_guard import require_branch_writable
 from src.presentation.dependencies import (
     get_sync_repo,
     get_cash_movement_repo,
@@ -101,7 +102,7 @@ async def list_current_store_day_events(
     )
 
 
-@router.post("/open", response_model=StoreDayResponseDTO, status_code=201)
+@router.post("/open", response_model=StoreDayResponseDTO, status_code=201, dependencies=[Depends(require_branch_writable)])
 async def open_store_day(
     dto: StoreDayActionDTO | None = None,
     user: CurrentUserContext = Depends(require_permission(StorePermission.CASH_OPEN_CLOSE)),
@@ -212,7 +213,7 @@ async def get_close_report(
     return report
 
 
-@router.post("/reopen", response_model=StoreDayResponseDTO)
+@router.post("/reopen", response_model=StoreDayResponseDTO, dependencies=[Depends(require_branch_writable)])
 async def reopen_store_day(
     dto: StoreDayActionDTO | None = None,
     user: CurrentUserContext = Depends(require_permission(StorePermission.CASH_OPEN_CLOSE)),

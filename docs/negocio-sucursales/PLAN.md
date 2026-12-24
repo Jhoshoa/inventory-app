@@ -1227,6 +1227,26 @@ extra no abren caja, no venden en línea, no reciben stock ni ajustes; sí se ac
 ventas sin conexión hechas antes del cambio, y se pueden recibir o cancelar las
 transferencias en camino; sus datos siguen en los reportes y el dueño las puede ver.
 
+**4d hecho (2026-12-24).** `presentation/branch_guard.py`: una sucursal que no es la
+Principal, sin Multi-sucursal activa (fila vencida o quitada, o `MULTI_BRANCH_RELEASED`
+apagado), responde 403 `branch_read_only` con un mensaje claro en: abrir y reabrir caja,
+vender en línea, movimientos de caja, ajustar stock, importar productos, cargar por CSV y
+crear un producto **con** stock inicial (sin stock sí: el producto es del negocio). Lista
+cerrada de rutas, a propósito: un bloqueo por defecto (como el de la suscripción) trabaría
+cambiar de sucursal, cerrar la caja o la sesión. Sigue funcionando: cerrar la caja abierta,
+recibir o cancelar lo que viene en camino, la sincronización de ventas sin conexión, los
+reportes, ver y desactivar la sucursal. `GET /stock-transfers/summary` trae
+`branch_read_only` (la misma regla) y la web muestra una franja arriba de todo en esa
+sucursal. La Principal nunca cambia: las tiendas de una sola sucursal no se enteran.
+Volver a dar la función la desbloquea al momento (sin caché).
+
+Riesgo que queda, aceptado: un teléfono sin conexión puede seguir vendiendo mientras su
+caja siga abierta, y esas ventas se aceptan al sincronizar (nunca se pierde una venta).
+Está acotado: la sincronización pide la caja abierta y la caja no se puede volver a abrir;
+el dueño la puede cerrar. Pruebas: `test_branch_read_only_4d.py` (ambos modos de stock;
+quitar la regla hace fallar 10). Las pruebas de 3a y 3d dan la función, porque ahí las
+sucursales trabajan.
+
 **Riesgos y mitigaciones**
 
 | Riesgo | Mitigación |

@@ -39,14 +39,30 @@ def released(monkeypatch):
 
 
 async def _sales_in_two_branches(client, session) -> tuple[UUID, UUID]:
-    """Principal vende 2 (Bs 10) y Centro 3 (Bs 15)."""
+    """Principal vende 2 (Bs 10) y Centro 3 (Bs 15).
+
+    Centro vende mientras Multi-sucursal está activa; después la función se quita (Fase
+    4d: la sucursal queda en solo lectura y sus ventas siguen en los reportes), así cada
+    prueba decide si la vuelve a dar."""
+    from src.infrastructure.database.models import StoreFeatureModel
+
     principal, centro = await _primary(session), await _other_branch(session)
-    product = await _product(client, stock=10)
-    await client.patch(f"{API}/products/{product['id']}/stock", json={"quantity": 5}, headers=_at(centro))
-    for branch, quantity in ((principal, 2), (centro, 3)):
-        await _open_day(client, branch)
-        sold = await _sell(client, product["id"], quantity, branch)
-        assert sold.status_code == 201, sold.text
+    released_before = settings.MULTI_BRANCH_RELEASED
+    settings.MULTI_BRANCH_RELEASED = True
+    grant = StoreFeatureModel(store_id=STORE_ID, feature="multi_branch", enabled=True, limit_value=3)
+    session.add(grant)
+    await session.commit()
+    try:
+        product = await _product(client, stock=10)
+        await client.patch(f"{API}/products/{product['id']}/stock", json={"quantity": 5}, headers=_at(centro))
+        for branch, quantity in ((principal, 2), (centro, 3)):
+            await _open_day(client, branch)
+            sold = await _sell(client, product["id"], quantity, branch)
+            assert sold.status_code == 201, sold.text
+    finally:
+        settings.MULTI_BRANCH_RELEASED = released_before
+        await session.delete(grant)
+        await session.commit()
     return principal, centro
 
 
@@ -203,8 +219,9 @@ async def test_an_order_for_a_branch_that_closed_is_refused(client, db_session, 
 # --- Stock por sucursal en el producto -------------------------------------------------------
 
 
-async def test_the_owner_sees_the_stock_of_each_branch(client, db_session):
+async def test_the_owner_sees_the_stock_of_each_branch(client, db_session, released):
     principal, centro = await _primary(db_session), await _other_branch(db_session)
+    await _grant(db_session)  # Fase 4d: Centro recibe stock solo con Multi-sucursal.
     await _other_branch(db_session, is_active=False)
     product = await _product(client, stock=5, min_stock=2)
     await client.patch(f"{API}/products/{product['id']}/stock", json={"quantity": 3}, headers=_at(centro))

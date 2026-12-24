@@ -5,6 +5,7 @@ import { TrialBanner } from "@/features/trial/components/TrialBanner";
 import { OfflineScope } from "@/lib/offline/OfflineScope";
 import { OfflinePages } from "@/lib/pwa/OfflinePages";
 import { AppSidebar } from "./AppSidebar";
+import { BranchReadOnlyStrip } from "@/features/transfers/components/BranchReadOnlyStrip";
 import { ConnectionStrip } from "./ConnectionStrip";
 import { MobileTabBar } from "./MobileTabBar";
 import { PageContainer } from "./PageContainer";
@@ -42,6 +43,7 @@ export function AppShell({
           <div className="print-hidden mx-auto flex w-full max-w-7xl flex-col gap-2 px-4 pt-3 empty:hidden sm:px-6 lg:px-8">
             {session.storesCount > 1 || session.branchesCount > 1 ? <StoreStrip session={session} /> : null}
             <ConnectionStrip />
+            {status.transfers?.branch_read_only ? <BranchReadOnlyStrip branchName={session.branchName} /> : null}
             <SubscriptionBanner />
             {/* En consulta manda la franja nueva; la de prueba/gracia queda para avisar antes. */}
             {restricted ? null : (

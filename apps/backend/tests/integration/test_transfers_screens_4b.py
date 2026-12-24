@@ -37,7 +37,7 @@ async def test_summary_says_who_can_send_and_destinations_are_all_active_branche
 
     # Sin la función: el dueño ve el resumen, pero no puede enviar.
     summary = await client.get(f"{API}/stock-transfers/summary")
-    assert summary.json() == {"incoming": 0, "outgoing": 0, "drafts": 0, "can_send": False}
+    assert summary.json() == {"incoming": 0, "outgoing": 0, "drafts": 0, "can_send": False, "branch_read_only": False}
     assert (await client.get(f"{API}/stock-transfers/destinations")).status_code == 403
 
     await _grant(db_session)
