@@ -14,10 +14,12 @@ from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, computed_field
 
 from src.application.use_cases.billing.account import PriceQuoter, store_ledger
 from src.application.use_cases.platform.store_requests import CreateStoreRequestUseCase, NewRequestInput
+from src.application.use_cases.platform.account_mail import feature_name
+from src.domain.entities.features import CATALOG
 from src.domain.entities.store_permissions import StorePermission
 from src.domain.entities.store_request import StoreRequest
 from src.infrastructure.database.repositories.branch_repository import BranchRepository
@@ -65,6 +67,12 @@ class OwnerStoreRequest(BaseModel):
     created_at: datetime
     decided_at: datetime | None = None
 
+    @computed_field
+    @property
+    def feature_name(self) -> str | None:
+        """El nombre del catálogo (Fase 5e): la web no repite la lista."""
+        return feature_name(self.feature_key) if self.feature_key else None
+
 
 def _owner_view(r: StoreRequest) -> OwnerStoreRequest:
     return OwnerStoreRequest(
@@ -102,6 +110,18 @@ async def create_request(
         )
     )
     return _owner_view(request)
+
+
+class FeatureOption(BaseModel):
+    key: str
+    name: str
+    description: str
+
+
+@router.get("/feature-options", response_model=list[FeatureOption])
+async def feature_options(_user=Depends(require_permission(StorePermission.BILLING_MANAGE))):
+    """Las funciones que se pueden pedir, con su nombre (Fase 5e): el catálogo es la única lista."""
+    return [FeatureOption(key=f.key, name=f.name, description=f.description) for f in CATALOG]
 
 
 @router.get("/requests", response_model=list[OwnerStoreRequest])

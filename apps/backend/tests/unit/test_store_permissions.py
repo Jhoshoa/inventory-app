@@ -34,6 +34,7 @@ ROUTE_PERMISSIONS = {
     "DELETE /api/v1/store/storefront-logo": "store.manage",
     "GET /api/v1/billing/history": "billing.manage",
     "GET /api/v1/billing/requests": "billing.manage",
+    "GET /api/v1/billing/feature-options": "billing.manage",
     "GET /api/v1/billing/my-stores": "billing.manage",
     "POST /api/v1/billing/requests": "billing.manage",
     "GET /api/v1/billing/status": "billing.manage",

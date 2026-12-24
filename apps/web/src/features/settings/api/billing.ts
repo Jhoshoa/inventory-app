@@ -79,11 +79,27 @@ export interface StoreRequestItem {
   status: "open" | "approved" | "rejected";
   store_name: string | null;
   feature_key: string | null;
+  /** Fase 5e: el nombre del catálogo (lo manda la API). */
+  feature_name: string | null;
   branches_wanted: number | null;
   note: string | null;
   decision_note: string | null;
   created_at: string;
   decided_at: string | null;
+}
+
+/** Fase 5e: las funciones que se pueden pedir, con su nombre (el catálogo es la única lista). */
+export interface FeatureOption {
+  key: string;
+  name: string;
+  description: string;
+}
+
+export async function getFeatureOptions(): Promise<FeatureOption[]> {
+  const token = await getAuthToken();
+  const result = await apiRequest<FeatureOption[]>("/billing/feature-options", { method: "GET", token: token ?? undefined });
+  if (!result.ok) throw result.error;
+  return result.data;
 }
 
 export async function getMyRequests(): Promise<StoreRequestItem[]> {
