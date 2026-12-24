@@ -12,7 +12,6 @@ from uuid import uuid4
 import pytest
 from sqlalchemy import select
 
-from src.config.settings import settings
 from src.infrastructure.database.models import StoreFeatureModel
 from tests.integration.test_branch_operations_3a import _at, _open_day, _product, _seen_stock, _sell
 from tests.integration.test_memberships import STORE_ID, _other_branch, _primary
@@ -24,8 +23,6 @@ API = "/api/v1"
 @pytest.fixture(autouse=True)
 def stock_source(monkeypatch):
     # Fase 6a: el stock se lee siempre de product_stock (sin STOCK_READ_SOURCE).
-    monkeypatch.setattr(settings, "MEMBERSHIP_READ_SOURCE", "membership")
-    monkeypatch.setattr(settings, "MULTI_BRANCH_RELEASED", True)
     return "branch"
 
 
@@ -133,10 +130,3 @@ async def test_turning_it_on_again_lets_the_branch_work(client, db_session):
     await db_session.commit()
 
     assert (await _sell(client, product["id"], 1, centro)).status_code == 201
-
-
-async def test_the_global_switch_off_also_makes_extra_branches_read_only(client, db_session, monkeypatch):
-    centro, product, _ = await _working_centro(client, db_session)
-    monkeypatch.setattr(settings, "MULTI_BRANCH_RELEASED", False)
-
-    assert (await _sell(client, product["id"], 1, centro)).status_code == 403

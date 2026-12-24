@@ -11,7 +11,6 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy import select
 
-from src.config.settings import settings
 from src.infrastructure.database.models import MembershipBranchModel, MembershipModel
 from src.infrastructure.database.models.branch_model import BranchModel
 from tests.integration.test_branch_operations_3a import _at, _open_day, _product, _sell
@@ -24,12 +23,12 @@ API = "/api/v1"
 
 @pytest.fixture(autouse=True)
 def read_membership(monkeypatch):
-    monkeypatch.setattr(settings, "MEMBERSHIP_READ_SOURCE", "membership")
+    """Fase 6b: siempre se lee de las membresías (queda para no tocar cada prueba)."""
 
 
 @pytest.fixture
 def released(monkeypatch):
-    monkeypatch.setattr(settings, "MULTI_BRANCH_RELEASED", True)
+    """Fase 6b: Multi-sucursal ya no tiene interruptor global (queda para no tocar cada prueba)."""
 
 
 async def _branches_of(session, user_id: UUID) -> set[UUID]:

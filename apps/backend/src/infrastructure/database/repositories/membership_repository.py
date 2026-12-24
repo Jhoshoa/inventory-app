@@ -38,6 +38,7 @@ class MembershipRepository(IMembershipRepository):
                 is_active=bool(model.is_active),
                 branch_ids=frozenset(branches[model.id]),
                 last_used_at=model.last_used_at,
+                created_at=model.created_at,
             )
             for model in models.values()
         ]

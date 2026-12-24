@@ -17,7 +17,6 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy import select
 
-from src.config.settings import settings
 from src.infrastructure.database.models.product_batch_model import BatchConsumptionModel, ProductBatchModel
 from src.infrastructure.database.models.product_model import ProductModel
 from src.infrastructure.database.models.product_stock_model import ProductStockModel
@@ -37,7 +36,6 @@ async def multi_branch_on(db_session, monkeypatch):
     from src.infrastructure.database.models import StoreFeatureModel
     from tests.integration.test_memberships import STORE_ID
 
-    monkeypatch.setattr(settings, "MULTI_BRANCH_RELEASED", True)
     db_session.add(StoreFeatureModel(store_id=STORE_ID, feature="multi_branch", enabled=True, limit_value=3))
     await db_session.commit()
 

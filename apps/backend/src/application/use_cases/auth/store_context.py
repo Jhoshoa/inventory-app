@@ -6,8 +6,7 @@ la API decide en cada petición:
 
 - **Negocio**: sin cabecera, el de la persona (Fase 2: el último que eligió). Con cabecera,
   tiene que ser uno donde la persona tiene membresía; si no, 409 `store_context_mismatch`
-  sin aplicar nada (Fase 0). Desde la 1c se valida contra las membresías cuando
-  `MEMBERSHIP_READ_SOURCE=membership`.
+  sin aplicar nada (Fase 0). Se valida contra las membresías (Fase 6b: siempre).
 - **Sucursal** (Fase 1c): sin cabecera, la Principal (o la primera donde trabaja la
   persona). Con cabecera, tiene que ser una sucursal activa del negocio donde la persona
   trabaja; si no, 409 `branch_context_mismatch`. El Dueño trabaja en todas.

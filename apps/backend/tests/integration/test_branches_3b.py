@@ -12,9 +12,8 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID, uuid4
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import delete, select
 
-from src.config.settings import settings
 from src.infrastructure.database.models import MembershipBranchModel, MembershipModel
 from src.infrastructure.database.models.store_feature_model import StoreFeatureModel
 from tests.integration.test_auth_supabase_flows import supabase  # noqa: F401 - fixture
@@ -26,7 +25,7 @@ API = "/api/v1"
 
 @pytest.fixture(autouse=True)
 def read_membership(monkeypatch):
-    monkeypatch.setattr(settings, "MEMBERSHIP_READ_SOURCE", "membership")
+    """Fase 6b: siempre se lee de las membresías (queda para no tocar cada prueba)."""
 
 
 async def _grant(session, *, limit: int | None = 3, enabled: bool = True, expires_at=None, monkeypatch=None) -> None:
@@ -40,7 +39,7 @@ async def _grant(session, *, limit: int | None = 3, enabled: bool = True, expire
 
 @pytest.fixture
 def released(monkeypatch):
-    monkeypatch.setattr(settings, "MULTI_BRANCH_RELEASED", True)
+    """Fase 6b: Multi-sucursal ya no tiene interruptor global (queda para no tocar cada prueba)."""
 
 
 async def _create(client, name: str = "Centro", **extra):
@@ -51,12 +50,8 @@ async def _create(client, name: str = "Centro", **extra):
 
 
 async def test_without_the_feature_a_branch_cannot_be_created(client, db_session, monkeypatch):
-    # Interruptor global apagado aunque la tienda tenga la fila.
-    monkeypatch.setattr(settings, "MULTI_BRANCH_RELEASED", False)
+    # La tienda no la tiene (Fase 6b: ya no hay interruptor global).
     await _grant(db_session)
-    assert (await _create(client)).status_code == 403
-    # Encendido, pero la tienda no la tiene.
-    monkeypatch.setattr(settings, "MULTI_BRANCH_RELEASED", True)
     row = (await db_session.execute(select(StoreFeatureModel))).scalar_one()
     await db_session.delete(row)
     await db_session.commit()
@@ -192,7 +187,9 @@ async def test_reactivating_respects_the_feature_and_the_limit(client, db_sessio
     assert (await _create(client, "Norte")).status_code == 201  # ocupa el lugar
     assert (await client.post(f"{API}/branches/{branch['id']}/activate")).status_code == 409
 
-    monkeypatch.setattr(settings, "MULTI_BRANCH_RELEASED", False)
+    # Sin la función (se la quitaron), tampoco se reactiva.
+    await db_session.execute(delete(StoreFeatureModel))
+    await db_session.commit()
     assert (await client.post(f"{API}/branches/{branch['id']}/activate")).status_code == 403
 
 

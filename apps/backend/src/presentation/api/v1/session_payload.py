@@ -2,21 +2,17 @@
 login, la renovación, Google, aceptar una invitación y cambiar de tienda (Fase 2).
 
 Desde la Fase 2 el negocio, el rol y la sucursal salen de la membresía elegida
-(`session_store.py`) cuando `MEMBERSHIP_READ_SOURCE=membership`; en "legacy", de `users`
-como siempre.
+(`session_store.py`), siempre desde las membresías (Fase 6b).
 """
 
 from datetime import datetime
 from uuid import UUID
 
 from src.application.dto.auth_dto import AuthResponseDTO
-from src.application.exceptions import UnauthorizedError
 from src.application.use_cases.auth.default_branch import session_branch
 from src.application.use_cases.auth.session_store import (
     SessionStore,
     choose_session_store,
-    reads_memberships,
-    store_entry_error,
 )
 from src.domain.entities.store import Store
 from src.domain.entities.user import User
@@ -57,17 +53,6 @@ def _auth_response(
             "access_level": access_level,
         },
     )
-
-
-def _ensure_store_access(store: Store | None) -> None:
-    """Corta el login/refresh si la tienda no puede entrar (store_access.py).
-
-    Con el modo consulta activado, una tienda en consulta o archivada si entra
-    (para consultar y pagar); solo una tienda bloqueada no entra.
-    """
-    error = store_entry_error(store)
-    if error is not None:
-        raise UnauthorizedError(error)
 
 
 async def _with_branch(
@@ -162,32 +147,14 @@ async def session_auth_response(
     al revés; se mantiene cada orden para que los errores sean los mismos de siempre.
     Con membresías el estado es el de cada tienda (`users.is_active` es la copia de la de
     siempre: alguien dado de baja ahí puede seguir en otra)."""
-    if reads_memberships():
-        chosen = await choose_session_store(
-            membership_repo,
-            store_repo,
-            user_id=local_user.id,
-            home_store_id=local_user.store_id,
-            requested_store_id=requested_store_id,
-        )
-        # Sin ninguna tienda activa, choose_session_store ya dijo "Usuario inactivo".
-        return await chosen_store_response(
-            access_token, refresh_token, local_user, chosen, membership_repo, requested_branch_id
-        )
-
-    if check_active_first and not local_user.is_active:
-        raise UnauthorizedError("Usuario inactivo")
-    store = await store_repo.get_by_id(local_user.store_id)
-    _ensure_store_access(store)
-    if not local_user.is_active:
-        raise UnauthorizedError("Usuario inactivo")
-    return await _store_response(
-        access_token,
-        refresh_token,
-        local_user,
-        local_user.store_id,
-        store,
-        local_user.role,
+    chosen = await choose_session_store(
         membership_repo,
-        requested_branch_id=requested_branch_id,
+        store_repo,
+        user_id=local_user.id,
+        home_store_id=local_user.store_id,
+        requested_store_id=requested_store_id,
+    )
+    # Sin ninguna tienda activa, choose_session_store ya dijo "Usuario inactivo".
+    return await chosen_store_response(
+        access_token, refresh_token, local_user, chosen, membership_repo, requested_branch_id
     )

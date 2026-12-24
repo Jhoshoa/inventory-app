@@ -176,3 +176,60 @@ for _sql in SQLITE_MIRROR_TRIGGERS_SQL:
     event.listen(
         MembershipBranchModel.__table__, "after_create", DDL(_sql.replace("%", "%%")).execute_if(dialect="sqlite")
     )
+
+
+# --- Fase 6b: membresía → users.store_id / role / is_active (migración 068) ---------------
+# La app escribe solo memberships; esto mantiene users al día para volver atrás y para la
+# conciliación. Solo para quien está en un único negocio (la regla de siempre). Escribe solo
+# si cambió y no corre desde otro trigger: sin bucle con el de arriba.
+
+PG_MIRROR_BACK_FUNCTION_SQL = """
+CREATE OR REPLACE FUNCTION public.mirror_membership_back() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+BEGIN
+    IF pg_trigger_depth() > 1 THEN
+        RETURN NULL;
+    END IF;
+    IF TG_OP = 'UPDATE'
+       AND NEW.role IS NOT DISTINCT FROM OLD.role
+       AND NEW.is_active IS NOT DISTINCT FROM OLD.is_active THEN
+        RETURN NULL;
+    END IF;
+    IF (SELECT COUNT(*) FROM memberships WHERE user_id = NEW.user_id) <> 1 THEN
+        RETURN NULL;
+    END IF;
+    UPDATE users SET store_id = NEW.store_id, role = NEW.role, is_active = NEW.is_active
+    WHERE id = NEW.user_id
+      AND (store_id IS DISTINCT FROM NEW.store_id
+           OR role IS DISTINCT FROM NEW.role
+           OR is_active IS DISTINCT FROM NEW.is_active);
+    RETURN NULL;
+END
+$$;
+"""
+PG_MIRROR_BACK_TRIGGER = "trg_memberships_mirror_back"
+PG_MIRROR_BACK_TRIGGER_SQL = (
+    f"CREATE TRIGGER {PG_MIRROR_BACK_TRIGGER} AFTER INSERT OR UPDATE OF role, is_active ON memberships "
+    "FOR EACH ROW EXECUTE FUNCTION public.mirror_membership_back()"
+)
+
+_SQLITE_BACK = """
+    UPDATE users SET store_id = NEW.store_id, role = NEW.role, is_active = NEW.is_active
+    WHERE id = NEW.user_id
+      AND (store_id IS NOT NEW.store_id OR role IS NOT NEW.role OR is_active IS NOT NEW.is_active);
+"""
+_SQLITE_SINGLE = "(SELECT COUNT(*) FROM memberships WHERE user_id = NEW.user_id) = 1"
+SQLITE_MIRROR_BACK_TRIGGERS_SQL = (
+    f"CREATE TRIGGER trg_memberships_mirror_back_insert AFTER INSERT ON memberships "
+    f"WHEN {_SQLITE_SINGLE} BEGIN {_SQLITE_BACK} END",
+    "CREATE TRIGGER trg_memberships_mirror_back_update AFTER UPDATE OF role, is_active ON memberships "
+    f"WHEN (NEW.role IS NOT OLD.role OR NEW.is_active IS NOT OLD.is_active) AND {_SQLITE_SINGLE} "
+    f"BEGIN {_SQLITE_BACK} END",
+)
+
+event.listen(MembershipBranchModel.__table__, "after_create", DDL(PG_MIRROR_BACK_FUNCTION_SQL).execute_if(dialect="postgresql"))
+event.listen(MembershipBranchModel.__table__, "after_create", DDL(PG_MIRROR_BACK_TRIGGER_SQL).execute_if(dialect="postgresql"))
+for _sql in SQLITE_MIRROR_BACK_TRIGGERS_SQL:
+    event.listen(MembershipBranchModel.__table__, "after_create", DDL(_sql).execute_if(dialect="sqlite"))

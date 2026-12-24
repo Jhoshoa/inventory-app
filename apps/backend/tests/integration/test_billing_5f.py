@@ -5,7 +5,6 @@ from uuid import UUID
 
 import pytest
 
-from src.config.settings import settings
 from src.infrastructure.database.models import UserModel
 from src.main import app
 from src.presentation import dependencies
@@ -21,8 +20,7 @@ STAFF_EMAIL = "staff5a@platform.dev"
 
 @pytest.fixture(autouse=True)
 def released(monkeypatch):
-    monkeypatch.setattr(settings, "MULTI_BRANCH_RELEASED", True)
-    monkeypatch.setattr(settings, "MEMBERSHIP_READ_SOURCE", "membership")
+    """Fase 6b: Multi-sucursal ya no tiene interruptor global (queda para no tocar cada prueba)."""
 
 
 @pytest.fixture

@@ -17,8 +17,6 @@ from pydantic import BaseModel
 from src.application.exceptions import ConflictError, UnauthorizedError
 from src.application.use_cases.auth.session_store import (
     list_store_options,
-    reads_memberships,
-    store_entry_error,
     switch_store,
 )
 from src.domain.entities.user import User
@@ -59,13 +57,11 @@ class SessionUserDTO(BaseModel):
 
 
 async def _account(raw_user: dict, user_repo: UserRepository) -> User:
-    """La persona de la sesión. Con membresías, si puede entrar a cada tienda lo dice su
-    membresía (session_store.py); en "legacy", `users.is_active` como siempre."""
+    """La persona de la sesión. Si puede entrar a cada tienda lo dice su membresía
+    (session_store.py)."""
     user = await user_repo.get_by_id(UUID(str(raw_user["id"])))
     if user is None:
         raise UnauthorizedError("Usuario local no encontrado")
-    if not reads_memberships() and not user.is_active:
-        raise UnauthorizedError("Usuario inactivo")
     return user
 
 
@@ -78,21 +74,6 @@ async def list_my_stores(
 ):
     """Tiendas donde la persona trabaja hoy, la última elegida primero."""
     user = await _account(raw_user, user_repo)
-    if not reads_memberships():
-        store = await store_repo.get_by_id(user.store_id) if user.store_id else None
-        items = (
-            [
-                StoreOptionDTO(
-                    store_id=store.id,
-                    store_name=store.name,
-                    role=user.role,
-                    unavailable_reason=store_entry_error(store),
-                )
-            ]
-            if store
-            else []
-        )
-        return StoreOptionListDTO(items=items)
     options = await list_store_options(
         membership_repo, store_repo, user_id=user.id, home_store_id=user.store_id
     )
@@ -110,8 +91,6 @@ async def switch_my_store(
     """Cambiar de tienda: queda como la última elegida y devuelve la sesión nueva. Los
     tokens no cambian (dicen quién es la persona, no dónde trabaja)."""
     user = await _account(raw_user, user_repo)
-    if not reads_memberships():
-        raise ConflictError("Cambiar de tienda todavía no está disponible")
     chosen = await switch_store(membership_repo, store_repo, user_id=user.id, store_id=dto.store_id)
     logger.info(
         "session.store_switched",

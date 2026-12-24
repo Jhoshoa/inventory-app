@@ -1,8 +1,7 @@
 """Con qué negocio entra la persona y cómo cambia de negocio (plan de sucursales §6.1-6.2,
 Fase 2).
 
-Solo con `MEMBERSHIP_READ_SOURCE=membership` (en "legacy" la persona tiene un solo
-negocio: `users.store_id`, como siempre).
+Siempre desde `memberships` (Fase 6b: sin `MEMBERSHIP_READ_SOURCE`).
 
 - **Al entrar o renovar la sesión**: el negocio que pide el equipo (el de su sesión, para
   que renovar nunca la cambie de tienda), si todavía puede entrar ahí; si no, la última
@@ -43,10 +42,6 @@ def store_entry_error(store: Store | None) -> str | None:
     if settings.READ_ONLY_MODE_ENABLED and access.level in (AccessLevel.READ_ONLY, AccessLevel.ARCHIVED):
         return None
     return access_denied_message(access)
-
-
-def reads_memberships() -> bool:
-    return settings.MEMBERSHIP_READ_SOURCE == "membership"
 
 
 @dataclass(frozen=True)

@@ -15,7 +15,6 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy import func, select
 
-from src.config.settings import settings
 from src.infrastructure.database.models import StoreFeatureModel, StoreModel
 from src.infrastructure.database.models.product_batch_model import ProductBatchModel
 from src.infrastructure.database.models.stock_movement_model import StockMovementModel
@@ -32,13 +31,12 @@ LATER = date.today() + timedelta(days=40)
 @pytest.fixture(autouse=True)
 def stock_source(monkeypatch):
     # Fase 6a: el stock se lee siempre de product_stock (sin STOCK_READ_SOURCE).
-    monkeypatch.setattr(settings, "MEMBERSHIP_READ_SOURCE", "membership")
     return "branch"
 
 
 @pytest.fixture
 def released(monkeypatch):
-    monkeypatch.setattr(settings, "MULTI_BRANCH_RELEASED", True)
+    """Fase 6b: Multi-sucursal ya no tiene interruptor global (queda para no tocar cada prueba)."""
 
 
 async def _grant(session, *, expires_at=None) -> None:

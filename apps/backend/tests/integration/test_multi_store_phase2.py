@@ -47,7 +47,7 @@ API = "/api/v1"
 
 @pytest.fixture(autouse=True)
 def read_membership(monkeypatch):
-    monkeypatch.setattr(settings, "MEMBERSHIP_READ_SOURCE", "membership")
+    """Fase 6b: siempre se lee de las membresías (queda para no tocar cada prueba)."""
 
 
 class RecordingSender:
@@ -133,16 +133,6 @@ async def test_one_store_enters_as_always(client, supabase, db_session):  # noqa
     user = response.json()["user"]
     assert (user["store_id"], user["role"], user["stores_count"]) == (str(STORE_ID), "cashier", 1)
     assert user["branch_id"] == str(await _primary(db_session))
-
-
-async def test_legacy_mode_does_not_change_the_login(client, supabase, db_session, monkeypatch):  # noqa: F811
-    monkeypatch.setattr(settings, "MEMBERSHIP_READ_SOURCE", "legacy")
-    cashier = await _user(db_session)
-    other = await _store(db_session)
-    await _join(db_session, cashier, other, "owner", last_used_at=datetime.now(UTC))
-    user = (await _login(client, supabase, db_session, cashier)).json()["user"]
-    assert (user["store_id"], user["role"]) == (str(STORE_ID), "cashier")
-    assert "stores_count" not in user
 
 
 async def test_two_stores_enter_the_home_store_until_another_is_chosen(client, supabase, db_session):  # noqa: F811
@@ -309,8 +299,6 @@ async def test_switch_store_refuses_what_is_not_yours(client, db_session, monkey
     # Nada quedó elegido.
     assert (await client.get(f"{API}/auth/me")).json()["store_id"] == str(STORE_ID)
 
-    monkeypatch.setattr(settings, "MEMBERSHIP_READ_SOURCE", "legacy")
-    assert (await client.post(f"{API}/session/context", json={"store_id": str(STORE_ID)})).status_code == 409
 
 
 async def test_switching_away_from_a_blocked_store_works(client, supabase, db_session):  # noqa: F811
@@ -387,14 +375,6 @@ async def test_invitation_refuses_people_already_in_the_store(client, db_session
     response = await _invite(client, await _email(db_session, left))
     assert response.status_code == 409
     assert "Vuelve a darle acceso" in response.json()["detail"]
-
-
-async def test_legacy_mode_still_refuses_existing_accounts(client, db_session, sender, monkeypatch):
-    monkeypatch.setattr(settings, "MEMBERSHIP_READ_SOURCE", "legacy")
-    other = await _store(db_session)
-    person = await _user(db_session, store_id=other)
-    response = await _invite(client, await _email(db_session, person))
-    assert (response.status_code, response.json()["detail"]) == (409, "Este email ya pertenece a un usuario existente")
 
 
 async def test_only_the_invited_account_can_accept(client, db_session, sender):
