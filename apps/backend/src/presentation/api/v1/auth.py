@@ -20,7 +20,7 @@ from src.application.dto.auth_dto import (
     RegisterSuccessDTO,
 )
 from src.application.exceptions import UnauthorizedError
-from src.application.use_cases.auth.store_context import STORE_HEADER
+from src.application.use_cases.auth.store_context import BRANCH_HEADER, STORE_HEADER
 from src.application.use_cases.auth.ensure_local_user import (
     EnsureLocalUserInput,
     EnsureLocalUserUseCase,
@@ -335,6 +335,8 @@ async def refresh_token(
         store_repo,
         membership_repo,
         requested_store_id=request.headers.get(STORE_HEADER),
+        # Fase 3b: renovar no cambia la sucursal del equipo (si todavía puede trabajar ahí).
+        requested_branch_id=request.headers.get(BRANCH_HEADER),
         check_active_first=True,
     )
 

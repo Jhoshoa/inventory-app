@@ -25,14 +25,16 @@ export function SettingsIndex({
   storeName,
   plan,
   rows,
+  shown,
 }: {
   storeName: string;
   plan: string | null;
   rows: Partial<Record<SettingsSectionKey, SettingsIndexRow>>;
+  shown?: Partial<Record<SettingsSectionKey, boolean>>;
 }) {
   const [query, setQuery] = useState("");
   const searchId = useId();
-  const groups = filterSettingsGroups(query);
+  const groups = filterSettingsGroups(query, shown);
 
   return (
     <div className="flex flex-col gap-4">

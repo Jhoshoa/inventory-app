@@ -7,7 +7,7 @@ import { formatCurrency } from "@/lib/format/currency";
 import { formatTimeShort } from "@/lib/format/datetime";
 import { planLine } from "./plan";
 import { moreNavItems, type NavKey } from "./navigation";
-import { SpaceSwitcherButton } from "./SpaceSwitcher";
+import { SpaceSwitcherButton, placeName } from "./SpaceSwitcher";
 import { PLATFORM_ROLE_TEXT } from "@/lib/platformRoles";
 import type { ShellStatus } from "./shellStatus";
 
@@ -33,7 +33,7 @@ export function MorePage({ session, status }: { session: Session; status: ShellS
     <div className="flex flex-col gap-4">
       <h1 className="text-2xl font-extrabold tracking-tight text-text-strong">Más</h1>
 
-      {status.platform || session.storesCount > 1 ? (
+      {status.platform || session.storesCount > 1 || session.branchesCount > 1 ? (
         <SpaceSwitcherButton
           storeName={session.storeName}
           storeRoleText={owner ? "Dueño" : "Cajero"}
@@ -41,16 +41,21 @@ export function MorePage({ session, status }: { session: Session; status: ShellS
           current="store"
           storesCount={session.storesCount}
           currentStoreId={session.storeId}
+          branchName={session.branchName}
+          branchesCount={session.branchesCount}
+          currentBranchId={session.branchId}
           className="w-full rounded-card border border-app-border bg-app-surface p-4 hover:bg-app-surface-muted"
         >
           <span className="min-w-0 flex-1">
             <span className="block text-base font-bold text-text-strong">
-              {status.platform ? "Cambiar de espacio" : "Cambiar de tienda"}
+              {status.platform ? "Cambiar de espacio" : session.storesCount > 1 ? "Cambiar de tienda" : "Cambiar de sucursal"}
             </span>
             <span className="block text-[13px] text-text-muted">
               {status.platform
                 ? `${session.storeName} · Panel de plataforma (${PLATFORM_ROLE_TEXT[status.platform.role] ?? status.platform.role})`
-                : `Estás en ${session.storeName} · ${session.storesCount} tiendas`}
+                : session.storesCount > 1
+                  ? `Estás en ${placeName(session.storeName, session.branchName, session.branchesCount)} · ${session.storesCount} tiendas`
+                  : `Estás en ${placeName(session.storeName, session.branchName, session.branchesCount)} · ${session.branchesCount} sucursales`}
             </span>
           </span>
         </SpaceSwitcherButton>

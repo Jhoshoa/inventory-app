@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { storeIdFromSession } from "@/lib/auth/cookies";
+import { branchIdFromSession, storeIdFromSession } from "@/lib/auth/cookies";
 import { switchStoreRoute as POST } from "./switchStoreRoute";
 
 const STORE = "9b3376ca-0000-4000-8000-000000000002";
@@ -57,5 +57,32 @@ describe("POST /api/session/store", () => {
     fetchMock.mockRejectedValueOnce(new TypeError("fetch failed"));
     const response = await POST(request({ store_id: STORE }));
     expect(response.status).toBe(503);
+  });
+});
+
+describe("POST /api/session/store con sucursal (Fase 3b)", () => {
+  const BRANCH = "9b3376ca-0000-4000-8000-00000000000b";
+  afterEach(() => {
+    fetchMock.mockReset();
+    vi.unstubAllGlobals();
+  });
+
+  it("pide la sucursal elegida y guarda la sesión que vuelve", async () => {
+    vi.stubGlobal("fetch", fetchMock);
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ user: { id: "u", email: "e", store_id: STORE, branch_id: BRANCH, branch_name: "Centro" } }), {
+        status: 200,
+      }),
+    );
+    const response = await POST(request({ store_id: STORE, branch_id: BRANCH }));
+    expect(response.status).toBe(200);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ store_id: STORE, branch_id: BRANCH });
+    expect(branchIdFromSession(response.cookies.get("inventory_session")?.value)).toBe(BRANCH);
+  });
+
+  it("rechaza una sucursal que no es un id sin llamar a la API", async () => {
+    vi.stubGlobal("fetch", fetchMock);
+    expect((await POST(request({ store_id: STORE, branch_id: "../x" }))).status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 });

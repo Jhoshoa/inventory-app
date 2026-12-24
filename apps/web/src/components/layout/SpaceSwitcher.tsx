@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Check, ChevronDown, ChevronRight } from "lucide-react";
 import { Dialog, DialogBody, DialogTitle } from "@/components/ui/Dialog";
 import { BrandMark } from "@/features/marketing/components/BrandLogo";
+import { BranchOptions } from "@/features/branches/components/BranchOptions";
 import { StoreOptions, storeInitials } from "@/features/stores/StoreOptions";
 
 export const initials = storeInitials;
@@ -19,6 +20,15 @@ export interface SpaceSwitcherProps {
   /** Fase 2: tiendas donde trabaja hoy. Con 2 o más se listan las otras para cambiar. */
   storesCount?: number;
   currentStoreId?: string | null;
+  /** Fase 3b: sucursal de ahora y cuántas tiene la persona aquí. Con 2 o más se listan. */
+  branchName?: string | null;
+  branchesCount?: number;
+  currentBranchId?: string | null;
+}
+
+/** "Tienda · Sucursal" cuando la persona tiene varias sucursales; si no, la tienda. */
+export function placeName(storeName: string, branchName: string | null | undefined, branchesCount = 1) {
+  return branchesCount > 1 && branchName ? `${storeName} · ${branchName}` : storeName;
 }
 
 /**
@@ -35,21 +45,39 @@ export function SpaceSwitcherSheet({
   current,
   storesCount = 1,
   currentStoreId = null,
+  branchName = null,
+  branchesCount = 1,
+  currentBranchId = null,
 }: SpaceSwitcherProps & { open: boolean; onOpenChange: (open: boolean) => void }) {
+  const branches = branchesCount > 1 && current === "store" && currentStoreId;
+  const title = platform ? "Cambiar de espacio" : storesCount > 1 ? "Cambiar de tienda" : "Cambiar de sucursal";
   return (
     <Dialog open={open} onOpenChange={onOpenChange} position="sheet" size="sm">
-      <DialogTitle close>{platform ? "Cambiar de espacio" : "Cambiar de tienda"}</DialogTitle>
+      <DialogTitle close>{title}</DialogTitle>
       <DialogBody className="flex flex-col gap-2 pb-5">
         <p className="mt-2 text-xs font-bold uppercase tracking-wide text-text-muted">Mis negocios</p>
         <SpaceRow
           href="/dashboard"
           badge={<span className="flex h-10 w-10 items-center justify-center rounded-[12px] bg-brand-50 text-sm font-extrabold text-brand-700">{initials(storeName)}</span>}
           title={storeName}
-          subtitle={storeRoleText}
+          subtitle={branches && branchName ? `${storeRoleText} · ${branchName}` : storeRoleText}
           active={current === "store"}
           onNavigate={() => onOpenChange(false)}
         />
-        {open && storesCount > 1 ? <StoreOptions currentStoreId={currentStoreId} currentStoreName={storeName} /> : null}
+        {open && branches ? (
+          <>
+            <p className="mt-3 text-xs font-bold uppercase tracking-wide text-text-muted">Sucursales de {storeName}</p>
+            <BranchOptions
+              storeId={currentStoreId}
+              currentBranchId={currentBranchId}
+              placeName={placeName(storeName, branchName, branchesCount)}
+            />
+            {storesCount > 1 ? <p className="mt-3 text-xs font-bold uppercase tracking-wide text-text-muted">Otras tiendas</p> : null}
+          </>
+        ) : null}
+        {open && storesCount > 1 ? (
+          <StoreOptions currentStoreId={currentStoreId} currentStoreName={placeName(storeName, branchName, branchesCount)} />
+        ) : null}
         {platform ? (
           <>
             <p className="mt-3 text-xs font-bold uppercase tracking-wide text-text-muted">Plataforma</p>

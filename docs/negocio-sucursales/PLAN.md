@@ -994,6 +994,47 @@ cambiar ningún test salvo los dos de la 1d que fijaban "por revisar" para otra 
 una sola, anular desde otra, caja, lotes, lugares, venta sin conexión, catálogo público,
 conciliación en 0 con dos sucursales.
 
+### 14.8 Fase 3b: crear sucursales y elegir en cuál trabajar (2026-12-23)
+
+Sin migración. Variable que ya existía: `MULTI_BRANCH_RELEASED` (apagada en producción:
+mientras siga así, nada de esto se ve). Para una tienda hacen falta las dos cosas: el
+interruptor global y la función en su plan o una fila manual (Plataforma → Funciones).
+
+- **API `/branches`**: lista (el dueño ve todas, también las desactivadas, con cómo van
+  hoy: caja, ventas, personas; los demás, solo las suyas activas), crear, editar,
+  desactivar y activar. Solo el dueño (`store.manage`, en la prueba de permisos por ruta).
+- **Crear y activar piden la función** y respetan su límite de sucursales activas (`None` =
+  sin tope). La fila del negocio se bloquea (`SELECT … FOR UPDATE`): dos altas a la vez no
+  pasan el límite (prueba en Postgres, verificada quitando el bloqueo). Nombre único sin
+  importar mayúsculas.
+- **Editar no pide la función** (también se puede nombrar la Principal).
+- **Desactivar**: nunca la Principal; solo con 0 unidades de stock, caja cerrada y sin
+  personas que trabajen solo ahí. Nunca se borra. Una pestaña que seguía en ella recibe
+  `branch_context_mismatch` y la web renueva la sesión (va a la de siempre).
+- **Sesión**: el login dice `branch_name` y `branches_count` (sucursales activas donde
+  puede trabajar). La web manda `x-branch-id` (de su cookie) en cada petición y al
+  renovar: renovar no cambia la sucursal del equipo; si ya no está disponible, entra a la
+  de siempre sin cortar la sesión. `POST /session/context` acepta `branch_id` y no cambia
+  a otra en silencio (409). Tras crear, activar o desactivar, la web vuelve a pedir la
+  sesión (la franja lo muestra al toque).
+- **Web**: Configuración → Sucursales (solo si la tienda tiene la función o ya tiene más
+  de una; si no, ni el menú ni la URL existen), con agregar/editar/desactivar/activar y el
+  aviso del límite. La hoja "Cambiar" lista las sucursales de la tienda (antes de cambiar
+  envía lo pendiente y avisa si algo queda en el equipo, como al cambiar de tienda). La
+  franja y la barra lateral dicen "Tienda · Sucursal" solo con 2 o más sucursales.
+- **Catálogo público**: sus pedidos van a la Principal (elegir dónde retirar es 3d).
+- Decisión: sin la función no se muestra la tarjeta "Multi-sucursal" de §6.4 (§9: nada
+  nuevo a la vista sin la función). Quitar la función con sucursales abiertas (solo
+  lectura) sigue en la Fase 5.
+
+**Pruebas**: `test_branches_3b.py` (16: función global/tienda/vencida, límite, nombres,
+solo el dueño, lista por persona, editar, Principal, stock/caja/personas, reactivar,
+login/renovar/cambiar con sucursal, pedidos del catálogo con dos sucursales, dos altas a la
+vez). Web: cabeceras de sucursal en `apiRequest`/proxy/renovación, cambio con sucursal,
+la sección opcional, la hoja y la franja. Probado en la app local: crear Centro y Norte
+(límite 3), cambiar a Centro, abrir su caja, cargar stock, vender (Principal sin cambios),
+reglas de desactivar, renovar sin perder la sucursal; el cajero y la tienda B no ven nada.
+
 ## 15. Cómo se prueba
 
 - **Lo ya probado:** suite actual sin cambiar lo que verifica, tests de contrato y

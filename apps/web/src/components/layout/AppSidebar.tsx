@@ -36,7 +36,7 @@ export function AppSidebar({ session, status }: { session: Session; status: Shel
           narrow ? "" : "lg:flex"
         }`}
       >
-        {status.platform || session.storesCount > 1 ? (
+        {status.platform || session.storesCount > 1 || session.branchesCount > 1 ? (
           <SpaceSwitcherButton
             storeName={session.storeName}
             storeRoleText={session.role === "owner" ? "Dueño" : "Cajero"}
@@ -44,6 +44,9 @@ export function AppSidebar({ session, status }: { session: Session; status: Shel
             current="store"
             storesCount={session.storesCount}
             currentStoreId={session.storeId}
+            branchName={session.branchName}
+            branchesCount={session.branchesCount}
+            currentBranchId={session.branchId}
             className="rounded-[10px] px-1.5 py-1 hover:bg-app-surface-muted"
           >
             <StoreBlock session={session} />
@@ -151,6 +154,9 @@ function StoreBlock({ session }: { session: Session }) {
       <BrandMark size={30} />
       <span className="min-w-0">
         <span className="block truncate text-sm font-extrabold text-text-strong">{session.storeName}</span>
+        {session.branchesCount > 1 && session.branchName ? (
+          <span className="block truncate text-xs font-semibold text-text-body">{session.branchName}</span>
+        ) : null}
         {planLine(session) ? <span className="block truncate text-xs text-text-muted">{planLine(session)}</span> : null}
       </span>
     </span>

@@ -40,7 +40,7 @@ export function AppShell({
         <AppSidebar session={session} status={status} />
         <ShellFrame>
           <div className="print-hidden mx-auto flex w-full max-w-7xl flex-col gap-2 px-4 pt-3 empty:hidden sm:px-6 lg:px-8">
-            {session.storesCount > 1 ? <StoreStrip session={session} /> : null}
+            {session.storesCount > 1 || session.branchesCount > 1 ? <StoreStrip session={session} /> : null}
             <ConnectionStrip />
             <SubscriptionBanner />
             {/* En consulta manda la franja nueva; la de prueba/gracia queda para avisar antes. */}

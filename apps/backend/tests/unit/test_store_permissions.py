@@ -44,6 +44,11 @@ ROUTE_PERMISSIONS = {
     "PATCH /api/v1/products/{product_id}": "catalog.edit",
     "PATCH /api/v1/products/{product_id}/stock": "stock.adjust",
     "PATCH /api/v1/store": "store.manage",
+    # Fase 3b: sucursales (solo el dueño; crear y activar piden además la función).
+    "PATCH /api/v1/branches/{branch_id}": "store.manage",
+    "POST /api/v1/branches": "store.manage",
+    "POST /api/v1/branches/{branch_id}/activate": "store.manage",
+    "POST /api/v1/branches/{branch_id}/deactivate": "store.manage",
     "PATCH /api/v1/store-locations/{location_id}": "stock.adjust",
     "PATCH /api/v1/users/{user_id}/role": "people.manage",
     "PATCH /api/v1/users/{user_id}/status": "people.manage",

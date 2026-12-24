@@ -1,4 +1,4 @@
-import { getAuthToken, getSessionStoreId } from "@/lib/auth/session";
+import { getAuthToken, getSessionBranchId, getSessionStoreId } from "@/lib/auth/session";
 import { getBackendApiUrl } from "@/lib/env/server";
 import { clientIpFromHeaders, forwardedForHeaders } from "@/lib/http/clientIp";
 
@@ -71,10 +71,14 @@ async function buildProxyHeaders(source: Headers) {
   const token = await getAuthToken();
   if (token) {
     headers.set("authorization", `Bearer ${token}`);
-    // Sin tienda propuesta por el navegador, la de la sesión de este equipo (Fase 2).
-    if (!headers.has("x-store-id")) {
-      const storeId = await getSessionStoreId();
-      if (storeId) headers.set("x-store-id", storeId);
+    // Sin tienda propuesta por el navegador, la de la sesión de este equipo (Fase 2), y
+    // lo mismo con la sucursal (Fase 3b), solo si es la tienda de la sesión.
+    const proposedStore = headers.get("x-store-id");
+    const storeId = await getSessionStoreId();
+    if (!proposedStore && storeId) headers.set("x-store-id", storeId);
+    if (!headers.has("x-branch-id") && (!proposedStore || proposedStore === storeId)) {
+      const branchId = await getSessionBranchId();
+      if (branchId) headers.set("x-branch-id", branchId);
     }
   }
 

@@ -48,6 +48,8 @@ class StoreOptionListDTO(BaseModel):
 
 class SwitchStoreDTO(BaseModel):
     store_id: UUID
+    # Fase 3b: la sucursal a la que entra (sin ella, la de siempre en esa tienda).
+    branch_id: UUID | None = None
 
 
 class SessionUserDTO(BaseModel):
@@ -115,5 +117,14 @@ async def switch_my_store(
         "session.store_switched",
         extra={"user_id": str(user.id), "store_id": str(chosen.membership.store_id)},
     )
-    response = await chosen_store_response("", "", user, chosen, membership_repo)
+    requested_branch = str(dto.branch_id) if dto.branch_id else None
+    response = await chosen_store_response("", "", user, chosen, membership_repo, requested_branch)
+    if requested_branch is not None and response.user.get("branch_id") != requested_branch:
+        # Una sucursal elegida que no está disponible no se cambia por otra en silencio.
+        raise ConflictError("Esa sucursal no está disponible para ti. Vuelve a cargar la página.")
+    if requested_branch is not None:
+        logger.info(
+            "session.branch_switched",
+            extra={"user_id": str(user.id), "store_id": str(chosen.membership.store_id), "branch_id": requested_branch},
+        )
     return SessionUserDTO(user=response.user)

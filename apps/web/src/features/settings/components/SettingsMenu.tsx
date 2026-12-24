@@ -2,20 +2,26 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { SETTINGS_GROUPS, type SettingsSectionKey } from "../sections";
+import { visibleSettingsGroups, type SettingsSectionKey } from "../sections";
 
 /**
  * Menú de Configuración a la izquierda (escritorio y tablet, tablero A · Configuración).
  * En el celular no va: cada sección tiene "‹ Configuración".
  */
-export function SettingsMenu({ badges }: { badges: Partial<Record<SettingsSectionKey, string>> }) {
+export function SettingsMenu({
+  badges,
+  shown = {},
+}: {
+  badges: Partial<Record<SettingsSectionKey, string>>;
+  shown?: Partial<Record<SettingsSectionKey, boolean>>;
+}) {
   const pathname = usePathname() ?? "";
   return (
     <nav aria-label="Secciones de Configuración" className="sticky top-4 flex flex-col gap-4">
       <Link href="/dashboard/settings" className="px-2 text-[15px] font-extrabold text-text-strong hover:underline">
         Configuración
       </Link>
-      {SETTINGS_GROUPS.map((group) => (
+      {visibleSettingsGroups(shown).map((group) => (
         <div key={group.title} className="flex flex-col gap-0.5">
           <p className="px-2 pb-1 text-[11px] font-bold uppercase tracking-wide text-text-muted">{group.title}</p>
           {group.sections.map((section) => {

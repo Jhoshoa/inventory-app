@@ -32,6 +32,8 @@ const session: Session = {
   email: "rosa@example.com",
   storeId: "store-1",
   branchId: null,
+  branchName: null,
+  branchesCount: 1,
   storesCount: 3,
   storeName: "Tienda Local",
   fullName: "Rosa Quispe",
