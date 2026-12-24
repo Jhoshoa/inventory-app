@@ -98,4 +98,5 @@ class StockMovementRepository(IStockMovementRepository):
             device_id=model.device_id,
             created_at=model.created_at,
             product_name=product_name,
+            branch_id=model.branch_id,
         )

@@ -21,6 +21,8 @@ class CashMovement:
     voided_at: datetime | None = None
     voided_by_user_id: UUID | None = None
     void_reason: str | None = None
+    # Sucursal (Fase 3d: columna en el CSV consolidado); None al crear: la pone el repo.
+    branch_id: UUID | None = None
 
     @staticmethod
     def create(

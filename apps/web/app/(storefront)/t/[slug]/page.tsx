@@ -1,3 +1,4 @@
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import type { StorefrontSort } from "@/features/storefront/api";
 import {
@@ -6,6 +7,7 @@ import {
   listPublicStorefrontFeatured,
   listPublicStorefrontProducts,
 } from "@/features/storefront/api";
+import { pickupCookieName, pickupOf } from "@/features/storefront/pickup";
 import { STOREFRONT_SORTS } from "@/features/storefront/settings";
 import { ListaCatalog } from "@/features/storefront/templates/Lista";
 import { VitrinaCatalog } from "@/features/storefront/templates/Vitrina";
@@ -38,15 +40,21 @@ export default async function StorefrontCatalogPage({
   const category = isList ? undefined : rawCategory;
   const pageSize = isList ? LISTA_PAGE_SIZE : VITRINA_PAGE_SIZE;
   const isFirstPage = !q && !category && offset === 0;
+  // Fase 3d: con varias sucursales, el stock es el de donde recoge (cookie del catálogo).
+  // Con una sola no se lee la cookie: todo como siempre.
+  const pickup = store.pickup_branches?.length
+    ? pickupOf(store, (await cookies()).get(pickupCookieName(slug))?.value)
+    : null;
+  const branch = pickup?.chosen.id;
 
   const [categories, productList, featured] = await Promise.all([
     listPublicStorefrontCategories(slug),
-    listPublicStorefrontProducts(slug, { q, categoryId: category, sort, limit: pageSize, offset }),
-    !isList && isFirstPage && store.settings.show_featured ? listPublicStorefrontFeatured(slug) : Promise.resolve(null),
+    listPublicStorefrontProducts(slug, { q, categoryId: category, sort, limit: pageSize, offset, branch }),
+    !isList && isFirstPage && store.settings.show_featured ? listPublicStorefrontFeatured(slug, branch) : Promise.resolve(null),
   ]);
 
   if (!productList) notFound();
 
-  const data = { slug, store, categories, productList, featured, q, category, sort, defaultSort, offset, pageSize };
+  const data = { slug, store, categories, productList, featured, q, category, sort, defaultSort, offset, pageSize, pickup };
   return isList ? <ListaCatalog {...data} /> : <VitrinaCatalog {...data} />;
 }

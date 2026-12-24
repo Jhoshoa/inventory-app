@@ -27,8 +27,12 @@ export function visibleSections(role: UserRole | undefined) {
   return REPORT_SECTIONS.filter((section) => canViewSection(section.key, role));
 }
 
+/** Secciones que muestran todas las sucursales juntas (Fase 3d); las demás, la de la sesión. */
+export const ALL_BRANCHES_SECTIONS: ReadonlySet<ReportSection> = new Set(["ventas", "descargas"]);
+
 /** El enlace de una sección con el mismo rango (las pestañas lo comparten). */
 export function sectionHref(section: ReportSection, params: ReportSearchParams) {
   const path = REPORT_SECTIONS.find((item) => item.key === section)?.path ?? "/dashboard/reports";
-  return `${path}?${buildReportQueryString(params)}`;
+  const scoped = ALL_BRANCHES_SECTIONS.has(section) ? params : { ...params, all: false };
+  return `${path}?${buildReportQueryString(scoped)}`;
 }

@@ -40,6 +40,17 @@ describe("createStorefrontOrderAction", () => {
     });
   });
 
+  it("sends the pickup branch only when it is a valid id (phase 3d)", async () => {
+    apiRequest.mockResolvedValue({ ok: true, data: { id: "o-1", items: [], total: "0", delivery_method: "pickup" } });
+    const branch = "42eee65f-c587-4a0a-b7a0-c277d16c55ff";
+
+    await createStorefrontOrderAction("t", [{ product_id: "p-1", quantity: 1 }], form({ ...CUSTOMER, branch_id: branch }));
+    await createStorefrontOrderAction("t", [{ product_id: "p-1", quantity: 1 }], form({ ...CUSTOMER, branch_id: "x' OR 1" }));
+
+    expect(apiRequest.mock.calls[0][1].body.branch_id).toBe(branch);
+    expect(apiRequest.mock.calls[1][1].body).not.toHaveProperty("branch_id");
+  });
+
   it("returns the unavailable product ids from a 409", async () => {
     apiRequest.mockResolvedValue({
       ok: false,

@@ -27,6 +27,7 @@ from src.infrastructure.database.repositories.stock_movement_repository import (
 from src.infrastructure.services.rate_limit.in_memory_rate_limiter import (
     restricted_export_rate_limiter,
 )
+from src.presentation.api.v1.branch_reads import BranchReads, branch_reads
 from src.presentation.dependencies import (
     get_cash_movement_repo,
     get_product_repo,
@@ -81,9 +82,10 @@ async def export_sales_csv(
     to_business_date: date | None = Query(default=None, alias="to_date"),
     user=Depends(restricted_export_quota),
     repo: SaleRepository = Depends(get_sale_repo),
+    reads: BranchReads = Depends(branch_reads),
 ):
     from_date, to_date = _resolve_export_range(from_date, to_date, from_business_date, to_business_date)
-    content = await ExportSalesCsvUseCase(repo).execute(user.store_id, from_date, to_date)
+    content = await ExportSalesCsvUseCase(repo).execute(user.store_id, from_date, to_date, reads.names)
     return _csv_response(content, "sales.csv")
 
 
@@ -96,9 +98,10 @@ async def export_stock_movements_csv(
     to_business_date: date | None = Query(default=None, alias="to_date"),
     user=Depends(restricted_export_quota),
     repo: StockMovementRepository = Depends(get_stock_movement_repo),
+    reads: BranchReads = Depends(branch_reads),
 ):
     from_date, to_date = _resolve_export_range(from_date, to_date, from_business_date, to_business_date)
-    content = await ExportStockMovementsCsvUseCase(repo).execute(user.store_id, from_date, to_date)
+    content = await ExportStockMovementsCsvUseCase(repo).execute(user.store_id, from_date, to_date, reads.names)
     return _csv_response(content, "stock-movements.csv")
 
 
@@ -112,9 +115,12 @@ async def export_cash_movements_csv(
     movement_type: str | None = Query(default=None, alias="type", max_length=30),
     user=Depends(restricted_export_quota),
     repo: CashMovementRepository = Depends(get_cash_movement_repo),
+    reads: BranchReads = Depends(branch_reads),
 ):
     from_date, to_date = _resolve_export_range(from_date, to_date, from_business_date, to_business_date)
-    content = await ExportCashMovementsCsvUseCase(repo).execute(user.store_id, from_date, to_date, movement_type)
+    content = await ExportCashMovementsCsvUseCase(repo).execute(
+        user.store_id, from_date, to_date, movement_type, branch_names=reads.names
+    )
     return _csv_response(content, "cash-movements.csv")
 
 

@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import { getPublicStorefront } from "@/features/storefront/api";
 import { StorefrontBoletaProvider } from "@/features/storefront/boleta";
+import { pickupCookieName, pickupOf } from "@/features/storefront/pickup";
 import { storefrontTheme, themeStyle } from "@/features/storefront/settings";
 import { BoletaBar } from "@/features/storefront/templates/BoletaDock";
 import { boletaStoreOf } from "@/features/storefront/templates/catalogData";
@@ -61,6 +63,10 @@ export default async function StorefrontLayout({
   const announcement = store.settings.announcement_enabled ? store.settings.announcement_text : null;
   const theme = storefrontTheme(store);
   const isList = theme.template === "lista";
+  // Fase 3d: el pedido va a la sucursal donde recoge (solo si la tienda ofrece varias).
+  const pickup = store.pickup_branches?.length
+    ? pickupOf(store, (await cookies()).get(pickupCookieName(slug))?.value)
+    : null;
 
   return (
     <StorefrontBoletaProvider slug={slug}>
@@ -94,7 +100,7 @@ export default async function StorefrontLayout({
           <MadeWithPill />
         </footer>
         <BoletaBar
-          store={boletaStoreOf(slug, store)}
+          store={boletaStoreOf(slug, store, pickup)}
           variant={theme.template}
           themeVars={themeStyle(theme)}
           fontClassName={publicFontVariables}

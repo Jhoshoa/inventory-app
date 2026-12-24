@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { ForbiddenState } from "@/components/ui/ForbiddenState";
+import { reportBranchScope } from "@/features/reports/branchScope";
+import { BranchScopeSwitch } from "@/features/reports/components/BranchScope";
 import { DownloadsPanel } from "@/features/reports/components/DownloadsPanel";
 import { ReportsHeader } from "@/features/reports/components/ReportsHeader";
 import { parseReportSearchParams } from "@/features/reports/schemas";
@@ -18,10 +20,13 @@ export default async function ReportDownloadsPage({
   if (!canExport(session.role)) {
     return <ForbiddenState description="Las descargas son solo del dueño de la tienda." />;
   }
-  const params = parseReportSearchParams(await searchParams);
+  const { canSeeAll, params } = await reportBranchScope(session, parseReportSearchParams(await searchParams));
   return (
     <div className="flex flex-col gap-3">
       <ReportsHeader section="descargas" role={session.role} params={params} />
+      {canSeeAll ? (
+        <BranchScopeSwitch path="/dashboard/reports/descargas" params={params} branchName={session.branchName ?? "Esta sucursal"} />
+      ) : null}
       <DownloadsPanel params={params} />
     </div>
   );

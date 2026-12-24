@@ -14,6 +14,7 @@ import { CatalogNavigationProvider, CatalogResults } from "./CatalogNavigation";
 import { CatalogSearch } from "./CatalogSearch";
 import { CategoryMenu } from "./CategoryMenu";
 import { CategoryPicker } from "./CategoryPicker";
+import { PickupBar } from "./PickupBar";
 import { boletaStoreOf, type CatalogPageData, catalogHref, catalogSections } from "./catalogData";
 import { DiscountTag, DottedRow, PriceSticker, ProductVisual, ReceiptEdge, StoreLogo, WhatsappIcon, discountPercent } from "./shared";
 
@@ -27,6 +28,7 @@ export function VitrinaCatalog(data: CatalogPageData) {
   return (
     <CatalogNavigationProvider>
       <VitrinaHero store={store} slug={slug} featured={data.featured} showPayment={sections.payment} />
+      {data.pickup ? <PickupBar slug={slug} pickup={data.pickup} /> : null}
       {store.banner_url ? (
         <div className="h-40 overflow-hidden border-b-2 border-sf-ink sm:h-56">
           {/* eslint-disable-next-line @next/next/no-img-element -- imagen remota de la tienda, sin loader configurado */}
@@ -267,7 +269,7 @@ function VitrinaProducts({ data }: { data: CatalogPageData }) {
             </div>
           ) : null}
         </CatalogResults>
-        <BoletaAside store={boletaStoreOf(slug, store)} />
+        <BoletaAside store={boletaStoreOf(slug, store, data.pickup)} />
       </div>
     </section>
   );

@@ -13,7 +13,10 @@ export function DownloadsPanel({ params }: { params: ReportSearchParams }) {
   ];
   return (
     <div className="flex flex-col gap-3">
-      <p className="text-sm text-text-muted">Rango para ventas y movimientos (máx. 90 días).</p>
+      <p className="text-sm text-text-muted">
+        Rango para ventas y movimientos (máx. 90 días).
+        {params.all ? " De todas las sucursales, con la columna «branch»; Productos trae el stock de esta sucursal." : ""}
+      </p>
       <ul className="grid grid-cols-[minmax(0,1fr)] gap-2 md:grid-cols-2">
         {items.map((item) => (
           <li key={item.label} className="flex items-center justify-between gap-3 rounded-card border border-app-border bg-app-surface px-4 py-3">

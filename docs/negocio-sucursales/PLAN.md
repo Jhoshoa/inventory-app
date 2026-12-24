@@ -1072,6 +1072,54 @@ Centro y hacerla Encargada (entra a "Tienda · Centro", ajusta stock solo ahí, 
 Configuración), invitar a un cajero a Principal y Centro, aceptar desde Mailpit y ver las
 dos sucursales en "Cambiar".
 
+### 14.10 Fase 3d: reportes, pedidos y stock por sucursal (2026-12-23)
+
+Sin migración ni variables nuevas (todo detrás de `MULTI_BRANCH_RELEASED` y la función).
+
+- **Reportes de todas las sucursales**: `GET /reports/sales?branch=all` y las descargas de
+  ventas, movimientos de stock y de caja. Solo el dueño (403 para los demás) y solo con
+  Reportes consolidados, incluida en Multi-sucursal (D-B7). Esas rutas GET olvidan la
+  sucursal de la petición (`clear_request_branch`) y leen todo el negocio; sin el
+  parámetro, todo igual que antes (la sucursal de la sesión). El reporte trae `by_branch`
+  (cada sucursal activa, también en 0, y las cerradas que vendieron en el rango).
+- **CSV**: con `branch=all` se agrega la columna `branch` (nombre de la sucursal; se usó el
+  mismo estilo en inglés de las demás columnas en vez de `sucursal`). Sin el parámetro, el
+  archivo es el mismo de siempre.
+- **Web, Reportes**: "Centro | Todas las sucursales" en Ventas y Descargas
+  (`?sucursal=todas`; las demás secciones vuelven a la sucursal de la sesión), tarjeta
+  "Por sucursal". Con todas juntas no se muestra el conteo de anuladas (es por sucursal).
+- **Arreglo encontrado**: las descargas (proxy de CSV de la web) no mandaban
+  `x-store-id`/`x-branch-id`: salían de la tienda o sucursal por defecto, no de la elegida
+  en el equipo. Ahora las mandan, como `apiRequest`.
+- **Catálogo**: con 2+ sucursales activas y Multi-sucursal, el catálogo ofrece
+  `pickup_branches` y la barra "Recoges en"; la elección vive en una cookie por catálogo
+  (`sf_pickup_<slug>`, los enlaces no cambian). El stock que ve el cliente y el control
+  "ya no disponible" del pedido son de esa sucursal (`use_branch`), y el pedido queda en
+  ella. Una sucursal que se cerró: al mirar, la Principal; al pedir, 400. Con una sola
+  sucursal no se lee la cookie ni cambia nada (las 2 tiendas en producción).
+- **Pedidos**: cada sucursal ve y atiende los suyos (lista, conteos, cambiar estado o
+  pago: 404 en otra). El dueño cambia de sucursal para ver los de otra (una vista de todas
+  queda para después).
+- **Producto**: "Stock por sucursal" en el detalle (dueño, 2+ sucursales;
+  `GET /branches/stock/{id}`), con la de la sesión marcada. La Principal sale de donde lee
+  la app (`STOCK_READ_SOURCE`).
+- **Índices `(branch_id, …)`**: no se agregan todavía. Con los volúmenes actuales las
+  consultas por sucursal filtran primero por `store_id` (ya indexado); revisar con
+  `EXPLAIN` cuando una tienda tenga varias sucursales con miles de ventas.
+- **Visto aparte (no es de sucursales)**: las descargas con `from_date/to_date` convierten
+  el día a UTC, no a la hora de Bolivia: una venta después de las 20:00 sale en el archivo
+  del día siguiente. Ya pasa en producción; va en su propio arreglo.
+
+**Pruebas**: `test_branch_reports_3d.py` (8: reportes por sucursal y juntas, función y
+dueño, CSV con columna, catálogo con y sin la función, pedido en la sucursal elegida con su
+stock, sucursal cerrada, stock por sucursal). Verificado quitando el olvido de la sucursal,
+el filtro de pedidos y la sucursal del pedido: las pruebas fallan. Web: parámetros y
+enlaces de "todas", permiso de ver todas, la barra/cookie del catálogo, el pedido con
+sucursal, el stock por sucursal. Probado en la app local: Reportes de todas (Principal Bs
+86 + Centro Bs 16), CSV con `branch`, stock por sucursal del producto, catálogo en Centro
+con su stock y un pedido que llega solo a Centro; el catálogo de una tienda con una
+sucursal no cambia.
+
 ## 15. Cómo se prueba
 
 - **Lo ya probado:** suite actual sin cambiar lo que verifica, tests de contrato y

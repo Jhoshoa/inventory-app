@@ -168,6 +168,30 @@ describe("Boleta en el celular", () => {
     vi.mocked(createStorefrontOrderAction).mockReset();
   });
 
+  it("with several branches the order says and sends where it is picked up (phase 3d)", async () => {
+    vi.mocked(createStorefrontOrderAction).mockResolvedValue({ ok: false, message: "x", fieldErrors: {}, unavailableProductIds: [] });
+    const user = userEvent.setup();
+    const centro = { id: "42eee65f-c587-4a0a-b7a0-c277d16c55ff", name: "Centro", address: "Av. Busch 120" };
+    const pickup = { branches: [{ id: "b-1", name: "Principal", address: null }, centro], chosen: centro };
+    renderInStore(
+      <>
+        <VitrinaCatalog {...pageData()} pickup={pickup} />
+        <BoletaBar store={boletaStoreOf("tienda", store, pickup)} variant="vitrina" themeVars={{}} fontClassName="" />
+      </>,
+    );
+
+    expect(screen.getByRole("combobox", { name: "Sucursal donde recoges" })).toHaveValue(centro.id);
+    await user.click(screen.getByRole("button", { name: "Agregar Leche Pil 1l al pedido" }));
+    await user.click(screen.getByRole("button", { name: "Ver pedido →" }));
+    const sheet = screen.getByRole("dialog");
+    expect(within(sheet).getByText("Sucursal Centro")).toBeInTheDocument();
+    await user.type(within(sheet).getByLabelText("Tu nombre"), "Ana");
+    await user.type(within(sheet).getByPlaceholderText("70012345"), "71234567");
+    await user.click(within(sheet).getByRole("button", { name: /Enviar pedido/ }));
+
+    expect((vi.mocked(createStorefrontOrderAction).mock.calls[0][2] as FormData).get("branch_id")).toBe(centro.id);
+  });
+
   it("sends the order and then offers WhatsApp with the server detail and the QR", async () => {
     vi.mocked(createStorefrontOrderAction).mockResolvedValue({
       ok: true,

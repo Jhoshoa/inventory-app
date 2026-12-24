@@ -1,12 +1,14 @@
 import Link from "next/link";
 import type { Metadata } from "next";
 import { ArrowLeft, MessageCircle } from "lucide-react";
+import { cookies } from "next/headers";
 import { notFound } from "next/navigation";
 import {
   getPublicStorefront,
   getPublicStorefrontProduct,
   listPublicStorefrontProducts,
 } from "@/features/storefront/api";
+import { pickupCookieName, pickupOf } from "@/features/storefront/pickup";
 import { CardBoletaButton } from "@/features/storefront/templates/BoletaControls";
 import { DiscountTag, PriceSticker, ProductVisual, discountPercent, offerUntilLabel } from "@/features/storefront/templates/shared";
 import { VitrinaCard } from "@/features/storefront/templates/Vitrina";
@@ -24,12 +26,13 @@ const RELATED_LIMIT = 4;
 async function getRelatedProducts(
   slug: string,
   product: PublicStorefrontProduct,
+  branch?: string,
 ): Promise<PublicStorefrontProduct[]> {
   const [sameCategory, onSale] = await Promise.all([
     product.category_id
-      ? listPublicStorefrontProducts(slug, { categoryId: product.category_id, limit: RELATED_LIMIT + 1 })
+      ? listPublicStorefrontProducts(slug, { categoryId: product.category_id, limit: RELATED_LIMIT + 1, branch })
       : Promise.resolve(null),
-    listPublicStorefrontProducts(slug, { onSale: true, limit: RELATED_LIMIT + 1 }),
+    listPublicStorefrontProducts(slug, { onSale: true, limit: RELATED_LIMIT + 1, branch }),
   ]);
 
   const candidates = [...(sameCategory?.items ?? []), ...(onSale?.items ?? [])];
@@ -86,14 +89,18 @@ export default async function StorefrontProductPage({
   params: Promise<{ slug: string; productId: string }>;
 }) {
   const { slug, productId } = await params;
-  const [store, product] = await Promise.all([
-    getPublicStorefront(slug),
-    getPublicStorefrontProduct(slug, productId),
-  ]);
+  const [store, shared] = await Promise.all([getPublicStorefront(slug), getPublicStorefrontProduct(slug, productId)]);
+  if (!store) notFound();
+  // Fase 3d: disponible según la sucursal donde recoge (solo si la tienda ofrece varias;
+  // con una sola, el mismo pedido de siempre, en paralelo).
+  const branch = store.pickup_branches?.length
+    ? pickupOf(store, (await cookies()).get(pickupCookieName(slug))?.value)?.chosen.id
+    : undefined;
+  const product = branch ? await getPublicStorefrontProduct(slug, productId, branch) : shared;
 
-  if (!store || !product) notFound();
+  if (!product) notFound();
 
-  const relatedItems = await getRelatedProducts(slug, product);
+  const relatedItems = await getRelatedProducts(slug, product, branch);
 
   const jsonLd = {
     "@context": "https://schema.org",

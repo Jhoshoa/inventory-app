@@ -42,14 +42,26 @@ async def store_feature(
     )
 
 
+async def included_feature_active(
+    store_repo: IStoreRepository,
+    plan_repo: IPlanRepository,
+    feature_repo: IStoreFeatureRepository,
+    store_id: UUID,
+    key: str,
+) -> bool:
+    """Una función de sucursales: activa por sí misma o con Multi-sucursal (D-B7: incluidas
+    por ahora; la tabla ya permite venderlas aparte)."""
+    for candidate in (key, MULTI_BRANCH):
+        if (await store_feature(store_repo, plan_repo, feature_repo, store_id, candidate)).active:
+            return True
+    return False
+
+
 async def manager_role_allowed(
     store_repo: IStoreRepository,
     plan_repo: IPlanRepository,
     feature_repo: IStoreFeatureRepository,
     store_id: UUID,
 ) -> bool:
-    """El rol Encargado: con su función o con Multi-sucursal (D-B7: incluido por ahora)."""
-    for key in ("branch_manager_role", MULTI_BRANCH):
-        if (await store_feature(store_repo, plan_repo, feature_repo, store_id, key)).active:
-            return True
-    return False
+    """El rol Encargado: con su función o con Multi-sucursal."""
+    return await included_feature_active(store_repo, plan_repo, feature_repo, store_id, "branch_manager_role")

@@ -18,6 +18,8 @@ export interface BoletaStore {
   paymentInstructions: string | null;
   pickupEnabled: boolean;
   deliveryEnabled: boolean;
+  /** Fase 3d: la sucursal elegida (null con una sola). El pedido le llega a ella. */
+  pickupBranch?: { id: string; name: string } | null;
 }
 
 export interface SentOrder {
@@ -106,6 +108,13 @@ export function BoletaReceipt({
       <div className="border-2 border-b-0 border-sf-ink bg-white px-5 pb-5 pt-6 font-receipt text-[13px] leading-[1.8] text-[#111111]">
         {showTitle ? <p className="text-center font-display text-xl">TU PEDIDO</p> : null}
         <p className={`text-center uppercase ${showTitle ? "" : "font-display text-base"}`}>{store.name}</p>
+        {store.pickupBranch ? (
+          <>
+            {/* Fase 3d: el pedido le llega a esta sucursal (se cambia arriba, en "Recoges en"). */}
+            <p className="text-center uppercase">Sucursal {store.pickupBranch.name}</p>
+            <input type="hidden" name="branch_id" value={store.pickupBranch.id} />
+          </>
+        ) : null}
         <div className="my-3 border-t-2 border-dashed border-[#111111]" />
 
         {lines.length === 0 ? (

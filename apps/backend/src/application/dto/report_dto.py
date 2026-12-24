@@ -18,6 +18,13 @@ class TopProductDTO(BaseModel):
     total: Decimal
 
 
+class SalesByBranchDTO(BaseModel):
+    branch_id: UUID
+    name: str
+    total_sales: Decimal
+    sales_count: int
+
+
 class SalesReportDTO(BaseModel):
     from_date: date | datetime
     to_date: date | datetime
@@ -27,3 +34,5 @@ class SalesReportDTO(BaseModel):
     items_count: int
     by_payment_method: list[SalesByPaymentMethodDTO]
     top_products: list[TopProductDTO]
+    # Solo en el consolidado (Fase 3d): ventas de cada sucursal, la Principal primero.
+    by_branch: list[SalesByBranchDTO] | None = None

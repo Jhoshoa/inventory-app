@@ -17,3 +17,5 @@ class StockMovement:
     created_at: datetime
     # Para mostrar; se llena al listar (el producto puede haberse borrado).
     product_name: str | None = None
+    # Sucursal (Fase 3d: columna en el CSV consolidado).
+    branch_id: UUID | None = None

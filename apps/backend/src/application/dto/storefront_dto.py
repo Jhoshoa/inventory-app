@@ -8,6 +8,14 @@ from src.application.dto.storefront_settings_dto import StorefrontSettingsDTO
 from src.domain.entities.product import Product, product_discount_per_unit
 
 
+class PublicPickupBranchDTO(BaseModel):
+    """Dónde se puede recoger (Fase 3d): solo con 2 o más sucursales y Multi-sucursal."""
+
+    id: UUID
+    name: str
+    address: str | None = None
+
+
 class PublicStorefrontDTO(BaseModel):
     """Datos publicos de una tienda para su catalogo (Nivel 1/2).
 
@@ -28,6 +36,8 @@ class PublicStorefrontDTO(BaseModel):
     # Zona horaria de la tienda: con ella el catalogo dice "Abierto ahora".
     timezone: str = "America/La_Paz"
     settings: StorefrontSettingsDTO = Field(default_factory=StorefrontSettingsDTO)
+    # Fase 3d: vacía con una sola sucursal (como siempre: no se elige nada).
+    pickup_branches: list[PublicPickupBranchDTO] = []
 
 
 class PublicStorefrontProductDTO(BaseModel):

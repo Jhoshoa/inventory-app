@@ -1,7 +1,7 @@
 from datetime import datetime
 from uuid import UUID
 
-from src.application.use_cases.exports.csv_helpers import default_from_to, write_csv
+from src.application.use_cases.exports.csv_helpers import default_from_to, with_branch_names, write_csv
 from src.domain.repositories.cash_movement_repository import ICashMovementRepository
 
 
@@ -29,6 +29,7 @@ class ExportCashMovementsCsvUseCase:
         from_date: datetime | None,
         to_date: datetime | None,
         movement_type: str | None = None,
+        branch_names: dict | None = None,
     ) -> str:
         start, end = default_from_to(from_date, to_date)
         if movement_type == "all":
@@ -52,7 +53,8 @@ class ExportCashMovementsCsvUseCase:
                 "voided_at": movement.voided_at,
                 "voided_by_user_id": movement.voided_by_user_id,
                 "void_reason": movement.void_reason,
+                "branch_id": movement.branch_id,
             }
             for movement in movements
         ]
-        return write_csv(self.headers, rows)
+        return write_csv(*with_branch_names(self.headers, rows, branch_names))

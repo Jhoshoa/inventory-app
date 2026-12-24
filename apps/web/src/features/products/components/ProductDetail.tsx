@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Menu, MenuItem } from "@/components/ui/Menu";
 import { canAdjustStock, canDeleteProduct, canManageProducts } from "@/lib/auth/permissions";
+import type { BranchStock } from "@/features/branches/types";
 import type { UserRole } from "@/lib/auth/types";
 import { formatCurrency } from "@/lib/format/currency";
 import { ProductLocationsDialog } from "@/features/store-locations/components/ProductLocationsDialog";
@@ -54,6 +55,8 @@ export function ProductDetail({
   storeLocations,
   storefrontEnabled = false,
   defaultAlertDays = DEFAULT_ALERT_DAYS,
+  branchStock = null,
+  currentBranchId = null,
 }: {
   product: Product;
   role: UserRole;
@@ -66,6 +69,9 @@ export function ProductDetail({
   /** Catálogo público encendido: con el producto activo muestra "En el catálogo". */
   storefrontEnabled?: boolean;
   defaultAlertDays?: number;
+  /** Fase 3d (dueño, 2 o más sucursales): cuánto hay en cada una. */
+  branchStock?: BranchStock[] | null;
+  currentBranchId?: string | null;
 }) {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -290,6 +296,9 @@ export function ProductDetail({
 
       <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
         <div className="flex min-w-0 flex-col gap-4">
+          {branchStock && branchStock.length > 1 ? (
+            <BranchStockCard items={branchStock} units={units} currentBranchId={currentBranchId} />
+          ) : null}
           {batches ? (
             <Card
               title="Lotes y vencimientos"
@@ -521,4 +530,52 @@ function Card({
 
 function capitalize(text: string) {
   return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** "Stock por sucursal" (Fase 3d): cuánto hay en cada sucursal activa; la de la sesión, marcada. */
+function BranchStockCard({
+  items,
+  units,
+  currentBranchId,
+}: {
+  items: BranchStock[];
+  units: string;
+  currentBranchId: string | null;
+}) {
+  const total = items.reduce((sum, item) => sum + item.quantity, 0);
+  return (
+    <section aria-labelledby="branch-stock" className="rounded-card border border-app-border bg-app-surface p-4">
+      <div className="mb-2 flex items-baseline justify-between gap-3">
+        <h2 id="branch-stock" className="text-[15px] font-bold text-text-strong">
+          Stock por sucursal
+        </h2>
+        <span className="text-[13px] text-text-muted">
+          {total} {units} en total
+        </span>
+      </div>
+      <ul className="divide-y divide-app-border">
+        {items.map((item) => {
+          const low = item.quantity <= item.min_stock;
+          return (
+            <li key={item.branch_id} className="flex items-center justify-between gap-3 py-2 text-sm">
+              <span className="min-w-0 truncate font-semibold text-text-strong">
+                {item.name}
+                {item.branch_id === currentBranchId ? <span className="font-normal text-text-muted"> · aquí</span> : null}
+              </span>
+              <span className="flex shrink-0 items-center gap-2">
+                {item.quantity === 0 ? (
+                  <Badge variant="danger">Sin stock</Badge>
+                ) : low ? (
+                  <Badge variant="warning">Bajo</Badge>
+                ) : null}
+                <strong className="tabular-nums text-text-strong">
+                  {item.quantity} {units}
+                </strong>
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
 }

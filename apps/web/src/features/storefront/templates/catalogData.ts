@@ -5,6 +5,7 @@ import type {
   PublicStorefrontFeatured,
   PublicStorefrontProductList,
 } from "../types";
+import type { Pickup } from "../pickup";
 import type { BoletaStore } from "./BoletaPanel";
 
 /** Todo lo que una plantilla necesita para pintar la pagina del catalogo. */
@@ -20,10 +21,13 @@ export interface CatalogPageData {
   defaultSort: StorefrontSort;
   offset: number;
   pageSize: number;
+  /** Fase 3d: dónde recoge (null con una sola sucursal). */
+  pickup?: Pickup | null;
 }
 
-export function boletaStoreOf(slug: string, store: PublicStorefront): BoletaStore {
+export function boletaStoreOf(slug: string, store: PublicStorefront, pickup: Pickup | null = null): BoletaStore {
   return {
+    pickupBranch: pickup?.chosen ?? null,
     slug,
     name: store.name,
     whatsapp: store.whatsapp,
