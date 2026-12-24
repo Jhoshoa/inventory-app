@@ -510,7 +510,7 @@ Cosas baratas ahora que evitan rehacer después:
 | **2. Varios negocios por persona** ✅ | Entrar a la última tienda elegida, cambio de negocio sin cerrar sesión, invitar a cuentas existentes, franja de contexto, Personas por tienda | Solo quien está en 2+ negocios | 3 días |
 | **3. Multi-sucursal** | En 4 PRs encadenados: **3a** stock, caja, ventas, lotes y lugares de la sucursal de cada petición (sin pantallas); **3b** crear sucursales y elegir la activa; **3c** encargado y personas por sucursal; **3d** reportes por sucursal y consolidado, pedidos con retiro, CSV con `sucursal`, stock por sucursal en el producto | Solo negocios con la función | 6 días |
 | **4. Transferencias y stock de sucursales** | En 4 PRs encadenados (§14.11): **4a** transferencias en la API (documento, lotes, enviar/recibir/cancelar idempotentes, diferencias); **4b** pantallas de transferencias, "en camino" en el producto y aviso en Inicio; **4c** cargar stock de una sucursal por CSV (código, cantidad); **4d** sucursales extra en solo lectura cuando se quita o vence Multi-sucursal (adelantado de la Fase 5) | Solo negocios con la función | 7 días |
-| **5. Plan y cobro** | Plan y pagos con Multi-sucursal, precio por sucursal extra, pruebas por tiempo | Dueños | 2 días |
+| **5. Plan y cobro** | Rediseñada el 2026-12-24 (§14.12), en 4 PRs: **5a** cobro correcto de sucursales (tope en el plan, extras contadas, desglose en líneas); **5b** cuenta de cobro con cargos y cambios a mitad de período (desde el próximo período o proporcional por días); **5c** otro negocio solo por la plataforma (solicitud del dueño, alta por el admin con días de prueba elegidos); **5d** complementos con precio propio | Dueños y plataforma | 8 días |
 | **6. Contraer** | Tras ≥ 2 semanas de conciliación limpia: borrar `products.stock`, `users.store_id`, `users.role`, compatibilidad e interruptores globales | Nada | 1 día |
 | **7. Precios por sucursal** (después) | Precio o promoción solo en una sucursal, con fecha de fin, configurable (D-B8) | Solo negocios con la función | 3 días |
 
@@ -1274,6 +1274,225 @@ sucursales trabajan.
 | Rendimiento con muchos productos | Una transferencia: hasta 300 productos, una transacción; listas paginadas e índices `(store_id, to_branch_id, status)` y `(store_id, from_branch_id, status)` |
 | Las 2 tiendas en producción | Tablas nuevas y vacías; sin la función no se ve ni se puede crear nada; ordenar los productos de una venta no cambia el resultado (pruebas actuales sin cambios) |
 
+### 14.12 Fase 5: plan y cobro — diseño (2026-12-24)
+
+> Pedido: el cobro tiene que ser **claro, configurable, fácil de entender para el admin y
+> para el cliente, y sin errores**, porque así se cobra a los clientes. Un segundo negocio
+> lo da **solo la plataforma**, con los días de prueba que el admin elija (o ninguno). Un
+> cambio a mitad del período se decide al hacerlo: desde el próximo período o cobrando la
+> parte de los días que faltan.
+
+#### 14.12.1 Cómo está hoy (revisado en el código)
+
+| Tema | Hoy | Problema |
+|---|---|---|
+| Planes | Estándar Bs 70 (1 sucursal) y Multi-sucursal Bs 100 + Bs 25 por sucursal extra (privado). Precio especial por tienda (`custom_price`), exenta, promociones por mes | — |
+| Período | Mensual, mismo día cada mes (`next_billing_date`, `add_months`). Un pago cubre 1 a 12 meses, lo registra el admin, idempotente por referencia, se puede anular | — |
+| Prueba | `TRIAL_DAYS` = 30 para toda tienda nueva (registro) | No se elige por tienda |
+| Gracia | 7 días (`GRACE_PERIOD_DAYS`), luego consulta; archivada a los 90 | — |
+| Sucursales extra | La fórmula existe (`effective_price(…, extra_branches)`) | **Siempre se cobra con 0 extras** |
+| Tope de sucursales | Solo con una fila manual (`limit_value`) | **Con el plan no hay tope**: sucursales sin límite y gratis |
+| Cambio de plan | El admin lo cambia y vale desde ese momento; el período en curso no se toca | No hay forma de cobrar los días que faltan, ni de dejarlo para el próximo período |
+| Monto a cobrar | Sugerido = meses × precio (con promoción mes por mes) | No hay un detalle de **qué** se cobra (líneas) guardado con el pago |
+| Otro negocio | Registrarse con el mismo correo da "ya está registrado"; solo se entra a otro negocio por invitación | No hay solicitud ni alta por la plataforma |
+| Funciones | Encender o apagar por tienda con fecha de fin (`store_features`); al perder Multi-sucursal, solo lectura (4d) | Una función no tiene precio propio |
+
+#### 14.12.2 Cuántos planes: pocos planes, todo lo demás son líneas
+
+**Recomendación: 2 planes por negocio, y no un plan para "2 negocios".**
+
+- **Estándar**: 1 sucursal (la Principal). Bs 70.
+- **Multi-sucursal**: la Principal incluida + Bs 25 por cada sucursal extra activa, hasta el
+  tope del plan (por ejemplo 5). Bs 100.
+- **Complementos** (5d): funciones que se suman con su precio a cualquier plan (por ahora
+  ninguna; las de sucursales siguen incluidas en Multi-sucursal, D-B7).
+- **Ajustes por tienda**: precio especial, exenta, promoción, descuento por segundo negocio.
+
+**Cada negocio tiene su propio plan y su propio cobro** (D-B6). Un "plan de 2 negocios" no
+conviene:
+- las combinaciones se multiplican (negocios × sucursales × complementos) y cada precio
+  nuevo sería otro plan;
+- si un negocio no paga, se suspende solo ese, no el otro;
+- los datos ya están separados por negocio.
+
+Para que el dueño vea todo junto, la vista **"Mi cuenta"** junta los cobros de sus negocios
+(5c). Pagar todo en una sola vez queda para después, cuando haya pasarela.
+
+Ejemplos (precios de hoy):
+
+| Cliente | Negocios | Cobro al mes |
+|---|---|---|
+| Juan | 1 negocio en Estándar | Bs 70 |
+| Ana | 1 negocio en Multi-sucursal con Principal + 2 extras | Bs 100 + 2 × 25 = **Bs 150** |
+| Luis | Negocio A en Estándar; negocio B en Multi-sucursal con 1 extra | A: Bs 70; B: Bs 100 + 25 = 125. **Total Bs 195** en dos cobros |
+| Luis, con descuento | Lo mismo, con 10 % en el segundo negocio | A: Bs 70; B: Bs 125 − 12,50 = 112,50 |
+
+#### 14.12.3 Una sola función de precio, en líneas
+
+`price_lines(store, plan, extras, complementos, ajustes, día) -> [Línea]` es la **única**
+cuenta de lo que paga un negocio. La usan la pantalla del dueño, la vista previa del admin,
+el monto sugerido y los cargos guardados, así nunca hay dos números distintos.
+
+Cada línea: concepto, cantidad, precio unitario, monto (Decimal, redondeo a 0,01 *half up*
+por línea; el total es la suma de las líneas redondeadas, así se puede sumar a mano).
+
+```
+Plan Multi-sucursal                     1 × Bs 100,00 = Bs 100,00
+Sucursales extra (Centro, Norte)        2 × Bs  25,00 = Bs  50,00
+Descuento segundo negocio (10 %)                      − Bs  15,00
+Total del mes (15/01 al 15/02)                          Bs 135,00
+```
+
+Reglas:
+- **Qué sucursales cuentan:** las extra **activas** el día en que se arma el cobro del período.
+  Desactivar una a mitad de mes no devuelve nada; deja de contar desde el próximo período.
+- **Tope:** el plan guarda `branches_included` (1) y `branches_max` (por ejemplo 5); una fila
+  manual puede cambiar el tope de una tienda. La API lo exige con la fila del negocio
+  bloqueada (como hoy). Bajar el tope no desactiva nada: solo impide crear más.
+- **Precio especial:** hoy reemplaza todo. Propuesta (D-B13): reemplaza solo el plan base y
+  las extras y complementos se suman, salvo que el admin marque **"precio cerrado"** (todo
+  incluido).
+- **Promoción:** como hoy, mes por mes; la línea dice cuál.
+
+#### 14.12.4 La cuenta de cobro (5b): cargos guardados, pagos que los cubren
+
+Hoy el pago dice "N meses, Bs X" sin el detalle. Para que no haya errores ni dudas:
+
+- **Cargo**: lo que se debe por un período o por un cambio, con sus **líneas guardadas tal
+  cual** (si mañana cambia el precio del plan, un cargo viejo se sigue entendiendo).
+  Estados: pendiente, pagado, anulado.
+- **Pago**: el de hoy (referencia, idempotente, anulable). Al registrarlo se aplica a los
+  cargos pendientes, del más viejo al más nuevo. Si paga N meses, se arman los cargos de
+  esos meses con sus líneas.
+- **Saldo**: cargos − pagos. "Saldo a favor" si pagó de más (se usa en el próximo cargo;
+  nunca se pierde).
+- Los pagos que ya existen quedan como están (historia); los cargos empiezan con 5b.
+- Tablas nuevas: `billing_charges` y `billing_charge_lines`, más `billing_payment_allocations`
+  (qué parte de cada pago cubrió cada cargo). Ninguna tabla existente cambia de forma.
+
+#### 14.12.5 Cambios a mitad de período
+
+Al cambiar el plan, sumar una sucursal extra o un complemento, el admin elige y la vista
+previa muestra el número exacto **antes de confirmar**:
+
+| Opción | Qué pasa | Cuándo usarla |
+|---|---|---|
+| **Desde el próximo período** (por defecto) | La función se activa hoy; el precio nuevo empieza en la próxima fecha de cobro. Los días que faltan van de regalo | Lo más simple de explicar; buena atención al cliente |
+| **Proporcional por días** | Se crea un cargo hoy por la diferencia de los días que faltan, y el precio nuevo vale desde el próximo período | Cuando el cambio es grande o a principio del período |
+| **Prueba de la función** | Se activa con fecha de fin (por ejemplo 15 días) sin cobro; al terminar, si no se confirmó, vuelve atrás (en Multi-sucursal, sucursales extra en solo lectura, 4d) | Para que el cliente la pruebe |
+
+**Cuenta proporcional** (regla de tres, por días):
+
+```
+diferencia mensual × días que faltan ÷ días del período
+```
+
+- **Días del período:** los reales, del día de cobro al siguiente (28, 29, 30 o 31; con
+  `add_months`, el 31/01 pasa al 28/02).
+- **Días que faltan:** desde el día del cambio, **incluido**, hasta la próxima fecha de
+  cobro, **sin incluir**, contados en días de Bolivia (la hora no cambia el resultado).
+- **Redondeo:** a 0,01, *half up*, una vez por línea y al final de su cuenta (nunca a mitad). Si hay dos cambios, cada uno es su línea y el total es la suma de las líneas redondeadas.
+- **Plazo para pagarlo:** el admin lo elige (por defecto junto con el próximo cobro). Si
+  vence sin pago, cuenta como deuda con la misma gracia de siempre.
+
+Ejemplos (período del 15/12 al 15/01 = 31 días; cambio el 25/12 → faltan 21 días):
+
+| Cambio | Cuenta | Cargo hoy | Desde el 15/01 |
+|---|---|---|---|
+| Estándar → Multi-sucursal | (100 − 70) × 21 ÷ 31 = 20,3225… | **Bs 20,32** | Bs 100 |
+| Sumar 1 sucursal extra | 25 × 21 ÷ 31 = 16,9354… | **Bs 16,94** | +Bs 25 |
+| Las dos el mismo día | 20,32 + 16,94 (cada línea redondeada) | **Bs 37,26** | Bs 125 |
+| El mismo cambio el 14/01 (falta 1 día) | 30 × 1 ÷ 31 = 0,9677… | Bs 0,97 | Bs 100 |
+
+**Bajar de plan o quitar algo a mitad de período:** vale desde el próximo período (ya
+pagó el actual) y no se devuelve dinero. Si el admin lo quita hoy, puede dejar un **saldo
+a favor** proporcional con la misma cuenta (opcional, D-B14).
+
+En el período de prueba no hay nada que prorratear: el precio nuevo empieza con el primer cobro.
+
+#### 14.12.6 Otro negocio para la misma cuenta (5c): solo la plataforma lo da
+
+**El dueño no puede crearlo solo.** No hay ruta para eso, y el registro sigue rechazando un
+correo que ya existe.
+
+1. **El dueño lo solicita.** En el menú del negocio → "Solicitar otro negocio". Indica el
+   nombre, el rubro, la ciudad y una nota. Queda una **solicitud abierta** (como "Ya pagué"),
+   con su estado a la vista: pendiente, aprobada o rechazada (con el motivo).
+2. **La plataforma la ve.** En Plataforma → Solicitudes, con un aviso en Inicio. Llega un
+   correo al equipo.
+3. **El admin lo crea.** Desde la solicitud o directo (si el cliente llamó) → "Crear negocio
+   para esta cuenta":
+   - la cuenta del dueño (de la solicitud, o buscada por correo);
+   - el nombre del negocio y su plan;
+   - **el inicio del cobro**:
+     - **días de prueba**: 0, 10, 15, 20 o 30, o un número de 0 a 90. La pantalla dice si
+       esa cuenta ya tuvo una prueba en otro negocio (sugerido: 0 para el segundo);
+     - **sin prueba** (cobra desde el primer día): el primer mes vence el día del alta. El
+       admin puede registrar el pago en el mismo paso. Si no, el negocio tiene **N días para
+       pagar** (por defecto 7, la gracia de siempre) y después pasa a consulta;
+   - el precio especial o el descuento de segundo negocio, si corresponde.
+4. **Al confirmar:**
+   - se crea el negocio con su Principal y la membresía de dueño;
+   - la solicitud queda aprobada;
+   - el dueño recibe un correo y ve el negocio nuevo en "Cambiar de negocio";
+   - todo queda en el registro de la plataforma.
+
+Seguridad y fallas:
+- Solo con el permiso nuevo `stores.create` (rol admin de la plataforma; no soporte ni cobro).
+- Crear lleva una clave: un doble toque no crea dos negocios.
+- La solicitud y el alta van en una transacción.
+- Un dueño puede tener hasta N solicitudes abiertas (por ejemplo 2). Más de eso se rechaza
+  y no se llena la bandeja.
+
+El mismo flujo de solicitud sirve para **"Quiero más sucursales"** y **"Quiero esta función"**:
+el admin la aprueba con las opciones de §14.12.5.
+
+#### 14.12.7 Lo que ve cada uno
+
+- **Dueño → Configuración → Plan:**
+  - las líneas de este mes (como en §14.12.3);
+  - la próxima fecha y el monto;
+  - los cargos pendientes con su cuenta a la vista ("16 de 31 días × Bs 25");
+  - el historial de cargos y pagos;
+  - sus solicitudes.
+- **Dueño → Mi cuenta** (con 2 o más negocios): cada negocio con su plan, su próximo cobro y
+  su saldo, y el total.
+- **Admin → Tienda:** el mismo desglose. "Cambiar plan", "Sumar sucursal" y "Activar
+  función" muestran la vista previa con las tres opciones y el número exacto antes de
+  confirmar. El pago sugerido sale de los cargos pendientes.
+- **Correos:** al aprobar o rechazar una solicitud, al crear un cargo proporcional (con su
+  cuenta) y en el aviso de cobro de siempre (con las líneas).
+
+#### 14.12.8 Riesgos y mitigaciones
+
+| Riesgo | Mitigación |
+|---|---|
+| Un error de cuenta cobra de más o de menos | Una sola función de precio con líneas. Pruebas de tabla: febrero, día 31, año bisiesto, cambio el primer y el último día, promoción, precio especial, exenta, 0 a 5 extras. El monto se muestra y se confirma antes de crear el cargo |
+| Cambiar el precio de un plan cambia cobros ya hechos | Los cargos guardan sus líneas tal cual; un precio nuevo vale solo para los cargos que se arman después (como `effective_from` hoy) |
+| Cobrar dos veces el mismo período | Un cargo de período por negocio y fecha (única); pagos idempotentes por referencia (ya existe); asignación de pagos en una transacción con la fila del negocio bloqueada |
+| Las tiendas de hoy cambian de monto sin aviso | 5a no cambia el monto de ninguna tienda sin extras. Antes de desplegar, una consulta de solo lectura lista las tiendas con extras y su monto nuevo; si hay alguna, el admin decide (precio especial o aviso) |
+| Sucursales gratis sin tope hoy | 5a pone el tope en el plan; las sucursales que ya existen quedan, solo se impide crear más |
+| Segundo negocio con otra prueba gratis | La prueba la elige el admin en cada alta; la pantalla muestra las pruebas anteriores de la cuenta |
+| Alguien crea negocios sin permiso | No hay ruta del dueño; `stores.create` solo para el rol admin; registro de la plataforma; clave contra doble alta |
+| Muchas consultas por petición | Lo que tiene el negocio (plan, funciones, tope) se lee una vez por petición y se reutiliza; prueba de cantidad de consultas |
+| Lo esperado y lo cobrado se desfasan | Revisión diaria de solo lectura (como la conciliación de stock): cobro esperado contra sucursales y funciones activas por negocio |
+
+#### 14.12.9 Fases de la 5 (cada una en su PR, en orden)
+
+- **5a. Cobro correcto de sucursales.** Sin tablas nuevas de cobro.
+  - `branches_included` y `branches_max` en el plan (migración aditiva).
+  - `price_lines` en lugar de `effective_price`; las extras activas se cuentan.
+  - El desglose en Configuración → Plan y en la tienda del admin.
+  - Un cambio vale desde el próximo período (la única opción hasta 5b).
+  - Prueba: las tiendas sin extras pagan exactamente lo mismo.
+- **5b. Cuenta de cobro y cambios a mitad de período.** Cargos con líneas, asignación de
+  pagos, saldo a favor, las tres opciones de §14.12.5 con vista previa, correos.
+- **5c. Otro negocio por la plataforma.** Solicitudes (negocio, más sucursales, función);
+  "Crear negocio para esta cuenta" con días de prueba o sin prueba y plazo del primer pago;
+  "Mi cuenta"; permiso `stores.create`.
+- **5d. Complementos con precio.** Precio por función en el catálogo; activar o quitar con
+  las opciones de §14.12.5; revisar D-B7.
+
 ## 15. Cómo se prueba
 
 - **Lo ya probado:** suite actual sin cambiar lo que verifica, tests de contrato y
@@ -1305,4 +1524,10 @@ sucursales trabajan.
 | D-B6 | ¿Cobrar por negocio o por persona en varios negocios? | Por negocio (como hoy); la persona no paga |
 | D-B8 (2026-12-24) | ¿Precio o promoción solo en una sucursal? | Sí, más adelante (Fase 7): un precio o descuento por sucursal que reemplaza al general solo ahí, con fecha de fin, si el dueño activa "Permitir precios por sucursal". Hasta entonces el precio es del negocio |
 | D-B9 (2026-12-24) | ¿Qué pasa cuando se quita o vence Multi-sucursal? | Las sucursales extra pasan a solo lectura (§6.10), adelantado a la Fase 4d: hoy siguen vendiendo sin la función |
+| D-B10 (2026-12-24, propuesta) | ¿Cuántos planes? | 2 planes por negocio (Estándar y Multi-sucursal) más complementos y ajustes; no un plan de "2 negocios" (§14.12.2) |
+| D-B11 (propuesta) | Sucursales incluidas y tope de Multi-sucursal | Incluye la Principal; Bs 25 por extra; tope 5 (configurable por plan y por tienda) |
+| D-B12 (propuesta) | ¿Quién crea un segundo negocio? ¿Con prueba? | Solo la plataforma, por solicitud o directo; prueba de 0 a 90 días elegida en cada alta (sugerido 0 para el segundo); sin prueba, N días para pagar el primer mes (por defecto 7) |
+| D-B13 (propuesta) | ¿El precio especial reemplaza todo? | Solo el plan base; extras y complementos se suman, salvo "precio cerrado" |
+| D-B14 (propuesta) | Cambios a mitad de período | El admin elige: desde el próximo período (por defecto), proporcional por días o prueba; bajar o quitar vale desde el próximo período, sin devolución (saldo a favor opcional) |
+| D-B15 (propuesta) | ¿Descuento por segundo negocio? | Opcional por tienda, como ajuste (porcentaje o monto), visible como línea |
 | D-B7 **(v2)** | ¿Las funciones `transfers`, `branch_manager_role` y `consolidated_reports` se venden aparte o van incluidas en `multi_branch`? | Incluidas en `multi_branch` por ahora (más simple de vender); la tabla ya permite separarlas después |
