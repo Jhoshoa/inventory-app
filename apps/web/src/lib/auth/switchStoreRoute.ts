@@ -19,10 +19,15 @@ const TIMEOUT_MS = 15_000;
  * cookie (los tokens no cambian: dicen quién es la persona, no dónde trabaja).
  */
 export async function switchStoreRoute(request: NextRequest) {
-  const body = (await request.json().catch(() => null)) as { store_id?: unknown } | null;
+  const body = (await request.json().catch(() => null)) as { store_id?: unknown; branch_id?: unknown } | null;
   const storeId = typeof body?.store_id === "string" ? body.store_id : "";
   if (!UUID_PATTERN.test(storeId)) {
     return NextResponse.json({ message: "Tienda no válida" }, { status: 400 });
+  }
+  // Fase 3b: la sucursal a la que entra (sin ella, la de siempre en esa tienda).
+  const branchId = typeof body?.branch_id === "string" ? body.branch_id : null;
+  if (branchId !== null && !UUID_PATTERN.test(branchId)) {
+    return NextResponse.json({ message: "Sucursal no válida" }, { status: 400 });
   }
   const token = request.cookies.get(ACCESS_TOKEN_COOKIE)?.value;
   if (!token) return NextResponse.json({ message: "Tu sesión terminó. Vuelve a entrar." }, { status: 401 });
@@ -36,7 +41,7 @@ export async function switchStoreRoute(request: NextRequest) {
         authorization: `Bearer ${token}`,
         ...forwardedForHeaders(clientIpFromHeaders(request.headers)),
       },
-      body: JSON.stringify({ store_id: storeId }),
+      body: JSON.stringify(branchId ? { store_id: storeId, branch_id: branchId } : { store_id: storeId }),
       cache: "no-store",
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });

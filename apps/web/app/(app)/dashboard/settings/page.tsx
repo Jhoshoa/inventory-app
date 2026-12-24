@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
 import { ForbiddenState } from "@/components/ui/ForbiddenState";
 import { planLine } from "@/components/layout/plan";
+import { listBranches } from "@/features/branches/api";
+import { branchUsageText } from "@/features/branches/list";
+import { showsBranches } from "@/features/branches/types";
 import { getStore } from "@/features/settings/api";
 import { SettingsIndex } from "@/features/settings/components/SettingsIndex";
 import { discountSummary, teamSummary } from "@/features/settings/sections";
@@ -16,11 +19,13 @@ export default async function SettingsPage() {
   if (!canViewSettings(session.role)) {
     return <ForbiddenState description="Solo el dueño de la tienda puede entrar a Configuración." />;
   }
-  const [store, users, invitations] = await Promise.all([
+  const [store, users, invitations, branchResult] = await Promise.all([
     getStore().catch(() => null),
     listUsers(100, 0),
     listUserInvitations(100, 0),
+    listBranches().catch(() => null),
   ]);
+  const branches = branchResult?.ok ? branchResult.data : null;
   const people = users.ok ? users.data.items.filter((user) => user.is_active).length : null;
   const pending = invitations.ok ? invitations.data.items.filter((invitation) => invitation.status === "pending").length : 0;
 
@@ -34,7 +39,9 @@ export default async function SettingsPage() {
           ? { tag: store.storefront_enabled ? { label: "Activo", tone: "success" } : { label: "Apagado", tone: "muted" } }
           : undefined,
         usuarios: people !== null ? { summary: teamSummary(people, pending) } : undefined,
+        sucursales: branches ? { summary: branchUsageText(branches) } : undefined,
       }}
+      shown={{ sucursales: showsBranches(branches) }}
     />
   );
 }

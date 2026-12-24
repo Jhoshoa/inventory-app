@@ -1,0 +1,42 @@
+"""¿La tienda tiene una función? (plan de sucursales §4.3: una sola pregunta).
+
+Global del despliegue encendido y (su plan la incluye o fila manual vigente), con la
+misma regla que Plataforma (`resolve_feature`). La API rechaza lo que la función no
+permite; esconder botones no basta.
+"""
+
+from datetime import UTC, datetime
+from uuid import UUID
+
+from src.config.settings import settings
+from src.domain.entities.features import CATALOG, CATALOG_BY_KEY, FeatureState, resolve_feature
+from src.domain.repositories.plan_repository import IPlanRepository
+from src.domain.repositories.store_feature_repository import IStoreFeatureRepository
+from src.domain.repositories.store_repository import IStoreRepository
+
+MULTI_BRANCH = "multi_branch"
+
+
+def feature_globals() -> dict[str, bool]:
+    """Interruptores globales del despliegue (variables de entorno, Dokploy)."""
+    return {f.key: bool(getattr(settings, f.global_setting, False)) for f in CATALOG}
+
+
+async def store_feature(
+    store_repo: IStoreRepository,
+    plan_repo: IPlanRepository,
+    feature_repo: IStoreFeatureRepository,
+    store_id: UUID,
+    key: str,
+) -> FeatureState:
+    feature = CATALOG_BY_KEY[key]
+    store = await store_repo.get_by_id(store_id)
+    plan = (await plan_repo.current()).get(store.plan_code) if store is not None else None
+    row = next((r for r in await feature_repo.list_by_store(store_id) if r.feature == key), None)
+    return resolve_feature(
+        feature,
+        set(plan.features) if plan else set(),
+        row,
+        feature_globals().get(key, False),
+        datetime.now(UTC),
+    )

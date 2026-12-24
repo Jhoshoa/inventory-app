@@ -1,6 +1,6 @@
 import { cookies as requestCookies, headers as requestHeaders } from "next/headers";
 import { redirect } from "next/navigation";
-import { SESSION_COOKIE, storeIdFromSession } from "@/lib/auth/cookies";
+import { SESSION_COOKIE, branchIdFromSession, storeIdFromSession } from "@/lib/auth/cookies";
 import { decodeJwtExp } from "@/lib/auth/jwt";
 import { APP_PATH_HEADER, SESSION_RENEWED_HEADER, logSessionEvent, renewUrl } from "@/lib/auth/renew";
 import { getBackendApiUrl } from "@/lib/env/server";
@@ -36,9 +36,15 @@ export async function apiRequest<T>(
     headers.set("authorization", `Bearer ${options.token}`);
     // La tienda de la sesión de este equipo (Fase 2): con varias tiendas, la API usa esta
     // y no la que se haya elegido en otro equipo.
-    if (!headers.has("x-store-id")) {
-      const storeId = await sessionStoreId();
-      if (storeId) headers.set("x-store-id", storeId);
+    // Lo mismo con la sucursal (Fase 3b): el stock, la caja y las ventas son de la
+    // sucursal elegida en este equipo.
+    if (!headers.has("x-store-id") || !headers.has("x-branch-id")) {
+      const context = await sessionContext();
+      const proposedStore = headers.get("x-store-id");
+      if (context.storeId && !proposedStore) headers.set("x-store-id", context.storeId);
+      // La sucursal de la sesión solo vale para la tienda de la sesión.
+      const sameStore = !proposedStore || proposedStore === context.storeId;
+      if (context.branchId && sameStore && !headers.has("x-branch-id")) headers.set("x-branch-id", context.branchId);
     }
   }
 
@@ -96,8 +102,9 @@ export async function apiRequest<T>(
   // llegue aca (aqui no se pueden guardar cookies). Si aun asi hay 401 con token,
   // se renueva una vez y se vuelve a esta pagina; solo si la sesion de verdad no
   // sirve termina en /login (src/lib/auth/renew.ts).
-  // 409 store_context_mismatch: la tienda de la sesión ya no es de la persona (p. ej. la
-  // API volvió a leer `users`): renovar trae la sesión de una tienda donde sí trabaja.
+  // 409 store_context_mismatch / branch_context_mismatch: la tienda o la sucursal de la
+  // sesión ya no es de la persona (p. ej. se desactivó la sucursal): renovar trae la
+  // sesión de una donde sí trabaja.
   if (!result.ok && token && (result.error.status === 401 || isStoreMismatch(result.error))) {
     const page = await currentPage();
     // Para saber en produccion por que el backend rechazo el token (sin el token).
@@ -117,16 +124,19 @@ export async function apiRequest<T>(
 
 function isStoreMismatch(error: ApiError) {
   const details = error.details as { code?: unknown } | null | undefined;
-  return error.status === 409 && details?.code === "store_context_mismatch";
+  return (
+    error.status === 409 && (details?.code === "store_context_mismatch" || details?.code === "branch_context_mismatch")
+  );
 }
 
-async function sessionStoreId(): Promise<string | null> {
+async function sessionContext(): Promise<{ storeId: string | null; branchId: string | null }> {
   try {
-    return storeIdFromSession((await requestCookies()).get(SESSION_COOKIE)?.value);
+    const raw = (await requestCookies()).get(SESSION_COOKIE)?.value;
+    return { storeId: storeIdFromSession(raw), branchId: branchIdFromSession(raw) };
   } catch (error) {
     // Fuera de una petición (tests, build) no hay sesión.
     if (isNextControlFlowError(error)) throw error;
-    return null;
+    return { storeId: null, branchId: null };
   }
 }
 

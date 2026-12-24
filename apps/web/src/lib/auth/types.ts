@@ -10,6 +10,9 @@ export interface AuthUser {
   store_name?: string | null;
   /** Tiendas donde trabaja hoy (Fase 2). Con 2 o más se muestra dónde está y cómo cambiar. */
   stores_count?: number | null;
+  /** Nombre de la sucursal y cuántas tiene la persona en esta tienda (Fase 3b). */
+  branch_name?: string | null;
+  branches_count?: number | null;
   full_name?: string | null;
   role?: UserRole;
   is_active?: boolean;

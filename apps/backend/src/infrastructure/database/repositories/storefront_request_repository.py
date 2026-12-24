@@ -10,6 +10,7 @@ from src.domain.entities.storefront_request import (
 from src.domain.repositories.storefront_request_repository import (
     IStorefrontRequestRepository,
 )
+from src.infrastructure.database import branch_stock
 from src.infrastructure.database.models.storefront_request_model import (
     StorefrontRequestItemModel,
     StorefrontRequestModel,
@@ -21,9 +22,14 @@ class StorefrontRequestRepository(IStorefrontRequestRepository):
         self._session = session
 
     async def save(self, request: StorefrontRequest) -> StorefrontRequest:
+        # El catálogo público no tiene sucursal en la petición: el pedido es de la
+        # Principal (con varias sucursales activas no se puede dejar vacía). Elegir dónde
+        # retirar llega con la Fase 3d.
+        branch = await branch_stock.write_branch(self._session, request.store_id)
         model = StorefrontRequestModel(
             id=request.id,
             store_id=request.store_id,
+            branch_id=branch.branch_id,
             product_id=request.product_id,
             product_name=request.product_name,
             customer_name=request.customer_name,

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { discountSummary, filterSettingsGroups, teamSummary, timezoneText } from "./sections";
+import { discountSummary, filterSettingsGroups, teamSummary, timezoneText, visibleSettingsGroups } from "./sections";
 import { makeStore } from "./test/fixtures";
 
 describe("settings sections", () => {
@@ -27,5 +27,15 @@ describe("settings sections", () => {
     expect(teamSummary(2, 1)).toBe("2 personas · 1 invitación pendiente");
     expect(teamSummary(1, 0)).toBe("1 persona");
     expect(timezoneText("America/La_Paz")).toBe("Bolivia (La Paz) · GMT−4");
+  });
+});
+
+describe("secciones opcionales (Fase 3b)", () => {
+  it("Sucursales no aparece si la tienda no la tiene", () => {
+    const keys = (groups: ReturnType<typeof visibleSettingsGroups>) => groups.flatMap((g) => g.sections.map((s) => s.key));
+    expect(keys(visibleSettingsGroups())).not.toContain("sucursales");
+    expect(keys(visibleSettingsGroups({ sucursales: true }))).toContain("sucursales");
+    expect(keys(filterSettingsGroups("sucursal"))).toEqual([]);
+    expect(keys(filterSettingsGroups("sucursal", { sucursales: true }))).toEqual(["sucursales"]);
   });
 });

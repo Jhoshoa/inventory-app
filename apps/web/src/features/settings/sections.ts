@@ -1,7 +1,7 @@
 // Secciones de Configuración (tableros A · Configuración y P10): tres grupos, el
 // buscador del índice y el menú de la izquierda en escritorio.
 
-export type SettingsSectionKey = "tienda" | "precios" | "catalogo" | "usuarios" | "plan" | "perfil";
+export type SettingsSectionKey = "tienda" | "sucursales" | "precios" | "catalogo" | "usuarios" | "plan" | "perfil";
 
 export interface SettingsSection {
   key: SettingsSectionKey;
@@ -13,6 +13,8 @@ export interface SettingsSection {
   hint: string;
   /** Palabras para el buscador ("WhatsApp" → Catálogo público). */
   keywords: string[];
+  /** Solo se muestra si la tienda la tiene (Sucursales: con la función o más de una). */
+  optional?: boolean;
 }
 
 export const SETTINGS_GROUPS: { title: string; sections: SettingsSection[] }[] = [
@@ -26,6 +28,15 @@ export const SETTINGS_GROUPS: { title: string; sections: SettingsSection[] }[] =
         badge: "Ti",
         hint: "Nombre, dirección, teléfono, zona horaria",
         keywords: ["logo", "nombre", "dirección", "teléfono", "recibo", "zona horaria"],
+      },
+      {
+        key: "sucursales",
+        label: "Sucursales",
+        href: "/dashboard/settings/sucursales",
+        badge: "Su",
+        hint: "Tus locales, su dirección y cómo van hoy",
+        keywords: ["sucursal", "sucursales", "local", "locales", "principal", "multi-sucursal"],
+        optional: true,
       },
       {
         key: "precios",
@@ -83,6 +94,14 @@ export const SETTINGS_GROUPS: { title: string; sections: SettingsSection[] }[] =
 
 export const SETTINGS_SECTIONS = SETTINGS_GROUPS.flatMap((group) => group.sections);
 
+/** Los grupos sin las secciones opcionales que la tienda no tiene. */
+export function visibleSettingsGroups(shown: Partial<Record<SettingsSectionKey, boolean>> = {}) {
+  return SETTINGS_GROUPS.map((group) => ({
+    ...group,
+    sections: group.sections.filter((section) => !section.optional || shown[section.key]),
+  })).filter((group) => group.sections.length > 0);
+}
+
 export function settingsSection(key: SettingsSectionKey) {
   return SETTINGS_SECTIONS.find((section) => section.key === key)!;
 }
@@ -92,10 +111,11 @@ function fold(text: string) {
 }
 
 /** El buscador del índice: nombre, resumen y palabras de cada sección, sin acentos. */
-export function filterSettingsGroups(query: string) {
+export function filterSettingsGroups(query: string, shown: Partial<Record<SettingsSectionKey, boolean>> = {}) {
   const needle = fold(query.trim());
-  if (!needle) return SETTINGS_GROUPS;
-  return SETTINGS_GROUPS.map((group) => ({
+  const groups = visibleSettingsGroups(shown);
+  if (!needle) return groups;
+  return groups.map((group) => ({
     ...group,
     sections: group.sections.filter((section) =>
       [section.label, section.hint, ...section.keywords].some((text) => fold(text).includes(needle)),

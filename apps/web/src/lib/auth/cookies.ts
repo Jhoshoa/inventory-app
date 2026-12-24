@@ -34,10 +34,20 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
  * equipo se haya elegido otra. Sin cookie o con algo raro: null (la API elige).
  */
 export function storeIdFromSession(raw: string | null | undefined): string | null {
+  return sessionUuid(raw, "store_id");
+}
+
+/** Sucursal de la sesión para `x-branch-id` (Fase 3b): la API usa la de este equipo. */
+export function branchIdFromSession(raw: string | null | undefined): string | null {
+  return sessionUuid(raw, "branch_id");
+}
+
+function sessionUuid(raw: string | null | undefined, key: "store_id" | "branch_id"): string | null {
   if (!raw) return null;
   try {
     const user = JSON.parse(Buffer.from(raw, "base64url").toString("utf8")) as Partial<AuthUser>;
-    return typeof user.store_id === "string" && UUID_PATTERN.test(user.store_id) ? user.store_id : null;
+    const value = user[key];
+    return typeof value === "string" && UUID_PATTERN.test(value) ? value : null;
   } catch {
     return null;
   }

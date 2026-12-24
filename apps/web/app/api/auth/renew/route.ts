@@ -4,6 +4,7 @@ import {
   SESSION_COOKIE,
   authCookieOptions,
   authCookies,
+  branchIdFromSession,
   storeIdFromSession,
 } from "@/lib/auth/cookies";
 import { refreshAuthSession } from "@/lib/auth/refresh";
@@ -30,6 +31,7 @@ export async function GET(request: NextRequest) {
   const result = await refreshAuthSession(refreshToken, {
     clientIp: clientIpFromHeaders(request.headers),
     storeId: storeIdFromSession(request.cookies.get(SESSION_COOKIE)?.value),
+    branchId: branchIdFromSession(request.cookies.get(SESSION_COOKIE)?.value),
   });
   logSessionEvent("session_renew", { result: result.status, next });
 

@@ -5,6 +5,7 @@ import {
   REFRESH_TOKEN_COOKIE,
   SESSION_COOKIE,
   serializeSession,
+  branchIdFromSession,
   storeIdFromSession,
 } from "./cookies";
 import type { AuthUser, UserRole } from "./types";
@@ -20,6 +21,10 @@ export interface Session {
   storeName: string;
   /** Tiendas donde trabaja hoy (Fase 2); 1 en sesiones de antes. */
   storesCount: number;
+  /** Nombre de la sucursal (Fase 3b); null en sesiones de antes. */
+  branchName: string | null;
+  /** Sucursales donde puede trabajar en esta tienda (Fase 3b); 1 en sesiones de antes. */
+  branchesCount: number;
   fullName: string | null;
   role: UserRole;
   trialExpiresAt: string | null;
@@ -37,6 +42,12 @@ export async function getAuthToken() {
 export async function getSessionStoreId(): Promise<string | null> {
   const cookieStore = await cookies();
   return storeIdFromSession(cookieStore.get(SESSION_COOKIE)?.value);
+}
+
+/** Sucursal de la sesión para `x-branch-id` (ver branchIdFromSession). */
+export async function getSessionBranchId(): Promise<string | null> {
+  const cookieStore = await cookies();
+  return branchIdFromSession(cookieStore.get(SESSION_COOKIE)?.value);
 }
 
 export async function getSession(): Promise<Session | null> {
@@ -66,6 +77,8 @@ function sessionFromUser(user: AuthUser): Session {
     branchId: user.branch_id ?? null,
     storeName: user.store_name ?? "Mi tienda",
     storesCount: typeof user.stores_count === "number" && user.stores_count > 0 ? user.stores_count : 1,
+    branchName: user.branch_name ?? null,
+    branchesCount: typeof user.branches_count === "number" && user.branches_count > 0 ? user.branches_count : 1,
     fullName: user.full_name ?? null,
     role: user.role ?? "cashier",
     trialExpiresAt: user.trial_expires_at ?? null,

@@ -1,0 +1,25 @@
+/** Una sucursal del negocio (GET /branches, Fase 3b). */
+export interface Branch {
+  id: string;
+  name: string;
+  is_primary: boolean;
+  is_active: boolean;
+  address: string | null;
+  phone: string | null;
+  created_at: string;
+  /** Cómo va hoy: solo para el dueño. */
+  today: { day_open: boolean; sales_total: string; sales_count: number; people: number } | null;
+}
+
+export interface BranchList {
+  items: Branch[];
+  /** La función Multi-sucursal de la tienda y su límite (null = sin tope). */
+  multi_branch: { active: boolean; limit: number | null };
+  can_manage: boolean;
+}
+
+/** La sección Sucursales se ve con la función o si ya hay más de una (plan §9). */
+export function showsBranches(list: BranchList | null): boolean {
+  if (!list) return false;
+  return list.multi_branch.active || list.items.length > 1;
+}

@@ -12,6 +12,7 @@ export interface StoreOption {
 }
 
 export const OFFLINE_SWITCH_MESSAGE = "Necesitas internet para cambiar de tienda.";
+export const OFFLINE_BRANCH_MESSAGE = "Necesitas internet para cambiar de sucursal.";
 
 function isOffline() {
   return typeof navigator !== "undefined" && navigator.onLine === false;
@@ -34,22 +35,29 @@ export async function unsentBeforeSwitch(): Promise<UnsentSales> {
   return countUnsentSales().catch(() => ({ pending: 0, conflicts: 0 }));
 }
 
-/** Cambia la tienda de la sesión y abre su Inicio con todo cargado de nuevo. */
-export async function switchStore(storeId: string): Promise<{ ok: false; message: string } | { ok: true }> {
-  if (isOffline()) return { ok: false, message: OFFLINE_SWITCH_MESSAGE };
+/**
+ * Cambia la tienda (y, desde la Fase 3b, la sucursal) de la sesión y abre su Inicio con
+ * todo cargado de nuevo.
+ */
+export async function switchStore(
+  storeId: string,
+  branchId?: string,
+): Promise<{ ok: false; message: string } | { ok: true }> {
+  if (isOffline()) return { ok: false, message: branchId ? OFFLINE_BRANCH_MESSAGE : OFFLINE_SWITCH_MESSAGE };
   let response: Response;
   try {
     response = await fetch("/api/session/store", {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ store_id: storeId }),
+      body: JSON.stringify(branchId ? { store_id: storeId, branch_id: branchId } : { store_id: storeId }),
     });
   } catch {
     return { ok: false, message: "No se pudo conectar. Revisa tu internet e intenta de nuevo." };
   }
   if (!response.ok) {
     const body = (await response.json().catch(() => ({}))) as { message?: string };
-    return { ok: false, message: body.message || "No se pudo cambiar de tienda. Intenta de nuevo." };
+    const fallback = branchId ? "No se pudo cambiar de sucursal. Intenta de nuevo." : "No se pudo cambiar de tienda. Intenta de nuevo.";
+    return { ok: false, message: body.message || fallback };
   }
   await forgetPagesOfThisStore().catch(() => undefined);
   // Recarga completa: nada de la tienda anterior queda en la pantalla ni en memoria.
