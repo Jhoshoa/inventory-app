@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { PlatformShell } from "@/features/platform/components/PlatformShell";
-import { getPlatformMe, listPaymentRequests } from "@/features/platform/api";
+import { getPlatformMe, listPaymentRequests, listStoreRequests } from "@/features/platform/api";
 import { requireSession } from "@/lib/auth/session";
 import { inter } from "@/lib/fonts";
 import { roleText } from "@/lib/auth/permissions";
@@ -21,7 +21,10 @@ export default async function PlatformLayout({ children }: { children: React.Rea
   const session = await requireSession();
   const me = await getPlatformMe();
   if (!me.ok) notFound();
-  const requests = await listPaymentRequests("open").catch(() => null);
+  const [requests, storeRequests] = await Promise.all([
+    listPaymentRequests("open").catch(() => null),
+    listStoreRequests("open").catch(() => null),
+  ]);
 
   return (
     <div className={inter.variable}>
@@ -30,6 +33,7 @@ export default async function PlatformLayout({ children }: { children: React.Rea
         storeName={session.storeName}
         storeRoleText={roleText(session.role)}
         openRequests={requests?.ok ? requests.data.items.length : null}
+        openStoreRequests={storeRequests?.ok ? storeRequests.data.open_count : null}
       >
         {children}
       </PlatformShell>

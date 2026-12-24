@@ -27,6 +27,13 @@ export default async function PlatformHomePage() {
         ) : null}
       </TodoRow>
     ) : null,
+    data.open_store_requests ? (
+      <TodoRow key="store-req" href="/plataforma/solicitudes" tone="warning">
+        <b className="text-text-strong">
+          {data.open_store_requests} {data.open_store_requests === 1 ? "solicitud" : "solicitudes"} de negocio, sucursales o funciones
+        </b>
+      </TodoRow>
+    ) : null,
     data.due_soon.length ? (
       <TodoRow key="due" href="/plataforma/tiendas?state=due_soon" tone="warning">
         <b className="text-text-strong">

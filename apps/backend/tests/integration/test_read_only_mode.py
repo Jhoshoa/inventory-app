@@ -282,6 +282,8 @@ EXPECTED_IN_ARCHIVED = {
     "GET /api/v1/store",
     "GET /api/v1/billing/status",
     "GET /api/v1/billing/history",
+    "GET /api/v1/billing/requests",
+    "GET /api/v1/billing/my-stores",
     "POST /api/v1/billing/checkout",
     "POST /api/v1/sync/push",
     "GET /api/v1/exports/products.csv",

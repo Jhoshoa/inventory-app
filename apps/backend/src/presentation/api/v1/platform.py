@@ -117,6 +117,7 @@ from src.presentation.dependencies import (
     get_billing_notifier,
     get_billing_payment_repo,
     get_billing_charge_repo,
+    get_store_request_repo,
     get_platform_actor,
     get_payment_request_repo,
     get_plan_repo,
@@ -1904,6 +1905,8 @@ class OverviewResponse(BaseModel):
     trials_ended_30d: int
     trials_converted_30d: int
     recent: list[OverviewActivityResponse]
+    # Fase 5c: solicitudes de negocio, sucursales o funciones sin responder.
+    open_store_requests: int = 0
 
 
 @router.get("/overview", response_model=OverviewResponse)
@@ -1914,14 +1917,17 @@ async def overview(
     store_repo: StoreRepository = Depends(get_store_repo),
     plan_repo: PlanRepository = Depends(get_plan_repo),
     promo_repo: PromotionRepository = Depends(get_promotion_repo),
+    request_repo=Depends(get_store_request_repo),
 ):
     data = await PlatformOverviewUseCase(queries, platform_log, plan_repo, promo_repo).execute()
+    open_store_requests = await request_repo.open_count_all()
     names: dict[UUID, str] = {}
     for entry in data.recent:
         if entry.store_id and entry.store_id not in names:
             store = await store_repo.get_by_id(entry.store_id)
             names[entry.store_id] = store.name if store else "—"
     return OverviewResponse(
+        open_store_requests=open_store_requests,
         counts=data.counts,
         open_requests=data.open_requests,
         oldest_request_at=data.oldest_request_at,

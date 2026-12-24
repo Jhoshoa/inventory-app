@@ -27,6 +27,8 @@ class PlatformPermission(StrEnum):
     STORES_BLOCK = "platform.stores.block"
     PLANS_MANAGE = "platform.plans.manage"
     TEAM_MANAGE = "platform.team.manage"
+    # Fase 5c: crear un negocio para una cuenta (solo el rol admin).
+    STORES_CREATE = "platform.stores.create"
 
 
 SUPPORT_MAX_GRACE_DAYS = 7

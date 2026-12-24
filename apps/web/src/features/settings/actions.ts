@@ -304,3 +304,24 @@ export async function requestCheckoutAction(): Promise<CheckoutState> {
     subscriptionStatus: result.data.subscription_status,
   };
 }
+
+
+export interface StoreRequestInput {
+  kind: "new_store" | "more_branches" | "feature";
+  store_name?: string;
+  business_type?: string;
+  city?: string;
+  feature_key?: string;
+  branches_wanted?: number;
+  note?: string;
+}
+
+/** Fase 5c: el dueño pide otro negocio, más sucursales o una función. La plataforma responde. */
+export async function createStoreRequestAction(input: StoreRequestInput): Promise<{ ok: true } | { ok: false; message: string }> {
+  const token = await getAuthToken();
+  if (!token) return { ok: false, message: "Tu sesión terminó. Vuelve a entrar." };
+  const result = await apiRequest("/billing/requests", { method: "POST", token, body: input });
+  if (!result.ok) return { ok: false, message: result.error.message || "No se pudo enviar la solicitud" };
+  revalidatePath("/dashboard/settings/billing");
+  return { ok: true };
+}

@@ -7,6 +7,7 @@ from src.presentation.api.v1 import (
     branches,
     platform,
     platform_account,
+    account_requests,
     cash_movements,
     dashboard,
     exchange_rates,
@@ -51,6 +52,7 @@ api_v1_router.include_router(cash_movements.router)
 api_v1_router.include_router(billing.router)
 api_v1_router.include_router(platform.router)
 api_v1_router.include_router(platform_account.router)
+api_v1_router.include_router(account_requests.router)
 api_v1_router.include_router(exports.router)
 api_v1_router.include_router(public_leads.router)
 api_v1_router.include_router(public_storefront.router)
