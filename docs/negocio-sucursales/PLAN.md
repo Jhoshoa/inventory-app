@@ -1,6 +1,6 @@
 # Negocios, sucursales y personas en varios negocios — plan (v2)
 
-> Estado: **en implementación — Fase 0 y Fase 1a hechas** (ver §14.1 y §14.2). Mockups en [`mockups/`](mockups/) (se abren en el
+> Estado: **en implementación — Fases 0 a 3 hechas y en producción; Fase 4 en curso** (ver §14.1 a §14.11). Mockups en [`mockups/`](mockups/) (se abren en el
 > navegador). **Ya existe** (lo hizo el panel de plataforma, fase A3, 2026-12-22):
 > la tabla `store_features` (migración 053, tal como §4.2), `plans.features`, el
 > interruptor `MULTI_BRANCH_RELEASED` (por defecto `false`) y el panel para prender o
@@ -509,9 +509,10 @@ Cosas baratas ahora que evitan rehacer después:
 | **1. Jerarquía base** | En 4 PRs, cada uno desplegado y observado antes del siguiente: **1a** ✅ `branches` + Principal, `branch_id` con FK compuestas, jornada por sucursal; **1b** ✅ `product_stock` con escritura doble, conciliación y `STOCK_READ_SOURCE`; **1c** ✅ membresías con escritura doble, permisos, contexto desde membresías con `MEMBERSHIP_READ_SOURCE`, sucursal de la petición, autor de la venta sin conexión (`synced_by`); **1d** ✅ sincronización dividida, compatibilidad con apps viejas, base sin conexión con sucursal | Nada: con 1 sucursal todo igual | 7 días |
 | **2. Varios negocios por persona** ✅ | Entrar a la última tienda elegida, cambio de negocio sin cerrar sesión, invitar a cuentas existentes, franja de contexto, Personas por tienda | Solo quien está en 2+ negocios | 3 días |
 | **3. Multi-sucursal** | En 4 PRs encadenados: **3a** stock, caja, ventas, lotes y lugares de la sucursal de cada petición (sin pantallas); **3b** crear sucursales y elegir la activa; **3c** encargado y personas por sucursal; **3d** reportes por sucursal y consolidado, pedidos con retiro, CSV con `sucursal`, stock por sucursal en el producto | Solo negocios con la función | 6 días |
-| **4. Transferencias** | Documento, lotes, enviar/recibir/cancelar idempotentes, diferencias, aviso en Inicio | Solo negocios con la función | 6 días |
-| **5. Plan y cobro** | Plan y pagos con Multi-sucursal, quitar la función (solo lectura), pruebas por tiempo | Dueños | 2 días |
+| **4. Transferencias y stock de sucursales** | En 4 PRs encadenados (§14.11): **4a** transferencias en la API (documento, lotes, enviar/recibir/cancelar idempotentes, diferencias); **4b** pantallas de transferencias, "en camino" en el producto y aviso en Inicio; **4c** cargar stock de una sucursal por CSV (código, cantidad); **4d** sucursales extra en solo lectura cuando se quita o vence Multi-sucursal (adelantado de la Fase 5) | Solo negocios con la función | 7 días |
+| **5. Plan y cobro** | Plan y pagos con Multi-sucursal, precio por sucursal extra, pruebas por tiempo | Dueños | 2 días |
 | **6. Contraer** | Tras ≥ 2 semanas de conciliación limpia: borrar `products.stock`, `users.store_id`, `users.role`, compatibilidad e interruptores globales | Nada | 1 día |
+| **7. Precios por sucursal** (después) | Precio o promoción solo en una sucursal, con fecha de fin, configurable (D-B8) | Solo negocios con la función | 3 días |
 
 **Total: unas 5–6 semanas** de trabajo (v1 decía 3–4; subió por la sincronización
 dividida, la escritura doble, los lotes en transferencias y la protección de lo probado),
@@ -1121,6 +1122,100 @@ sucursal, el stock por sucursal. Probado en la app local: Reportes de todas (Pri
 con su stock y un pedido que llega solo a Centro; el catálogo de una tienda con una
 sucursal no cambia.
 
+### 14.11 Fase 4: transferencias y stock de sucursales — diseño (2026-12-24)
+
+**Por qué se amplió.** Al activar Multi-sucursal en una tienda real se vio que: (1) los
+productos ya son del negocio (las sucursales nuevas tienen toda la lista, con fotos, en 0),
+pero cargar el stock de una sucursal nueva hoy es producto por producto; (2) importar el
+CSV de productos no sirve para eso (solo crea productos; los códigos repetidos se
+rechazan); (3) cuando se quita o vence la función, las sucursales extra **siguen
+vendiendo**. Por eso la Fase 4 suma la carga por CSV (4c) y adelanta el solo lectura (4d).
+
+**4a. Transferencias en la API (sin pantallas).**
+
+- Tablas (migración 061, nuevas y vacías):
+  - `stock_transfers`: `number` (T-0001, único por negocio), `from_branch_id`,
+    `to_branch_id` (FK compuestas a `branches`, `CHECK` distintas), `status`
+    (`draft | sent | received | cancelled`, `CHECK`), nota, quién y cuándo de cada paso,
+    `client_key` opcional (único por negocio).
+  - `stock_transfer_items`: producto (único por transferencia), `quantity > 0`,
+    `quantity_received` (`0..quantity`, al recibir) y `difference_reason`
+    (`missing | damaged | other`, obligatorio si llegó menos).
+  - `stock_transfer_item_batches`: de qué lote salió cada parte (`source_batch_id`,
+    `expires_on`, `alert_days`, cantidad). Lo que no está en filas es la parte "sin lote".
+- Pasos, **cada uno una transacción**:
+  - **Borrador** en la sucursal de la petición (origen). No toca stock. Se edita o se
+    cancela. `client_key`: un doble toque devuelve el mismo borrador.
+  - **Enviar**: bloquea la transferencia (`FOR UPDATE`); los productos se procesan **en
+    orden de `product_id`** (las ventas y anulaciones también, desde 4a: nunca se cruzan
+    los bloqueos); cada uno sale del origen por el mismo camino que una venta
+    (`update_stock`, `transfer_out`, lotes por FEFO) y se guarda de qué lotes salió. Si
+    algo no alcanza, 409 y no sale nada.
+  - **Recibir** en la sucursal destino, con lo que llegó de cada producto (por defecto,
+    todo). Entra `transfer_in` con lo recibido y se crean en destino lotes con **las
+    mismas fechas**; lo que falta se descuenta primero de la parte "sin lote" y después
+    del lote que vence **más tarde** (§6.6 v2) y queda en el ítem con su motivo.
+    **Decisión:** la diferencia no es un movimiento de stock (ninguna sucursal tuvo esas
+    unidades): queda en la transferencia y sale en su detalle y en un reporte de
+    diferencias.
+  - **Cancelar** un borrador (sin stock) o una enviada no recibida: vuelve al origen
+    (`transfer_cancel`) **a los mismos lotes**.
+  - **Idempotentes**: repetir un paso ya hecho devuelve la transferencia tal cual (sin
+    descontar dos veces); un paso imposible (recibir una cancelada) es 409.
+- Permisos (§5): `transfers.send` (crear, editar, enviar, cancelar; Dueño y Encargado
+  de la sucursal origen) y `transfers.receive` (Dueño y Encargado de la destino; Cajero si
+  el dueño se lo da, D-B3). La API revisa la sucursal, no solo el rol.
+- Función: crear, editar y enviar piden `transfers` (incluida en Multi-sucursal, D-B7).
+  **Recibir y cancelar lo que está en camino se puede siempre** (§6.10), aunque se quite
+  la función.
+- Protecciones nuevas: no se desactiva una sucursal con transferencias en camino o en
+  borrador, y no se borra un producto que está en camino.
+- Lista por sucursal (entrantes / salientes / estado, paginada) y un resumen para Inicio
+  ("2 por recibir").
+
+**4a hecho (2026-12-24).** Migración 061 (3 tablas vacías). `POST/PUT/GET
+/stock-transfers`, `/{id}/send`, `/{id}/receive`, `/{id}/cancel`, `/summary` (lista por
+`box`: `incoming`, `outgoing`, `all`, con `missing` para "Con diferencia"). Movimientos
+nuevos: `transfer_out`, `transfer_in`, `transfer_cancel` (con "T-0001 a Centro" como
+motivo). `transfers.send` / `transfers.receive` (Encargado: los dos; Cajero: recibir si
+el dueño lo da). Encontrado al implementar: las ventas y anulaciones bloqueaban sus
+productos en el orden del carrito. Ahora `batch_update_stock` primero bloquea las filas de
+stock en orden de `product_id` y después cambia en el orden de siempre: una venta y una
+transferencia nunca se esperan en cruz, y lo que recibe la sincronización no cambia (un
+primer intento que reordenaba los cambios lo rompía: lo detectó la prueba de contrato). Una
+prueba en Postgres manda dos "Enviar" a la vez: el stock baja una vez (sin el bloqueo
+bajaba dos).
+
+**4b. Pantallas** (Productos → Transferencias): crear (buscar productos, cantidades con
+el stock del origen a la vista), enviar, recibir con diferencias, cancelar, detalle con
+quién y cuándo; "en camino" en "Stock por sucursal" del producto; aviso en Inicio de la
+sucursal destino; etiquetas de los movimientos nuevos.
+
+**4c. Cargar stock de una sucursal por CSV**: archivo `codigo,cantidad` (SKU o código
+QR), vista previa con errores por fila, se aplica **todo o nada** en una transacción, como
+`stock_load` en la sucursal elegida (en orden de `product_id`). Nunca crea productos. Para
+mercadería que llega del proveedor directo a una sucursal; si sale de otra, es una
+transferencia.
+
+**4d. Solo lectura al quitar o vencer Multi-sucursal** (§6.10, D-B9): las sucursales
+extra no abren caja, no venden en línea, no reciben stock ni ajustes; sí se aceptan las
+ventas sin conexión hechas antes del cambio, y se pueden recibir o cancelar las
+transferencias en camino; sus datos siguen en los reportes y el dueño las puede ver.
+
+**Riesgos y mitigaciones**
+
+| Riesgo | Mitigación |
+|---|---|
+| Descontar dos veces por doble toque o reintento | Estados con `FOR UPDATE` en la transferencia; repetir un paso hecho no hace nada; `client_key` al crear |
+| Bloqueos cruzados entre una transferencia y una venta | Toda escritura de varios productos va en orden de `product_id` (ventas, anulaciones, transferencias, carga por CSV) |
+| Stock negativo o creado | El mismo `update_stock` de las ventas (condición en el `UPDATE`, `CHECK (quantity >= 0)`); transacción por paso; pruebas de suma: origen + destino + diferencias = lo que había |
+| Lotes que se pierden o se inventan | `stock_transfer_item_batches`; la suma de lotes nunca supera el stock de la sucursal (prueba); cancelar devuelve a los mismos lotes |
+| Una venta sin conexión del origen choca con lo enviado | Ya existe: la sincronización la deja "por revisar" si no alcanza; nunca stock negativo |
+| Sucursal desactivada o producto borrado con algo en camino | Se bloquea desactivar y borrar mientras haya algo en camino |
+| Quitar la función con mercadería en camino | Recibir y cancelar siguen permitidos (§6.10) |
+| Rendimiento con muchos productos | Una transferencia: hasta 300 productos, una transacción; listas paginadas e índices `(store_id, to_branch_id, status)` y `(store_id, from_branch_id, status)` |
+| Las 2 tiendas en producción | Tablas nuevas y vacías; sin la función no se ve ni se puede crear nada; ordenar los productos de una venta no cambia el resultado (pruebas actuales sin cambios) |
+
 ## 15. Cómo se prueba
 
 - **Lo ya probado:** suite actual sin cambiar lo que verifica, tests de contrato y
@@ -1146,8 +1241,10 @@ sucursal no cambia.
 |---|---|---|
 | D-B1 | Precio del plan Multi-sucursal | Base + monto por sucursal extra |
 | D-B2 | Precio distinto por sucursal | No en esta versión; tabla de excepciones después |
-| D-B3 | ¿El cajero puede recibir transferencias? | Sí, si el dueño lo permite (interruptor en Sucursales) |
+| D-B3 | ¿El cajero puede recibir transferencias? | Sí, si el dueño lo permite: permiso extra del cajero `transfers.receive` en Configuración → Personas (el mismo mecanismo que `sales.void_own`, §5) |
 | D-B4 | ¿Transferencias sin conexión? | No en esta versión |
 | D-B5 | Catálogo público con varias sucursales | Un catálogo; el cliente elige dónde recoge |
 | D-B6 | ¿Cobrar por negocio o por persona en varios negocios? | Por negocio (como hoy); la persona no paga |
+| D-B8 (2026-12-24) | ¿Precio o promoción solo en una sucursal? | Sí, más adelante (Fase 7): un precio o descuento por sucursal que reemplaza al general solo ahí, con fecha de fin, si el dueño activa "Permitir precios por sucursal". Hasta entonces el precio es del negocio |
+| D-B9 (2026-12-24) | ¿Qué pasa cuando se quita o vence Multi-sucursal? | Las sucursales extra pasan a solo lectura (§6.10), adelantado a la Fase 4d: hoy siguen vendiendo sin la función |
 | D-B7 **(v2)** | ¿Las funciones `transfers`, `branch_manager_role` y `consolidated_reports` se venden aparte o van incluidas en `multi_branch`? | Incluidas en `multi_branch` por ahora (más simple de vender); la tabla ya permite separarlas después |

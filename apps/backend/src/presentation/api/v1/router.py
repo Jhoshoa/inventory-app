@@ -18,6 +18,7 @@ from src.presentation.api.v1 import (
     reports,
     sales,
     stock_movements,
+    stock_transfers,
     store,
     store_day,
     store_locations,
@@ -52,3 +53,4 @@ api_v1_router.include_router(public_leads.router)
 api_v1_router.include_router(public_storefront.router)
 api_v1_router.include_router(storefront_requests.router)
 api_v1_router.include_router(branches.router)
+api_v1_router.include_router(stock_transfers.router)

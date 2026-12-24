@@ -19,6 +19,11 @@ from src.infrastructure.database.models.product_model import ProductModel
 from src.infrastructure.database.models.product_stock_model import ProductStockModel
 from src.infrastructure.database.models.sale_model import SaleItemModel, SaleModel
 from src.infrastructure.database.models.stock_movement_model import StockMovementModel
+from src.infrastructure.database.models.stock_transfer_model import (
+    StockTransferItemBatchModel,
+    StockTransferItemModel,
+    StockTransferModel,
+)
 from src.infrastructure.database.models.store_business_day_event_model import (
     StoreBusinessDayEventModel,
 )
@@ -60,6 +65,9 @@ __all__ = [
     "UserModel",
     "ExchangeRateModel",
     "StockMovementModel",
+    "StockTransferModel",
+    "StockTransferItemModel",
+    "StockTransferItemBatchModel",
     "CashMovementModel",
     "SyncChangeModel",
     "HeldSyncChangeModel",

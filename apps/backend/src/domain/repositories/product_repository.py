@@ -4,6 +4,7 @@ from uuid import UUID
 
 from src.domain.entities.product import Product
 from src.domain.entities.product_batch import NewBatch
+from src.domain.entities.stock_transfer import TransferItemBatch
 
 
 class IProductRepository(ABC):
@@ -122,3 +123,34 @@ class IProductRepository(ABC):
         new_batch: NewBatch | None = None,
         branch_id: UUID | None = None,
     ) -> Product: ...
+
+    # Transferencias entre sucursales (Fase 4a). No abstractos: los dobles de prueba que
+    # no transfieren no los necesitan.
+    async def move_out(
+        self, store_id: UUID, product_id: UUID, quantity: int, *, branch_id: UUID, reason: str
+    ) -> list[TransferItemBatch]:
+        raise NotImplementedError
+
+    async def move_in(
+        self,
+        store_id: UUID,
+        product_id: UUID,
+        quantity: int,
+        *,
+        branch_id: UUID,
+        reason: str,
+        batches: list[tuple[TransferItemBatch, int]],
+    ) -> None:
+        raise NotImplementedError
+
+    async def move_back(
+        self,
+        store_id: UUID,
+        product_id: UUID,
+        quantity: int,
+        *,
+        branch_id: UUID,
+        reason: str,
+        batches: list[TransferItemBatch],
+    ) -> None:
+        raise NotImplementedError

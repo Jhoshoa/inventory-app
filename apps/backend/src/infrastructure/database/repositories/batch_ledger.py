@@ -246,3 +246,41 @@ async def enforce_limit(
         _take(session, batch, taken, sale_id=None, movement_id=None, reason="reconcile")
         excess -= taken
     await session.flush()
+
+
+async def taken_by_movement(session: AsyncSession, movement_id: UUID) -> list[tuple[ProductBatchModel, int]]:
+    """De qué lotes salió un movimiento de stock y cuánto de cada uno (Fase 4a: lo que se
+    envía en una transferencia lleva sus fechas)."""
+    result = await session.execute(
+        select(ProductBatchModel, func.sum(BatchConsumptionModel.quantity))
+        .join(BatchConsumptionModel, BatchConsumptionModel.batch_id == ProductBatchModel.id)
+        .where(BatchConsumptionModel.stock_movement_id == movement_id)
+        .group_by(ProductBatchModel.id)
+        .order_by(ProductBatchModel.expires_on.asc())
+    )
+    return [(batch, int(quantity)) for batch, quantity in result.all() if quantity and quantity > 0]
+
+
+async def return_to_batches(
+    session: AsyncSession,
+    *,
+    store_id: UUID,
+    parts: list[tuple[UUID, int]],
+    movement_id: UUID | None,
+    reason: str,
+) -> int:
+    """Devuelve unidades a los mismos lotes de donde salieron (cancelar una transferencia
+    enviada). Nunca pasa de `quantity_initial`; lo que no entra queda sin lote. Devuelve
+    cuántas volvieron a un lote."""
+    restored = 0
+    for batch_id, quantity in parts:
+        batch = await session.get(ProductBatchModel, batch_id)
+        if batch is None or batch.store_id != store_id or quantity <= 0:
+            continue
+        amount = min(quantity, batch.quantity_initial - batch.quantity_remaining)
+        if amount <= 0:
+            continue
+        _take(session, batch, -amount, sale_id=None, movement_id=movement_id, reason=reason)
+        restored += amount
+    await session.flush()
+    return restored
