@@ -54,3 +54,33 @@ def test_each_request_kind_says_what_was_asked():
     assert "más sucursales (2) para «Tienda A»" in branches.notice.paragraphs[0]
     assert "la función Transferencias para «Tienda A»" in feature.notice.paragraphs[0] and feature.notice.details == ()
     assert "otro negocio («Kiosco»)" in store.notice.paragraphs[0] and "Tienda A" not in store.notice.paragraphs[0]
+
+
+def test_the_charge_mail_shows_lines_and_math_but_not_the_internal_note():
+    from src.application.use_cases.platform.account_mail import charge_mail
+
+    store = SimpleNamespace(name="Doña Pau")
+    lines = (SimpleNamespace(concept="Plan", amount=Decimal("5")), SimpleNamespace(concept="Extra", amount=Decimal("3.06")))
+    charge = SimpleNamespace(amount=Decimal("8.06"), concept="Cambio al plan Multi", lines=lines, note="secreto")
+
+    mail = charge_mail(store, ["d@x.y"], charge, "Bs 25,00 × 10 ÷ 31 días")
+
+    assert mail.notice.subject == "Nuevo cargo en tu cuenta: Bs 8,06"
+    assert mail.notice.details == ("Plan: Bs 5,00", "Extra: Bs 3,06", "Cuenta: Bs 25,00 × 10 ÷ 31 días")
+    assert "secreto" not in " ".join((mail.notice.title, *mail.notice.paragraphs, *mail.notice.details))
+
+
+async def test_staff_recipients_only_those_who_can_answer():
+    from src.application.use_cases.platform.account_mail import new_request_staff_mail, staff_recipients
+
+    class Users:
+        async def list_platform_staff(self):
+            return [SimpleNamespace(email="A@x.y", platform_role="admin"), SimpleNamespace(email="b@x.y", platform_role="billing"),
+                    SimpleNamespace(email="s@x.y", platform_role="support"), SimpleNamespace(email="r@x.y", platform_role="raro")]
+
+    assert await staff_recipients(Users()) == ("a@x.y", "b@x.y")
+    request = SimpleNamespace(kind="new_store", store_name="Sucursal 2", user_email="d@x.y", note="  ", feature_key=None,
+                              branches_wanted=None)
+    mail = new_request_staff_mail(request, (), None)
+    assert mail.to == () and mail.notice.details == ()
+    assert mail.notice.paragraphs[0].startswith("Un dueño (d@x.y) pidió")

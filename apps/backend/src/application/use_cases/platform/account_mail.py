@@ -1,4 +1,4 @@
-"""Correos al dueño sobre su cuenta (Fase 5e, PLAN §14.12.14).
+"""Correos al dueño sobre su cuenta (Fase 5e, PLAN §14.12.14) y al equipo (Fase 5f, §14.12.15).
 
 Tres momentos: la plataforma le creó un negocio, respondió una solicitud suya, o le sumó un
 complemento cobrado. La pantalla de Plan ya lo muestra; el correo es para que se entere sin
@@ -18,11 +18,13 @@ from decimal import Decimal
 from src.application.ports.email_sender import AccountNotice, IEmailSender
 from src.domain.entities.billing_charge import BILLING_TZ
 from src.domain.entities.features import CATALOG_BY_KEY
+from src.domain.entities.platform_access import PlatformPermission, permissions_for
 from src.domain.entities.store_request import KIND_MORE_BRANCHES, KIND_NEW_STORE
 
 logger = logging.getLogger(__name__)
 
 PLAN_PATH = "/dashboard/settings/billing"
+REQUESTS_PATH = "/plataforma/solicitudes"
 
 
 @dataclass(frozen=True)
@@ -135,6 +137,57 @@ def addon_mail(store, recipients, key: str, monthly_price: Decimal, charge_amoun
             paragraphs=tuple(paragraphs),
             button_label="Ver mi plan",
             button_path=PLAN_PATH,
+        ),
+    )
+
+
+def charge_mail(store, recipients, charge, how: str | None = None) -> AccountMail:
+    """Fase 5f: la plataforma le cargó algo (un cambio de plan proporcional o un cargo a mano).
+    Va el concepto (con su cuenta si es proporcional), no la nota interna del admin."""
+    paragraphs = (
+        f"Se agregó un cargo de {bs(charge.amount)} en «{store.name}»: {charge.concept}.",
+        "Se suma a tu próximo pago. Lo ves con su detalle en Configuración → Plan y pagos.",
+    )
+    return AccountMail(
+        tuple(recipients),
+        AccountNotice(
+            subject=f"Nuevo cargo en tu cuenta: {bs(charge.amount)}",
+            title=f"Nuevo cargo de {bs(charge.amount)}",
+            paragraphs=paragraphs,
+            button_label="Ver mi cuenta",
+            button_path=PLAN_PATH,
+            details=(
+                tuple(f"{line.concept}: {bs(line.amount)}" for line in charge.lines) if len(charge.lines) > 1 else ()
+            )
+            + ((f"Cuenta: {how}",) if how else ()),
+        ),
+    )
+
+
+async def staff_recipients(user_repo, permission: PlatformPermission = PlatformPermission.BILLING_MANAGE) -> tuple[str, ...]:
+    """El equipo de la plataforma que puede responder (activos, con el permiso)."""
+    staff = await user_repo.list_platform_staff()
+    return _clean(u.email for u in staff if permission in permissions_for(u.platform_role))
+
+
+def new_request_staff_mail(request, recipients, store_name: str | None) -> AccountMail:
+    """Fase 5f: un dueño hizo una solicitud; avisa al equipo para que no quede días sin ver."""
+    what = _what(request)
+    where = f"«{store_name}»" if store_name else "Un dueño"
+    paragraphs = (
+        f"{where} ({request.user_email}) pidió {what}.",
+        "Respóndela desde Plataforma → Solicitudes: el dueño ve la respuesta y le llega por correo.",
+    )
+    details = (f"Nota del dueño: {request.note}",) if request.note and request.note.strip() else ()
+    return AccountMail(
+        tuple(recipients),
+        AccountNotice(
+            subject=f"Solicitud nueva: {what}",
+            title="Solicitud nueva",
+            paragraphs=paragraphs,
+            button_label="Abrir Solicitudes",
+            button_path=REQUESTS_PATH,
+            details=details,
         ),
     )
 
