@@ -24,6 +24,7 @@ from src.infrastructure.database.repositories.plan_repository import PlanReposit
 from src.infrastructure.database.repositories.product_repository import ProductRepository
 from src.infrastructure.database.repositories.store_feature_repository import StoreFeatureRepository
 from src.infrastructure.database.repositories.store_repository import StoreRepository
+from src.presentation.branch_guard import require_branch_writable
 from src.presentation.dependencies import (
     get_plan_repo,
     get_product_repo,
@@ -79,7 +80,7 @@ async def require_stock_load(
     return user
 
 
-@router.post("", response_model=LoadResponseDTO)
+@router.post("", response_model=LoadResponseDTO, dependencies=[Depends(require_branch_writable)])
 async def load_branch_stock(
     dto: LoadRequestDTO,
     user: CurrentUserContext = Depends(require_stock_load),

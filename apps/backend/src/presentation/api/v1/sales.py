@@ -27,6 +27,7 @@ from src.infrastructure.database.repositories.store_business_day_repository impo
 )
 from src.infrastructure.database.repositories.store_repository import StoreRepository
 from src.application.use_cases.auth.get_current_user_context import CurrentUserContext
+from src.presentation.branch_guard import require_branch_writable
 from src.presentation.dependencies import (
     require_active_user,
     get_product_repo,
@@ -68,7 +69,7 @@ async def list_sales(
     return result
 
 
-@router.post("", response_model=SaleResponseDTO, status_code=201)
+@router.post("", response_model=SaleResponseDTO, status_code=201, dependencies=[Depends(require_branch_writable)])
 async def create_sale(
     dto: CreateSaleDTO,
     user: CurrentUserContext = Depends(require_active_user),

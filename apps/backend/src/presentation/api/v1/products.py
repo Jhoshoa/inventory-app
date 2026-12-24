@@ -94,7 +94,12 @@ from src.infrastructure.database.repositories.store_repository import StoreRepos
 from src.infrastructure.services.cloudinary.photo_storage import (
     parse_public_id_from_url,
 )
+from src.infrastructure.database.repositories.plan_repository import PlanRepository
+from src.infrastructure.database.repositories.store_feature_repository import StoreFeatureRepository
+from src.presentation.branch_guard import BRANCH_READ_ONLY, BranchReadOnlyError, branch_read_only, require_branch_writable
 from src.presentation.dependencies import (
+    get_plan_repo,
+    get_store_feature_repo,
     get_db_session,
     get_import_job_repo,
     get_photo_storage,
@@ -329,7 +334,13 @@ async def create_product(
     category_repo: ProductCategoryRepository = Depends(get_product_category_repo),
     store_repo: StoreRepository = Depends(get_store_repo),
     batch_repo: ProductBatchRepository = Depends(get_product_batch_repo),
+    plans: PlanRepository = Depends(get_plan_repo),
+    features: StoreFeatureRepository = Depends(get_store_feature_repo),
 ):
+    # Fase 4d: el producto es del negocio y se puede crear, pero sin stock inicial en una
+    # sucursal en solo lectura (no recibe stock nuevo).
+    if (dto.stock or 0) > 0 and await branch_read_only(user, store_repo, plans, features):
+        raise BranchReadOnlyError(BRANCH_READ_ONLY)
     product = await CreateProductUseCase(repo, category_repo, store_repo, batch_repo).execute(
         CreateProductInput(
             store_id=user.store_id,
@@ -418,7 +429,7 @@ async def update_product(
     return await _one_with_locations(product, user.store_id, location_repo)
 
 
-@router.patch("/{product_id}/stock", response_model=ProductResponseDTO)
+@router.patch("/{product_id}/stock", response_model=ProductResponseDTO, dependencies=[Depends(require_branch_writable)])
 async def adjust_stock(
     product_id: UUID,
     dto: StockAdjustmentDTO,
@@ -559,7 +570,7 @@ async def delete_product(
     await DeleteProductUseCase(repo).execute(user.store_id, product_id)
 
 
-@router.post("/import", response_model=ImportJobResponseDTO, status_code=201)
+@router.post("/import", response_model=ImportJobResponseDTO, status_code=201, dependencies=[Depends(require_branch_writable)])
 async def import_products_csv(
     file: UploadFile = File(...),
     user=Depends(require_permission(StorePermission.CATALOG_EDIT)),

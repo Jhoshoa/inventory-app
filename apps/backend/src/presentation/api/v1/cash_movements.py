@@ -29,6 +29,7 @@ from src.infrastructure.database.repositories.cash_movement_repository import (
 from src.infrastructure.database.repositories.store_business_day_repository import (
     StoreBusinessDayRepository,
 )
+from src.presentation.branch_guard import require_branch_writable
 from src.presentation.dependencies import (
     get_cash_movement_repo,
     get_store_business_day_repo,
@@ -38,7 +39,7 @@ from src.presentation.dependencies import (
 router = APIRouter(prefix="/cash-movements", tags=["cash-movements"])
 
 
-@router.post("", response_model=CashMovementResponseDTO, status_code=201)
+@router.post("", response_model=CashMovementResponseDTO, status_code=201, dependencies=[Depends(require_branch_writable)])
 async def create_cash_movement(
     dto: CreateCashMovementDTO,
     user: CurrentUserContext = Depends(require_permission(StorePermission.CASH_MOVEMENTS)),

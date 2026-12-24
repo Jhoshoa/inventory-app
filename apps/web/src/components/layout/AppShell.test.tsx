@@ -64,6 +64,16 @@ describe("AppShell", () => {
     push.mockReset();
   });
 
+  it("says when the branch is in read-only, and only then", () => {
+    const centro: Session = { ...ownerSession, branchId: "b-2", branchName: "Centro", branchesCount: 2, branchIsPrimary: false };
+    const summary = { incoming: 0, outgoing: 0, drafts: 0, can_send: false };
+    renderShell(centro, { ...status, transfers: { ...summary, branch_read_only: true } });
+    expect(screen.getByText(/Centro está en solo lectura/)).toBeInTheDocument();
+    cleanup();
+    renderShell(centro, { ...status, transfers: { ...summary, can_send: true, branch_read_only: false } });
+    expect(screen.queryByText(/solo lectura/)).not.toBeInTheDocument();
+  });
+
   it("uses the new names in order in the sidebar", () => {
     renderShell();
 

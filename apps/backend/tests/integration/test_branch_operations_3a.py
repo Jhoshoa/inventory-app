@@ -29,6 +29,19 @@ from tests.integration.test_memberships import STORE_ID, _other_branch, _primary
 API = "/api/v1"
 
 
+@pytest.fixture(autouse=True)
+async def multi_branch_on(db_session, monkeypatch):
+    """Fase 4d: una sucursal que no es la Principal trabaja solo con Multi-sucursal activa
+    (sin ella queda en solo lectura, como en producción: no se crean sucursales sin la
+    función). Estas pruebas son de la sucursal trabajando: la función está prendida."""
+    from src.infrastructure.database.models import StoreFeatureModel
+    from tests.integration.test_memberships import STORE_ID
+
+    monkeypatch.setattr(settings, "MULTI_BRANCH_RELEASED", True)
+    db_session.add(StoreFeatureModel(store_id=STORE_ID, feature="multi_branch", enabled=True, limit_value=3))
+    await db_session.commit()
+
+
 @pytest.fixture(params=["legacy", "branch"], autouse=True)
 def stock_source(request, monkeypatch):
     monkeypatch.setattr(settings, "STOCK_READ_SOURCE", request.param)

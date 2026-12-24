@@ -56,6 +56,8 @@ export interface TransferSummary {
   drafts: number;
   /** Puede crear y enviar ahora (permiso y Multi-sucursal activa). */
   can_send: boolean;
+  /** Fase 4d: la sucursal de la sesión está en solo lectura (sin Multi-sucursal). */
+  branch_read_only?: boolean;
 }
 
 export interface TransferDestination {
