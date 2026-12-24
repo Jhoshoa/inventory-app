@@ -19,6 +19,11 @@ describe("bandeja de solicitudes", () => {
   });
 
   it("names requests", () => {
-    expect(storeRequestTitle({ kind: "feature", store_name: null, feature_key: "transfers", branches_wanted: null })).toBe("Función: Transferencias");
+    expect(
+      storeRequestTitle({ kind: "feature", store_name: null, feature_key: "transfers", feature_name: "Transferencias", branches_wanted: null }),
+    ).toBe("Función: Transferencias");
+    expect(storeRequestTitle({ kind: "feature", store_name: null, feature_key: "facturacion", branches_wanted: null })).toBe(
+      "Función: facturacion",
+    );
   });
 });

@@ -1,0 +1,157 @@
+"""Correos al dueño sobre su cuenta (Fase 5e, PLAN §14.12.14).
+
+Tres momentos: la plataforma le creó un negocio, respondió una solicitud suya, o le sumó un
+complemento cobrado. La pantalla de Plan ya lo muestra; el correo es para que se entere sin
+entrar.
+
+- El texto se arma aquí (sin datos internos: ni quién respondió ni la nota interna de un
+  alta directa). La respuesta a una solicitud sí va, porque el dueño ya la ve en Plan.
+- Se envía después de guardar (la ruta lo deja como tarea de fondo): si el correo falla,
+  la acción ya quedó hecha y en el registro.
+"""
+
+import logging
+from dataclasses import dataclass
+from datetime import datetime
+from decimal import Decimal
+
+from src.application.ports.email_sender import AccountNotice, IEmailSender
+from src.domain.entities.billing_charge import BILLING_TZ
+from src.domain.entities.features import CATALOG_BY_KEY
+from src.domain.entities.store_request import KIND_MORE_BRANCHES, KIND_NEW_STORE
+
+logger = logging.getLogger(__name__)
+
+PLAN_PATH = "/dashboard/settings/billing"
+
+
+@dataclass(frozen=True)
+class AccountMail:
+    to: tuple[str, ...]
+    notice: AccountNotice
+
+
+def bs(value: Decimal) -> str:
+    """Bs 15,00 (cobro de la plataforma, en bolivianos)."""
+    return f"Bs {value:,.2f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def day(value: datetime | None) -> str:
+    return value.astimezone(BILLING_TZ).strftime("%d/%m/%Y") if value else ""
+
+
+def feature_name(key: str | None) -> str:
+    feature = CATALOG_BY_KEY.get(key or "")
+    return feature.name if feature else (key or "una función")
+
+
+def _clean(emails) -> tuple[str, ...]:
+    return tuple(sorted({e.strip().lower() for e in emails if e and e.strip()}))
+
+
+async def billing_recipients(store, user_repo) -> tuple[str, ...]:
+    """A quien paga: el correo de facturación o los dueños activos (como los avisos de cobro)."""
+    if store.billing_email and store.billing_email.strip():
+        return _clean([store.billing_email])
+    users = await user_repo.list_active_by_store(store.id)
+    return _clean(u.email for u in users if u.role == "owner")
+
+
+def new_store_mail(store, owner_email: str) -> AccountMail:
+    name = store.name
+    paragraphs = [
+        f"Ya creamos «{name}» en tu cuenta. Para entrar, toca el nombre de tu negocio arriba a la izquierda y elige «{name}».",
+    ]
+    if store.subscription_status == "trial" and store.trial_expires_at:
+        paragraphs.append(
+            f"Tiene prueba gratis hasta el {day(store.trial_expires_at)}. Después se cobra su plan; lo ves en Configuración → Plan y pagos."
+        )
+    elif store.grace_ends_at:
+        paragraphs.append(
+            f"No tiene prueba: su primer mes ya corre. Págalo hasta el {day(store.grace_ends_at)} para seguir usándolo con normalidad; "
+            "después queda en solo consulta hasta que pagues."
+        )
+    paragraphs.append("Cada negocio se cobra por separado.")
+    return AccountMail(
+        _clean([owner_email]),
+        AccountNotice(
+            subject=f"Tu negocio «{name}» está listo",
+            title=f"«{name}» está listo",
+            paragraphs=tuple(paragraphs),
+            button_label="Ver mi plan",
+            button_path=PLAN_PATH,
+        ),
+    )
+
+
+def _what(request) -> str:
+    if request.kind == KIND_NEW_STORE:
+        return f"otro negocio («{request.store_name}»)" if request.store_name else "otro negocio"
+    if request.kind == KIND_MORE_BRANCHES:
+        return f"más sucursales ({request.branches_wanted})" if request.branches_wanted else "más sucursales"
+    return f"la función {feature_name(request.feature_key)}"
+
+
+def request_decided_mail(request, approved: bool, note: str | None, store_name: str | None = None) -> AccountMail:
+    what = _what(request)
+    where = f" para «{store_name}»" if store_name and request.kind != KIND_NEW_STORE else ""
+    if approved:
+        subject = "Tu solicitud fue aprobada"
+        paragraphs = (
+            f"Aprobamos tu solicitud de {what}{where}.",
+            "Si cambia lo que pagas al mes, lo ves en Configuración → Plan y pagos.",
+        )
+    else:
+        subject = "Respuesta a tu solicitud"
+        paragraphs = (
+            f"Revisamos tu solicitud de {what}{where} y por ahora no la aprobamos.",
+            "Puedes escribirnos o hacer otra solicitud desde Configuración → Plan y pagos.",
+        )
+    return AccountMail(
+        _clean([request.user_email]),
+        AccountNotice(
+            subject=subject,
+            title=subject,
+            paragraphs=paragraphs,
+            button_label="Ver mis solicitudes",
+            button_path=PLAN_PATH,
+            details=(f"Respuesta: {note}",) if note and note.strip() else (),
+        ),
+    )
+
+
+def addon_mail(store, recipients, key: str, monthly_price: Decimal, charge_amount: Decimal | None) -> AccountMail:
+    name = feature_name(key)
+    paragraphs = [f"Desde ahora «{store.name}» tiene {name} como complemento, por {bs(monthly_price)} al mes."]
+    if charge_amount:
+        paragraphs.append(f"Hoy se cargaron {bs(charge_amount)} por los días que quedan del mes ya pagado. Lo ves en tu cuenta.")
+    else:
+        paragraphs.append("Se suma a lo que pagas desde tu próximo cobro.")
+    return AccountMail(
+        tuple(recipients),
+        AccountNotice(
+            subject=f"Se sumó {name} a tu plan",
+            title=f"{name}: complemento activo",
+            paragraphs=tuple(paragraphs),
+            button_label="Ver mi plan",
+            button_path=PLAN_PATH,
+        ),
+    )
+
+
+class AccountMailer:
+    def __init__(self, sender: IEmailSender | None):
+        self._sender = sender
+
+    async def send(self, mail: AccountMail | None) -> int:
+        """Cuántos salieron. Nunca lanza: un correo que falla no deshace nada."""
+        if mail is None or self._sender is None:
+            return 0
+        sent = 0
+        for email in mail.to:
+            try:
+                await self._sender.send_account_notice(to_email=email, notice=mail.notice)
+                sent += 1
+            except Exception:
+                logger.exception("No se pudo enviar el aviso de cuenta '%s'", mail.notice.subject)
+        return sent

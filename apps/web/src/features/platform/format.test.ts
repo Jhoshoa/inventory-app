@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { formatCurrency } from "@/lib/format/currency";
-import { ago, changeSummary, historyReason, paymentMessage, shortDate, stateBadge, whatsappUrl } from "./format";
+import { ago, changeSummary, featureNames, historyReason, paymentMessage, shortDate, stateBadge, whatsappUrl } from "./format";
 
 const now = new Date("2026-12-22T15:00:00Z");
 const base = { next_billing_date: null, grace_ends_at: null, trial_expires_at: null };
@@ -97,16 +97,28 @@ describe("Plataforma · precios", () => {
 });
 
 describe("Plataforma · funciones en el registro", () => {
-  it("summarizes feature changes with names", () => {
-    expect(changeSummary({ code: "standard", features: [] }, { code: "standard", features: ["consolidated_reports"] })).toBe(
+  const names = featureNames([
+    { key: "multi_branch", name: "Multi-sucursal" },
+    { key: "consolidated_reports", name: "Reportes consolidados" },
+  ]);
+
+  it("summarizes feature changes with the catalog names", () => {
+    expect(changeSummary({ code: "standard", features: [] }, { code: "standard", features: ["consolidated_reports"] }, names)).toBe(
       "funciones ninguna → Reportes consolidados",
     );
     expect(
       changeSummary(
         { feature: "multi_branch", enabled: false, origin: null, limit: null },
         { feature: "multi_branch", enabled: true, origin: "manual", limit: 3 },
+        names,
       ),
     ).toBe("Multi-sucursal: prendida no → sí · origen — → a mano · límite — → 3");
+  });
+
+  it("falls back to the key when the catalog did not load", () => {
+    expect(changeSummary({ feature: "facturacion", enabled: false }, { feature: "facturacion", enabled: true })).toBe(
+      "facturacion: prendida no → sí",
+    );
   });
 });
 

@@ -210,19 +210,16 @@ const CHANGE_FIELDS: [string, string][] = [
   ["platform_role", "rol"],
 ];
 
-export const FEATURE_NAMES: Record<string, string> = {
-  multi_branch: "Multi-sucursal",
-  transfers: "Transferencias",
-  branch_manager_role: "Rol encargado",
-  consolidated_reports: "Reportes consolidados",
-};
+/** Clave → nombre, armado con el catálogo de la API (Fase 5e: la web no repite la lista). */
+export type FeatureNames = Record<string, string>;
+
+export function featureNames(items: { key: string; name: string }[] | null | undefined): FeatureNames {
+  return Object.fromEntries((items ?? []).map((f) => [f.key, f.name]));
+}
 
 const VALUE_TEXT: Record<string, string> = {
   standard: "Estándar",
   multi_branch: "Multi-sucursal",
-  transfers: "Transferencias",
-  branch_manager_role: "Rol encargado",
-  consolidated_reports: "Reportes consolidados",
   manual: "a mano",
   plan: "plan",
   trial: "prueba",
@@ -237,10 +234,10 @@ const VALUE_TEXT: Record<string, string> = {
   support: "Soporte",
 };
 
-function show(value: unknown): string {
+function show(value: unknown, names: FeatureNames = {}): string {
   if (value === null || value === undefined || value === "") return "—";
   if (typeof value === "boolean") return value ? "sí" : "no";
-  if (Array.isArray(value)) return value.length ? value.map((v) => FEATURE_NAMES[String(v)] ?? String(v)).join(", ") : "ninguna";
+  if (Array.isArray(value)) return value.length ? value.map((v) => names[String(v)] ?? String(v)).join(", ") : "ninguna";
   return asDate(value) ?? VALUE_TEXT[String(value)] ?? String(value);
 }
 
@@ -252,20 +249,24 @@ export function dateTime(iso: string | null | undefined): string {
 }
 
 /** "vence 22/12 → 22/01 · estado past_due → active". */
-export function changeSummary(before: Record<string, unknown> | null, after: Record<string, unknown> | null): string {
+export function changeSummary(
+  before: Record<string, unknown> | null,
+  after: Record<string, unknown> | null,
+  names: FeatureNames = {},
+): string {
   if (!after) return "";
   const parts: string[] = [];
   for (const [key, label] of CHANGE_FIELDS) {
     if (!(key in after)) continue;
-    const from = before && key in before ? show(before[key]) : null;
-    const to = show(after[key]);
+    const from = before && key in before ? show(before[key], names) : null;
+    const to = show(after[key], names);
     if (from === to) continue;
     parts.push(from !== null ? `${label} ${from} → ${to}` : `${label} ${to}`);
   }
   if (typeof after.reference === "string") parts.push(String(after.reference));
   // Cambios de una función: siempre se nombra cuál, aunque la clave no cambie.
   const summary = parts.join(" · ");
-  if (typeof after.feature === "string") return `${FEATURE_NAMES[after.feature] ?? after.feature}: ${summary}`;
+  if (typeof after.feature === "string") return `${names[after.feature] ?? after.feature}: ${summary}`;
   // Equipo: siempre se nombra a quién.
   if (typeof after.email === "string" && "platform_role" in after) return `${after.email}: ${summary}`;
   return summary;

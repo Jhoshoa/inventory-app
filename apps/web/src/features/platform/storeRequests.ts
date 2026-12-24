@@ -4,17 +4,12 @@ import type { PlatformStoreRequest } from "./types";
 
 export const TRIAL_CHOICES = [0, 10, 15, 20, 30] as const;
 
-const FEATURE_NAMES: Record<string, string> = {
-  multi_branch: "Multi-sucursal",
-  transfers: "Transferencias",
-  branch_manager_role: "Rol encargado",
-  consolidated_reports: "Reportes consolidados",
-};
-
-export function storeRequestTitle(r: Pick<PlatformStoreRequest, "kind" | "store_name" | "feature_key" | "branches_wanted">): string {
+export function storeRequestTitle(
+  r: Pick<PlatformStoreRequest, "kind" | "store_name" | "feature_key" | "branches_wanted"> & { feature_name?: string | null },
+): string {
   if (r.kind === "new_store") return `Otro negocio: ${r.store_name ?? "—"}`;
   if (r.kind === "more_branches") return `${r.branches_wanted ?? 1} sucursal(es) más`;
-  return `Función: ${FEATURE_NAMES[r.feature_key ?? ""] ?? r.feature_key ?? "—"}`;
+  return `Función: ${r.feature_name ?? r.feature_key ?? "—"}`;
 }
 
 /** Sugerencia de prueba: 0 si la cuenta ya tuvo una en otro negocio. */

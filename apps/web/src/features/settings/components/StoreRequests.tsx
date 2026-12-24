@@ -9,8 +9,8 @@ import { Label } from "@/components/ui/Label";
 import { Select } from "@/components/ui/Select";
 import { Textarea } from "@/components/ui/Textarea";
 import { createStoreRequestAction } from "../actions";
-import type { StoreRequestItem } from "../api/billing";
-import { FEATURE_OPTIONS, requestProblem, requestStatus, requestTitle } from "../requests";
+import type { FeatureOption, StoreRequestItem } from "../api/billing";
+import { requestProblem, requestStatus, requestTitle } from "../requests";
 import { SettingsCard } from "./SettingsField";
 
 const TONE = {
@@ -23,18 +23,18 @@ const TONE = {
  * Solicitudes a la plataforma (Fase 5c): otro negocio, más sucursales o una función. El
  * negocio nuevo lo crea el equipo de Tu Tiendamiga; aquí se pide y se ve la respuesta.
  */
-export function StoreRequests({ requests }: { requests: StoreRequestItem[] }) {
+export function StoreRequests({ requests, features }: { requests: StoreRequestItem[]; features: FeatureOption[] }) {
   const [open, setOpen] = useState(false);
   const [kind, setKind] = useState<StoreRequestItem["kind"]>("new_store");
   const [storeName, setStoreName] = useState("");
   const [businessType, setBusinessType] = useState("");
   const [city, setCity] = useState("");
   const [branches, setBranches] = useState("1");
-  const [feature, setFeature] = useState<string>(FEATURE_OPTIONS[0].key);
+  const [feature, setFeature] = useState<string>(features[0]?.key ?? "");
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  const problem = requestProblem(kind, { storeName, branches, feature });
+  const problem = requestProblem(kind, { storeName, branches, feature }, features);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -93,7 +93,7 @@ export function StoreRequests({ requests }: { requests: StoreRequestItem[] }) {
               <Select id="req-kind" value={kind} onChange={(e) => setKind(e.target.value as StoreRequestItem["kind"])}>
                 <option value="new_store">Otro negocio (con su propio plan y cobro)</option>
                 <option value="more_branches">Más sucursales</option>
-                <option value="feature">Una función</option>
+                {features.length ? <option value="feature">Una función</option> : null}
               </Select>
             </div>
             {kind === "new_store" ? (
@@ -125,7 +125,7 @@ export function StoreRequests({ requests }: { requests: StoreRequestItem[] }) {
               <div className="space-y-2">
                 <Label htmlFor="req-feature">Función</Label>
                 <Select id="req-feature" value={feature} onChange={(e) => setFeature(e.target.value)}>
-                  {FEATURE_OPTIONS.map((f) => (
+                  {features.map((f) => (
                     <option key={f.key} value={f.key}>
                       {f.name}
                     </option>

@@ -13,7 +13,7 @@ from datetime import datetime
 from html import escape
 from zoneinfo import ZoneInfo
 
-from src.application.ports.email_sender import BillingNotice, BillingNoticeKind
+from src.application.ports.email_sender import AccountNotice, BillingNotice, BillingNoticeKind
 
 BRAND_NAME = "Tu Tiendamiga"
 TAGLINE = "Vende, controla tu stock y cierra caja desde el celular."
@@ -362,6 +362,43 @@ def payment_request_email(
         brand_name=brand_name,
     )
     return EmailContent(subject=f"Por cobrar: {store}", html=html, text=text)
+
+
+def account_notice_email(
+    notice: AccountNotice,
+    *,
+    site_url: str,
+    logo_url: str,
+    brand_name: str = BRAND_NAME,
+) -> EmailContent:
+    """Al dueño (Fase 5e): negocio nuevo, respuesta a su solicitud o complemento sumado. El
+    texto viene armado por la aplicación; aquí solo se limpia y se escapa."""
+    title = one_line(notice.title) or "Novedades de tu cuenta"
+    paragraphs = [one_line(p) for p in notice.paragraphs if one_line(p)] or [title]
+    details = [one_line(d) for d in notice.details if one_line(d)]
+    path = notice.button_path if notice.button_path.startswith("/") else "/"
+    button_url = f"{site_url.rstrip('/')}{path}"
+    first, *rest = paragraphs
+    html = render_layout(
+        preheader=first,
+        title=title,
+        intro_html=escape(first),
+        button_label=one_line(notice.button_label) or "Abrir",
+        button_url=button_url,
+        note_html="<br><br>".join(escape(line) for line in rest),
+        logo_url=logo_url,
+        site_url=site_url,
+        brand_name=brand_name,
+        details_html="<br>".join(escape(line) for line in details),
+    )
+    text = render_text(
+        title=title,
+        paragraphs=[*paragraphs[:1], *details, *paragraphs[1:]],
+        button_label=one_line(notice.button_label) or "Abrir",
+        button_url=button_url,
+        brand_name=brand_name,
+    )
+    return EmailContent(subject=one_line(notice.subject) or title, html=html, text=text)
 
 
 def platform_alert_email(

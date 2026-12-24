@@ -8,8 +8,9 @@ from email.utils import formataddr, formatdate, make_msgid
 from typing import Literal
 
 from src.application.exceptions import EmailDeliveryError
-from src.application.ports.email_sender import BillingNotice, IEmailSender
+from src.application.ports.email_sender import AccountNotice, BillingNotice, IEmailSender
 from src.infrastructure.services.email.templates import (
+    account_notice_email,
     payment_request_email,
     platform_alert_email,
     BRAND_NAME,
@@ -100,6 +101,15 @@ class SmtpEmailSender(IEmailSender):
             panel_url=f"{self._config.site_url}/plataforma/registro",
             logo_url=self._config.logo_url,
             site_url=self._config.site_url,
+            brand_name=self._config.from_name or BRAND_NAME,
+        )
+        await self.send(to_email=to_email, content=content)
+
+    async def send_account_notice(self, *, to_email: str, notice: AccountNotice) -> None:
+        content = account_notice_email(
+            notice,
+            site_url=self._config.site_url,
+            logo_url=self._config.logo_url,
             brand_name=self._config.from_name or BRAND_NAME,
         )
         await self.send(to_email=to_email, content=content)
