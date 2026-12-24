@@ -49,6 +49,8 @@ Use Python 3.12+ for backend code. Keep backend modules aligned with the existin
 
 Use TypeScript for web and mobile. Prefer feature-oriented files and React component names in PascalCase. Keep environment-specific values out of source code.
 
+Money and dates are per store, not Bolivian by default in code: show amounts with `formatCurrency` (web `apps/web/src/lib/format/currency.ts`), never a hard-coded "Bs", "BOB" or "es-BO" in store screens (Plataforma billing is the exception). Store timestamps in UTC; turn a business day into a range with the store's `timezone` (`local_day_bounds` in `apps/backend/src/application/use_cases/date_ranges.py`). See `docs/internacional/PLAN.md`.
+
 ## Product Capabilities
 
 When you add a user-facing capability, describe it in `apps/backend/src/domain/entities/capabilities.py` (the catalog shown in Plataforma → Funcionalidades). If it is optional per plan, add it to `features.CATALOG` too; a unit test fails when an optional feature is missing from the catalog.
