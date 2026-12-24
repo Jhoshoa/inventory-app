@@ -76,3 +76,35 @@ export async function receiveTransferAction(id: string, items: ReceivedLine[]) {
 export async function cancelTransferAction(id: string) {
   return send(`/stock-transfers/${encodeURIComponent(id)}/cancel`, "POST");
 }
+
+export interface StockLoadRow {
+  line: number;
+  code: string;
+  quantity: number | null;
+  product_id: string | null;
+  product_name: string | null;
+  current: number | null;
+  error: string | null;
+}
+
+export type StockLoadResult =
+  | { ok: true; rows: StockLoadRow[]; errors: number; units: number; applied: boolean }
+  | { ok: false; message: string };
+
+/** Fase 4c: revisar (`apply=false`) o cargar (`apply=true`, solo si no hay errores) en la sucursal de la sesión. */
+export async function loadBranchStockAction(
+  rows: { line: number; code: string; quantity: number | null }[],
+  apply: boolean,
+): Promise<StockLoadResult> {
+  const token = await getAuthToken();
+  if (!token) return SESSION_ENDED;
+  const result = await apiRequest<{ rows: StockLoadRow[]; errors: number; units: number; applied: boolean }>("/stock-loads", {
+    method: "POST",
+    token,
+    body: { rows, apply },
+    timeoutMs: 60000,
+  });
+  if (!result.ok) return { ok: false, message: result.error.message };
+  if (result.data.applied) revalidatePath("/dashboard", "layout");
+  return { ok: true, ...result.data };
+}

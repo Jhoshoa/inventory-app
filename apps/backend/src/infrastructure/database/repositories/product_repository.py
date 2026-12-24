@@ -14,6 +14,7 @@ from src.infrastructure.database import branch_stock
 from src.infrastructure.database.branch_defaults import BranchScope, branch_filter, request_branch
 from src.infrastructure.database.models.product_batch_model import ProductBatchModel
 from src.infrastructure.database.models.product_model import ProductModel
+from src.infrastructure.database.models.product_stock_model import ProductStockModel
 from src.infrastructure.database.models.sale_model import SaleItemModel, SaleModel
 from src.infrastructure.database.models.stock_movement_model import StockMovementModel
 from src.infrastructure.database.models.stock_transfer_model import StockTransferItemModel, StockTransferModel
@@ -141,6 +142,48 @@ class ProductRepository(IProductRepository):
             )
         )
         return self._entities(result)
+
+    async def find_by_codes(self, store_id: UUID, codes: list[str]) -> dict[str, list[tuple[UUID, str, bool]]]:
+        """Fase 4c: los productos (id, nombre, activo) de cada código, por SKU o código de
+        barras. Un código puede dar dos productos (el SKU de uno es el código de otro): quien
+        llama lo marca como error, nunca elige."""
+        found: dict[str, list[tuple[UUID, str, bool]]] = {}
+        if not codes:
+            return found
+        rows = await self._session.execute(
+            select(ProductModel.id, ProductModel.name, ProductModel.is_active, ProductModel.sku, ProductModel.qr_code).where(
+                ProductModel.store_id == store_id,
+                ProductModel.deleted_at.is_(None),
+                or_(ProductModel.sku.in_(codes), ProductModel.qr_code.in_(codes)),
+            )
+        )
+        wanted = set(codes)
+        for product_id, name, active, sku, qr_code in rows.all():
+            for code in {sku, qr_code}:
+                if code in wanted:
+                    found.setdefault(code, [])
+                    if all(existing[0] != product_id for existing in found[code]):
+                        found[code].append((product_id, name, bool(active)))
+        return found
+
+    async def quantities_at(self, store_id: UUID, product_ids: list[UUID], *, branch_id: UUID | None = None) -> dict[UUID, int]:
+        """Fase 4c: cuánto hay de cada producto en una sucursal, sea cual sea
+        `STOCK_READ_SOURCE` (la Principal en `products.stock`, las demás en `product_stock`)."""
+        if not product_ids:
+            return {}
+        scope = await branch_stock.write_branch(self._session, store_id, branch_id)
+        if scope.is_primary:
+            rows = await self._session.execute(
+                select(ProductModel.id, ProductModel.stock).where(ProductModel.store_id == store_id, ProductModel.id.in_(product_ids))
+            )
+        else:
+            rows = await self._session.execute(
+                select(ProductStockModel.product_id, ProductStockModel.quantity).where(
+                    ProductStockModel.branch_id == scope.branch_id, ProductStockModel.product_id.in_(product_ids)
+                )
+            )
+        found = {product_id: int(quantity or 0) for product_id, quantity in rows.all()}
+        return {product_id: found.get(product_id, 0) for product_id in product_ids}
 
     async def get_by_id(self, store_id: UUID, product_id: UUID) -> Product | None:
         result = await self._session.execute(

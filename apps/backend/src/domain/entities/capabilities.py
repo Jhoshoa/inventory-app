@@ -95,6 +95,9 @@ CAPABILITIES: tuple[Capability, ...] = (
                CATALOG_BY_KEY["multi_branch"].description, kind=OPTIONAL, feature="multi_branch"),
     Capability("transfers", "Sucursales", "Transferencias",
                CATALOG_BY_KEY["transfers"].description, kind=OPTIONAL, feature="transfers"),
+    Capability("branch_stock_load", "Sucursales", "Cargar stock de una sucursal",
+               "Subir una planilla con código y cantidad para sumar el stock que llegó a una sucursal; revisa "
+               "cada fila antes y carga todo o nada, sin crear productos.", kind=OPTIONAL, feature="multi_branch"),
     Capability("branch_manager_role", "Sucursales", "Rol encargado",
                CATALOG_BY_KEY["branch_manager_role"].description, kind=OPTIONAL, feature="branch_manager_role"),
     Capability("consolidated_reports", "Sucursales", "Reportes consolidados",

@@ -51,12 +51,17 @@ export function TransferList({
           </p>
         </div>
         {summary?.can_send ? (
-          <Button asChild>
-            <Link href={`${BASE}/nueva`}>
-              <Plus className="h-4 w-4" aria-hidden="true" />
-              Nueva
-            </Link>
-          </Button>
+          <div className="flex shrink-0 flex-col gap-2 sm:flex-row">
+            <Button variant="secondary" asChild>
+              <Link href={`${BASE}/cargar`}>Cargar por CSV</Link>
+            </Button>
+            <Button asChild>
+              <Link href={`${BASE}/nueva`}>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Nueva
+              </Link>
+            </Button>
+          </div>
         ) : null}
       </header>
 
