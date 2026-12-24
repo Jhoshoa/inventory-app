@@ -6,6 +6,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.domain.entities.product_batch import NewBatch, ProductBatch
 from src.domain.repositories.product_batch_repository import IProductBatchRepository
+from src.infrastructure.database import branch_stock
+from src.infrastructure.database.branch_defaults import branch_filter
 from src.infrastructure.database.models.product_batch_model import ProductBatchModel
 from src.infrastructure.database.models.product_model import ProductModel
 from src.infrastructure.database.repositories import batch_ledger
@@ -15,15 +17,31 @@ class ProductBatchRepository(IProductBatchRepository):
     def __init__(self, session: AsyncSession):
         self._session = session
 
+    def _here(self, store_id: UUID) -> list:
+        """Solo los lotes de la sucursal de la petición (Fase 3a: cada local tiene los suyos)."""
+        return branch_filter(self._session, store_id, ProductBatchModel.branch_id)
+
     async def add(self, store_id: UUID, product_id: UUID, quantity: int, batch: NewBatch) -> ProductBatch:
+        """Lote con vencimiento para unidades que ya están en el stock de la sucursal."""
+        scope = await branch_stock.write_branch(self._session, store_id)
         model = await batch_ledger.add_batch(
-            self._session, store_id=store_id, product_id=product_id, quantity=quantity, batch=batch
+            self._session,
+            store_id=store_id,
+            product_id=product_id,
+            quantity=quantity,
+            batch=batch,
+            branch_id=scope.branch_id,
         )
         await self._session.flush()
-        stock = await self._session.scalar(
-            select(ProductModel.stock).where(ProductModel.store_id == store_id, ProductModel.id == product_id)
+        if scope.is_primary:
+            stock = await self._session.scalar(
+                select(ProductModel.stock).where(ProductModel.store_id == store_id, ProductModel.id == product_id)
+            )
+        else:
+            stock = await branch_stock.branch_quantity(self._session, product_id=product_id, branch_id=scope.branch_id)
+        await batch_ledger.enforce_limit(
+            self._session, store_id=store_id, product_id=product_id, stock=stock or 0, branch_id=scope.branch_id
         )
-        await batch_ledger.enforce_limit(self._session, store_id=store_id, product_id=product_id, stock=stock or 0)
         await self._session.refresh(model)
         return self._to_entity(model)
 
@@ -33,6 +51,7 @@ class ProductBatchRepository(IProductBatchRepository):
         query = select(ProductBatchModel).where(
             ProductBatchModel.store_id == store_id,
             ProductBatchModel.product_id == product_id,
+            *self._here(store_id),
         )
         if not include_depleted:
             query = query.where(ProductBatchModel.quantity_remaining > 0)
@@ -47,6 +66,7 @@ class ProductBatchRepository(IProductBatchRepository):
             .join(ProductModel, ProductModel.id == ProductBatchModel.product_id)
             .where(
                 ProductBatchModel.store_id == store_id,
+                *self._here(store_id),
                 ProductBatchModel.quantity_remaining > 0,
                 ProductBatchModel.alert_on <= today,
                 ProductModel.deleted_at.is_(None),
@@ -72,6 +92,7 @@ class ProductBatchRepository(IProductBatchRepository):
             select(ProductBatchModel.product_id, func.min(ProductBatchModel.expires_on))
             .where(
                 ProductBatchModel.store_id == store_id,
+                *self._here(store_id),
                 ProductBatchModel.product_id.in_(product_ids),
                 ProductBatchModel.quantity_remaining > 0,
             )
@@ -86,6 +107,7 @@ class ProductBatchRepository(IProductBatchRepository):
             .join(ProductModel, ProductModel.id == ProductBatchModel.product_id)
             .where(
                 ProductBatchModel.store_id == store_id,
+                *self._here(store_id),
                 ProductBatchModel.quantity_remaining > 0,
                 ProductBatchModel.alert_on <= today,
                 ProductModel.deleted_at.is_(None),

@@ -9,9 +9,11 @@ En vez de tocar cada caso de uso, esto se resuelve en un único lugar, antes de 
 2. **`branch_id` vacío = la única sucursal activa del negocio.** Si el negocio tiene
    varias sucursales activas **no se adivina**: se lanza `BranchRequiredError` (guardar
    una venta en otra sucursal es peor que no guardarla; la app sin conexión reintenta).
-3. **Sucursal de la petición (Fase 1d):** dentro de `use_branch(...)` (hoy, cada envío de
-   la sincronización), lo vacío de ese negocio va a la sucursal que pidió la petición
-   (`X-Branch-Id`, ya validada en el contexto), sin adivinar.
+3. **Sucursal de la petición (Fase 3a):** cada petición con sesión registra su sucursal
+   (`set_request_branch`, desde el contexto ya validado) y lo vacío de ese negocio va ahí.
+   `use_branch(...)` la cambia mientras dura un bloque (cada grupo de la sincronización
+   va a la sucursal de sus ventas). Las lecturas "del local" (stock, caja, ventas, lotes)
+   filtran por la misma sucursal (`branch_filter`, `branch_stock.py`).
 4. Un negocio sin ninguna sucursal (solo posible si lo creó código anterior a la
    migración 056 durante el despliegue) recibe su Principal en ese momento.
 
@@ -23,6 +25,7 @@ sucursal activa explícitamente, esto queda solo como red de seguridad.
 import uuid
 from collections.abc import Iterator
 from contextlib import contextmanager
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
@@ -38,7 +41,7 @@ from src.infrastructure.database.models.store_model import StoreModel
 
 # Por sesión (una petición): negocio → su única sucursal activa. Se vacía al deshacer.
 _CACHE_KEY = "single_branch_by_store"
-# Por sesión: negocio → sucursal de la petición (use_branch).
+# Por sesión: negocio → sucursal de la petición (BranchScope).
 _REQUEST_KEY = "request_branch_by_store"
 # Id de la Principal que se insertará justo después de un negocio nuevo.
 _PENDING_ATTR = "_primary_branch_id"
@@ -104,15 +107,51 @@ def _single_active_branch(session: Session, store_id: Any, pending: dict[Any, An
     return values["id"]
 
 
-@contextmanager
-def use_branch(session: Any, store_id: Any, branch_id: Any | None) -> Iterator[None]:
-    """Lo que se guarde de `store_id` sin sucursal va a `branch_id` mientras dure el bloque.
-    Acepta la sesión async o la de SQLAlchemy. `branch_id` None = la regla de siempre."""
+@dataclass(frozen=True)
+class BranchScope:
+    """La sucursal donde pasa lo que hace la petición. `is_primary` decide dónde se escribe
+    el stock: la Principal sigue en `products.stock` (escritura doble, trigger de la 057);
+    las demás, directo en `product_stock`."""
+
+    branch_id: Any
+    is_primary: bool
+
+
+def _registry(session: Any) -> dict[Any, BranchScope]:
     sync_session = getattr(session, "sync_session", session)
-    chosen: dict[Any, Any] = sync_session.info.setdefault(_REQUEST_KEY, {})
+    return sync_session.info.setdefault(_REQUEST_KEY, {})
+
+
+def set_request_branch(session: Any, store_id: Any, branch_id: Any | None, *, is_primary: bool) -> None:
+    """Sucursal de toda la petición (la del contexto). `branch_id` None = sin sucursal: la
+    regla de siempre (la única activa) y lecturas de todo el negocio."""
+    if branch_id is None or store_id is None:
+        return
+    _registry(session)[store_id] = BranchScope(branch_id, is_primary)
+
+
+def request_branch(session: Any, store_id: Any) -> BranchScope | None:
+    """La sucursal de la petición para ese negocio, o None (sin contexto: catálogo público,
+    tareas programadas, scripts)."""
+    sync_session = getattr(session, "sync_session", session)
+    return sync_session.info.get(_REQUEST_KEY, {}).get(store_id)
+
+
+def branch_filter(session: Any, store_id: Any, column: Any) -> list[Any]:
+    """Condición para leer solo lo de la sucursal de la petición; sin sucursal, nada (todo
+    el negocio, como antes)."""
+    scope = request_branch(session, store_id)
+    return [column == scope.branch_id] if scope is not None else []
+
+
+@contextmanager
+def use_branch(session: Any, store_id: Any, branch_id: Any | None, *, is_primary: bool) -> Iterator[None]:
+    """Lo de `store_id` va a `branch_id` mientras dure el bloque (y vuelve a la de antes).
+    Acepta la sesión async o la de SQLAlchemy. `branch_id` None = no cambia nada."""
+    chosen = _registry(session)
     previous = chosen.get(store_id)
     if branch_id is not None:
-        chosen[store_id] = branch_id
+        chosen[store_id] = BranchScope(branch_id, is_primary)
     try:
         yield
     finally:
@@ -154,7 +193,7 @@ def assign_branches(session: Session, flush_context: Any, instances: Any) -> Non
         if obj.branch_id is not None or obj.store_id is None:
             continue
         if obj.store_id in chosen:
-            obj.branch_id = chosen[obj.store_id]
+            obj.branch_id = chosen[obj.store_id].branch_id
             continue
         obj.branch_id = _single_active_branch(session, obj.store_id, pending)
 
@@ -165,6 +204,14 @@ def insert_primary_branch(mapper: Any, connection: Any, store: StoreModel) -> No
     if branch_id is None:
         return
     connection.execute(insert(BranchModel).values(**primary_branch_values(store.id, store.address, store.phone, branch_id)))
+
+
+def forget_request_branches(session: Any) -> None:
+    """Olvida la sucursal de la petición y lo recordado del negocio (para sesiones que
+    sirven a varias peticiones: los tests)."""
+    sync_session = getattr(session, "sync_session", session)
+    sync_session.info.pop(_REQUEST_KEY, None)
+    sync_session.info.pop(_CACHE_KEY, None)
 
 
 @event.listens_for(Session, "after_rollback")

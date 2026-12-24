@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.domain.entities.store_location import ProductLocation, ProductLocationKind, StoreLocation
 from src.domain.repositories.store_location_repository import IStoreLocationRepository
+from src.infrastructure.database.branch_defaults import branch_filter, request_branch
 from src.infrastructure.database.models.product_model import ProductModel
 from src.infrastructure.database.models.store_location_model import (
     ProductLocationModel,
@@ -14,21 +15,31 @@ from src.infrastructure.database.models.store_location_model import (
 
 
 class StoreLocationRepository(IStoreLocationRepository):
+    """Lugares (zona, mueble, nivel) y dónde está cada producto. Son de un local: con la
+    sucursal de la petición se ven y se asignan solo los de esa sucursal (Fase 3a)."""
+
     def __init__(self, session: AsyncSession):
         self._session = session
+
+    def _here(self, store_id: UUID, column) -> list:
+        return branch_filter(self._session, store_id, column)
 
     async def list_by_store(self, store_id: UUID) -> list[StoreLocation]:
         counts = (
             select(ProductLocationModel.location_id, func.count().label("product_count"))
             .join(ProductModel, ProductModel.id == ProductLocationModel.product_id)
-            .where(ProductLocationModel.store_id == store_id, ProductModel.deleted_at.is_(None))
+            .where(
+                ProductLocationModel.store_id == store_id,
+                *self._here(store_id, ProductLocationModel.branch_id),
+                ProductModel.deleted_at.is_(None),
+            )
             .group_by(ProductLocationModel.location_id)
             .subquery()
         )
         result = await self._session.execute(
             select(StoreLocationModel, func.coalesce(counts.c.product_count, 0))
             .outerjoin(counts, counts.c.location_id == StoreLocationModel.id)
-            .where(StoreLocationModel.store_id == store_id)
+            .where(StoreLocationModel.store_id == store_id, *self._here(store_id, StoreLocationModel.branch_id))
         )
         locations = [self._to_entity(model, product_count=int(count)) for model, count in result.all()]
         # Agrupadas por zona y mueble, sin importar mayusculas.
@@ -38,6 +49,9 @@ class StoreLocationRepository(IStoreLocationRepository):
         model = await self._session.get(StoreLocationModel, location_id)
         if model is None or model.store_id != store_id:
             return None
+        scope = request_branch(self._session, store_id)
+        if scope is not None and model.branch_id != scope.branch_id:
+            return None
         return self._to_entity(model)
 
     async def get_by_ids(self, store_id: UUID, location_ids: list[UUID]) -> list[StoreLocation]:
@@ -46,6 +60,7 @@ class StoreLocationRepository(IStoreLocationRepository):
         result = await self._session.execute(
             select(StoreLocationModel).where(
                 StoreLocationModel.store_id == store_id,
+                *self._here(store_id, StoreLocationModel.branch_id),
                 StoreLocationModel.id.in_(location_ids),
             )
         )
@@ -94,6 +109,7 @@ class StoreLocationRepository(IStoreLocationRepository):
             .join(StoreLocationModel, StoreLocationModel.id == ProductLocationModel.location_id)
             .where(
                 ProductLocationModel.store_id == store_id,
+                *self._here(store_id, ProductLocationModel.branch_id),
                 ProductLocationModel.product_id.in_(list(set(product_ids))),
             )
             .order_by(ProductLocationModel.product_id, ProductLocationModel.position)
@@ -112,6 +128,8 @@ class StoreLocationRepository(IStoreLocationRepository):
             delete(ProductLocationModel).where(
                 ProductLocationModel.store_id == store_id,
                 ProductLocationModel.product_id == product_id,
+                # Solo los lugares de esta sucursal: los de otro local no se tocan.
+                *self._here(store_id, ProductLocationModel.branch_id),
             )
         )
         for position, (location_id, kind) in enumerate(items):

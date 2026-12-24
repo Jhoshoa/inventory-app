@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.domain.entities.cash_movement import CASH_MOVEMENT_OUT_TYPES, CashMovement
 from src.domain.repositories.cash_movement_repository import ICashMovementRepository
+from src.infrastructure.database.branch_defaults import branch_filter
 from src.infrastructure.database.models.cash_movement_model import CashMovementModel
 
 
@@ -55,7 +56,7 @@ class CashMovementRepository(ICashMovementRepository):
         limit: int = 50,
         offset: int = 0,
     ) -> tuple[list[CashMovement], int]:
-        filters = [CashMovementModel.store_id == store_id]
+        filters = [CashMovementModel.store_id == store_id, *branch_filter(self._session, store_id, CashMovementModel.branch_id)]
         if business_day_id is not None:
             filters.append(CashMovementModel.business_day_id == business_day_id)
         if movement_type is not None:
@@ -126,6 +127,7 @@ class CashMovementRepository(ICashMovementRepository):
     ) -> list[CashMovement]:
         filters = [
             CashMovementModel.store_id == store_id,
+            *branch_filter(self._session, store_id, CashMovementModel.branch_id),
             CashMovementModel.occurred_at >= from_date,
             CashMovementModel.occurred_at <= to_date,
         ]

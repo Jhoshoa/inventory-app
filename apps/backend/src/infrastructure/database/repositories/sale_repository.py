@@ -8,13 +8,21 @@ from sqlalchemy.orm import selectinload
 
 from src.domain.entities.sale import Sale, SaleItem
 from src.domain.repositories.sale_repository import ISaleRepository
+from src.infrastructure.database.branch_defaults import branch_filter
 from src.infrastructure.database.models.sale_model import SaleItemModel, SaleModel
 from src.infrastructure.database.models.user_model import UserModel
 
 
 class SaleRepository(ISaleRepository):
+    """Ventas. Las listas, resúmenes, reportes y descargas son de la sucursal de la
+    petición (Fase 3a). Una venta por su id se encuentra en todo el negocio (anularla
+    devuelve el stock a **su** sucursal)."""
+
     def __init__(self, session: AsyncSession):
         self._session = session
+
+    def _here(self, store_id: UUID) -> list:
+        return branch_filter(self._session, store_id, SaleModel.branch_id)
 
     async def save(self, sale: Sale) -> Sale:
         model = SaleModel(
@@ -72,7 +80,7 @@ class SaleRepository(ISaleRepository):
         limit: int = 50,
         offset: int = 0,
     ) -> tuple[list[Sale], int]:
-        filters = [SaleModel.store_id == store_id, SaleModel.deleted_at.is_(None)]
+        filters = [SaleModel.store_id == store_id, *self._here(store_id), SaleModel.deleted_at.is_(None)]
         if start_at is not None:
             filters.append(SaleModel.created_at >= start_at)
         if end_at is not None:
@@ -102,6 +110,7 @@ class SaleRepository(ISaleRepository):
                 func.coalesce(func.sum(SaleModel.items_count), 0),
             ).where(
                 SaleModel.store_id == store_id,
+                *self._here(store_id),
                 SaleModel.deleted_at.is_(None),
                 SaleModel.created_at >= start,
                 SaleModel.created_at < end,
@@ -138,6 +147,7 @@ class SaleRepository(ISaleRepository):
                 func.coalesce(func.sum(SaleModel.items_count), 0),
             ).where(
                 SaleModel.store_id == store_id,
+                *self._here(store_id),
                 SaleModel.business_day_id == business_day_id,
                 SaleModel.deleted_at.is_(None),
                 SaleModel.status == "completed",
@@ -147,6 +157,7 @@ class SaleRepository(ISaleRepository):
         voided_result = await self._session.execute(
             select(func.count(SaleModel.id)).where(
                 SaleModel.store_id == store_id,
+                *self._here(store_id),
                 SaleModel.business_day_id == business_day_id,
                 SaleModel.deleted_at.is_(None),
                 SaleModel.status == "voided",
@@ -167,6 +178,7 @@ class SaleRepository(ISaleRepository):
                 func.coalesce(func.sum(SaleModel.total), 0),
             ).where(
                 SaleModel.store_id == store_id,
+                *self._here(store_id),
                 SaleModel.business_day_id == business_day_id,
                 SaleModel.deleted_at.is_(None),
                 SaleModel.status == "completed",
@@ -210,6 +222,7 @@ class SaleRepository(ISaleRepository):
             .outerjoin(UserModel, UserModel.id == SaleModel.voided_by_user_id)
             .where(
                 SaleModel.store_id == store_id,
+                *self._here(store_id),
                 SaleModel.business_day_id.in_(business_day_ids),
                 SaleModel.deleted_at.is_(None),
                 SaleModel.status == "voided",
@@ -229,7 +242,7 @@ class SaleRepository(ISaleRepository):
     async def latest_sales(self, store_id: UUID, limit: int = 5) -> list[Sale]:
         result = await self._session.execute(
             select(SaleModel)
-            .where(SaleModel.store_id == store_id, SaleModel.deleted_at.is_(None))
+            .where(SaleModel.store_id == store_id, *self._here(store_id), SaleModel.deleted_at.is_(None))
             .options(selectinload(SaleModel.items))
             .order_by(SaleModel.created_at.desc())
             .limit(limit)
@@ -250,6 +263,7 @@ class SaleRepository(ISaleRepository):
             select(SaleModel)
             .where(
                 SaleModel.store_id == store_id,
+                *self._here(store_id),
                 SaleModel.deleted_at.is_(None),
                 SaleModel.created_at >= start,
                 SaleModel.created_at < end,
@@ -285,6 +299,7 @@ class SaleRepository(ISaleRepository):
             select(SaleModel)
             .where(
                 SaleModel.store_id == store_id,
+                *self._here(store_id),
                 SaleModel.deleted_at.is_(None),
                 SaleModel.created_at >= start,
                 SaleModel.created_at < end,
@@ -314,6 +329,7 @@ class SaleRepository(ISaleRepository):
             )
             .where(
                 SaleModel.store_id == store_id,
+                *self._here(store_id),
                 SaleModel.deleted_at.is_(None),
                 SaleModel.created_at >= start,
                 SaleModel.created_at < end,
@@ -359,6 +375,7 @@ class SaleRepository(ISaleRepository):
             .join(SaleModel, SaleModel.id == SaleItemModel.sale_id)
             .where(
                 SaleModel.store_id == store_id,
+                *self._here(store_id),
                 SaleModel.deleted_at.is_(None),
                 SaleModel.created_at >= start,
                 SaleModel.created_at < end,
@@ -411,6 +428,7 @@ class SaleRepository(ISaleRepository):
     def _business_date_filters(self, store_id: UUID, from_date: date, to_date: date) -> list:
         return [
             SaleModel.store_id == store_id,
+            *self._here(store_id),
             SaleModel.deleted_at.is_(None),
             SaleModel.business_date >= from_date,
             SaleModel.business_date <= to_date,
@@ -469,5 +487,6 @@ class SaleRepository(ISaleRepository):
             created_by_name=(names or {}).get(model.created_by_user_id) if model.created_by_user_id else None,
             voided_by_name=(names or {}).get(model.voided_by_user_id) if model.voided_by_user_id else None,
             synced_by_user_id=model.synced_by_user_id,
+            branch_id=model.branch_id,
             synced_by_name=(names or {}).get(model.synced_by_user_id) if model.synced_by_user_id else None,
         )

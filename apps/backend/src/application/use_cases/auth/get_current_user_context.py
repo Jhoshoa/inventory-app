@@ -27,10 +27,12 @@ class CurrentUserContext:
     access_level: str = "full"
     # Corte de las ventas sin conexion cuando no hay acceso completo.
     read_only_since: datetime | None = None
-    # Sucursal de esta peticion (Fase 1c; hasta la Fase 3 siempre la Principal) y las
-    # sucursales donde puede trabajar la persona (None = todas: el dueno).
+    # Sucursal de esta peticion (Fase 1c) y las sucursales donde puede trabajar la
+    # persona (None = todas: el dueno). `branch_is_primary` decide donde se escribe el
+    # stock (Fase 3a: la Principal en products, las demas en product_stock).
     branch_id: UUID | None = None
     branch_ids: frozenset[UUID] | None = None
+    branch_is_primary: bool = True
 
     def can(self, permission: StorePermission) -> bool:
         """Lo que el rol permite en este negocio (store_permissions.py)."""
@@ -96,11 +98,12 @@ class GetCurrentUserContextUseCase:
         context = self._to_context(user, access_level)
         context.read_only_since = read_only_since
         if self._membership_repo is not None:
+            active_branches = await self._membership_repo.active_branches(user.store_id)
             context.branch_id, context.branch_ids = resolve_branch(
-                user.role,
-                membership_branch_ids,
-                await self._membership_repo.active_branches(user.store_id),
-                requested_branch,
+                user.role, membership_branch_ids, active_branches, requested_branch
+            )
+            context.branch_is_primary = next(
+                (branch.is_primary for branch in active_branches if branch.id == context.branch_id), True
             )
         return context
 
