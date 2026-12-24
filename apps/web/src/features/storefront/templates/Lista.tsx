@@ -7,6 +7,7 @@ import { categoryTint, facebookUrl, hoursSummary, instagramUrl, storefrontTheme,
 import type { PublicStorefront, PublicStorefrontProduct } from "../types";
 import { storefrontWhatsappHref } from "../whatsapp";
 import { RowBoletaButton } from "./BoletaControls";
+import { PickupBar } from "./PickupBar";
 import { type CatalogPageData, catalogHref, catalogSections } from "./catalogData";
 import { CatalogLink, CatalogNavigationProvider, CatalogResults } from "./CatalogNavigation";
 import { CatalogSearch } from "./CatalogSearch";
@@ -58,6 +59,7 @@ export function ListaCatalog(data: CatalogPageData) {
     <CatalogNavigationProvider>
     <div className="pb-6">
       <ListaHeader store={store} showPayment={sections.payment} showContact={sections.contact} />
+      {data.pickup ? <PickupBar slug={slug} pickup={data.pickup} /> : null}
 
       <main id="lista" className="mx-auto mt-6 max-w-[820px] px-3 sm:px-4">
         <div className="relative border-2 border-b-0 border-sf-ink bg-white px-[clamp(16px,5vw,56px)] pb-8 pt-12 text-sf-ink">

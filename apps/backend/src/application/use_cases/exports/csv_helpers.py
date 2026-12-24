@@ -26,6 +26,17 @@ def default_from_to(from_date: datetime | None, to_date: datetime | None) -> tup
     return start, end
 
 
+BRANCH_COLUMN = "branch"
+
+
+def with_branch_names(headers: list[str], rows: list[dict], names: dict | None) -> tuple[list[str], list[dict]]:
+    """Fase 3d: en el CSV de todas las sucursales, una columna con el nombre de cada una.
+    `names` None (una sucursal, como siempre) = sin columna."""
+    if names is None:
+        return headers, rows
+    return [*headers, BRANCH_COLUMN], [{**row, BRANCH_COLUMN: names.get(row.get("branch_id"), "")} for row in rows]
+
+
 def write_csv(headers: list[str], rows: list[dict]) -> str:
     output = StringIO()
     writer = csv.DictWriter(output, fieldnames=headers, extrasaction="ignore")

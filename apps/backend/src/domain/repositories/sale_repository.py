@@ -91,3 +91,6 @@ class ISaleRepository(ABC):
 
     @abstractmethod
     async def list_for_export(self, store_id: UUID, start: datetime, end: datetime) -> list[dict[str, Any]]: ...
+
+    @abstractmethod
+    async def totals_by_branch(self, store_id: UUID, start: datetime, end: datetime) -> list[dict[str, Any]]: ...

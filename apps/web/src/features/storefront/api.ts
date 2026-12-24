@@ -46,6 +46,8 @@ export async function listPublicStorefrontProducts(
     sort?: StorefrontSort;
     limit?: number;
     offset?: number;
+    /** Fase 3d: el stock de la sucursal donde recoge. */
+    branch?: string;
   } = {},
 ): Promise<PublicStorefrontProductList | null> {
   const query = new URLSearchParams();
@@ -55,6 +57,7 @@ export async function listPublicStorefrontProducts(
   if (params.sort) query.set("sort", params.sort);
   if (params.limit) query.set("limit", String(params.limit));
   if (params.offset) query.set("offset", String(params.offset));
+  if (params.branch) query.set("branch", params.branch);
   const qs = query.toString();
   return fetchPublic<PublicStorefrontProductList>(
     slug,
@@ -63,8 +66,9 @@ export async function listPublicStorefrontProducts(
 }
 
 /** Carrusel: los productos que eligio la tienda o, si no eligio, los en oferta. */
-export async function listPublicStorefrontFeatured(slug: string): Promise<PublicStorefrontFeatured | null> {
-  return fetchPublic<PublicStorefrontFeatured>(slug, `/public/storefront/${encodeURIComponent(slug)}/featured`);
+export async function listPublicStorefrontFeatured(slug: string, branch?: string): Promise<PublicStorefrontFeatured | null> {
+  const query = branch ? `?branch=${encodeURIComponent(branch)}` : "";
+  return fetchPublic<PublicStorefrontFeatured>(slug, `/public/storefront/${encodeURIComponent(slug)}/featured${query}`);
 }
 
 export async function listPublicStorefrontCategories(slug: string): Promise<PublicStorefrontCategory[]> {
@@ -78,9 +82,11 @@ export async function listPublicStorefrontCategories(slug: string): Promise<Publ
 export async function getPublicStorefrontProduct(
   slug: string,
   productId: string,
+  branch?: string,
 ): Promise<PublicStorefrontProduct | null> {
+  const query = branch ? `?branch=${encodeURIComponent(branch)}` : "";
   return fetchPublic<PublicStorefrontProduct>(
     slug,
-    `/public/storefront/${encodeURIComponent(slug)}/products/${encodeURIComponent(productId)}`,
+    `/public/storefront/${encodeURIComponent(slug)}/products/${encodeURIComponent(productId)}${query}`,
   );
 }

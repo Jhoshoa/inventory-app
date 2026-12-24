@@ -2,7 +2,7 @@ from dataclasses import dataclass
 from datetime import UTC, date, datetime
 from uuid import UUID
 
-from src.application.dto.report_dto import SalesReportDTO
+from src.application.dto.report_dto import SalesByBranchDTO, SalesReportDTO
 from src.application.exceptions import NotFoundError
 from src.application.use_cases.date_ranges import BusinessDateRangeService
 from src.domain.repositories.sale_repository import ISaleRepository
@@ -16,6 +16,8 @@ class GetSalesReportInput:
     to_date: date | None = None
     legacy_from: datetime | None = None
     legacy_to: datetime | None = None
+    # Fase 3d: reporte consolidado (todas las sucursales) con el detalle por sucursal.
+    by_branch: bool = False
 
 
 class GetSalesReportUseCase:
@@ -66,6 +68,7 @@ class GetSalesReportUseCase:
                 date_range.end_at_utc,
                 limit=10,
             )
+            window = (date_range.start_at_utc, date_range.end_at_utc)
         elif input.legacy_from or input.legacy_to:
             start_at = self._ensure_aware(input.legacy_from) if input.legacy_from else datetime.now(UTC)
             end_at = self._ensure_aware(input.legacy_to) if input.legacy_to else datetime.now(UTC)
@@ -79,6 +82,7 @@ class GetSalesReportUseCase:
             summary = await self._sale_repo.sales_summary_for_range(input.store_id, start_at, end_at)
             by_payment_method = await self._sale_repo.totals_by_payment_method(input.store_id, start_at, end_at)
             top_products = await self._sale_repo.top_products(input.store_id, start_at, end_at, limit=10)
+            window = (start_at, end_at)
         else:
             date_range = self._date_ranges.month(store.timezone, first_business_date=store.first_business_date)
             response_from = date_range.from_date
@@ -99,6 +103,11 @@ class GetSalesReportUseCase:
                 date_range.end_at_utc,
                 limit=10,
             )
+            window = (date_range.start_at_utc, date_range.end_at_utc)
+
+        by_branch = None
+        if input.by_branch:
+            by_branch = [SalesByBranchDTO(**row) for row in await self._sale_repo.totals_by_branch(input.store_id, *window)]
 
         return SalesReportDTO(
             from_date=response_from,
@@ -109,6 +118,7 @@ class GetSalesReportUseCase:
             items_count=summary["items_count"],
             by_payment_method=by_payment_method,
             top_products=top_products,
+            by_branch=by_branch,
         )
 
     def _ensure_aware(self, value: datetime) -> datetime:

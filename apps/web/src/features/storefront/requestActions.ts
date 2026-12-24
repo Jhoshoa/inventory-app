@@ -9,6 +9,8 @@ import type {
   StorefrontRequestFormValues,
 } from "./requestTypes";
 
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 function failure(message: string, extra: Partial<{ fieldErrors: Record<string, string>; unavailableProductIds: string[] }> = {}): StorefrontOrderState {
   return { ok: false, message, fieldErrors: extra.fieldErrors ?? {}, unavailableProductIds: extra.unavailableProductIds ?? [] };
 }
@@ -32,6 +34,10 @@ export async function createStorefrontOrderAction(
     return failure("Corrige los errores del formulario", { fieldErrors });
   }
 
+  // Fase 3d: la sucursal donde recoge (solo si la tienda ofrece varias).
+  const rawBranch = String(formData.get("branch_id") ?? "");
+  const branchId = UUID_PATTERN.test(rawBranch) ? rawBranch : undefined;
+
   const result = await apiRequest<StorefrontOrder>(`/public/storefront/${encodeURIComponent(slug)}/orders`, {
     method: "POST",
     body: {
@@ -39,6 +45,7 @@ export async function createStorefrontOrderAction(
       customer_phone: values.customerPhone,
       note: values.note || undefined,
       delivery_method: values.delivery || undefined,
+      ...(branchId ? { branch_id: branchId } : {}),
       items: items.map((item) => ({ product_id: item.product_id, quantity: item.quantity })),
     },
   });

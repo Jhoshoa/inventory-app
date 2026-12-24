@@ -33,26 +33,30 @@ export const RANGE_CHIPS: { value: Exclude<ReportRangePreset, "custom" | "30d">;
  * Rango de la dirección (?range, ?from, ?to), con el día de hoy en Bolivia. Fechas que no
  * sirven (desde > hasta, más de 90 días) vuelven a "Hoy" en lugar de dar error.
  */
+/** `?sucursal=todas`: Reportes de todas las sucursales juntas (Fase 3d). */
+export const ALL_BRANCHES_PARAM = "todas";
+
 export function parseReportSearchParams(
   searchParams: Record<string, string | string[] | undefined>,
   now = new Date(),
 ): ReportSearchParams {
+  const all = firstValue(searchParams.sucursal) === ALL_BRANCHES_PARAM ? { all: true } : {};
   const rangeValue = firstValue(searchParams.range);
   const range = rangePresets.has(rangeValue as ReportRangePreset) ? (rangeValue as ReportRangePreset) : "today";
   const from = normalizeDateInput(firstValue(searchParams.from));
   const to = normalizeDateInput(firstValue(searchParams.to));
 
   if (from && to) {
-    if (validateReportRange(from, to)) return { range: "today", ...rangeToDates("today", now) };
-    return { range, from, to };
+    if (validateReportRange(from, to)) return { range: "today", ...rangeToDates("today", now), ...all };
+    return { range, from, to, ...all };
   }
   if (range === "custom") {
     const fallback = rangeToDates("month", now);
     const resolved = { from: from ?? fallback.from, to: to ?? fallback.to };
-    if (validateReportRange(resolved.from, resolved.to)) return { range: "today", ...rangeToDates("today", now) };
-    return { range, ...resolved };
+    if (validateReportRange(resolved.from, resolved.to)) return { range: "today", ...rangeToDates("today", now), ...all };
+    return { range, ...resolved, ...all };
   }
-  return { range, ...rangeToDates(range, now) };
+  return { range, ...rangeToDates(range, now), ...all };
 }
 
 /** null si el rango sirve; si no, el mensaje para mostrar. */
@@ -107,6 +111,7 @@ export function buildReportQueryString(params: ReportSearchParams) {
   query.set("range", params.range);
   query.set("from", params.from);
   query.set("to", params.to);
+  if (params.all) query.set("sucursal", ALL_BRANCHES_PARAM);
   return query.toString();
 }
 
@@ -119,10 +124,11 @@ export function buildStockMovementQueryString(params: StockMovementSearchParams)
   return query.toString();
 }
 
-export function buildSalesReportApiQuery(params: Pick<ReportSearchParams, "from" | "to">) {
+export function buildSalesReportApiQuery(params: Pick<ReportSearchParams, "from" | "to" | "all">) {
   const query = new URLSearchParams();
   query.set("from_date", params.from);
   query.set("to_date", params.to);
+  if (params.all) query.set("branch", "all");
   return query.toString();
 }
 
@@ -138,10 +144,12 @@ export function buildStockMovementApiQuery(params: StockMovementSearchParams) {
   return query.toString();
 }
 
-export function buildExportDateTimeQuery(params: Pick<ReportSearchParams, "from" | "to">) {
+export function buildExportDateTimeQuery(params: Pick<ReportSearchParams, "from" | "to" | "all">) {
   return new URLSearchParams({
     from_date: params.from,
     to_date: params.to,
+    // Fase 3d: el CSV de todas las sucursales trae la columna `branch`.
+    ...(params.all ? { branch: "all" } : {}),
   }).toString();
 }
 

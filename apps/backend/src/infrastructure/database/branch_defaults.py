@@ -144,6 +144,12 @@ def branch_filter(session: Any, store_id: Any, column: Any) -> list[Any]:
     return [column == scope.branch_id] if scope is not None else []
 
 
+def clear_request_branch(session: Any, store_id: Any) -> None:
+    """Lecturas de todo el negocio en esta petición (reportes consolidados, Fase 3d): solo
+    rutas GET de reportes, que no escriben."""
+    _registry(session).pop(store_id, None)
+
+
 @contextmanager
 def use_branch(session: Any, store_id: Any, branch_id: Any | None, *, is_primary: bool) -> Iterator[None]:
     """Lo de `store_id` va a `branch_id` mientras dure el bloque (y vuelve a la de antes).

@@ -30,6 +30,9 @@ class IBranchRepository(ABC):
     async def stock_units(self, branch_id: UUID) -> int: ...
 
     @abstractmethod
+    async def product_stock(self, store_id: UUID, product_id: UUID) -> list[tuple[Branch, int, int]] | None: ...
+
+    @abstractmethod
     async def has_open_day(self, branch_id: UUID) -> bool: ...
 
     @abstractmethod

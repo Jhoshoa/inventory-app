@@ -10,12 +10,17 @@ import logging
 from datetime import datetime
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
 from src.application.use_cases.auth.get_current_user_context import CurrentUserContext
 from src.application.use_cases.branches.manage_branches import BranchInput, ManageBranchesUseCase
-from src.application.use_cases.branches.store_feature import MULTI_BRANCH, manager_role_allowed, store_feature
+from src.application.use_cases.branches.store_feature import (
+    MULTI_BRANCH,
+    included_feature_active,
+    manager_role_allowed,
+    store_feature,
+)
 from src.application.use_cases.store_day._business_date import local_business_date
 from src.domain.entities.branch import Branch, BranchToday
 from src.domain.entities.features import FeatureState
@@ -68,6 +73,20 @@ class BranchListDTO(BaseModel):
     can_manage: bool
     # Fase 3c: el rol Encargado se puede elegir (Multi-sucursal o su función).
     manager_role: bool = False
+    # Fase 3d: el dueño puede ver Reportes de todas las sucursales juntas.
+    consolidated_reports: bool = False
+
+
+class BranchStockDTO(BaseModel):
+    branch_id: UUID
+    name: str
+    is_primary: bool
+    quantity: int
+    min_stock: int
+
+
+class ProductBranchStockDTO(BaseModel):
+    items: list[BranchStockDTO]
 
 
 class BranchWriteDTO(BaseModel):
@@ -119,6 +138,26 @@ async def list_branches(
         multi_branch=MultiBranchDTO(active=feature.active, limit=feature.limit),
         can_manage=True,
         manager_role=await manager_role_allowed(stores, plans, features, user.store_id),
+        consolidated_reports=await included_feature_active(stores, plans, features, user.store_id, "consolidated_reports"),
+    )
+
+
+@router.get("/stock/{product_id}", response_model=ProductBranchStockDTO)
+async def product_stock_by_branch(
+    product_id: UUID,
+    user: CurrentUserContext = Depends(require_permission(StorePermission.STORE_MANAGE)),
+    repo: BranchRepository = Depends(get_branch_repo),
+):
+    """Cuánto hay del producto en cada sucursal activa (Fase 3d): solo el dueño, que ve
+    todas; el detalle del producto lo muestra con 2 o más."""
+    rows = await repo.product_stock(user.store_id, product_id)
+    if rows is None:
+        raise HTTPException(status_code=404, detail="Producto no encontrado")
+    return ProductBranchStockDTO(
+        items=[
+            BranchStockDTO(branch_id=b.id, name=b.name, is_primary=b.is_primary, quantity=q, min_stock=m)
+            for b, q, m in rows
+        ]
     )
 
 

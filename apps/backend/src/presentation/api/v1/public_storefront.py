@@ -1,10 +1,13 @@
 import ipaddress
+from contextlib import AbstractContextManager, nullcontext
 from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.application.dto.storefront_dto import (
+    PublicPickupBranchDTO,
     PublicStorefrontCategoryDTO,
     PublicStorefrontDTO,
     PublicStorefrontFeaturedDTO,
@@ -19,6 +22,12 @@ from src.application.dto.storefront_request_dto import (
 )
 from src.application.dto.storefront_settings_dto import storefront_settings_of
 from src.application.exceptions import NotFoundError
+from src.application.use_cases.branches.store_feature import MULTI_BRANCH, store_feature
+from src.domain.entities.branch import Branch
+from src.infrastructure.database.branch_defaults import use_branch
+from src.infrastructure.database.repositories.branch_repository import BranchRepository
+from src.infrastructure.database.repositories.plan_repository import PlanRepository
+from src.infrastructure.database.repositories.store_feature_repository import StoreFeatureRepository
 from src.application.use_cases.storefront.get_public_storefront import (
     GetPublicStorefrontUseCase,
 )
@@ -51,6 +60,10 @@ from src.infrastructure.services.rate_limit.in_memory_rate_limiter import (
     storefront_slug_rate_limiter,
 )
 from src.presentation.dependencies import (
+    get_branch_repo,
+    get_db_session,
+    get_plan_repo,
+    get_store_feature_repo,
     get_product_category_repo,
     get_product_repo,
     get_storefront_request_repo,
@@ -98,11 +111,55 @@ def _check_rate_limit(request: Request, slug: str) -> None:
         raise HTTPException(status_code=429, detail="Este catálogo está recibiendo mucho tráfico. Intenta nuevamente en unos minutos.")
 
 
+PICKUP_GONE = "Esa sucursal ya no recibe pedidos. Elige otra."
+
+
+class Pickup:
+    """Dónde se recoge (Fase 3d, plan §6.9). Con 2 o más sucursales activas y Multi-sucursal,
+    el cliente elige una: ve el stock de esa sucursal y su pedido le llega a ella. Si no, nada
+    cambia (la Principal, como siempre)."""
+
+    def __init__(
+        self,
+        session: AsyncSession = Depends(get_db_session, scope="function"),
+        store_repo: StoreRepository = Depends(get_store_repo),
+        branch_repo: BranchRepository = Depends(get_branch_repo),
+        plan_repo: PlanRepository = Depends(get_plan_repo),
+        feature_repo: StoreFeatureRepository = Depends(get_store_feature_repo),
+    ):
+        self._session = session
+        self._store_repo = store_repo
+        self._branch_repo = branch_repo
+        self._plan_repo = plan_repo
+        self._feature_repo = feature_repo
+
+    async def choices(self, store_id: UUID) -> list[Branch]:
+        active = [b for b in await self._branch_repo.list_by_store(store_id) if b.is_active]
+        if len(active) < 2:
+            return []
+        state = await store_feature(self._store_repo, self._plan_repo, self._feature_repo, store_id, MULTI_BRANCH)
+        return active if state.active else []
+
+    async def scope(self, slug: str, branch_id: UUID | None, *, strict: bool = False) -> AbstractContextManager:
+        """Lecturas y escrituras de la petición en la sucursal elegida. Una que ya no está
+        (página vieja): al mirar, la Principal; al pedir (`strict`), 400."""
+        if branch_id is None:
+            return nullcontext()
+        store = (await GetPublicStorefrontUseCase(self._store_repo).execute(slug)).store
+        chosen = next((b for b in await self.choices(store.id) if b.id == branch_id), None)
+        if chosen is None:
+            if strict:
+                raise HTTPException(status_code=400, detail=PICKUP_GONE)
+            return nullcontext()
+        return use_branch(self._session, store.id, chosen.id, is_primary=chosen.is_primary)
+
+
 @router.get("/{slug}", response_model=PublicStorefrontDTO)
 async def get_storefront(
     slug: str,
     request: Request,
     store_repo: StoreRepository = Depends(get_store_repo),
+    pickup: Pickup = Depends(),
 ):
     _check_rate_limit(request, slug)
     try:
@@ -124,6 +181,9 @@ async def get_storefront(
         payment_instructions=store.storefront_payment_instructions,
         timezone=store.timezone,
         settings=storefront_settings_of(store),
+        pickup_branches=[
+            PublicPickupBranchDTO(id=b.id, name=b.name, address=b.address) for b in await pickup.choices(store.id)
+        ],
     )
 
 
@@ -157,14 +217,17 @@ async def list_storefront_products(
     # La plantilla "lista" muestra hasta 200 productos por pagina, agrupados.
     limit: int = Query(default=24, ge=1, le=200),
     offset: int = Query(default=0, ge=0),
+    branch: UUID | None = Query(default=None),
     store_repo: StoreRepository = Depends(get_store_repo),
     product_repo: ProductRepository = Depends(get_product_repo),
+    pickup: Pickup = Depends(),
 ):
     _check_rate_limit(request, slug)
     try:
-        result = await ListPublicProductsUseCase(store_repo, product_repo).execute(
-            slug, q=q, category_id=category_id, on_sale=on_sale, sort=sort, limit=limit, offset=offset
-        )
+        with await pickup.scope(slug, branch):
+            result = await ListPublicProductsUseCase(store_repo, product_repo).execute(
+                slug, q=q, category_id=category_id, on_sale=on_sale, sort=sort, limit=limit, offset=offset
+            )
     except NotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
 
@@ -181,12 +244,15 @@ async def list_storefront_products(
 async def list_storefront_featured(
     slug: str,
     request: Request,
+    branch: UUID | None = Query(default=None),
     store_repo: StoreRepository = Depends(get_store_repo),
     product_repo: ProductRepository = Depends(get_product_repo),
+    pickup: Pickup = Depends(),
 ):
     _check_rate_limit(request, slug)
     try:
-        result = await ListFeaturedProductsUseCase(store_repo, product_repo).execute(slug)
+        with await pickup.scope(slug, branch):
+            result = await ListFeaturedProductsUseCase(store_repo, product_repo).execute(slug)
     except NotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
 
@@ -202,12 +268,15 @@ async def get_storefront_product(
     slug: str,
     product_id: UUID,
     request: Request,
+    branch: UUID | None = Query(default=None),
     store_repo: StoreRepository = Depends(get_store_repo),
     product_repo: ProductRepository = Depends(get_product_repo),
+    pickup: Pickup = Depends(),
 ):
     _check_rate_limit(request, slug)
     try:
-        result = await GetPublicProductUseCase(store_repo, product_repo).execute(slug, product_id)
+        with await pickup.scope(slug, branch):
+            result = await GetPublicProductUseCase(store_repo, product_repo).execute(slug, product_id)
     except NotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
 
@@ -228,21 +297,23 @@ async def create_storefront_request(
     store_repo: StoreRepository = Depends(get_store_repo),
     product_repo: ProductRepository = Depends(get_product_repo),
     request_repo: StorefrontRequestRepository = Depends(get_storefront_request_repo),
+    pickup: Pickup = Depends(),
 ):
     _check_rate_limit(request, slug)
     if not storefront_request_rate_limiter.is_allowed(_client_ip(request)):
         raise HTTPException(status_code=429, detail="Demasiadas solicitudes. Intenta nuevamente en unos minutos.")
 
     try:
-        result = await CreateStorefrontRequestUseCase(store_repo, product_repo, request_repo).execute(
-            CreateStorefrontRequestInput(
-                slug=slug,
-                product_id=product_id,
-                customer_name=dto.customer_name,
-                customer_phone=dto.customer_phone,
-                note=dto.note,
+        with await pickup.scope(slug, dto.branch_id, strict=True):
+            result = await CreateStorefrontRequestUseCase(store_repo, product_repo, request_repo).execute(
+                CreateStorefrontRequestInput(
+                    slug=slug,
+                    product_id=product_id,
+                    customer_name=dto.customer_name,
+                    customer_phone=dto.customer_phone,
+                    note=dto.note,
+                )
             )
-        )
     except NotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e
 
@@ -257,21 +328,24 @@ async def create_storefront_order(
     store_repo: StoreRepository = Depends(get_store_repo),
     product_repo: ProductRepository = Depends(get_product_repo),
     request_repo: StorefrontRequestRepository = Depends(get_storefront_request_repo),
+    pickup: Pickup = Depends(),
 ):
     _check_rate_limit(request, slug)
     if not storefront_request_rate_limiter.is_allowed(_client_ip(request)):
         raise HTTPException(status_code=429, detail="Demasiadas solicitudes. Intenta nuevamente en unos minutos.")
 
     try:
-        return await CreateStorefrontOrderUseCase(store_repo, product_repo, request_repo).execute(
-            CreateStorefrontOrderInput(
-                slug=slug,
-                items=[StorefrontOrderLineInput(product_id=i.product_id, quantity=i.quantity) for i in dto.items],
-                customer_name=dto.customer_name,
-                customer_phone=dto.customer_phone,
-                note=dto.note,
-                delivery_method=dto.delivery_method,
+        # Fase 3d: disponibilidad y pedido en la sucursal elegida (sin ella, la Principal).
+        with await pickup.scope(slug, dto.branch_id, strict=True):
+            return await CreateStorefrontOrderUseCase(store_repo, product_repo, request_repo).execute(
+                CreateStorefrontOrderInput(
+                    slug=slug,
+                    items=[StorefrontOrderLineInput(product_id=i.product_id, quantity=i.quantity) for i in dto.items],
+                    customer_name=dto.customer_name,
+                    customer_phone=dto.customer_phone,
+                    note=dto.note,
+                    delivery_method=dto.delivery_method,
+                )
             )
-        )
     except NotFoundError as e:
         raise HTTPException(status_code=404, detail=str(e)) from e

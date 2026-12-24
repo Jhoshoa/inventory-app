@@ -14,6 +14,15 @@ export interface ReportSearchParams {
   range: ReportRangePreset;
   from: string;
   to: string;
+  /** Fase 3d: todas las sucursales juntas (`?sucursal=todas`, solo el dueño con la función). */
+  all?: boolean;
+}
+
+export interface SalesByBranch {
+  branch_id: string;
+  name: string;
+  total_sales: string;
+  sales_count: number;
 }
 
 export interface StockMovementSearchParams extends ReportSearchParams {
@@ -45,6 +54,8 @@ export interface SalesReport {
   items_count: number;
   by_payment_method: SalesByPaymentMethod[];
   top_products: TopProduct[];
+  /** Solo en el reporte de todas las sucursales (Fase 3d). */
+  by_branch?: SalesByBranch[] | null;
 }
 
 export interface StockMovement {

@@ -138,6 +138,24 @@ describe("ProductDetail", () => {
     expect(screen.queryByText("Costo y margen")).not.toBeInTheDocument();
   });
 
+  it("the owner sees the stock of each branch with two or more (phase 3d)", () => {
+    const branchStock = [
+      { branch_id: "b-1", name: "Principal", is_primary: true, quantity: 14, min_stock: 3 },
+      { branch_id: "b-2", name: "Centro", is_primary: false, quantity: 0, min_stock: 3 },
+    ];
+    render(<ProductDetail product={product} role="owner" branchStock={branchStock} currentBranchId="b-2" />);
+    const card = screen.getByRole("region", { name: "Stock por sucursal" });
+    expect(card).toHaveTextContent(/Principal.*14/);
+    expect(card).toHaveTextContent(/Centro · aquí.*Sin stock/);
+    expect(card).toHaveTextContent("14 u. en total");
+  });
+
+  it("with one branch there is no stock per branch", () => {
+    const one = [{ branch_id: "b-1", name: "Principal", is_primary: true, quantity: 14, min_stock: 3 }];
+    render(<ProductDetail product={product} role="owner" branchStock={one} />);
+    expect(screen.queryByRole("region", { name: "Stock por sucursal" })).not.toBeInTheDocument();
+  });
+
   it("without a cost the owner is invited to add it", () => {
     render(<ProductDetail product={{ ...product, cost_price: null, discount_type: null }} role="owner" />);
     expect(screen.getByRole("link", { name: "Agregar el costo" })).toHaveAttribute("href", "/dashboard/products/p-1/edit");

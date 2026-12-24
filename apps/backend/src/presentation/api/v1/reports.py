@@ -14,6 +14,7 @@ from src.config.settings import settings
 from src.infrastructure.database.repositories.sale_repository import SaleRepository
 from src.infrastructure.database.repositories.store_repository import StoreRepository
 from src.application.use_cases.auth.get_current_user_context import CurrentUserContext
+from src.presentation.api.v1.branch_reads import BranchReads, branch_reads
 from src.presentation.dependencies import (
     require_active_user,
     get_sale_repo,
@@ -32,6 +33,7 @@ async def get_sales_report(
     user: CurrentUserContext = Depends(require_active_user),
     sale_repo: SaleRepository = Depends(get_sale_repo),
     store_repo: StoreRepository = Depends(get_store_repo),
+    reads: BranchReads = Depends(branch_reads),
 ):
     _ensure_range_allowed(user, from_date or _as_date(legacy_from), to_date or _as_date(legacy_to))
     return await GetSalesReportUseCase(sale_repo, store_repo).execute(
@@ -41,6 +43,7 @@ async def get_sales_report(
             to_date=to_date,
             legacy_from=legacy_from,
             legacy_to=legacy_to,
+            by_branch=reads.consolidated,
         )
     )
 

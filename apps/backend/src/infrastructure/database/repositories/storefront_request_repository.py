@@ -11,6 +11,7 @@ from src.domain.repositories.storefront_request_repository import (
     IStorefrontRequestRepository,
 )
 from src.infrastructure.database import branch_stock
+from src.infrastructure.database.branch_defaults import branch_filter
 from src.infrastructure.database.models.storefront_request_model import (
     StorefrontRequestItemModel,
     StorefrontRequestModel,
@@ -21,10 +22,14 @@ class StorefrontRequestRepository(IStorefrontRequestRepository):
     def __init__(self, session: AsyncSession):
         self._session = session
 
+    def _here(self, store_id: UUID) -> list:
+        """Cada sucursal ve y atiende sus pedidos (Fase 3d); sin sucursal en la petición
+        (plataforma, tareas), todos."""
+        return branch_filter(self._session, store_id, StorefrontRequestModel.branch_id)
+
     async def save(self, request: StorefrontRequest) -> StorefrontRequest:
-        # El catálogo público no tiene sucursal en la petición: el pedido es de la
-        # Principal (con varias sucursales activas no se puede dejar vacía). Elegir dónde
-        # retirar llega con la Fase 3d.
+        # La sucursal donde se recoge (Fase 3d: la elegida en el catálogo); sin elegir, la
+        # Principal.
         branch = await branch_stock.write_branch(self._session, request.store_id)
         model = StorefrontRequestModel(
             id=request.id,
@@ -62,6 +67,7 @@ class StorefrontRequestRepository(IStorefrontRequestRepository):
         result = await self._session.execute(
             select(StorefrontRequestModel).where(
                 StorefrontRequestModel.store_id == store_id,
+                *self._here(store_id),
                 StorefrontRequestModel.id == request_id,
             )
         )
@@ -71,7 +77,7 @@ class StorefrontRequestRepository(IStorefrontRequestRepository):
     async def list_by_store(
         self, store_id: UUID, *, limit: int = 50, offset: int = 0, status: str | None = None
     ) -> tuple[list[StorefrontRequest], int]:
-        filters = [StorefrontRequestModel.store_id == store_id]
+        filters = [StorefrontRequestModel.store_id == store_id, *self._here(store_id)]
         if status is not None:
             filters.append(StorefrontRequestModel.status == status)
         total_result = await self._session.execute(
@@ -91,7 +97,7 @@ class StorefrontRequestRepository(IStorefrontRequestRepository):
     async def count_by_status(self, store_id: UUID) -> dict[str, int]:
         result = await self._session.execute(
             select(StorefrontRequestModel.status, func.count())
-            .where(StorefrontRequestModel.store_id == store_id)
+            .where(StorefrontRequestModel.store_id == store_id, *self._here(store_id))
             .group_by(StorefrontRequestModel.status)
         )
         return {status: int(count) for status, count in result.all()}
@@ -102,6 +108,7 @@ class StorefrontRequestRepository(IStorefrontRequestRepository):
             .select_from(StorefrontRequestModel)
             .where(
                 StorefrontRequestModel.store_id == store_id,
+                *self._here(store_id),
                 StorefrontRequestModel.status == "pending",
             )
         )
@@ -111,6 +118,7 @@ class StorefrontRequestRepository(IStorefrontRequestRepository):
         result = await self._session.execute(
             select(StorefrontRequestModel).where(
                 StorefrontRequestModel.store_id == store_id,
+                *self._here(store_id),
                 StorefrontRequestModel.id == request_id,
             )
         )
@@ -127,6 +135,7 @@ class StorefrontRequestRepository(IStorefrontRequestRepository):
         result = await self._session.execute(
             select(StorefrontRequestModel).where(
                 StorefrontRequestModel.store_id == store_id,
+                *self._here(store_id),
                 StorefrontRequestModel.id == request_id,
             )
         )

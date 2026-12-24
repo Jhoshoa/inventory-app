@@ -18,10 +18,21 @@ export interface BranchList {
   can_manage: boolean;
   /** Fase 3c: se puede elegir el rol Encargado. */
   manager_role?: boolean;
+  /** Fase 3d: el dueño puede ver Reportes de todas las sucursales juntas. */
+  consolidated_reports?: boolean;
 }
 
 /** La sección Sucursales se ve con la función o si ya hay más de una (plan §9). */
 export function showsBranches(list: BranchList | null): boolean {
   if (!list) return false;
   return list.multi_branch.active || list.items.length > 1;
+}
+
+/** Stock de un producto en una sucursal (Fase 3d). */
+export interface BranchStock {
+  branch_id: string;
+  name: string;
+  is_primary: boolean;
+  quantity: number;
+  min_stock: number;
 }

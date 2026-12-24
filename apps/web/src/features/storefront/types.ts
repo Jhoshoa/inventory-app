@@ -13,6 +13,14 @@ export interface PublicStorefront {
   payment_instructions: string | null;
   timezone: string;
   settings: StorefrontSettings;
+  /** Fase 3d: dónde se puede recoger; vacía con una sola sucursal. */
+  pickup_branches?: PublicPickupBranch[];
+}
+
+export interface PublicPickupBranch {
+  id: string;
+  name: string;
+  address: string | null;
 }
 
 export interface PublicStorefrontProduct {

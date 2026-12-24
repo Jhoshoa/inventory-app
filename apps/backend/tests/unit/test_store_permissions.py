@@ -53,6 +53,7 @@ ROUTE_PERMISSIONS = {
     "PATCH /api/v1/users/{user_id}/role": "people.manage",
     "PATCH /api/v1/users/{user_id}/status": "people.manage",
     "PUT /api/v1/users/{user_id}/branches": "people.manage",
+    "GET /api/v1/branches/stock/{product_id}": "store.manage",
     "POST /api/v1/billing/checkout": "billing.manage",
     "POST /api/v1/cash-movements": "cash.movements",
     "POST /api/v1/cash-movements/{movement_id}/void": "cash.movements",

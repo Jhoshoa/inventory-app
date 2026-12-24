@@ -9,6 +9,7 @@ from sqlalchemy.orm import selectinload
 from src.domain.entities.sale import Sale, SaleItem
 from src.domain.repositories.sale_repository import ISaleRepository
 from src.infrastructure.database.branch_defaults import branch_filter
+from src.infrastructure.database.models.branch_model import BranchModel
 from src.infrastructure.database.models.sale_model import SaleItemModel, SaleModel
 from src.infrastructure.database.models.user_model import UserModel
 
@@ -316,8 +317,40 @@ class SaleRepository(ISaleRepository):
                 "items_count": model.items_count,
                 "customer_name": model.customer_name,
                 "device_id": model.device_id,
+                "branch_id": model.branch_id,
             }
             for model in result.scalars().all()
+        ]
+
+    async def totals_by_branch(self, store_id: UUID, start: datetime, end: datetime) -> list[dict]:
+        """Ventas completadas por sucursal (reporte consolidado, Fase 3d): todas las activas,
+        también en 0, y las inactivas que vendieron en el rango. La Principal primero."""
+        sold = await self._session.execute(
+            select(SaleModel.branch_id, func.coalesce(func.sum(SaleModel.total), 0), func.count(SaleModel.id))
+            .where(
+                SaleModel.store_id == store_id,
+                SaleModel.deleted_at.is_(None),
+                SaleModel.created_at >= start,
+                SaleModel.created_at < end,
+                SaleModel.status == "completed",
+            )
+            .group_by(SaleModel.branch_id)
+        )
+        totals = {branch_id: (Decimal(str(total or 0)), int(count or 0)) for branch_id, total, count in sold.all()}
+        branches = await self._session.execute(
+            select(BranchModel.id, BranchModel.name, BranchModel.is_active)
+            .where(BranchModel.store_id == store_id)
+            .order_by(BranchModel.is_primary.desc(), BranchModel.name.asc())
+        )
+        return [
+            {
+                "branch_id": branch_id,
+                "name": name,
+                "total_sales": totals.get(branch_id, (Decimal("0"), 0))[0],
+                "sales_count": totals.get(branch_id, (Decimal("0"), 0))[1],
+            }
+            for branch_id, name, is_active in branches.all()
+            if is_active or branch_id in totals
         ]
 
     async def totals_by_payment_method(self, store_id: UUID, start: datetime, end: datetime) -> list[dict]:

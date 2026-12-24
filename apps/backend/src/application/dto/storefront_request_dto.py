@@ -13,6 +13,8 @@ class CreateStorefrontRequestDTO(BaseModel):
     customer_name: str = Field(min_length=2, max_length=150)
     customer_phone: str = Field(min_length=7, max_length=30)
     note: str | None = Field(default=None, max_length=500)
+    # Fase 3d: sucursal donde se recoge (solo con varias); sin ella, la Principal.
+    branch_id: UUID | None = None
 
     @field_validator("customer_name")
     @classmethod

@@ -155,4 +155,5 @@ class CashMovementRepository(ICashMovementRepository):
             voided_at=model.voided_at,
             voided_by_user_id=model.voided_by_user_id,
             void_reason=model.void_reason,
+            branch_id=model.branch_id,
         )
