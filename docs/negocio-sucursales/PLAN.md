@@ -511,7 +511,7 @@ Cosas baratas ahora que evitan rehacer después:
 | **3. Multi-sucursal** | En 4 PRs encadenados: **3a** stock, caja, ventas, lotes y lugares de la sucursal de cada petición (sin pantallas); **3b** crear sucursales y elegir la activa; **3c** encargado y personas por sucursal; **3d** reportes por sucursal y consolidado, pedidos con retiro, CSV con `sucursal`, stock por sucursal en el producto | Solo negocios con la función | 6 días |
 | **4. Transferencias y stock de sucursales** | En 4 PRs encadenados (§14.11): **4a** transferencias en la API (documento, lotes, enviar/recibir/cancelar idempotentes, diferencias); **4b** pantallas de transferencias, "en camino" en el producto y aviso en Inicio; **4c** cargar stock de una sucursal por CSV (código, cantidad); **4d** sucursales extra en solo lectura cuando se quita o vence Multi-sucursal (adelantado de la Fase 5) | Solo negocios con la función | 7 días |
 | **5. Plan y cobro** | Rediseñada el 2026-12-24 (§14.12), en 4 PRs: **5a** cobro correcto de sucursales (tope en el plan, extras contadas, desglose en líneas); **5b** cuenta de cobro con cargos y cambios a mitad de período (desde el próximo período o proporcional por días); **5c** otro negocio solo por la plataforma (solicitud del dueño, alta por el admin con días de prueba elegidos); **5d** complementos con precio propio | Dueños y plataforma | 8 días |
-| **6. Contraer** | Tras ≥ 2 semanas de conciliación limpia: borrar `products.stock`, `users.store_id`, `users.role`, compatibilidad e interruptores globales | Nada | 1 día |
+| **6. Contraer** | Tras ≥ 2 semanas de conciliación limpia, en 3 PRs (§14.13): **6a** escribir y leer solo lo nuevo, triggers al revés, sin interruptores; **6b** migración que se revisa sola, guarda una copia `legacy_*` y borra `products.stock`, `users.store_id`, `users.role` y los triggers; **6c** limpieza | Nada | 4–5 días + 1–2 semanas de observación |
 | **7. Precios por sucursal** (después) | Precio o promoción solo en una sucursal, con fecha de fin, configurable (D-B8) | Solo negocios con la función | 3 días |
 
 **Total: unas 5–6 semanas** de trabajo (v1 decía 3–4; subió por la sincronización
@@ -1709,6 +1709,99 @@ revisión diaria de §14.12.8. Sin migración.
   "Mi cuenta"; permiso `stores.create`.
 - **5d. Complementos con precio.** Precio por función en el catálogo; activar o quitar con
   las opciones de §14.12.5; revisar D-B7.
+
+### 14.13 Fase 6: contraer — diseño y precauciones (2026-12-24)
+
+Revisado en el código (main en `a489fb3`). La tabla de §10 la resumía como "borrar columnas,
+1 día". **No alcanza:** hoy las dos copias las hace un trigger de la base que va **de lo viejo
+a lo nuevo**. Las escrituras siguen yendo a lo viejo y la base las copia:
+
+- `trg_products_mirror_stock`: `products.stock`/`min_stock` → fila de la Principal en
+  `product_stock`. La venta, la anulación, el ajuste, la sincronización, el CSV y los
+  controles de "stock insuficiente" de la Principal escriben y revisan `products.stock`.
+  Solo las otras sucursales (Fase 3) escriben `product_stock` directo.
+- `trg_users_mirror_membership`: `users.store_id`/`role`/`is_active` → `memberships`. El
+  registro, las invitaciones y los cambios de rol escriben `users`.
+
+Borrar las columnas tal cual rompería todas esas escrituras. Por eso la Fase 6 va en 3 PRs,
+cada uno desplegado y observado antes del siguiente.
+
+#### 14.13.1 Lo que falta (inventario)
+
+| Qué | Dónde (hoy) | Qué cambia |
+|---|---|---|
+| Escrituras del stock de la Principal | `product_repository`, `sync_repository`, `product_batch_repository`, `branch_repository`, `dev_seed` | Todas a `product_stock`, con el mismo bloqueo de fila y el mismo "stock insuficiente" |
+| Lecturas por interruptor | `stock_source.py` (un solo lugar) y sus usos en 5 repositorios | Siempre `product_stock`; `stock_source.py` queda con una sola rama |
+| Escrituras de persona y negocio | registro, invitaciones, roles, bajas (`users.store_id`, `users.role`) | A `memberships` directo |
+| Negocio por defecto al entrar | `store_context.py`: si nunca eligió, `users.store_id` | La membresía de dueño más antigua (o la única) |
+| `store_id` en el token | `supabase_auth.py` lee `user_metadata.store_id` | No se usa para decidir el negocio; solo la membresía |
+| `users.role` | 57 lecturas de `.role` para revisar una por una | `membership.role`; `users.role` deja de existir |
+| `users.is_active` | Mezcla "cuenta" y "trabaja aquí" | **Se queda** como "cuenta activa"; "trabaja aquí" es `memberships.is_active` |
+| Interruptores | `STOCK_READ_SOURCE`, `MEMBERSHIP_READ_SOURCE` (settings + 6 archivos cada uno), `MULTI_BRANCH_RELEASED` (`features.py`) | Se borran; el código queda como producción hoy (`branch`, `membership`, `true`) |
+| Compatibilidad con apps viejas | `sync.legacy_stock_set` (un `product.upsert` con `stock`); petición sin `X-Branch-Id` = Principal | El `stock` de un upsert se **ignora con una línea en el log**, sin error (nunca perder una venta). Sin cabecera sigue siendo la Principal (no cuesta nada) |
+| `products.min_stock` | También lo copia el trigger | Decidir: el mínimo vive en `product_stock` por sucursal; `products.min_stock` se borra o queda como el valor inicial de una sucursal nueva |
+| Pruebas | Suite en 3 modos (SQLite, `branch`, Postgres); triggers creados por `create_all` | Un solo modo. Los tests de contrato (`tests/contract/`) **no cambian**: la API sigue igual, con `stock` en el JSON del producto |
+| Fuera del código | ERD (`diagrams/`), `examples/requests`, comandos de solo lectura que usan `products.stock` o `users.store_id`, variables en Dokploy | Actualizar; las 3 variables se borran de Dokploy después de 6b |
+
+#### 14.13.2 Orden: 3 PRs
+
+- **6a. Escribir y leer solo lo nuevo, sin borrar nada.**
+  - Todo el código escribe y lee `product_stock` y `memberships`.
+  - Los triggers **se dan vuelta**: ahora copian de lo nuevo a lo viejo
+    (`product_stock` de la Principal → `products.stock`, `memberships` → `users`). Así volver al
+    código anterior sigue siendo seguro: lo viejo sigue al día.
+  - Cuidado con un bucle si conviven los dos sentidos (p. ej., en una vuelta atrás). Cada
+    trigger escribe solo si el valor cambió y no se dispara desde otro trigger
+    (`pg_trigger_depth()`).
+  - Las conciliaciones siguen igual (comparan los dos lados) y deben dar 0.
+  - Se borran los interruptores del código. Volver atrás = redesplegar el código anterior,
+    que todavía lee las variables (dejarlas en Dokploy hasta 6b).
+  - **Observar al menos 1 semana** con las 3 conciliaciones en 0.
+- **6b. Borrar lo viejo (la migración).**
+  - Antes de borrar, la migración **se revisa sola** y aborta sin tocar nada si algo no
+    cuadra: cada producto igual a su Principal, cada persona con negocio con su membresía,
+    cada negocio con un dueño activo.
+  - **Copia de archivo** en la misma transacción: `legacy_products_stock (product_id,
+    stock, min_stock)` y `legacy_users_store (user_id, store_id, role)`. Cuesta casi nada y
+    permite mirar o rehacer sin ir al backup.
+  - Borra los triggers, las funciones y las columnas `products.stock`, `users.store_id` y
+    `users.role`. `products.min_stock` depende de la decisión de la tabla.
+  - **Bajarla es posible:** el downgrade recrea las columnas desde `product_stock` (Principal)
+    y `memberships`. No es "sin vuelta atrás", aunque sí más lento que un interruptor.
+  - Idempotente: corre sola al arrancar el contenedor (`migrate_on_start.py`).
+- **6c. Limpieza (2 a 4 semanas después).** Borrar las tablas `legacy_*`, las conciliaciones de
+  stock y membresías que ya no comparan nada (queda la del cobro) y las variables de Dokploy.
+
+#### 14.13.3 Precauciones antes de cada paso
+
+- **Antes de 6a:**
+  - ≥ 2 semanas con `reconcile_stock` y `reconcile_memberships` en `"problems": 0`, corridas a
+    mano: el log del contenedor se pierde en cada deploy.
+  - **Ninguna app vieja:** 0 líneas `sync.legacy_stock_set` en ese tiempo. Si aparecen, ver
+    qué equipo es (`device=`) y actualizarlo antes.
+  - Ensayo completo con el último backup de producción restaurado en local: migrar, vender,
+    anular, ajustar, CSV, transferir, sincronizar con ventas pendientes, invitar y cambiar de
+    negocio.
+- **Antes de 6b:**
+  - Backup justo antes del deploy, guardado en tu máquina. Probar que se restaura, no solo
+    que existe.
+  - Deploy en un horario sin ventas, sin que nadie esté abriendo o cerrando caja.
+  - Después: las mismas revisiones de §8.2 en producción y una prueba corta (vender, abrir
+    y cerrar caja, sincronizar un celular con ventas pendientes, entrar con una persona de
+    cada rol).
+- **Siempre:** un deploy por paso, nunca 6a y 6b juntos. Si 6b corre en el mismo deploy que
+  6a y el contenedor viejo atiende unos segundos, escribiría en columnas que ya no existen.
+
+#### 14.13.4 Riesgos
+
+| Riesgo | Mitigación |
+|---|---|
+| Una escritura de la Principal que se olvidó y sigue yendo a `products.stock` | En 6a el trigger va al revés; un test busca en el código escrituras a `products.stock`/`users.store_id`/`users.role` y falla si queda alguna |
+| "Stock insuficiente" deja de bloquear en una venta concurrente | Mismo bloqueo de fila sobre `product_stock` (`FOR UPDATE`); test de dos ventas a la vez en Postgres |
+| Bucle entre triggers en una vuelta atrás | Escribir solo si cambió; `pg_trigger_depth()`; test que corre los dos sentidos |
+| Una persona entra a otro negocio al perder `users.store_id` | Regla clara (última usada, si no la de dueño más antigua); test con 1 y con 2 negocios |
+| Un celular viejo manda stock en el catálogo | Se ignora con log, sin error; sus ventas entran igual |
+| Datos perdidos al borrar | Revisión dentro de la migración, copia `legacy_*`, downgrade que reconstruye y backup del día |
 
 ## 15. Cómo se prueba
 
