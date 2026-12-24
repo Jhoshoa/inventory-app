@@ -57,7 +57,8 @@ class ProductStockModel(Base):
     )
 
 
-# --- Escritura doble: products.stock / min_stock → fila de la Principal ------------------
+# --- Escritura doble (057): products.stock / min_stock → fila de la Principal -------------
+# Desde la 6a la app ya no escribe products.stock; queda para volver atrás (código anterior).
 
 PG_MIRROR_FUNCTION_SQL = """
 CREATE OR REPLACE FUNCTION public.mirror_product_stock() RETURNS trigger
@@ -128,4 +129,58 @@ event.listen(
     DDL(PG_MIRROR_TRIGGER_SQL).execute_if(dialect="postgresql"),
 )
 for _sql in SQLITE_MIRROR_TRIGGERS_SQL:
+    event.listen(ProductStockModel.__table__, "after_create", DDL(_sql).execute_if(dialect="sqlite"))
+
+
+# --- Fase 6a: fila de la Principal → products.stock / min_stock (migración 067) ------------
+# La app escribe solo product_stock; esto mantiene products al día para volver atrás y para
+# la conciliación. Escribe solo si cambió y no corre desde otro trigger: sin bucle con el de
+# arriba.
+
+PG_MIRROR_BACK_FUNCTION_SQL = """
+CREATE OR REPLACE FUNCTION public.mirror_primary_stock_back() RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public
+AS $$
+BEGIN
+    IF pg_trigger_depth() > 1 THEN
+        RETURN NULL;
+    END IF;
+    IF TG_OP = 'UPDATE'
+       AND NEW.quantity IS NOT DISTINCT FROM OLD.quantity
+       AND NEW.min_stock IS NOT DISTINCT FROM OLD.min_stock THEN
+        RETURN NULL;
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM branches WHERE id = NEW.branch_id AND is_primary) THEN
+        RETURN NULL;
+    END IF;
+    UPDATE products SET stock = NEW.quantity, min_stock = NEW.min_stock
+    WHERE id = NEW.product_id
+      AND (stock IS DISTINCT FROM NEW.quantity OR min_stock IS DISTINCT FROM NEW.min_stock);
+    RETURN NULL;
+END
+$$;
+"""
+PG_MIRROR_BACK_TRIGGER = "trg_product_stock_mirror_back"
+PG_MIRROR_BACK_TRIGGER_SQL = (
+    f"CREATE TRIGGER {PG_MIRROR_BACK_TRIGGER} AFTER INSERT OR UPDATE OF quantity, min_stock ON product_stock "
+    "FOR EACH ROW EXECUTE FUNCTION public.mirror_primary_stock_back()"
+)
+
+_SQLITE_BACK = """
+    UPDATE products SET stock = NEW.quantity, min_stock = NEW.min_stock
+    WHERE id = NEW.product_id AND (stock IS NOT NEW.quantity OR min_stock IS NOT NEW.min_stock);
+"""
+_SQLITE_IS_PRIMARY = "EXISTS (SELECT 1 FROM branches b WHERE b.id = NEW.branch_id AND b.is_primary)"
+SQLITE_MIRROR_BACK_TRIGGERS_SQL = (
+    f"CREATE TRIGGER trg_product_stock_mirror_back_insert AFTER INSERT ON product_stock "
+    f"WHEN {_SQLITE_IS_PRIMARY} BEGIN {_SQLITE_BACK} END",
+    "CREATE TRIGGER trg_product_stock_mirror_back_update AFTER UPDATE OF quantity, min_stock ON product_stock "
+    f"WHEN (NEW.quantity IS NOT OLD.quantity OR NEW.min_stock IS NOT OLD.min_stock) AND {_SQLITE_IS_PRIMARY} "
+    f"BEGIN {_SQLITE_BACK} END",
+)
+
+event.listen(ProductStockModel.__table__, "after_create", DDL(PG_MIRROR_BACK_FUNCTION_SQL).execute_if(dialect="postgresql"))
+event.listen(ProductStockModel.__table__, "after_create", DDL(PG_MIRROR_BACK_TRIGGER_SQL).execute_if(dialect="postgresql"))
+for _sql in SQLITE_MIRROR_BACK_TRIGGERS_SQL:
     event.listen(ProductStockModel.__table__, "after_create", DDL(_sql).execute_if(dialect="sqlite"))

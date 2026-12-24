@@ -31,6 +31,7 @@ from src.application.use_cases.sales.create_sale import (
 )
 from src.domain.entities.store_access import OfflineCutoff
 from src.domain.repositories.sync_repository import ISyncRepository
+from src.infrastructure.database import branch_stock
 from src.infrastructure.database.branch_defaults import BranchScope, request_branch, use_branch
 from src.infrastructure.database.models.branch_model import BranchModel
 from src.infrastructure.database.models.held_sync_change_model import HeldSyncChangeModel
@@ -127,7 +128,7 @@ class SyncRepository(ISyncRepository):
                 (ProductModel.updated_at > since) | stock_changed_since(since, branch_id),
             )
         )
-        # Stock de la fuente elegida (STOCK_READ_SOURCE, stock_source.py).
+        # Stock de la sucursal (product_stock, stock_source.py).
         rows = product_result.all()
         products = [row[0] for row in rows]
         current_stock = {row[0].id: (row[1], row[2], row[3]) for row in rows}
@@ -360,28 +361,33 @@ class SyncRepository(ISyncRepository):
     async def _apply_product_upsert(
         self, store_id: UUID, device_id: str, change: SyncChangeDTO
     ) -> tuple[int, datetime]:
+        """Catálogo del producto (Fase 1d, sin stock). El stock y el mínimo son de la
+        Principal y viven en `product_stock` (Fase 6a); se escriben **antes** que `products`
+        (orden de bloqueo de branch_stock.py).
+
+        Compatibilidad con apps anteriores a la 1d: un `stock` en el catálogo fija el número
+        de la Principal, con su fila bloqueada, y queda como un cambio (+/−) registrado."""
         payload = ProductSyncPayloadDTO.model_validate(change.payload)
         model = await self._session.get(ProductModel, change.entity_id)
         if model is not None and model.store_id != store_id:
             raise ValueError("Producto pertenece a otra tienda")
 
         now = datetime.now(timezone.utc)
-        previous_stock = None
-        if model is None:
+        primary_id = await branch_stock.primary_branch(self._session, store_id)
+        is_new = model is None
+        if not is_new:
+            await branch_stock.set_min_stock(
+                self._session, store_id=store_id, product_id=model.id, branch_id=primary_id, min_stock=payload.min_stock
+            )
+            if payload.stock is not None:
+                await self._set_legacy_stock(store_id, device_id, model.id, payload, primary_id)
+        else:
             model = ProductModel(id=change.entity_id, store_id=store_id)
             self._session.add(model)
-            model.stock = payload.stock or 0
-        else:
-            previous_stock = model.stock or 0
-            # Catálogo sin stock (Fase 1d): no se toca. Con stock (app anterior): se fija
-            # contra la Principal y queda registrado como un cambio (+/−).
-            if payload.stock is not None:
-                model.stock = payload.stock
 
         model.name = payload.name
         model.price = payload.price
         model.category = payload.category
-        model.min_stock = payload.min_stock
         model.unit = payload.unit
         model.sku = payload.sku
         model.cost_price = payload.cost_price
@@ -392,42 +398,68 @@ class SyncRepository(ISyncRepository):
         model.version = (model.version or 0) + 1
         model.updated_at = now
         await self._session.flush()
-        if previous_stock is not None and payload.stock is not None and payload.stock != previous_stock:
-            delta = payload.stock - previous_stock
-            movement = StockMovementModel(
-                id=uuid4(),
+        if is_new:
+            await branch_stock.initial_row(
+                self._session,
                 store_id=store_id,
                 product_id=model.id,
-                movement_type="sync_stock_set",
-                quantity_delta=delta,
-                stock_after=payload.stock,
-                reason=LEGACY_STOCK_REASON,
-                device_id=device_id,
+                branch_id=primary_id,
+                quantity=payload.stock or 0,
+                min_stock=payload.min_stock,
             )
-            # Siempre de la Principal: el número que se fijó es `products.stock`.
-            primary_id = await self._primary_branch_id(store_id)
-            if not self._branch_is_primary:
-                movement.branch_id = primary_id
-            self._session.add(movement)
-            await self._session.flush()
-            logger.info(
-                "sync.legacy_stock_set store=%s product=%s delta=%s device=%s",
-                store_id, model.id, delta, device_id,
-            )
-            if delta < 0:
-                # Lo que bajó sale de los lotes igual que una venta, y los lotes nunca
-                # suman más que el stock.
-                await batch_ledger.consume(
-                    self._session,
-                    store_id=store_id,
-                    product_id=model.id,
-                    quantity=-delta,
-                    stock_after=payload.stock,
-                    movement_id=movement.id,
-                    reason="sync_product_upsert",
-                    branch_id=primary_id,
-                )
         return model.version, model.updated_at
+
+    async def _set_legacy_stock(
+        self, store_id: UUID, device_id: str, product_id: UUID, payload: ProductSyncPayloadDTO, primary_id: UUID
+    ) -> None:
+        """App anterior: fija el stock de la Principal en `payload.stock` como un cambio (+/−)."""
+        current = await branch_stock.locked_quantity(
+            self._session, store_id=store_id, product_id=product_id, branch_id=primary_id, min_stock=payload.min_stock
+        )
+        delta = payload.stock - current
+        if delta == 0:
+            return
+        try:
+            await branch_stock.change_stock(
+                self._session,
+                store_id=store_id,
+                product_id=product_id,
+                branch_id=primary_id,
+                delta=delta,
+                min_stock=payload.min_stock,
+            )
+        except branch_stock.BranchStockShortage as exc:
+            raise ValueError("Stock inválido") from exc
+        movement = StockMovementModel(
+            id=uuid4(),
+            store_id=store_id,
+            branch_id=primary_id,
+            product_id=product_id,
+            movement_type="sync_stock_set",
+            quantity_delta=delta,
+            stock_after=payload.stock,
+            reason=LEGACY_STOCK_REASON,
+            device_id=device_id,
+        )
+        self._session.add(movement)
+        await self._session.flush()
+        logger.info(
+            "sync.legacy_stock_set store=%s product=%s delta=%s device=%s",
+            store_id, product_id, delta, device_id,
+        )
+        if delta < 0:
+            # Lo que bajó sale de los lotes igual que una venta, y los lotes nunca
+            # suman más que el stock.
+            await batch_ledger.consume(
+                self._session,
+                store_id=store_id,
+                product_id=product_id,
+                quantity=-delta,
+                stock_after=payload.stock,
+                movement_id=movement.id,
+                reason="sync_product_upsert",
+                branch_id=primary_id,
+            )
 
     async def _primary_branch_id(self, store_id: UUID) -> UUID | None:
         return (

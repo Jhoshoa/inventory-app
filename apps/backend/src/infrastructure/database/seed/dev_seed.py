@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from src.config.database import AsyncSessionLocal
 from src.config.dev_constants import DEV_CASHIER_USER_ID, DEV_STORE_ID, DEV_USER_ID
 from src.infrastructure.auth.password import hash_password
+from src.infrastructure.database import branch_stock
 from src.infrastructure.database.models.exchange_rate_model import ExchangeRateModel
 from src.infrastructure.database.models.product_model import ProductModel
 from src.infrastructure.database.models.store_model import StoreModel
@@ -111,13 +112,23 @@ async def seed_dev_data(session: AsyncSession) -> None:
         product.sku = item["sku"]
         product.price = item["price"]
         product.cost_price = item["cost_price"]
-        product.stock = item["stock"]
-        product.min_stock = item["min_stock"]
         product.unit = item["unit"]
         product.qr_code = item["qr_code"]
         product.extra_data = item["extra_data"]
         product.is_active = True
         product.deleted_at = None
+    await session.flush()
+    # Stock y mínimo en la Principal (Fase 6a: solo product_stock; el trigger copia a products).
+    primary_id = await branch_stock.primary_branch(session, DEV_STORE_ID)
+    for item in products:
+        await branch_stock.initial_row(
+            session,
+            store_id=DEV_STORE_ID,
+            product_id=item["id"],
+            branch_id=primary_id,
+            quantity=item["stock"],
+            min_stock=item["min_stock"],
+        )
 
     exchange_rates = [
         (date(2026, 5, 12), "bcb", Decimal("6.9600"), Decimal("6.9600")),

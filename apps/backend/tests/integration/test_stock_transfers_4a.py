@@ -29,11 +29,11 @@ SOON = date.today() + timedelta(days=10)
 LATER = date.today() + timedelta(days=40)
 
 
-@pytest.fixture(params=["legacy", "branch"], autouse=True)
-def stock_source(request, monkeypatch):
-    monkeypatch.setattr(settings, "STOCK_READ_SOURCE", request.param)
+@pytest.fixture(autouse=True)
+def stock_source(monkeypatch):
+    # Fase 6a: el stock se lee siempre de product_stock (sin STOCK_READ_SOURCE).
     monkeypatch.setattr(settings, "MEMBERSHIP_READ_SOURCE", "membership")
-    return request.param
+    return "branch"
 
 
 @pytest.fixture

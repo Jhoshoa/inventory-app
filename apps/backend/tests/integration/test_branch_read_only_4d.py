@@ -21,12 +21,12 @@ from tests.integration.test_stock_transfers_4a import _draft, _grant, _line, _st
 API = "/api/v1"
 
 
-@pytest.fixture(params=["legacy", "branch"], autouse=True)
-def stock_source(request, monkeypatch):
-    monkeypatch.setattr(settings, "STOCK_READ_SOURCE", request.param)
+@pytest.fixture(autouse=True)
+def stock_source(monkeypatch):
+    # Fase 6a: el stock se lee siempre de product_stock (sin STOCK_READ_SOURCE).
     monkeypatch.setattr(settings, "MEMBERSHIP_READ_SOURCE", "membership")
     monkeypatch.setattr(settings, "MULTI_BRANCH_RELEASED", True)
-    return request.param
+    return "branch"
 
 
 async def _expire(session) -> None:

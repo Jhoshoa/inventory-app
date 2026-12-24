@@ -33,12 +33,7 @@ class ProductBatchRepository(IProductBatchRepository):
             branch_id=scope.branch_id,
         )
         await self._session.flush()
-        if scope.is_primary:
-            stock = await self._session.scalar(
-                select(ProductModel.stock).where(ProductModel.store_id == store_id, ProductModel.id == product_id)
-            )
-        else:
-            stock = await branch_stock.branch_quantity(self._session, product_id=product_id, branch_id=scope.branch_id)
+        stock = await branch_stock.branch_quantity(self._session, product_id=product_id, branch_id=scope.branch_id)
         await batch_ledger.enforce_limit(
             self._session, store_id=store_id, product_id=product_id, stock=stock or 0, branch_id=scope.branch_id
         )

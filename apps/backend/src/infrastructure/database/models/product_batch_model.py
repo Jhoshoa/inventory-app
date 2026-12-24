@@ -12,7 +12,7 @@ class ProductBatchModel(Base):
     """Lote de un producto con fecha de vencimiento.
 
     El stock del producto sigue siendo la fuente de verdad: la suma de
-    quantity_remaining de sus lotes nunca supera products.stock, y la
+    quantity_remaining de sus lotes nunca supera el stock de su sucursal (product_stock), y la
     diferencia es stock "sin lote" (sin fecha de vencimiento conocida).
     """
 

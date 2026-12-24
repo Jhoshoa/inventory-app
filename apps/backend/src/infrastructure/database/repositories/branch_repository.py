@@ -13,7 +13,6 @@ from src.infrastructure.database.models.product_stock_model import ProductStockM
 from src.infrastructure.database.models.sale_model import SaleModel
 from src.infrastructure.database.models.store_business_day_model import StoreBusinessDayModel
 from src.infrastructure.database.models.store_model import StoreModel
-from src.infrastructure.database.stock_source import reads_branch_stock
 from src.infrastructure.database.repositories.stock_transfer_repository import StockTransferRepository
 
 
@@ -73,11 +72,11 @@ class BranchRepository(IBranchRepository):
 
     async def product_stock(self, store_id: UUID, product_id: UUID) -> list[tuple[Branch, int, int]] | None:
         """Stock de un producto en cada sucursal activa (Fase 3d), la Principal primero; None
-        si el producto no es del negocio. Sin fila, 0 y el mínimo del producto. La Principal
-        sale de donde lee la app (`STOCK_READ_SOURCE`): `legacy` = `products.stock`."""
+        si el producto no es del negocio. Sin fila, 0 y el mínimo del producto. Todo sale de
+        `product_stock`, también la Principal (Fase 6a)."""
         product = (
             await self._session.execute(
-                select(ProductModel.stock, ProductModel.min_stock).where(
+                select(ProductModel.min_stock).where(
                     ProductModel.id == product_id, ProductModel.store_id == store_id, ProductModel.deleted_at.is_(None)
                 )
             )
@@ -96,10 +95,7 @@ class BranchRepository(IBranchRepository):
         }
         result = []
         for branch in [b for b in await self.list_by_store(store_id) if b.is_active]:
-            if branch.is_primary and not reads_branch_stock():
-                quantity, min_stock = product.stock, product.min_stock
-            else:
-                quantity, min_stock = rows.get(branch.id, (0, None))
+            quantity, min_stock = rows.get(branch.id, (0, None))
             result.append((branch, int(quantity or 0), int(min_stock if min_stock is not None else product.min_stock or 0)))
         return result
 

@@ -5,7 +5,9 @@ Compara el stock viejo (`products.stock`/`min_stock`) con el de la Principal en
 doble todo debe dar 0. Si algo no cuadra **solo avisa** (log): no corrige, porque no se
 sabe cuál de los dos números es el bueno; se revisa a mano.
 
-`STOCK_READ_SOURCE=branch` solo se activa después de varios días con todo en 0.
+Desde la Fase 6a la app escribe solo `product_stock` y el trigger de la 067 copia la
+Principal de vuelta a `products`: sigue debiendo dar 0. En la 6c, cuando se borre
+`products.stock`, esta revisión deja de comparar los dos lados y queda solo la de lotes.
 
 SQL solo, sin modelos ni configuración: lo usan igual el trabajo diario
 (`scheduler.py`), el ensayo con el backup (`scripts/rehearse_migration.py`) y una
