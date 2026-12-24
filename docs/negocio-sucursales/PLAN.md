@@ -1218,9 +1218,22 @@ de dos productos, desactivado, repetido, cantidad fuera de 1..100000) con lo que
 que quedará. Solo si ninguna fila tiene error, `apply=true` suma todo en una transacción
 (`stock_load`, "Carga por CSV", filas bloqueadas en orden de `product_id`); la API vuelve a
 revisar al aplicar. Se suma, nunca se fija un número: así no pisa una venta que pasó
-mientras tanto. Riesgo: un corte de red después de cargar y un "repetir" sumarían dos
-veces; el mensaje pide mirar Movimientos de stock antes de repetir (la clave de
-idempotencia queda anotada para la Fase 5 si hace falta).
+mientras tanto.
+
+**4c, una sola vez (2026-12-24, migración 062).** El riesgo de sumar dos veces quedó
+resuelto, no solo avisado:
+- **Reintento seguro:** la vista previa da una clave (`load_key`) y la carga la manda.
+  `stock_loads` guarda la clave en la misma transacción que el stock, antes de sumar
+  (`INSERT … ON CONFLICT DO NOTHING`). La misma clave otra vez (se cortó la red y se tocó
+  "Reintentar", o dos toques a la par) no suma y responde `already_applied`. Si va a la
+  par, la segunda espera a la primera (prueba en Postgres). Una clave de otro archivo, otra
+  sucursal u otro negocio da 409.
+- **Aviso de archivo repetido:** la huella (sha256 de producto:cantidad ordenados; el orden
+  y SKU o código de barras no la cambian) del mismo contenido en la misma sucursal en los
+  últimos 7 días muestra "Este archivo ya se cargó el …" y pide "Sí, sumar otra vez"
+  (`confirm_repeat`), porque a veces repetir es a propósito (el pedido de cada semana).
+- Pruebas: `test_stock_load_once.py` (ambos modos de stock) y
+  `test_migration_062_stock_loads.py`. Quitar la clave hace fallar 6.
 
 **4d. Solo lectura al quitar o vencer Multi-sucursal** (§6.10, D-B9): las sucursales
 extra no abren caja, no venden en línea, no reciben stock ni ajustes; sí se aceptan las

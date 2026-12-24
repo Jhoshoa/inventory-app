@@ -87,24 +87,46 @@ export interface StockLoadRow {
   error: string | null;
 }
 
-export type StockLoadResult =
-  | { ok: true; rows: StockLoadRow[]; errors: number; units: number; applied: boolean }
-  | { ok: false; message: string };
+export interface StockLoadCheck {
+  rows: StockLoadRow[];
+  errors: number;
+  units: number;
+  applied: boolean;
+  /** La clave de esta revisión: cargar con ella dos veces suma una sola vez. */
+  load_key: string | null;
+  /** Esta clave ya se había cargado (un reintento): no se sumó otra vez. */
+  already_applied: boolean;
+  /** El mismo contenido ya se cargó hace poco en esta sucursal. */
+  repeat: { loaded_at: string; units: number } | null;
+}
 
-/** Fase 4c: revisar (`apply=false`) o cargar (`apply=true`, solo si no hay errores) en la sucursal de la sesión. */
+export type StockLoadResult = ({ ok: true } & StockLoadCheck) | { ok: false; message: string };
+
+/**
+ * Fase 4c: revisar (`apply=false`) o cargar (`apply=true`, solo si no hay errores) en la
+ * sucursal de la sesión. Al cargar se manda la clave de la revisión, así un reintento no
+ * suma dos veces; `confirmRepeat` suma aunque el mismo archivo ya se cargó hace poco.
+ */
 export async function loadBranchStockAction(
   rows: { line: number; code: string; quantity: number | null }[],
   apply: boolean,
+  options: { loadKey?: string | null; confirmRepeat?: boolean } = {},
 ): Promise<StockLoadResult> {
   const token = await getAuthToken();
   if (!token) return SESSION_ENDED;
-  const result = await apiRequest<{ rows: StockLoadRow[]; errors: number; units: number; applied: boolean }>("/stock-loads", {
+  const result = await apiRequest<StockLoadCheck>("/stock-loads", {
     method: "POST",
     token,
-    body: { rows, apply },
+    body: { rows, apply, load_key: options.loadKey ?? null, confirm_repeat: options.confirmRepeat ?? false },
     timeoutMs: 60000,
   });
   if (!result.ok) return { ok: false, message: result.error.message };
   if (result.data.applied) revalidatePath("/dashboard", "layout");
-  return { ok: true, ...result.data };
+  return {
+    ok: true,
+    ...result.data,
+    load_key: result.data.load_key ?? null,
+    already_applied: result.data.already_applied ?? false,
+    repeat: result.data.repeat ?? null,
+  };
 }

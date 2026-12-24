@@ -8,18 +8,31 @@ sucursales §14.11).
   se aplica con la misma lista; la API vuelve a revisar al aplicar.
 - Se escribe en una transacción con el mismo `update_stock` de siempre (`stock_load`),
   bloqueando las filas en orden de `product_id` (`batch_update_stock`).
+- **Una sola vez por revisión** (migración 062): la vista previa da una clave (`load_key`)
+  y la carga la manda. Si la misma clave llega dos veces (se cortó la conexión y se volvió
+  a tocar "Sumar", o dos toques a la par), la segunda no suma: responde lo que ya se cargó.
+- **Aviso de archivo repetido**: si el mismo contenido (los mismos productos y cantidades)
+  ya se cargó en la sucursal en los últimos `REPEAT_DAYS` días, no se carga hasta que se
+  confirme (`confirm_repeat`), porque a veces repetir es a propósito (el pedido de cada
+  semana).
 """
 
+import hashlib
 from dataclasses import dataclass
-from uuid import UUID
+from datetime import UTC, datetime, timedelta
+from uuid import UUID, uuid4
 
+from src.application.exceptions import ConflictError
 from src.domain.repositories.product_repository import IProductRepository
+from src.domain.repositories.stock_load_repository import IStockLoadRepository, StockLoadRecord
 
 MAX_ROWS = 1000
 MAX_QUANTITY = 100_000
 CODE_MAX = 100
 MOVEMENT = "stock_load"
 REASON = "Carga por CSV"
+REPEAT_DAYS = 7
+OTHER_LOAD = "Esta revisión es de otro archivo o de otra sucursal. Vuelve a elegir el archivo."
 
 
 @dataclass(frozen=True)
@@ -44,6 +57,12 @@ class CheckedRow:
 class LoadResult:
     rows: list[CheckedRow]
     applied: bool
+    # La clave para cargar esta revisión (solo sin errores).
+    load_key: UUID | None = None
+    # Esta clave ya se había cargado: no se sumó otra vez.
+    already_applied: bool = False
+    # El mismo contenido ya se cargó hace poco en esta sucursal.
+    repeat: StockLoadRecord | None = None
 
     @property
     def errors(self) -> int:
@@ -55,20 +74,61 @@ class LoadResult:
 
 
 class LoadBranchStockUseCase:
-    def __init__(self, products: IProductRepository):
+    def __init__(self, products: IProductRepository, loads: IStockLoadRepository):
         self._products = products
+        self._loads = loads
 
-    async def execute(self, store_id: UUID, branch_id: UUID, rows: list[LoadRow], *, apply: bool) -> LoadResult:
+    async def execute(
+        self,
+        store_id: UUID,
+        branch_id: UUID,
+        rows: list[LoadRow],
+        *,
+        apply: bool,
+        load_key: UUID | None = None,
+        confirm_repeat: bool = False,
+        user_id: UUID | None = None,
+    ) -> LoadResult:
         checked = await self._check(store_id, branch_id, rows)
-        if not apply or any(row.error for row in checked) or not checked:
+        if any(row.error for row in checked) or not checked:
             return LoadResult(rows=checked, applied=False)
+        content_hash = _content_hash(checked)
+
+        if load_key is not None:
+            done = await self._already(load_key, store_id, branch_id, content_hash)
+            if done is not None:
+                return LoadResult(rows=checked, applied=False, load_key=load_key, already_applied=True)
+
+        now = datetime.now(UTC)
+        key = load_key or uuid4()
+        repeat = await self._loads.last_same(store_id, branch_id, content_hash, now - timedelta(days=REPEAT_DAYS))
+        result = LoadResult(rows=checked, applied=False, load_key=key, repeat=repeat)
+        if not apply or (repeat is not None and not confirm_repeat):
+            return result
+
+        units = sum(row.quantity or 0 for row in checked)
+        record = StockLoadRecord(key, store_id, branch_id, content_hash, len(checked), units, now)
+        # Primero la clave, en la misma transacción que el stock: si otra petición con la
+        # misma clave va a la par, esta espera a que termine y no suma.
+        if not await self._loads.claim(record, user_id):
+            await self._already(key, store_id, branch_id, content_hash)
+            return LoadResult(rows=checked, applied=False, load_key=key, already_applied=True)
         # Un producto por fila (los repetidos ya son error): una sola escritura por producto.
         await self._products.batch_update_stock(
             store_id,
             [(row.product_id, row.quantity, MOVEMENT, REASON, None, None) for row in checked],
             branch_id=branch_id,
         )
-        return LoadResult(rows=checked, applied=True)
+        result.applied = True
+        return result
+
+    async def _already(self, key: UUID, store_id: UUID, branch_id: UUID, content_hash: str) -> StockLoadRecord | None:
+        done = await self._loads.get(key)
+        if done is None:
+            return None
+        if (done.store_id, done.branch_id, done.content_hash) != (store_id, branch_id, content_hash):
+            raise ConflictError(OTHER_LOAD)
+        return done
 
     async def _check(self, store_id: UUID, branch_id: UUID, rows: list[LoadRow]) -> list[CheckedRow]:
         checked = [CheckedRow(line=row.line, code=(row.code or "").strip(), quantity=row.quantity) for row in rows]
@@ -106,3 +166,10 @@ class LoadBranchStockUseCase:
             return f"Este producto ya está en la fila {seen[product_id]}."
         seen[product_id] = row.line
         return None
+
+
+def _content_hash(rows: list[CheckedRow]) -> str:
+    """Los mismos productos y cantidades dan la misma huella, sin importar el orden de las
+    filas ni si se escribió el SKU o el código de barras."""
+    pairs = sorted(f"{row.product_id}:{row.quantity}" for row in rows)
+    return hashlib.sha256("\n".join(pairs).encode()).hexdigest()
