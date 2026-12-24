@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.domain.entities.user_invitation import UserInvitation
 from src.domain.repositories.user_invitation_repository import IUserInvitationRepository
-from src.infrastructure.database.models.user_invitation_model import UserInvitationModel
+from src.infrastructure.database.models.user_invitation_model import UserInvitationBranchModel, UserInvitationModel
 
 
 class UserInvitationRepository(IUserInvitationRepository):
@@ -33,6 +33,30 @@ class UserInvitationRepository(IUserInvitationRepository):
         model.updated_at = datetime.now(UTC)
         await self._session.flush()
         return self._to_entity(model)
+
+    async def set_branches(self, invitation_id: UUID, store_id: UUID, branch_ids: list[UUID]) -> None:
+        for row in (
+            await self._session.execute(
+                select(UserInvitationBranchModel).where(UserInvitationBranchModel.invitation_id == invitation_id)
+            )
+        ).scalars():
+            await self._session.delete(row)
+        for branch_id in dict.fromkeys(branch_ids):
+            self._session.add(UserInvitationBranchModel(invitation_id=invitation_id, branch_id=branch_id, store_id=store_id))
+        await self._session.flush()
+
+    async def branches_by_invitation(self, invitation_ids: list[UUID]) -> dict[UUID, list[UUID]]:
+        if not invitation_ids:
+            return {}
+        rows = await self._session.execute(
+            select(UserInvitationBranchModel.invitation_id, UserInvitationBranchModel.branch_id).where(
+                UserInvitationBranchModel.invitation_id.in_(invitation_ids)
+            )
+        )
+        result: dict[UUID, list[UUID]] = {}
+        for invitation_id, branch_id in rows.all():
+            result.setdefault(invitation_id, []).append(branch_id)
+        return result
 
     async def get_by_id(self, invitation_id: UUID) -> UserInvitation | None:
         model = await self._session.get(UserInvitationModel, invitation_id)

@@ -15,7 +15,7 @@ from pydantic import BaseModel, Field
 
 from src.application.use_cases.auth.get_current_user_context import CurrentUserContext
 from src.application.use_cases.branches.manage_branches import BranchInput, ManageBranchesUseCase
-from src.application.use_cases.branches.store_feature import MULTI_BRANCH, store_feature
+from src.application.use_cases.branches.store_feature import MULTI_BRANCH, manager_role_allowed, store_feature
 from src.application.use_cases.store_day._business_date import local_business_date
 from src.domain.entities.branch import Branch, BranchToday
 from src.domain.entities.features import FeatureState
@@ -66,6 +66,8 @@ class BranchListDTO(BaseModel):
     items: list[BranchDTO]
     multi_branch: MultiBranchDTO
     can_manage: bool
+    # Fase 3c: el rol Encargado se puede elegir (Multi-sucursal o su función).
+    manager_role: bool = False
 
 
 class BranchWriteDTO(BaseModel):
@@ -116,6 +118,7 @@ async def list_branches(
         items=[_dto(b, today.get(b.id, BranchToday())) for b in branches],
         multi_branch=MultiBranchDTO(active=feature.active, limit=feature.limit),
         can_manage=True,
+        manager_role=await manager_role_allowed(stores, plans, features, user.store_id),
     )
 
 

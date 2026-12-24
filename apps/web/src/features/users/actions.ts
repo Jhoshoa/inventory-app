@@ -33,7 +33,8 @@ export async function inviteCashierAction(
 
   const values: InviteCashierFormValues = {
     email: (typeof rawEmail === "string" ? rawEmail : "").trim(),
-    role: rawRole === "owner" ? "owner" : "cashier",
+    role: rawRole === "owner" ? "owner" : rawRole === "manager" ? "manager" : "cashier",
+    branch_ids: formData.getAll("branch_ids").filter((value): value is string => typeof value === "string" && value !== ""),
   };
 
   const fieldErrors = validateInviteCashierForm(values);
@@ -47,7 +48,11 @@ export async function inviteCashierAction(
   const result = await apiRequest<UserInvitationCreated>("/user-invitations", {
     method: "POST",
     token,
-    body: { email: values.email, role: values.role },
+    body: {
+      email: values.email,
+      role: values.role,
+      ...(values.role !== "owner" && values.branch_ids?.length ? { branch_ids: values.branch_ids } : {}),
+    },
   });
 
   if (!result.ok) {
@@ -229,4 +234,19 @@ export async function joinStoreWithSessionAction(token: string): Promise<JoinSto
   const cookieStore = await cookies();
   cookieStore.set(SESSION_COOKIE, serializeSession(result.data.user), authCookieOptions(AUTH_COOKIE_MAX_AGE_SECONDS));
   return { ok: true, message: "" };
+}
+
+
+/** Sucursales donde trabaja un Encargado o Cajero (Fase 3c). */
+export async function updateUserBranchesAction(userId: string, branchIds: string[]): Promise<UserActionState> {
+  const token = await getAuthToken();
+  if (!token) return { ok: false, message: "Tu sesión terminó. Vuelve a entrar." };
+  const result = await apiRequest<{ branch_ids: string[] }>(`/users/${encodeURIComponent(userId)}/branches`, {
+    method: "PUT",
+    token,
+    body: { branch_ids: branchIds },
+  });
+  if (!result.ok) return { ok: false, message: result.error.message };
+  revalidatePath("/dashboard/settings", "layout");
+  return { ok: true, message: "Sucursales guardadas" };
 }

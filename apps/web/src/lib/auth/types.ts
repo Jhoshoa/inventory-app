@@ -1,4 +1,4 @@
-export type UserRole = "owner" | "cashier" | string;
+export type UserRole = "owner" | "manager" | "cashier" | string;
 
 export interface AuthUser {
   id: string;
@@ -13,6 +13,8 @@ export interface AuthUser {
   /** Nombre de la sucursal y cuántas tiene la persona en esta tienda (Fase 3b). */
   branch_name?: string | null;
   branches_count?: number | null;
+  /** Fase 3c: la sucursal de la sesión es la Principal. */
+  branch_is_primary?: boolean | null;
   full_name?: string | null;
   role?: UserRole;
   is_active?: boolean;

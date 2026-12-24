@@ -9,6 +9,13 @@ class IUserInvitationRepository(ABC):
     async def save(self, invitation: UserInvitation) -> UserInvitation: ...
 
     @abstractmethod
+    async def set_branches(self, invitation_id: UUID, store_id: UUID, branch_ids: list[UUID]) -> None:
+        """Sucursales de la invitación (Fase 3c); vacía = la Principal, como siempre."""
+
+    @abstractmethod
+    async def branches_by_invitation(self, invitation_ids: list[UUID]) -> dict[UUID, list[UUID]]: ...
+
+    @abstractmethod
     async def get_by_id(self, invitation_id: UUID) -> UserInvitation | None: ...
 
     @abstractmethod

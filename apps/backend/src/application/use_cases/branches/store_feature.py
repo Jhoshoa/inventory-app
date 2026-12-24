@@ -40,3 +40,16 @@ async def store_feature(
         feature_globals().get(key, False),
         datetime.now(UTC),
     )
+
+
+async def manager_role_allowed(
+    store_repo: IStoreRepository,
+    plan_repo: IPlanRepository,
+    feature_repo: IStoreFeatureRepository,
+    store_id: UUID,
+) -> bool:
+    """El rol Encargado: con su función o con Multi-sucursal (D-B7: incluido por ahora)."""
+    for key in ("branch_manager_role", MULTI_BRANCH):
+        if (await store_feature(store_repo, plan_repo, feature_repo, store_id, key)).active:
+            return True
+    return False

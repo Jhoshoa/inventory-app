@@ -11,6 +11,7 @@ import {
   canViewSettings,
   canVoidSale,
   isOwner,
+  roleText,
 } from "./permissions";
 
 describe("permissions", () => {
@@ -58,5 +59,20 @@ describe("canVoidThisSale", () => {
     const { canVoidThisSale } = await import("./permissions");
     expect(canVoidThisSale({ status: "completed" }, "owner")).toBe(true);
     expect(canVoidThisSale({ status: "completed", can_void: null }, "cashier")).toBe(false);
+  });
+
+  it("lets the manager run the branch but not the business (phase 3c)", () => {
+    for (const can of [canExport, canVoidSale, canAdjustStock, canOpenCloseStore, canViewStoreDayReports, canViewCashMovements]) {
+      expect(can("manager")).toBe(true);
+    }
+    for (const can of [isOwner, canManageSettings, canViewSettings, canManageProducts, canDeleteProduct]) {
+      expect(can("manager")).toBe(false);
+    }
+    expect([roleText("owner"), roleText("manager"), roleText("cashier"), roleText(undefined)]).toEqual([
+      "Dueño",
+      "Encargado",
+      "Cajero",
+      "Cajero",
+    ]);
   });
 });

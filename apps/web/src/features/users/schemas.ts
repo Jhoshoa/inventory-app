@@ -12,8 +12,8 @@ export function validateInviteCashierForm(values: InviteCashierFormValues): Reco
     errors.email = "Ese correo no es válido. Ej.: ana@correo.com";
   }
 
-  if (values.role !== "owner" && values.role !== "cashier") {
-    errors.role = "Elige Cajero o Dueño";
+  if (values.role !== "owner" && values.role !== "cashier" && values.role !== "manager") {
+    errors.role = "Elige un rol";
   }
 
   return errors;

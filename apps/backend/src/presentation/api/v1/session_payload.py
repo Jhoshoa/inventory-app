@@ -88,6 +88,7 @@ async def _with_branch(
         user["branch_id"] = str(branch.id)
         user["branch_name"] = branch.name
         user["branches_count"] = branch.count
+        user["branch_is_primary"] = branch.is_primary
     return response
 
 

@@ -8,7 +8,7 @@ import { LogoutButton } from "@/features/auth/components/LogoutButton";
 import { BrandMark } from "@/features/marketing/components/BrandLogo";
 import { formatCurrency } from "@/lib/format/currency";
 import { formatTimeShort } from "@/lib/format/datetime";
-import { canOpenCloseStore } from "@/lib/auth/permissions";
+import { canOpenCloseStore, roleText } from "@/lib/auth/permissions";
 import { planLine } from "./plan";
 import { SpaceSwitcherButton } from "./SpaceSwitcher";
 import { isNavItemActive, usesNarrowSidebar, visibleNavItems, type NavItem } from "./navigation";
@@ -39,7 +39,7 @@ export function AppSidebar({ session, status }: { session: Session; status: Shel
         {status.platform || session.storesCount > 1 || session.branchesCount > 1 ? (
           <SpaceSwitcherButton
             storeName={session.storeName}
-            storeRoleText={session.role === "owner" ? "Dueño" : "Cajero"}
+            storeRoleText={roleText(session.role)}
             platform={status.platform ?? null}
             current="store"
             storesCount={session.storesCount}
@@ -100,7 +100,7 @@ export function AppSidebar({ session, status }: { session: Session; status: Shel
           <div className="flex items-center gap-2 border-t border-app-border px-1.5 pt-3">
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-semibold text-text-strong">{session.fullName || session.email}</p>
-              <p className="truncate text-xs text-text-muted">{session.role === "owner" ? "Dueño" : "Cajero"}</p>
+              <p className="truncate text-xs text-text-muted">{roleText(session.role)}</p>
             </div>
             <LogoutButton variant="ghost" className="h-9 px-2" aria-label="Cerrar sesión">
               <LogOut className="h-4 w-4" aria-hidden="true" />
@@ -154,7 +154,7 @@ function StoreBlock({ session }: { session: Session }) {
       <BrandMark size={30} />
       <span className="min-w-0">
         <span className="block truncate text-sm font-extrabold text-text-strong">{session.storeName}</span>
-        {session.branchesCount > 1 && session.branchName ? (
+        {(session.branchesCount > 1 || !session.branchIsPrimary) && session.branchName ? (
           <span className="block truncate text-xs font-semibold text-text-body">{session.branchName}</span>
         ) : null}
         {planLine(session) ? <span className="block truncate text-xs text-text-muted">{planLine(session)}</span> : null}

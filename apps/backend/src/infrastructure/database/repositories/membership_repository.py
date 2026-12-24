@@ -86,6 +86,47 @@ class MembershipRepository(IMembershipRepository):
         )
 
 
+    async def branches_by_user(self, store_id: UUID) -> dict[UUID, list[UUID]]:
+        rows = await self._session.execute(
+            select(MembershipModel.user_id, MembershipBranchModel.branch_id)
+            .join(MembershipBranchModel, MembershipBranchModel.membership_id == MembershipModel.id)
+            .join(BranchModel, BranchModel.id == MembershipBranchModel.branch_id)
+            .where(
+                MembershipModel.store_id == store_id,
+                MembershipModel.role != "owner",
+                BranchModel.is_active.is_(True),
+            )
+            .order_by(BranchModel.is_primary.desc(), BranchModel.name.asc())
+        )
+        result: dict[UUID, list[UUID]] = defaultdict(list)
+        for user_id, branch_id in rows.all():
+            result[user_id].append(branch_id)
+        return dict(result)
+
+    async def set_branches(self, store_id: UUID, user_id: UUID, branch_ids: list[UUID]) -> None:
+        membership_id = await self._session.scalar(
+            select(MembershipModel.id).where(MembershipModel.store_id == store_id, MembershipModel.user_id == user_id)
+        )
+        if membership_id is None:
+            return
+        wanted = set(branch_ids)
+        rows = (
+            await self._session.execute(
+                select(MembershipBranchModel, BranchModel.is_active)
+                .join(BranchModel, BranchModel.id == MembershipBranchModel.branch_id)
+                .where(MembershipBranchModel.membership_id == membership_id)
+            )
+        ).all()
+        current = set()
+        for row, is_active in rows:
+            current.add(row.branch_id)
+            if is_active and row.branch_id not in wanted:
+                await self._session.delete(row)
+        for branch_id in wanted - current:
+            self._session.add(MembershipBranchModel(membership_id=membership_id, branch_id=branch_id, store_id=store_id))
+        await self._session.flush()
+
+
 async def ensure_primary_branch(session: AsyncSession, membership_id: UUID, store_id: UUID) -> frozenset[UUID]:
     """Un Encargado o Cajero sin sucursal queda en la Principal (lo mismo que hace el
     trigger de la 058 para el negocio de siempre). Devuelve sus sucursales."""

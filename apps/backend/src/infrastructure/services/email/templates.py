@@ -28,9 +28,10 @@ _LINE = "#EAECF0"
 _SOFT = "#F5F8FF"
 _FONT = "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
 
-ROLE_LABELS = {"owner": "Dueño", "cashier": "Cajero"}
+ROLE_LABELS = {"owner": "Dueño", "manager": "Encargado", "cashier": "Cajero"}
 ROLE_DETAILS = {
     "owner": "Podrás manejar todo: productos, ventas, caja, reportes, configuración y personas.",
+    "manager": "Llevarás tu sucursal: caja, stock, anulaciones y reportes, además de vender.",
     "cashier": "Podrás vender y ver los productos, las ventas y los pedidos de la tienda.",
 }
 

@@ -177,17 +177,20 @@ export function ProductDetail({
             </Button>
           ) : null}
           {owner ? (
+            <WriteAction action="Editar">
+              <Button variant="secondary" asChild>
+                <Link href={`/dashboard/products/${product.id}/edit`}>Editar</Link>
+              </Button>
+            </WriteAction>
+          ) : null}
+          {/* El Encargado también ajusta el stock de su sucursal (Fase 3c). */}
+          {adjust ? (
+            <WriteAction action="Ajustar stock">
+              <Button onClick={() => setStockOpen(true)}>Ajustar stock</Button>
+            </WriteAction>
+          ) : null}
+          {owner ? (
             <>
-              <WriteAction action="Editar">
-                <Button variant="secondary" asChild>
-                  <Link href={`/dashboard/products/${product.id}/edit`}>Editar</Link>
-                </Button>
-              </WriteAction>
-              {adjust ? (
-                <WriteAction action="Ajustar stock">
-                  <Button onClick={() => setStockOpen(true)}>Ajustar stock</Button>
-                </WriteAction>
-              ) : null}
               <Menu label={`Más acciones de ${product.name}`} trigger="⋯" triggerClassName="h-control w-[var(--height-control)] text-lg">
                 <MenuItem href={duplicateHref(product.id)}>Duplicar</MenuItem>
                 {canDeleteProduct(role) ? (
@@ -262,8 +265,8 @@ export function ProductDetail({
         </Kpi>
       </section>
 
-      {owner ? (
-        <div className="grid grid-cols-2 gap-2 sm:hidden">
+      {owner || adjust ? (
+        <div className={`grid gap-2 sm:hidden ${owner && adjust ? "grid-cols-2" : "grid-cols-1"}`}>
           {adjust ? (
             <WriteAction action="Ajustar stock" className="[&>button]:w-full">
               <Button className="!h-12" onClick={() => setStockOpen(true)}>
@@ -271,11 +274,13 @@ export function ProductDetail({
               </Button>
             </WriteAction>
           ) : null}
-          <WriteAction action="Editar" className="[&>a]:w-full">
-            <Button variant="secondary" className="!h-12" asChild>
-              <Link href={`/dashboard/products/${product.id}/edit`}>Editar</Link>
-            </Button>
-          </WriteAction>
+          {owner ? (
+            <WriteAction action="Editar" className="[&>a]:w-full">
+              <Button variant="secondary" className="!h-12" asChild>
+                <Link href={`/dashboard/products/${product.id}/edit`}>Editar</Link>
+              </Button>
+            </WriteAction>
+          ) : null}
         </div>
       ) : product.qr_code ? (
         <Button variant="secondary" className="!h-12 sm:hidden" onClick={() => setQrOpen(true)}>

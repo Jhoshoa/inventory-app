@@ -1,6 +1,6 @@
 from datetime import UTC, datetime
 
-from sqlalchemy import Column, DateTime, ForeignKey, Index, Integer, String
+from sqlalchemy import Column, DateTime, ForeignKey, ForeignKeyConstraint, Index, Integer, String
 
 from src.infrastructure.database.models.product_model import Base
 from src.infrastructure.database.types import GUID
@@ -29,4 +29,24 @@ class UserInvitationModel(Base):
         Index("ix_user_invitations_store_status", "store_id", "status"),
         Index("ix_user_invitations_email", "email"),
         Index("ix_user_invitations_expires_at", "expires_at"),
+    )
+
+
+class UserInvitationBranchModel(Base):
+    """Sucursales de una invitación (Fase 3c, plan §6.3 v2): al aceptarla, la membresía
+    queda en estas (las que sigan activas). Sin filas: la Principal, como siempre."""
+
+    __tablename__ = "user_invitation_branches"
+
+    invitation_id = Column(GUID(), ForeignKey("user_invitations.id", ondelete="CASCADE"), primary_key=True)
+    branch_id = Column(GUID(), primary_key=True)
+    store_id = Column(GUID(), nullable=False)
+
+    __table_args__ = (
+        # La sucursal es del negocio de la invitación.
+        ForeignKeyConstraint(
+            ["store_id", "branch_id"],
+            ["branches.store_id", "branches.id"],
+            name="fk_user_invitation_branches_branch",
+        ),
     )

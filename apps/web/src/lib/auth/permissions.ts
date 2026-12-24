@@ -4,12 +4,29 @@ export function isOwner(role: UserRole | undefined): boolean {
   return role === "owner";
 }
 
+/** Encargado (Fase 3c, solo con Multi-sucursal): lo de su sucursal, nada del negocio. */
+export function isManager(role: UserRole | undefined): boolean {
+  return role === "manager";
+}
+
+/** Dueño o Encargado: caja, stock, anular y reportes (de su sucursal, la API lo limita). */
+function runsBranch(role: UserRole | undefined): boolean {
+  return isOwner(role) || isManager(role);
+}
+
+const ROLE_TEXT: Record<string, string> = { owner: "Dueño", manager: "Encargado", cashier: "Cajero" };
+
+/** "Dueño", "Encargado" o "Cajero". */
+export function roleText(role: UserRole | undefined): string {
+  return ROLE_TEXT[role ?? ""] ?? "Cajero";
+}
+
 export function canExport(role: UserRole | undefined): boolean {
-  return isOwner(role);
+  return runsBranch(role);
 }
 
 export function canVoidSale(role: UserRole | undefined): boolean {
-  return isOwner(role);
+  return runsBranch(role);
 }
 
 /** Permiso extra del cajero que da el dueño: anular sus propias ventas del día abierto. */
@@ -38,7 +55,7 @@ export function canManageProducts(role: UserRole | undefined): boolean {
 }
 
 export function canAdjustStock(role: UserRole | undefined): boolean {
-  return isOwner(role);
+  return runsBranch(role);
 }
 
 export function canDeleteProduct(role: UserRole | undefined): boolean {
@@ -46,13 +63,13 @@ export function canDeleteProduct(role: UserRole | undefined): boolean {
 }
 
 export function canOpenCloseStore(role: UserRole | undefined): boolean {
-  return isOwner(role);
+  return runsBranch(role);
 }
 
 export function canViewStoreDayReports(role: UserRole | undefined): boolean {
-  return isOwner(role);
+  return runsBranch(role);
 }
 
 export function canViewCashMovements(role: UserRole | undefined): boolean {
-  return isOwner(role);
+  return runsBranch(role);
 }

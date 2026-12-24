@@ -3,6 +3,7 @@
 import { Store } from "lucide-react";
 import type { Session } from "@/lib/auth/session";
 import { SpaceSwitcherButton, placeName } from "./SpaceSwitcher";
+import { roleText } from "@/lib/auth/permissions";
 
 /**
  * Franja fina "Estás en Tienda B · Cambiar" (mockup M2, Fase 2): solo para quien trabaja en
@@ -14,7 +15,7 @@ export function StoreStrip({ session }: { session: Session }) {
     <div className="lg:hidden">
       <SpaceSwitcherButton
         storeName={session.storeName}
-        storeRoleText={session.role === "owner" ? "Dueño" : "Cajero"}
+        storeRoleText={roleText(session.role)}
         platform={null}
         current="store"
         storesCount={session.storesCount}
@@ -28,7 +29,7 @@ export function StoreStrip({ session }: { session: Session }) {
         <span className="min-w-0 flex-1 truncate text-text-muted">
           Estás en{" "}
           <strong className="font-bold text-text-strong">
-            {placeName(session.storeName, session.branchName, session.branchesCount)}
+            {placeName(session.storeName, session.branchName, session.branchesCount, session.branchIsPrimary)}
           </strong>
         </span>
         <span className="font-semibold text-brand-700">Cambiar</span>

@@ -130,6 +130,14 @@ describe("ProductDetail", () => {
     expect(screen.getByText("Pasillo 2 · B · 3")).toBeInTheDocument();
   });
 
+  it("the manager adjusts the stock of their branch but does not edit the product (phase 3c)", () => {
+    render(<ProductDetail product={product} role="manager" batches={batches} movements={movements} />);
+    expect(screen.getAllByRole("button", { name: "Ajustar stock" }).length).toBeGreaterThan(0);
+    expect(screen.queryByRole("link", { name: "Editar" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Más acciones/ })).not.toBeInTheDocument();
+    expect(screen.queryByText("Costo y margen")).not.toBeInTheDocument();
+  });
+
   it("without a cost the owner is invited to add it", () => {
     render(<ProductDetail product={{ ...product, cost_price: null, discount_type: null }} role="owner" />);
     expect(screen.getByRole("link", { name: "Agregar el costo" })).toHaveAttribute("href", "/dashboard/products/p-1/edit");

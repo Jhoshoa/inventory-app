@@ -2,7 +2,7 @@ import Link from "next/link";
 import { ChevronRight, LogOut } from "lucide-react";
 import type { Session } from "@/lib/auth/session";
 import { LogoutButton } from "@/features/auth/components/LogoutButton";
-import { canOpenCloseStore, isOwner } from "@/lib/auth/permissions";
+import { canOpenCloseStore, isOwner, roleText } from "@/lib/auth/permissions";
 import { formatCurrency } from "@/lib/format/currency";
 import { formatTimeShort } from "@/lib/format/datetime";
 import { planLine } from "./plan";
@@ -36,7 +36,7 @@ export function MorePage({ session, status }: { session: Session; status: ShellS
       {status.platform || session.storesCount > 1 || session.branchesCount > 1 ? (
         <SpaceSwitcherButton
           storeName={session.storeName}
-          storeRoleText={owner ? "Dueño" : "Cajero"}
+          storeRoleText={roleText(session.role)}
           platform={status.platform ?? null}
           current="store"
           storesCount={session.storesCount}
@@ -54,8 +54,8 @@ export function MorePage({ session, status }: { session: Session; status: ShellS
               {status.platform
                 ? `${session.storeName} · Panel de plataforma (${PLATFORM_ROLE_TEXT[status.platform.role] ?? status.platform.role})`
                 : session.storesCount > 1
-                  ? `Estás en ${placeName(session.storeName, session.branchName, session.branchesCount)} · ${session.storesCount} tiendas`
-                  : `Estás en ${placeName(session.storeName, session.branchName, session.branchesCount)} · ${session.branchesCount} sucursales`}
+                  ? `Estás en ${placeName(session.storeName, session.branchName, session.branchesCount, session.branchIsPrimary)} · ${session.storesCount} tiendas`
+                  : `Estás en ${placeName(session.storeName, session.branchName, session.branchesCount, session.branchIsPrimary)} · ${session.branchesCount} sucursales`}
             </span>
           </span>
         </SpaceSwitcherButton>
@@ -75,7 +75,7 @@ export function MorePage({ session, status }: { session: Session; status: ShellS
           </span>
           <span className="block text-[13px] text-text-muted">
             {cash?.isOpen && cash.openedAt ? `Desde ${formatTimeShort(cash.openedAt)}` : null}
-            {cash?.isOpen && owner && cash.expectedCash
+            {cash?.isOpen && canOpenCloseStore(session.role) && cash.expectedCash
               ? `${cash.openedAt ? " · " : ""}Efectivo esperado ${formatCurrency(cash.expectedCash)}`
               : null}
             {!cash?.isOpen ? (canOpenCloseStore(session.role) ? "Ábrela para empezar a vender" : "El dueño la abre para vender") : null}
@@ -87,7 +87,7 @@ export function MorePage({ session, status }: { session: Session; status: ShellS
       <ul className="overflow-hidden rounded-card border border-app-border bg-app-surface">
         {items.map((item, index) => {
           const Icon = item.icon;
-          const hint = owner ? hints[item.key].owner : hints[item.key].cashier;
+          const hint = owner || (session.role === "manager" && item.key !== "configuracion") ? hints[item.key].owner : hints[item.key].cashier;
           const badge = item.key === "pedidos" && status.pendingOrders ? status.pendingOrders : null;
           return (
             <li key={item.href} className={index > 0 ? "border-t border-[#F2F4F7]" : ""}>
@@ -117,7 +117,7 @@ export function MorePage({ session, status }: { session: Session; status: ShellS
           <p className="truncate text-[15px] font-bold text-text-strong">{session.fullName || session.email}</p>
           <p className="truncate text-[13px] text-text-muted">
             {session.fullName ? `${session.email} · ` : ""}
-            {owner ? "Dueño" : "Cajero"} de {session.storeName}
+            {roleText(session.role)} de {session.storeName}
           </p>
           {plan ? <p className="mt-0.5 text-xs font-semibold text-status-warning">{plan}</p> : null}
         </div>

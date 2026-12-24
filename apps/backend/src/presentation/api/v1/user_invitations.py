@@ -29,9 +29,16 @@ from src.application.use_cases.user_invitations.accept_user_invitation import (
     AcceptUserInvitationInput,
     AcceptUserInvitationUseCase,
 )
+from src.application.use_cases.branches.store_feature import manager_role_allowed
 from src.application.use_cases.user_invitations.create_user_invitation import (
     CreateUserInvitationInput,
     CreateUserInvitationUseCase,
+    hash_token,
+)
+from src.application.use_cases.users.person_branches import (
+    apply_invitation_branches,
+    check_role_allowed,
+    invitation_branches,
 )
 from src.application.use_cases.user_invitations.list_user_invitations import (
     ListUserInvitationsInput,
@@ -55,6 +62,8 @@ from src.infrastructure.auth.supabase_client import (
     get_supabase_client,
 )
 from src.infrastructure.database.repositories.membership_repository import MembershipRepository
+from src.infrastructure.database.repositories.plan_repository import PlanRepository
+from src.infrastructure.database.repositories.store_feature_repository import StoreFeatureRepository
 from src.infrastructure.database.repositories.store_repository import StoreRepository
 from src.infrastructure.database.repositories.user_invitation_repository import (
     UserInvitationRepository,
@@ -71,6 +80,8 @@ from src.presentation.dependencies import (
     get_current_user,
     get_email_sender,
     get_membership_repo,
+    get_plan_repo,
+    get_store_feature_repo,
     get_store_repo,
     get_user_invitation_repo,
     get_user_repo,
@@ -98,7 +109,14 @@ async def create_user_invitation(
     store_repo: StoreRepository = Depends(get_store_repo),
     email_sender=Depends(get_email_sender),
     membership_repo: MembershipRepository = Depends(get_membership_repo),
+    plans: PlanRepository = Depends(get_plan_repo),
+    features: StoreFeatureRepository = Depends(get_store_feature_repo),
 ):
+    role = dto.role.value
+    if role == "manager":
+        check_role_allowed(role, await manager_role_allowed(store_repo, plans, features, current_user.store_id))
+    # Se valida antes de enviar el correo: una sucursal que ya no está no llega a la invitación.
+    branches = await invitation_branches(membership_repo, current_user.store_id, role, dto.branch_ids)
     result = await CreateUserInvitationUseCase(
         invitation_repo, user_repo, store_repo, email_sender, membership_repo
     ).execute(
@@ -110,7 +128,10 @@ async def create_user_invitation(
             role=dto.role.value,
         )
     )
+    if branches:
+        await invitation_repo.set_branches(result.invitation.id, current_user.store_id, branches)
     response = UserInvitationCreatedDTO.model_validate(result.invitation)
+    response.branch_ids = branches
     # Sin correo (EMAIL_ENABLED=false) la persona no recibe nada: el dueño ve el enlace
     # para compartirlo. En DEBUG también, para probar sin abrir Mailpit.
     if settings.DEBUG or not email_sender.enabled:
@@ -128,7 +149,12 @@ async def list_user_invitations(
     items, total = await ListUserInvitationsUseCase(invitation_repo).execute(
         ListUserInvitationsInput(store_id=current_user.store_id, limit=limit, offset=offset)
     )
-    return UserInvitationListResponseDTO(items=items, total=total, limit=limit, offset=offset)
+    branches = await invitation_repo.branches_by_invitation([item.id for item in items])
+    rows = [
+        UserInvitationResponseDTO.model_validate(item).model_copy(update={"branch_ids": branches.get(item.id, [])})
+        for item in items
+    ]
+    return UserInvitationListResponseDTO(items=rows, total=total, limit=limit, offset=offset)
 
 
 @router.post("/{invitation_id}/revoke", response_model=UserInvitationResponseDTO)
@@ -204,6 +230,7 @@ async def _join_store(
 ) -> AuthResponseDTO:
     """Suma la cuenta a la tienda invitada y devuelve la sesión ya en ella (o en otra suya
     si la nueva no se puede abrir ahora, p. ej. bloqueada)."""
+    invitation = await invitation_repo.get_by_token_hash(hash_token(token))
     try:
         membership = await AcceptInvitationAsMemberUseCase(invitation_repo, user_repo, membership_repo).execute(
             AcceptInvitationAsMemberInput(token=token, user_id=user_id)
@@ -211,6 +238,9 @@ async def _join_store(
     except IntegrityError as exc:
         # Dos aceptaciones a la vez (doble toque): la segunda no crea otra membresía.
         raise ConflictError("Esta invitación ya fue utilizada") from exc
+    if invitation is not None:
+        # Fase 3c: en las sucursales de la invitación, en la misma transacción.
+        await apply_invitation_branches(invitation_repo, membership_repo, invitation, user_id)
     user = await user_repo.get_by_id(user_id)
     chosen = await choose_session_store(
         membership_repo,
@@ -290,13 +320,18 @@ async def accept_user_invitation(
     invitation_repo: UserInvitationRepository = Depends(get_user_invitation_repo),
     user_repo: UserRepository = Depends(get_user_repo),
     store_repo: StoreRepository = Depends(get_store_repo),
+    membership_repo: MembershipRepository = Depends(get_membership_repo),
 ):
     if not invitation_accept_rate_limiter.is_allowed(_client_ip(request)):
         raise HTTPException(status_code=429, detail="Demasiados intentos. Intenta nuevamente en unos minutos.")
 
+    invitation = await invitation_repo.get_by_token_hash(hash_token(dto.token))
     user = await AcceptUserInvitationUseCase(invitation_repo, user_repo).execute(
         AcceptUserInvitationInput(token=dto.token, full_name=dto.full_name, password=dto.password)
     )
+    if invitation is not None:
+        # Fase 3c: la membresía (creada por el trigger con la Principal) va a sus sucursales.
+        await apply_invitation_branches(invitation_repo, membership_repo, invitation, user.id)
     store = await store_repo.get_by_id(user.store_id)
     user_payload = {
         "id": str(user.id),
