@@ -34,6 +34,7 @@ const session: Session = {
   branchId: "b-1",
   branchName: "Principal",
   branchesCount: 2,
+  branchIsPrimary: true,
   storesCount: 1,
   storeName: "Tienda Local",
   fullName: "Rosa Quispe",

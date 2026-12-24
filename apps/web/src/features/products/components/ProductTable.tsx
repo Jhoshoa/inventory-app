@@ -79,7 +79,7 @@ export function ProductTable({
             <th scope="col" className="px-3 py-2.5">Stock</th>
             <th scope="col" className="hidden px-3 py-2.5 lg:table-cell">Vence</th>
             <th scope="col" className="px-3 py-2.5 text-right">Precio</th>
-            {owner ? (
+            {owner || adjust ? (
               <th scope="col" className="px-3 py-2.5 text-right">
                 <span className="sr-only">Acciones</span>
               </th>
@@ -129,7 +129,7 @@ export function ProductTable({
                 <td className="whitespace-nowrap px-3 py-2.5 text-right">
                   <PriceCell product={product} />
                 </td>
-                {owner ? (
+                {owner || adjust ? (
                   <td className="whitespace-nowrap px-3 py-2.5 text-right">
                     <div className="inline-flex items-center gap-1.5">
                       {adjust ? (
@@ -142,17 +142,19 @@ export function ProductTable({
                           />
                         </WriteAction>
                       ) : null}
-                      <Menu label={`Más acciones de ${product.name}`} trigger="⋯" triggerClassName="h-[34px] w-[34px] rounded-[10px]">
-                        <MenuItem href={`/dashboard/products/${product.id}`}>Ver detalle</MenuItem>
-                        <MenuItem href={`/dashboard/products/${product.id}/edit`}>Editar</MenuItem>
-                        <MenuItem href={`/dashboard/products/${product.id}#donde-esta`}>Dónde está</MenuItem>
-                        {product.qr_code ? <MenuItem onSelect={() => setShowingQr(product)}>Ver código QR</MenuItem> : null}
-                        {remove ? (
-                          <MenuItem tone="danger" onSelect={guard("Eliminar", () => setDeleting(product))}>
-                            Eliminar…
-                          </MenuItem>
-                        ) : null}
-                      </Menu>
+                      {owner ? (
+                        <Menu label={`Más acciones de ${product.name}`} trigger="⋯" triggerClassName="h-[34px] w-[34px] rounded-[10px]">
+                          <MenuItem href={`/dashboard/products/${product.id}`}>Ver detalle</MenuItem>
+                          <MenuItem href={`/dashboard/products/${product.id}/edit`}>Editar</MenuItem>
+                          <MenuItem href={`/dashboard/products/${product.id}#donde-esta`}>Dónde está</MenuItem>
+                          {product.qr_code ? <MenuItem onSelect={() => setShowingQr(product)}>Ver código QR</MenuItem> : null}
+                          {remove ? (
+                            <MenuItem tone="danger" onSelect={guard("Eliminar", () => setDeleting(product))}>
+                              Eliminar…
+                            </MenuItem>
+                          ) : null}
+                        </Menu>
+                      ) : null}
                     </div>
                   </td>
                 ) : null}

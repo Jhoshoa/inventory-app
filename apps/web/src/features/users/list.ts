@@ -4,7 +4,7 @@ import type { UserInvitationResponse, UserResponse } from "./types";
 
 // Usuarios y permisos (tableros A · Configuración y P10): textos de cada fila.
 
-export const ROLE_LABEL = { owner: "Dueño", cashier: "Cajero" } as const;
+export const ROLE_LABEL = { owner: "Dueño", manager: "Encargado", cashier: "Cajero" } as const;
 
 export function initials(user: Pick<UserResponse, "full_name" | "email">) {
   const source = user.full_name?.trim() || user.email.split("@")[0];

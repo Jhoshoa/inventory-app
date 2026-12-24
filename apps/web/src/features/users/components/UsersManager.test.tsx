@@ -1,7 +1,13 @@
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { inviteCashierAction, revokeInvitationAction, updateUserRoleAction, updateUserStatusAction } from "../actions";
+import {
+  inviteCashierAction,
+  revokeInvitationAction,
+  updateUserBranchesAction,
+  updateUserRoleAction,
+  updateUserStatusAction,
+} from "../actions";
 import type { UserInvitationResponse, UserResponse } from "../types";
 import { UsersManager } from "./UsersManager";
 
@@ -14,6 +20,7 @@ vi.mock("../actions", () => ({
   revokeInvitationAction: vi.fn(),
   updateUserRoleAction: vi.fn(),
   updateUserStatusAction: vi.fn(),
+  updateUserBranchesAction: vi.fn(),
 }));
 
 const users: UserResponse[] = [
@@ -119,5 +126,68 @@ describe("UsersManager", () => {
     expect(formData.get("email")).toBe("ana@correo.com");
     expect(formData.get("role")).toBe("owner");
     expect(await screen.findByText("http://localhost/invitacion/abc")).toBeInTheDocument();
+  });
+
+  describe("con varias sucursales (Fase 3c)", () => {
+    const branches = [
+      { id: "b-1", name: "Principal", is_primary: true },
+      { id: "b-2", name: "Centro", is_primary: false },
+    ];
+    const placed: UserResponse[] = [
+      { ...users[0], branch_ids: ["b-2"] },
+      { ...users[1], branch_ids: null },
+    ];
+
+    it("sin Multi-sucursal no ofrece Encargado ni sucursales", async () => {
+      const user = userEvent.setup();
+      render(<UsersManager users={users} invitations={[]} currentUserId="u-1" />);
+      await user.click(screen.getAllByRole("button", { name: "Acciones de Luis Mamani" })[0]);
+      expect(screen.queryByRole("menuitem", { name: "Hacer encargado" })).not.toBeInTheDocument();
+      expect(screen.queryByRole("menuitem", { name: "Sucursales…" })).not.toBeInTheDocument();
+    });
+
+    it("muestra dónde trabaja cada uno y hace encargado tras confirmar", async () => {
+      vi.mocked(updateUserRoleAction).mockResolvedValue({ ok: true, message: "" });
+      const user = userEvent.setup();
+      render(<UsersManager users={placed} invitations={[]} currentUserId="u-1" branches={branches} managerRole />);
+      const rows = within(screen.getByRole("region", { name: "Personas e invitaciones" })).getAllByRole("listitem");
+      expect(rows[1]).toHaveTextContent("Centro");
+      await user.click(screen.getAllByRole("button", { name: "Acciones de Luis Mamani" })[0]);
+      await user.click(screen.getByRole("menuitem", { name: "Hacer encargado" }));
+      await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Hacer encargado" }));
+      expect(updateUserRoleAction).toHaveBeenCalledWith("u-2", "manager");
+    });
+
+    it("elige sus sucursales y nunca deja ninguna", async () => {
+      vi.mocked(updateUserBranchesAction).mockResolvedValue({ ok: true, message: "" });
+      const user = userEvent.setup();
+      render(<UsersManager users={placed} invitations={[]} currentUserId="u-1" branches={branches} />);
+      await user.click(screen.getAllByRole("button", { name: "Acciones de Luis Mamani" })[0]);
+      await user.click(screen.getByRole("menuitem", { name: "Sucursales…" }));
+      const dialog = screen.getByRole("dialog");
+      const centro = within(dialog).getByRole("checkbox", { name: /Centro/ });
+      expect(centro).toBeChecked();
+      await user.click(centro); // la última no se desmarca
+      expect(centro).toBeChecked();
+      await user.click(within(dialog).getByRole("checkbox", { name: /Principal/ }));
+      await user.click(within(dialog).getByRole("button", { name: "Guardar" }));
+      await waitFor(() => expect(updateUserBranchesAction).toHaveBeenCalledWith("u-2", ["b-1", "b-2"]));
+    });
+
+    it("invita a un encargado a una sucursal", async () => {
+      vi.mocked(inviteCashierAction).mockResolvedValue({ ok: true, message: "", devInviteUrl: null, fieldErrors: {} });
+      const user = userEvent.setup();
+      render(<UsersManager users={placed} invitations={[]} currentUserId="u-1" branches={branches} managerRole />);
+      await user.click(screen.getByRole("button", { name: "Invitar persona" }));
+      const dialog = screen.getByRole("dialog");
+      await user.type(within(dialog).getByLabelText("Correo electrónico"), "eva@correo.com");
+      await user.click(within(dialog).getByRole("radio", { name: /Encargado/ }));
+      await user.click(within(dialog).getByRole("checkbox", { name: /Centro/ }));
+      await user.click(within(dialog).getByRole("checkbox", { name: /Principal/ }));
+      await user.click(within(dialog).getByRole("button", { name: "Enviar invitación" }));
+      const formData = vi.mocked(inviteCashierAction).mock.calls[0][1];
+      expect(formData.get("role")).toBe("manager");
+      expect(formData.getAll("branch_ids")).toEqual(["b-2"]);
+    });
   });
 });

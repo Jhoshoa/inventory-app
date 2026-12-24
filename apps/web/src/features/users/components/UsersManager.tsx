@@ -10,9 +10,12 @@ import { Menu, MenuItem } from "@/components/ui/Menu";
 import {
   resendInvitationAction,
   revokeInvitationAction,
+  updateUserBranchesAction,
   updateUserRoleAction,
   updateUserStatusAction,
 } from "../actions";
+import { BranchPicker, branchNames, type BranchChoice } from "@/features/branches/components/BranchPicker";
+import { Dialog, DialogBody, DialogFooter, DialogTitle } from "@/components/ui/Dialog";
 import {
   ROLE_LABEL,
   displayName,
@@ -22,14 +25,14 @@ import {
   isInvitationOpen,
   lastLoginText,
 } from "../list";
-import type { UserInvitationResponse, UserResponse } from "../types";
+import type { UserInvitationResponse, UserResponse, UserRoleValue } from "../types";
 import { CashierPermissions } from "./CashierPermissions";
 import { InviteSheet } from "./InviteSheet";
 import { CASHIER_VOID_OWN } from "@/lib/auth/permissions";
 import { WriteAction } from "@/features/subscription/components/WriteAction";
 
 type Pending =
-  | { kind: "role"; user: UserResponse; role: "owner" | "cashier" }
+  | { kind: "role"; user: UserResponse; role: UserRoleValue }
   | { kind: "status"; user: UserResponse; active: boolean }
   | { kind: "revoke"; invitation: UserInvitationResponse };
 
@@ -43,18 +46,27 @@ export function UsersManager({
   invitations,
   currentUserId,
   cashierPermissions = null,
+  branches = [],
+  managerRole = false,
 }: {
   users: UserResponse[];
   invitations: UserInvitationResponse[];
   currentUserId: string;
   /** Permisos extra del cajero (null = no se pudieron leer: no se muestra el ajuste). */
   cashierPermissions?: string[] | null;
+  /** Fase 3c: sucursales activas. Con 2 o más se ve y se elige dónde trabaja cada uno. */
+  branches?: BranchChoice[];
+  /** Fase 3c: el rol Encargado se puede elegir (Multi-sucursal). */
+  managerRole?: boolean;
 }) {
   const router = useRouter();
   const [now, setNow] = useState<number | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [inviteOpen, setInviteOpen] = useState(false);
   const [devLink, setDevLink] = useState<string | null>(null);
+  const [placing, setPlacing] = useState<UserResponse | null>(null);
+  const manyBranches = branches.length > 1;
+  const placeOf = (ids: string[] | null | undefined) => (manyBranches ? branchNames(branches, ids) : "");
   const [copied, setCopied] = useState(false);
 
   useEffect(() => setNow(Date.now()), []);
@@ -146,6 +158,9 @@ export function UsersManager({
                     <p className="truncate text-[15px] font-semibold text-text-strong">
                       {displayName(user)} {self ? <span className="font-normal text-text-muted">(tú)</span> : null}
                     </p>
+                    {user.role !== "owner" && placeOf(user.branch_ids) ? (
+                      <p className="truncate text-[13px] font-medium text-text-body">{placeOf(user.branch_ids)}</p>
+                    ) : null}
                     <p className="truncate text-[13px] text-text-muted">
                       {user.email}
                       <span className="lg:hidden">{login ? ` · ${self && login === "Ahora" ? "ahora" : `Último ingreso: ${login.toLowerCase()}`}` : ""}</span>
@@ -154,10 +169,18 @@ export function UsersManager({
                 </div>
                 <div className="flex items-center justify-end gap-1.5 md:justify-start">
                   <RoleTag role={user.role} active={user.is_active} />
-                  <div className="md:hidden">{self ? null : <UserMenu user={user} onPick={setPending} />}</div>
+                  <div className="md:hidden">
+                    {self ? null : (
+                      <UserMenu user={user} onPick={setPending} managerRole={managerRole} onPlace={manyBranches ? setPlacing : undefined} />
+                    )}
+                  </div>
                 </div>
                 <span className="text-sm text-text-body max-lg:hidden">{login}</span>
-                <div className="max-md:hidden">{self ? null : <UserMenu user={user} onPick={setPending} />}</div>
+                <div className="max-md:hidden">
+                  {self ? null : (
+                    <UserMenu user={user} onPick={setPending} managerRole={managerRole} onPlace={manyBranches ? setPlacing : undefined} />
+                  )}
+                </div>
               </li>
             );
           })}
@@ -171,7 +194,10 @@ export function UsersManager({
                   </span>
                   <div className="min-w-0">
                     <p className="truncate text-[15px] font-semibold text-text-strong">{invitation.email}</p>
-                    <p className={`truncate text-[13px] ${open ? "text-text-muted" : "text-status-warning"}`}>{now ? invitationText(invitation, clock) : "Invitación pendiente"}</p>
+                    <p className={`truncate text-[13px] ${open ? "text-text-muted" : "text-status-warning"}`}>
+                      {now ? invitationText(invitation, clock) : "Invitación pendiente"}
+                      {invitation.role !== "owner" && placeOf(invitation.branch_ids) ? ` · ${placeOf(invitation.branch_ids)}` : ""}
+                    </p>
                   </div>
                 </div>
                 <div className="flex items-center justify-end gap-1.5 md:justify-start">
@@ -203,6 +229,12 @@ export function UsersManager({
             ? "Anula sus propias ventas del día de caja abierto (lo permitiste arriba)."
             : "No anula ventas, salvo que se lo permitas arriba."}
         </p>
+        {managerRole ? (
+          <p className="mt-1.5 text-text-body">
+            <strong className="text-text-strong">Encargado:</strong> lleva sus sucursales: abre y cierra la caja, ajusta stock,
+            anula ventas y ve sus reportes. No cambia precios, personas ni la configuración.
+          </p>
+        ) : null}
         <p className="mt-1.5 text-text-body">
           <strong className="text-text-strong">Dueño:</strong> todo, incluida la caja, la configuración y las personas.
         </p>
@@ -211,8 +243,21 @@ export function UsersManager({
       <InviteSheet
         open={inviteOpen}
         onOpenChange={setInviteOpen}
+        branches={branches}
+        managerRole={managerRole}
         onInvited={(link) => {
           setDevLink(link);
+          router.refresh();
+        }}
+      />
+
+      <PlaceSheet
+        user={placing}
+        branches={branches}
+        onClose={() => setPlacing(null)}
+        onSaved={(name) => {
+          setPlacing(null);
+          toast.success(`Sucursales de ${name} guardadas`);
           router.refresh();
         }}
       />
@@ -244,9 +289,15 @@ export function UsersManager({
 function confirmCopy(pending: Pending) {
   if (pending.kind === "role") {
     const name = displayName(pending.user);
-    return pending.role === "owner"
-      ? { title: `¿Hacer dueño a ${name}?`, description: "Podrá hacer todo, incluida la caja, la configuración y las personas.", label: "Hacer dueño", done: `${name} ahora es dueño`, danger: false }
-      : { title: `¿Quitar dueño a ${name}?`, description: "Pasa a cajero: vende y consulta, pero no toca caja, precios, stock ni personas.", label: "Quitar dueño", done: `${name} ahora es cajero`, danger: true };
+    if (pending.role === "owner") {
+      return { title: `¿Hacer dueño a ${name}?`, description: "Podrá hacer todo, incluida la caja, la configuración y las personas.", label: "Hacer dueño", done: `${name} ahora es dueño`, danger: false };
+    }
+    if (pending.role === "manager") {
+      return { title: `¿Hacer encargado a ${name}?`, description: "Llevará sus sucursales: caja, stock, anulaciones y reportes. No cambia precios, personas ni la configuración.", label: "Hacer encargado", done: `${name} ahora es encargado`, danger: false };
+    }
+    return pending.user.role === "owner"
+      ? { title: `¿Quitar dueño a ${name}?`, description: "Pasa a cajero: vende y consulta, pero no toca caja, precios, stock ni personas.", label: "Quitar dueño", done: `${name} ahora es cajero`, danger: true }
+      : { title: `¿Hacer cajero a ${name}?`, description: "Vende y consulta, pero no toca caja, stock ni reportes de la sucursal.", label: "Hacer cajero", done: `${name} ahora es cajero`, danger: true };
   }
   if (pending.kind === "status") {
     const name = displayName(pending.user);
@@ -267,23 +318,35 @@ function RoleTag({ role, active }: { role: UserResponse["role"]; active: boolean
   if (!active) return <span className="rounded-full bg-status-dangerBg px-2.5 py-0.5 text-xs font-bold text-status-danger">Desactivado</span>;
   return (
     <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${role === "owner" ? "bg-brand-50 text-brand-700" : "bg-app-surface-muted text-text-body"}`}>
-      {ROLE_LABEL[role]}
+      {ROLE_LABEL[role] ?? ROLE_LABEL.cashier}
     </span>
   );
 }
 
-function UserMenu({ user, onPick }: { user: UserResponse; onPick: (pending: Pending) => void }) {
+function UserMenu({
+  user,
+  onPick,
+  managerRole = false,
+  onPlace,
+}: {
+  user: UserResponse;
+  onPick: (pending: Pending) => void;
+  managerRole?: boolean;
+  /** Con 2 o más sucursales: elegir dónde trabaja (no para el Dueño). */
+  onPlace?: (user: UserResponse) => void;
+}) {
+  const pick = (role: UserRoleValue) => () => onPick({ kind: "role", user, role });
   return (
     <Menu
       label={`Acciones de ${displayName(user)}`}
       triggerClassName="flex h-10 w-10 items-center justify-center rounded-control text-text-muted hover:bg-app-surface-muted"
       trigger={<MoreHorizontal className="h-5 w-5" aria-hidden="true" />}
     >
-      {user.is_active ? (
-        <MenuItem onSelect={() => onPick({ kind: "role", user, role: user.role === "owner" ? "cashier" : "owner" })}>
-          {user.role === "owner" ? "Quitar dueño" : "Hacer dueño"}
-        </MenuItem>
-      ) : null}
+      {user.is_active && user.role === "owner" ? <MenuItem onSelect={pick("cashier")}>Quitar dueño</MenuItem> : null}
+      {user.is_active && user.role === "cashier" && managerRole ? <MenuItem onSelect={pick("manager")}>Hacer encargado</MenuItem> : null}
+      {user.is_active && user.role === "manager" ? <MenuItem onSelect={pick("cashier")}>Hacer cajero</MenuItem> : null}
+      {user.is_active && user.role !== "owner" ? <MenuItem onSelect={pick("owner")}>Hacer dueño</MenuItem> : null}
+      {user.is_active && user.role !== "owner" && onPlace ? <MenuItem onSelect={() => onPlace(user)}>Sucursales…</MenuItem> : null}
       <MenuItem tone={user.is_active ? "danger" : "default"} onSelect={() => onPick({ kind: "status", user, active: !user.is_active })}>
         {user.is_active ? "Desactivar" : "Activar"}
       </MenuItem>
@@ -315,5 +378,76 @@ function InvitationMenu({
         </MenuItem>
       ) : null}
     </Menu>
+  );
+}
+
+/** "Sucursales de Ana" (Fase 3c): dónde trabaja un Encargado o Cajero. */
+function PlaceSheet({
+  user,
+  branches,
+  onClose,
+  onSaved,
+}: {
+  user: UserResponse | null;
+  branches: BranchChoice[];
+  onClose: () => void;
+  onSaved: (name: string) => void;
+}) {
+  return (
+    <Dialog open={user !== null} onOpenChange={(open) => !open && onClose()} position="sheet" size="sm">
+      {user ? <PlaceForm key={user.id} user={user} branches={branches} onClose={onClose} onSaved={onSaved} /> : null}
+    </Dialog>
+  );
+}
+
+function PlaceForm({
+  user,
+  branches,
+  onClose,
+  onSaved,
+}: {
+  user: UserResponse;
+  branches: BranchChoice[];
+  onClose: () => void;
+  onSaved: (name: string) => void;
+}) {
+  const known = new Set(branches.map((branch) => branch.id));
+  const start = (user.branch_ids ?? []).filter((id) => known.has(id));
+  const primary = branches.find((branch) => branch.is_primary)?.id;
+  const [value, setValue] = useState<string[]>(start.length ? start : primary ? [primary] : []);
+  const [saving, setSaving] = useState(false);
+  const name = displayName(user);
+
+  async function save() {
+    if (saving || value.length === 0) return;
+    setSaving(true);
+    const result = await updateUserBranchesAction(user.id, value);
+    setSaving(false);
+    if (!result.ok) {
+      toast.error(friendlyUserError(result.message));
+      return;
+    }
+    onSaved(name);
+  }
+
+  return (
+    <>
+      <DialogTitle close={!saving}>Sucursales de {name}</DialogTitle>
+      <DialogBody className="flex flex-col gap-3">
+        <p className="text-sm text-text-muted">
+          Solo puede vender{user.role === "manager" ? " y llevar la caja" : ""} en las que marques. El cambio vale desde su próxima
+          acción.
+        </p>
+        <BranchPicker branches={branches} value={value} onChange={setValue} disabled={saving} />
+      </DialogBody>
+      <DialogFooter>
+        <Button type="button" variant="secondary" onClick={onClose} disabled={saving}>
+          Cancelar
+        </Button>
+        <Button type="button" onClick={save} disabled={saving || value.length === 0}>
+          {saving ? "Guardando…" : "Guardar"}
+        </Button>
+      </DialogFooter>
+    </>
   );
 }

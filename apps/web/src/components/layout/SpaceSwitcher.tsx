@@ -26,9 +26,12 @@ export interface SpaceSwitcherProps {
   currentBranchId?: string | null;
 }
 
-/** "Tienda · Sucursal" cuando la persona tiene varias sucursales; si no, la tienda. */
-export function placeName(storeName: string, branchName: string | null | undefined, branchesCount = 1) {
-  return branchesCount > 1 && branchName ? `${storeName} · ${branchName}` : storeName;
+/**
+ * "Tienda · Sucursal" cuando la persona tiene varias sucursales o trabaja fuera de la
+ * Principal; si no, la tienda (con una sola sucursal, como siempre).
+ */
+export function placeName(storeName: string, branchName: string | null | undefined, branchesCount = 1, isPrimary = true) {
+  return (branchesCount > 1 || !isPrimary) && branchName ? `${storeName} · ${branchName}` : storeName;
 }
 
 /**

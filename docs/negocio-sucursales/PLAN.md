@@ -1035,6 +1035,43 @@ la sección opcional, la hoja y la franja. Probado en la app local: crear Centro
 (límite 3), cambiar a Centro, abrir su caja, cargar stock, vender (Principal sin cambios),
 reglas de desactivar, renovar sin perder la sucursal; el cajero y la tienda B no ven nada.
 
+### 14.9 Fase 3c: Encargado y personas por sucursal (2026-12-23)
+
+Migración `060_user_invitation_branches` (tabla nueva y vacía; FK compuesta a
+`branches(store_id, id)`, se borra con su invitación; idempotente, con bajada y probada en
+Postgres). Sin variables nuevas: todo sigue detrás de `MULTI_BRANCH_RELEASED`.
+
+- **Rol Encargado** (`manager`): solo si la tienda tiene `branch_manager_role` o
+  `multi_branch` activo (si no, 403 y no sale correo). Lleva **sus** sucursales: abre y
+  cierra caja, movimientos, ajusta stock, anula ventas y ve reportes. No toca productos,
+  precios, personas, sucursales ni configuración. En otra sucursal recibe 409 como todos.
+- **Anular**: el Encargado (y el cajero con su permiso) nunca anula una venta de otra
+  sucursal (`VoidRights.branch_ids`, mensaje "Esta venta es de otra sucursal…").
+- **Personas por sucursal**: `PUT /users/{id}/branches` (`people.manage`): al menos una,
+  todas activas y del negocio; el Dueño ve todas (409). Las desactivadas se conservan en
+  `membership_branches` pero no se listan. Vale desde su próxima petición.
+- **Invitaciones**: `branch_ids` al invitar (se validan antes de mandar el correo). Al
+  aceptar (cuenta nueva o existente) la membresía queda en esas sucursales; si alguna se
+  cerró, entra a las que siguen activas, y si no queda ninguna, a la Principal. Invitar a
+  un Dueño ignora las sucursales.
+- **Sesión**: `branch_is_primary`. La franja dice "Tienda · Centro" también para quien
+  trabaja en una sola sucursal que no es la Principal.
+- **Web**: Usuarios muestra dónde trabaja cada uno (con 2+ sucursales), menú "Hacer
+  encargado / Hacer cajero" (solo con la función) y "Sucursales…" (casillas, nunca
+  ninguna). Invitar: opción Encargado y "Dónde trabajará". Permisos de la web: el
+  Encargado ve Caja, Ajustar stock, anular y reportes; no ve Configuración ni editar
+  productos. Correo de invitación con "Encargado".
+- Riesgo cuidado: los cajeros de las 2 tiendas en producción siguen igual (sin la función
+  no aparece nada; sus membresías ya están en la Principal desde la Fase 2).
+
+**Pruebas**: `test_people_branches_3c.py` (13) y `test_migration_060` (Postgres). Verificado
+quitando la regla de otra sucursal, el chequeo del rol y el guardado de sucursales: las
+pruebas fallan. Web: permisos del Encargado, Usuarios con sucursales, invitar a una
+sucursal, ajustar stock como Encargado. Probado en la app local: pasar a una cajera a
+Centro y hacerla Encargada (entra a "Tienda · Centro", ajusta stock solo ahí, no ve
+Configuración), invitar a un cajero a Principal y Centro, aceptar desde Mailpit y ver las
+dos sucursales en "Cambiar".
+
 ## 15. Cómo se prueba
 
 - **Lo ya probado:** suite actual sin cambiar lo que verifica, tests de contrato y

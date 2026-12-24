@@ -18,6 +18,7 @@ const session: Session = {
   branchId: null,
   branchName: null,
   branchesCount: 1,
+  branchIsPrimary: true,
   storesCount: 1,
   storeName: "Tienda Local",
   fullName: "Rosa Quispe",

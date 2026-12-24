@@ -413,15 +413,19 @@ async def get_void_rights(
     """Qué ventas puede anular esta persona (void_rights.py). No se niega: lo usan
     también las lecturas de ventas para decir si se muestra el botón."""
     user_id = UUID(str(user.id))
+    # El Dueño en todas; los demás solo en sus sucursales (resolve_branch: None = todas).
+    branches = user.branch_ids
     if user.can(StorePermission.SALES_VOID):
-        return VoidRights(user_id=user_id, any_sale=True)
+        return VoidRights(user_id=user_id, any_sale=True, branch_ids=branches)
     if user.role != "cashier":
         return VoidRights(user_id=user_id)
     store = await store_repo.get_by_id(UUID(str(user.store_id)))
     if store is None or not can_with_grants(user.role, StorePermission.SALES_VOID_OWN, store.cashier_permissions):
         return VoidRights(user_id=user_id)
     open_day = await business_day_repo.get_open_by_store(store.id)
-    return VoidRights(user_id=user_id, own_open_day=True, open_business_day_id=open_day.id if open_day else None)
+    return VoidRights(
+        user_id=user_id, own_open_day=True, open_business_day_id=open_day.id if open_day else None, branch_ids=branches
+    )
 
 
 async def require_void_rights(rights: VoidRights = Depends(get_void_rights)) -> VoidRights:

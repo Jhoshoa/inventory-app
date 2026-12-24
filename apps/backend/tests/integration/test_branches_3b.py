@@ -202,7 +202,7 @@ async def test_reactivating_respects_the_feature_and_the_limit(client, db_sessio
 async def test_login_says_the_branch_and_how_many_the_person_has(client, supabase, db_session):  # noqa: F811
     owner = await _user(db_session, role="owner")
     user = (await _login(client, supabase, db_session, owner)).json()["user"]
-    assert (user["branch_name"], user["branches_count"]) == ("Principal", 1)
+    assert (user["branch_name"], user["branches_count"], user["branch_is_primary"]) == ("Principal", 1, True)
 
     other = await _other_branch(db_session)
     user = (await _login(client, supabase, db_session, owner)).json()["user"]

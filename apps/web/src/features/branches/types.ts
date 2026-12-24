@@ -16,6 +16,8 @@ export interface BranchList {
   /** La función Multi-sucursal de la tienda y su límite (null = sin tope). */
   multi_branch: { active: boolean; limit: number | null };
   can_manage: boolean;
+  /** Fase 3c: se puede elegir el rol Encargado. */
+  manager_role?: boolean;
 }
 
 /** La sección Sucursales se ve con la función o si ya hay más de una (plan §9). */

@@ -105,3 +105,18 @@ def test_billing_notice_escapes_the_store_name_and_keeps_the_subject_on_one_line
     assert "<b>Mala</b>" not in content.html
     assert "&lt;b&gt;Mala&lt;/b&gt;" in content.html
     assert "\n" not in content.subject
+
+
+def test_a_manager_invitation_says_encargado():
+    """Fase 3c: el correo no dice "Cajero" a quien invitan como Encargado."""
+    content = invitation_email(
+        store_name="Tienda Local",
+        invited_by="Rosa",
+        role="manager",
+        invite_url="https://x.test/invite/abc",
+        expires_in_days=7,
+        logo_url="https://x.test/email/logo.png",
+        site_url="https://x.test",
+    )
+    assert "Encargado" in content.text and "Encargado" in content.html
+    assert "Cajero" not in content.text

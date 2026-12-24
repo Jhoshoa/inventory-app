@@ -21,6 +21,8 @@ class InvitationStatusDTO(StrEnum):
 class CreateUserInvitationDTO(BaseModel):
     email: str = Field(..., max_length=255)
     role: UserRoleDTO = UserRoleDTO.CASHIER
+    # Fase 3c: dónde trabajará (Encargado o Cajero). Sin elegir: la Principal.
+    branch_ids: list[UUID] | None = Field(default=None, max_length=50)
 
     @field_validator("email")
     @classmethod
@@ -44,6 +46,8 @@ class UserInvitationResponseDTO(BaseModel):
     revoked_at: datetime | None = None
     last_sent_at: datetime | None = None
     send_count: int = 0
+    # Fase 3c: sucursales de la invitación (vacía = la Principal o, para el Dueño, todas).
+    branch_ids: list[UUID] = Field(default_factory=list)
 
     model_config = {"from_attributes": True}
 

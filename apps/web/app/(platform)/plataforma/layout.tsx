@@ -4,6 +4,7 @@ import { PlatformShell } from "@/features/platform/components/PlatformShell";
 import { getPlatformMe, listPaymentRequests } from "@/features/platform/api";
 import { requireSession } from "@/lib/auth/session";
 import { inter } from "@/lib/fonts";
+import { roleText } from "@/lib/auth/permissions";
 
 export const dynamic = "force-dynamic";
 
@@ -27,7 +28,7 @@ export default async function PlatformLayout({ children }: { children: React.Rea
       <PlatformShell
         me={me.data}
         storeName={session.storeName}
-        storeRoleText={session.role === "owner" ? "Dueño" : "Cajero"}
+        storeRoleText={roleText(session.role)}
         openRequests={requests?.ok ? requests.data.items.length : null}
       >
         {children}

@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import { ProfilePanel } from "@/features/settings/components/ProfilePanel";
 import { SettingsHeader } from "@/features/settings/components/SettingsHeader";
-import { ROLE_LABEL, initials } from "@/features/users/list";
-import { canViewSettings } from "@/lib/auth/permissions";
+import { initials } from "@/features/users/list";
+import { canViewSettings, roleText } from "@/lib/auth/permissions";
 import { requireSession } from "@/lib/auth/session";
 
 export const metadata: Metadata = { title: "Mi perfil" };
@@ -18,7 +18,7 @@ export default async function ProfilePage() {
       <ProfilePanel
         name={session.fullName?.trim() || session.email.split("@")[0]}
         email={session.email}
-        roleLabel={session.role === "owner" ? ROLE_LABEL.owner : ROLE_LABEL.cashier}
+        roleLabel={roleText(session.role)}
         storeName={session.storeName}
         initials={initials(user)}
       />

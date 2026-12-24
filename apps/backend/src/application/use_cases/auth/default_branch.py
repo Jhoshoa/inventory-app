@@ -27,6 +27,8 @@ class SessionBranch:
     # Sucursales activas donde puede trabajar la persona: con 2 o más, la web muestra
     # dónde está y cómo cambiar (Fase 3b).
     count: int
+    # Fuera de la Principal la web también dice el nombre (Fase 3c: alguien solo en Centro).
+    is_primary: bool = True
 
 
 async def session_branch(
@@ -47,8 +49,9 @@ async def session_branch(
         if branch_id is None:
             return None
         names = {branch.id: branch.name for branch in active}
+        primary = next((branch.id for branch in active if branch.is_primary), None)
         count = len(active) if allowed is None else len([b for b in active if b.id in allowed])
-        return SessionBranch(branch_id, names.get(branch_id, ""), count)
+        return SessionBranch(branch_id, names.get(branch_id, ""), count, branch_id == primary)
     except ApplicationError:
         # Cajero sin sucursal asignada: entra igual (como hoy) y la web usa la base por negocio.
         return None

@@ -25,6 +25,8 @@ export interface Session {
   branchName: string | null;
   /** Sucursales donde puede trabajar en esta tienda (Fase 3b); 1 en sesiones de antes. */
   branchesCount: number;
+  /** La sucursal de la sesión es la Principal (Fase 3c); true en sesiones de antes. */
+  branchIsPrimary: boolean;
   fullName: string | null;
   role: UserRole;
   trialExpiresAt: string | null;
@@ -79,6 +81,7 @@ function sessionFromUser(user: AuthUser): Session {
     storesCount: typeof user.stores_count === "number" && user.stores_count > 0 ? user.stores_count : 1,
     branchName: user.branch_name ?? null,
     branchesCount: typeof user.branches_count === "number" && user.branches_count > 0 ? user.branches_count : 1,
+    branchIsPrimary: user.branch_is_primary !== false,
     fullName: user.full_name ?? null,
     role: user.role ?? "cashier",
     trialExpiresAt: user.trial_expires_at ?? null,
