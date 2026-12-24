@@ -137,6 +137,8 @@ const ACTION: Record<string, string> = {
   "store.plan_changed": "Plan o precio de tienda",
   "charge.created": "Cargo creado",
   "charge.voided": "Cargo anulado",
+  "store.created": "Negocio creado",
+  "store_request.decided": "Solicitud respondida",
   "store.feature_changed": "Función de tienda",
   "store.access_link_sent": "Enlace de acceso enviado",
   "store.due_date_changed": "Vencimiento corregido",

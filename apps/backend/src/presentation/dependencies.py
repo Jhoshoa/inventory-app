@@ -277,6 +277,14 @@ def get_billing_charge_repo(
     return BillingChargeRepository(session)
 
 
+def get_store_request_repo(
+    session: AsyncSession = Depends(get_db_session, scope="function"),
+):
+    from src.infrastructure.database.repositories.store_request_repository import StoreRequestRepository
+
+    return StoreRequestRepository(session)
+
+
 def get_billing_notifier(
     session: AsyncSession = Depends(get_db_session, scope="function"),
 ) -> BillingNotifier:

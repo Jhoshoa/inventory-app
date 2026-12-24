@@ -11,6 +11,7 @@ import type {
   PlatformPaymentList,
   PlatformStoreDetail,
   StoreAccount,
+  PlatformStoreRequest,
   PlatformStoreList,
   Promotion,
   StoreFeatures,
@@ -56,6 +57,9 @@ export function listPlatformStores(params: {
 export const getPlatformStore = (id: string) => get<PlatformStoreDetail>(`/platform/stores/${encodeURIComponent(id)}`);
 
 export const getStoreAccount = (id: string) => get<StoreAccount>(`/platform/stores/${encodeURIComponent(id)}/account`);
+
+export const listStoreRequests = (status: "open" | "approved" | "rejected" | "all" = "open") =>
+  get<{ items: PlatformStoreRequest[]; open_count: number }>(`/platform/store-requests?status=${status}`);
 
 export const getStorePeople = (id: string) => get<StorePeople>(`/platform/stores/${encodeURIComponent(id)}/people`);
 

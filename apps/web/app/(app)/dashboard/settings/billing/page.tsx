@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { DataFetchError } from "@/components/ui/DataFetchError";
 import { ForbiddenState } from "@/components/ui/ForbiddenState";
-import { getBillingHistory, getBillingStatus } from "@/features/settings/api/billing";
+import { getBillingHistory, getBillingStatus, getMyRequests, getMyStores } from "@/features/settings/api/billing";
+import { MyStoresCard } from "@/features/settings/components/MyStoresCard";
+import { StoreRequests } from "@/features/settings/components/StoreRequests";
 import { PlanOverview } from "@/features/settings/components/PlanOverview";
 import { SettingsHeader } from "@/features/settings/components/SettingsHeader";
 import { requireSession } from "@/lib/auth/session";
@@ -15,15 +17,19 @@ export default async function BillingPage() {
     return <ForbiddenState description="Solo el dueño de la tienda puede ver el plan y los pagos." />;
   }
 
-  const [billing, history] = await Promise.all([
+  const [billing, history, requests, stores] = await Promise.all([
     getBillingStatus().catch((error: unknown) => (error instanceof Error ? error : new Error("No se pudo leer el plan"))),
     getBillingHistory().catch(() => []),
+    getMyRequests().catch(() => []),
+    getMyStores().catch(() => null),
   ]);
 
   return (
     <div className="flex flex-col gap-4">
       <SettingsHeader section="plan" />
       {billing instanceof Error ? <DataFetchError resource="tu plan" error={billing.message} /> : <PlanOverview billing={billing} history={history} />}
+      {stores ? <MyStoresCard data={stores} /> : null}
+      <StoreRequests requests={requests} />
     </div>
   );
 }

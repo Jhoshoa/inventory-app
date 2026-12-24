@@ -1546,6 +1546,38 @@ el admin la aprueba con las opciones de §14.12.5.
   - `test_billing_5b.py` (12);
   - `test_migration_064_billing_charges.py`.
 
+#### 14.12.12 5c hecho (2026-12-24)
+
+- **Migración 065:** `store_requests` (otro negocio, más sucursales o una función). La misma
+  tabla guarda las altas directas del admin con su clave única: un doble toque no crea dos
+  negocios, y queda el historial de altas.
+- **El dueño pide** (Configuración → Plan → Solicitudes). Hasta 2 abiertas a la vez. Ve el
+  estado y la respuesta, nunca el correo de quien respondió. No hay ruta para que cree un
+  negocio solo.
+- **La plataforma responde** (Plataforma → Solicitudes, con aviso en Resumen y en el menú):
+  - **Crear negocio**, desde la solicitud o directo por correo. Permiso nuevo
+    `platform.stores.create`, solo el rol admin. Se crea con:
+    - su Principal y la membresía de dueño (aparece en "Cambiar de negocio");
+    - su plan y precio especial opcional;
+    - días de prueba: 0, 10, 15, 20, 30 u otro de 0 a 90. La pantalla muestra los
+      negocios de la cuenta y si ya tuvieron prueba (sugiere 0);
+    - o **sin prueba**: el primer mes vence el día del alta, con N días para pagar (1 a 30,
+      por defecto 7). Queda "por pagar" con acceso completo hasta ese día y después pasa a
+      consulta. Al pagar, el mes corre desde el día del alta.
+  - **Más sucursales o una función:** se hace el cambio en la ficha y se marca aprobada, o
+    se rechaza con motivo (lo ve el dueño).
+- **Mi cuenta:** con 2 o más negocios, el dueño ve en Plan "Tus negocios": plan, estado,
+  próximo cobro y saldo de cada uno, y el total al mes. Cada negocio se cobra por separado
+  (D-B6).
+- **Registro:** `store.created`, `store_request.decided`.
+- **No se hizo en 5c:** correos al aprobar o rechazar (el dueño lo ve en Plan); el
+  descuento por segundo negocio como porcentaje (por ahora, precio especial).
+- **Pruebas:**
+  - `test_billing_5c.py` (8): límite de abiertas; pedir no crea nada; alta con prueba,
+    Principal, membresía y clave; sin prueba con días para pagar; solo admin; rechazar y
+    responder; pruebas de la cuenta;
+  - `test_migration_065_store_requests.py`.
+
 #### 14.12.9 Fases de la 5 (cada una en su PR, en orden)
 
 - **5a. Cobro correcto de sucursales.** Sin tablas nuevas de cobro.

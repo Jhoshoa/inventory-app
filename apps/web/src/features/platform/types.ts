@@ -21,7 +21,41 @@ export type PlatformPermission =
   | "platform.features.manage"
   | "platform.stores.block"
   | "platform.plans.manage"
-  | "platform.team.manage";
+  | "platform.team.manage"
+  | "platform.stores.create";
+
+/** Fase 5c: un negocio de una cuenta (para ver si ya tuvo prueba). */
+export interface AccountStore {
+  store_id: string;
+  name: string;
+  plan_code: string;
+  subscription_status: string;
+  trial_expires_at: string | null;
+  had_trial: boolean;
+}
+
+/** Fase 5c: una solicitud de otro negocio, más sucursales o una función. */
+export interface PlatformStoreRequest {
+  id: string;
+  kind: "new_store" | "more_branches" | "feature";
+  status: "open" | "approved" | "rejected";
+  user_id: string;
+  user_email: string;
+  store_id: string | null;
+  store_name_from: string | null;
+  store_name: string | null;
+  business_type: string | null;
+  city: string | null;
+  feature_key: string | null;
+  branches_wanted: number | null;
+  note: string | null;
+  decision_note: string | null;
+  decided_by_email: string | null;
+  decided_at: string | null;
+  created_store_id: string | null;
+  created_at: string;
+  account_stores: AccountStore[];
+}
 
 export interface PlatformMe {
   id: string;
@@ -206,6 +240,8 @@ export interface PaymentPreview {
 export interface PlatformOverview {
   counts: Record<string, number>;
   open_requests: number;
+  /** Fase 5c: solicitudes de negocio, sucursales o funciones sin responder. */
+  open_store_requests?: number;
   oldest_request_at: string | null;
   stale_requests: number;
   due_soon: { id: string; name: string; date: string | null }[];

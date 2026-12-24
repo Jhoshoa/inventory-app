@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowLeft, BadgePercent, HandCoins, House, LogOut, ScrollText, Store, Tags, ToggleRight, Users } from "lucide-react";
+import { ArrowLeft, BadgePercent, HandCoins, House, Inbox, LogOut, ScrollText, Store, Tags, ToggleRight, Users } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { LogoutButton } from "@/features/auth/components/LogoutButton";
 import { BrandMark } from "@/features/marketing/components/BrandLogo";
@@ -23,6 +23,7 @@ const ITEMS: Item[] = [
   { key: "resumen", href: "/plataforma", label: "Resumen", icon: House },
   { key: "tiendas", href: "/plataforma/tiendas", label: "Tiendas", icon: Store },
   { key: "por-cobrar", href: "/plataforma/por-cobrar", label: "Por cobrar", icon: HandCoins },
+  { key: "solicitudes", href: "/plataforma/solicitudes", label: "Solicitudes", icon: Inbox },
   { key: "planes", href: "/plataforma/planes", label: "Planes y precios", icon: Tags },
   { key: "promociones", href: "/plataforma/promociones", label: "Promociones", icon: BadgePercent },
   { key: "funciones", href: "/plataforma/funciones", label: "Funcionalidades", icon: ToggleRight },
@@ -53,18 +54,21 @@ export function PlatformShell({
   storeName,
   storeRoleText,
   openRequests,
+  openStoreRequests = null,
   children,
 }: {
   me: PlatformMe;
   storeName: string;
   storeRoleText: string;
   openRequests: number | null;
+  openStoreRequests?: number | null;
   children: React.ReactNode;
 }) {
   const pathname = usePathname() ?? "";
   const items = ITEMS.filter((item) => !item.permission || me.permissions.includes(item.permission as never));
   const roleText = PLATFORM_ROLE_TEXT[me.role] ?? me.role;
-  const badge = (item: Item) => (item.key === "por-cobrar" && openRequests ? openRequests : null);
+  const badge = (item: Item) =>
+    item.key === "por-cobrar" && openRequests ? openRequests : item.key === "solicitudes" && openStoreRequests ? openStoreRequests : null;
 
   return (
     <div className="theme-app min-h-screen font-app">

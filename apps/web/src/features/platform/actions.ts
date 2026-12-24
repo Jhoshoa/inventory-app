@@ -1,6 +1,6 @@
 "use client";
 
-import type { PaymentPreview, PlanChangePreview, Proration, StoreCharge } from "./types";
+import type { AccountStore, PaymentPreview, PlanChangePreview, Proration, StoreCharge } from "./types";
 
 // Acciones del panel desde el navegador, por el proxy /api/platform/* (cookie de sesión).
 // La API decide permisos y escribe el registro; aquí solo se manda y se muestra el error.
@@ -198,3 +198,30 @@ export function amountMismatch(amount: string, monthly: string | null, months: n
   if (!monthly) return false;
   return Math.abs(Number(amount) - Number(monthly) * months) >= 0.01;
 }
+
+
+// --- Fase 5c: solicitudes y altas de negocios ---
+
+export const decideStoreRequest = (requestId: string, approve: boolean, note: string) =>
+  call("POST", `store-requests/${id(requestId)}/decide`, { approve, note });
+
+export const lookupAccountStores = (email: string) => call<AccountStore[]>("GET", `accounts/stores?email=${id(email)}`);
+
+export interface CreateStoreInput {
+  store_name: string;
+  plan_code: string;
+  request_id?: string;
+  owner_email?: string;
+  trial_days: number;
+  pay_days?: number;
+  custom_price?: string | null;
+  reason: string;
+  idempotency_key: string;
+}
+
+export const createStoreForAccount = (input: CreateStoreInput) =>
+  call<{ already_applied: boolean; store_id: string; name: string; owner_email: string; subscription_status: string }>(
+    "POST",
+    "accounts/stores",
+    input,
+  );

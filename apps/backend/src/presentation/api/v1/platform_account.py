@@ -12,6 +12,8 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from uuid import UUID
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
@@ -312,3 +314,226 @@ async def void_charge(
     out.status = "void"
     out.void_reason = voided.void_reason
     return out
+
+
+# --- Fase 5c: solicitudes y altas de negocios ----------------------------------------------
+
+from src.application.use_cases.platform.store_requests import (  # noqa: E402
+    CreateStoreForAccountInput,
+    CreateStoreForAccountUseCase,
+    DecideStoreRequestUseCase,
+)
+from src.domain.entities.store_request import DEFAULT_PAY_DAYS, MAX_PAY_DAYS, MAX_TRIAL_DAYS  # noqa: E402
+from src.infrastructure.database.repositories.membership_repository import MembershipRepository  # noqa: E402
+from src.infrastructure.database.repositories.user_repository import UserRepository  # noqa: E402
+from src.presentation.dependencies import get_membership_repo, get_store_request_repo, get_user_repo  # noqa: E402
+
+
+class AccountStore(BaseModel):
+    """Un negocio de la cuenta, para ver si ya tuvo prueba antes de dar otra."""
+
+    store_id: UUID
+    name: str
+    plan_code: str
+    subscription_status: str
+    trial_expires_at: datetime | None = None
+    had_trial: bool
+
+
+class StoreRequestItem(BaseModel):
+    id: UUID
+    kind: str
+    status: str
+    user_id: UUID
+    user_email: str
+    store_id: UUID | None = None
+    store_name_from: str | None = None
+    store_name: str | None = None
+    business_type: str | None = None
+    city: str | None = None
+    feature_key: str | None = None
+    branches_wanted: int | None = None
+    note: str | None = None
+    decision_note: str | None = None
+    decided_by_email: str | None = None
+    decided_at: datetime | None = None
+    created_store_id: UUID | None = None
+    created_at: datetime
+    # Los negocios que ya tiene esa cuenta (con sus pruebas).
+    account_stores: list[AccountStore] = []
+
+
+async def _account_stores(user_id: UUID, membership_repo, store_repo, user_repo=None) -> list[AccountStore]:
+    ids = {m.store_id for m in await membership_repo.list_for_user(user_id) if m.role == "owner"}
+    if user_repo is not None:
+        user = await user_repo.get_by_id(user_id)
+        if user is not None and user.role == "owner":
+            ids.add(user.store_id)
+    out = []
+    for store_id in ids:
+        store = await store_repo.get_by_id(store_id)
+        if store is None:
+            continue
+        out.append(
+            AccountStore(
+                store_id=store.id,
+                name=store.name,
+                plan_code=store.plan_code,
+                subscription_status=store.subscription_status,
+                trial_expires_at=store.trial_expires_at,
+                had_trial=store.trial_expires_at is not None,
+            )
+        )
+    out.sort(key=lambda s: s.name.lower())
+    return out
+
+
+class StoreRequestListResponse(BaseModel):
+    items: list[StoreRequestItem]
+    open_count: int
+
+
+@router.get("/store-requests", response_model=StoreRequestListResponse)
+async def list_store_requests(
+    status: Literal["open", "approved", "rejected", "all"] = "open",
+    _actor=Depends(require_platform_permission(P.STORES_READ)),
+    request_repo=Depends(get_store_request_repo),
+    store_repo: StoreRepository = Depends(get_store_repo),
+    membership_repo: MembershipRepository = Depends(get_membership_repo),
+    user_repo: UserRepository = Depends(get_user_repo),
+):
+    requests = await request_repo.list_by_status(None if status == "all" else status)
+    names: dict[UUID, str] = {}
+    items = []
+    for r in requests:
+        if r.store_id and r.store_id not in names:
+            store = await store_repo.get_by_id(r.store_id)
+            names[r.store_id] = store.name if store else ""
+        items.append(
+            StoreRequestItem(
+                **{k: getattr(r, k) for k in StoreRequestItem.model_fields if hasattr(r, k)},
+                store_name_from=names.get(r.store_id) if r.store_id else None,
+                account_stores=await _account_stores(r.user_id, membership_repo, store_repo, user_repo) if r.is_open else [],
+            )
+        )
+    open_count = await request_repo.open_count_all()
+    return StoreRequestListResponse(items=items, open_count=open_count)
+
+
+class DecideRequest(BaseModel):
+    approve: bool
+    note: str = Field(min_length=3, max_length=500)
+
+
+@router.post("/store-requests/{request_id}/decide", response_model=StoreRequestItem)
+async def decide_store_request(
+    request_id: UUID,
+    dto: DecideRequest,
+    actor=Depends(require_platform_permission(P.BILLING_MANAGE)),
+    request_repo=Depends(get_store_request_repo),
+    platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
+):
+    """Rechazar con motivo, o marcar aprobada una solicitud de sucursales o de función (después
+    de hacer el cambio en la ficha). Un negocio nuevo se aprueba creándolo."""
+    r = await DecideStoreRequestUseCase(request_repo).execute(request_id, approve=dto.approve, note=dto.note, by_email=actor.email)
+    await PlatformAuditor(platform_log).record(
+        actor,
+        PlatformAction.STORE_REQUEST_DECIDED,
+        store_id=r.store_id,
+        after={"request_id": r.id, "kind": r.kind, "status": r.status},
+        reason=dto.note,
+    )
+    return StoreRequestItem(**{k: getattr(r, k) for k in StoreRequestItem.model_fields if hasattr(r, k)})
+
+
+@router.get("/accounts/stores", response_model=list[AccountStore])
+async def account_stores(
+    email: str = Query(min_length=3, max_length=255),
+    _actor=Depends(require_platform_permission(P.STORES_CREATE)),
+    user_repo: UserRepository = Depends(get_user_repo),
+    membership_repo: MembershipRepository = Depends(get_membership_repo),
+    store_repo: StoreRepository = Depends(get_store_repo),
+):
+    user = await user_repo.get_by_email(email.strip().lower())
+    if user is None:
+        raise HTTPException(status_code=404, detail="No hay una cuenta con ese correo")
+    return await _account_stores(user.id, membership_repo, store_repo, user_repo)
+
+
+class CreateStoreRequest(BaseModel):
+    store_name: str = Field(min_length=3, max_length=120)
+    plan_code: str = Field(min_length=1, max_length=40)
+    request_id: UUID | None = None
+    owner_email: str | None = Field(default=None, max_length=255)
+    trial_days: int = Field(ge=0, le=MAX_TRIAL_DAYS)
+    pay_days: int = Field(default=DEFAULT_PAY_DAYS, ge=1, le=MAX_PAY_DAYS)
+    custom_price: Decimal | None = Field(default=None, ge=0, le=100000, max_digits=12, decimal_places=2)
+    reason: str = Field(min_length=3, max_length=500)
+    idempotency_key: str = Field(min_length=8, max_length=64)
+
+
+class CreateStoreResponse(BaseModel):
+    already_applied: bool
+    store_id: UUID
+    name: str
+    owner_email: str
+    subscription_status: str
+    trial_expires_at: datetime | None = None
+    pay_until: datetime | None = None
+
+
+@router.post("/accounts/stores", response_model=CreateStoreResponse, status_code=201)
+async def create_store_for_account(
+    dto: CreateStoreRequest,
+    actor=Depends(require_platform_permission(P.STORES_CREATE)),
+    store_repo: StoreRepository = Depends(get_store_repo),
+    user_repo: UserRepository = Depends(get_user_repo),
+    membership_repo: MembershipRepository = Depends(get_membership_repo),
+    request_repo=Depends(get_store_request_repo),
+    plan_repo: PlanRepository = Depends(get_plan_repo),
+    platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
+):
+    """Crea otro negocio para una cuenta: con su Principal, la membresía de dueño y su inicio de
+    cobro (prueba de N días, o sin prueba con N días para pagar). Con la misma clave no crea dos."""
+    if (dto.request_id is None) == (not dto.owner_email):
+        raise HTTPException(status_code=400, detail="Indica la solicitud o el correo del dueño")
+    created = await CreateStoreForAccountUseCase(store_repo, user_repo, membership_repo, request_repo, plan_repo).execute(
+        CreateStoreForAccountInput(
+            store_name=dto.store_name,
+            plan_code=dto.plan_code,
+            trial_days=dto.trial_days,
+            reason=dto.reason,
+            idempotency_key=dto.idempotency_key,
+            by_email=actor.email,
+            request_id=dto.request_id,
+            owner_email=dto.owner_email,
+            pay_days=dto.pay_days,
+            custom_price=dto.custom_price,
+        )
+    )
+    store = created.store
+    if not created.already_applied:
+        await PlatformAuditor(platform_log).record(
+            actor,
+            PlatformAction.STORE_CREATED,
+            store_id=store.id,
+            after={
+                "name": store.name,
+                "owner_email": created.owner_email,
+                "plan_code": store.plan_code,
+                "trial_days": dto.trial_days,
+                "pay_days": None if dto.trial_days else dto.pay_days,
+                "custom_price": dto.custom_price,
+                "request_id": created.request_id,
+            },
+            reason=dto.reason,
+        )
+    return CreateStoreResponse(
+        already_applied=created.already_applied,
+        store_id=store.id,
+        name=store.name,
+        owner_email=created.owner_email,
+        subscription_status=store.subscription_status,
+        trial_expires_at=store.trial_expires_at if store.subscription_status == "trial" else None,
+        pay_until=store.grace_ends_at if store.subscription_status == "past_due" else None,
+    )
