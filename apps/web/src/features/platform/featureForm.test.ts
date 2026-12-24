@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { expiryIso, featureRequest, featureStatus, initialFeatureForm, originLabel, wouldHave } from "./featureForm";
+import { canCharge, expiryIso, featureRequest, featureStatus, initialFeatureForm, originLabel, wouldHave } from "./featureForm";
 import type { StoreFeature } from "./types";
 
 const base: StoreFeature = {
@@ -20,6 +20,8 @@ const base: StoreFeature = {
   expired_at: null,
   expired_enabled: null,
   expired_note: null,
+  charged: false,
+  addon_price: null,
 };
 const NOW = new Date("2026-12-23T16:00:00Z");
 
@@ -39,7 +41,7 @@ describe("featureForm", () => {
   });
 
   it("asks for a reason and valid values", () => {
-    const form = { mode: "on" as const, limit: "3", expiry: "90" as const, date: "", reason: "Prueba 90 días" };
+    const form = { mode: "on" as const, limit: "3", expiry: "90" as const, date: "", reason: "Prueba 90 días", charged: false, billing: "next" as const };
     expect(featureRequest(base, form, NOW)).toEqual({
       mode: "on",
       limit_value: 3,
@@ -74,5 +76,24 @@ describe("featureForm · vencidas", () => {
     );
     expect(expiredText({ ...base, origin: "manual", expired_at: "2027-01-21T03:59:59Z" }, date)).toBeNull();
     expect(expiredText(base, date)).toBeNull();
+  });
+
+  it("charges an add-on only when it has a price and the plan does not include it", () => {
+    const priced = { ...base, addon_price: "20.00" };
+    expect(canCharge(priced)).toBe(true);
+    expect(canCharge(base)).toBe(false);
+    expect(canCharge({ ...priced, in_plan: true })).toBe(false);
+
+    const form = { ...initialFeatureForm(priced), mode: "on" as const, reason: "Lo pidió", charged: true };
+    expect(featureRequest(priced, form, NOW)).toMatchObject({ charged: true });
+    expect(featureRequest(priced, form, NOW)?.prorate_now).toBeUndefined();
+    expect(featureRequest(priced, { ...form, billing: "prorated" }, NOW)).toMatchObject({ charged: true, prorate_now: true });
+    // Ya se cobraba: no se prorratea otra vez.
+    const already = { ...priced, origin: "manual" as const, entitled: true, charged: true };
+    expect(initialFeatureForm(already).charged).toBe(true);
+    expect(featureRequest(already, { ...form, billing: "prorated" }, NOW)?.prorate_now).toBeUndefined();
+    // Sin precio o apagada: no se manda.
+    expect(featureRequest(base, form, NOW)?.charged).toBeUndefined();
+    expect(featureRequest(priced, { ...form, mode: "off" }, NOW)?.charged).toBeUndefined();
   });
 });

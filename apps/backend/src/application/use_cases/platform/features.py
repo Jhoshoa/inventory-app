@@ -42,6 +42,7 @@ def feature_snapshot(state: FeatureState) -> dict:
         "origin": state.origin,
         "limit": state.limit,
         "expires_at": state.expires_at.isoformat() if state.expires_at else None,
+        "charged": bool(state.manual.charged) if state.manual else False,
     }
 
 
@@ -124,6 +125,8 @@ class SetStoreFeatureInput:
     admin_email: str
     limit_value: int | None = None
     expires_at: datetime | None = None
+    # Fase 5d: se cobra como complemento (la ruta comprueba que tenga precio).
+    charged: bool = False
 
 
 @dataclass
@@ -172,11 +175,13 @@ class SetStoreFeatureUseCase:
                 return SetStoreFeatureResult(False, before, after)
         else:
             enabled = data.mode == "on"
+            charged = bool(data.charged) and enabled
             same = (
                 before.origin == MANUAL
                 and before.entitled == enabled
                 and before.limit == limit
                 and before.expires_at == expires_at
+                and bool(row.charged if row else False) == charged
             )
             if same:
                 return SetStoreFeatureResult(False, before, before)
@@ -192,6 +197,7 @@ class SetStoreFeatureUseCase:
                     granted_at=now,
                     expires_at=expires_at,
                     note=data.reason,
+                    charged=charged,
                 )
             )
             after = resolve_feature(feature, in_plan, saved, global_on, now)

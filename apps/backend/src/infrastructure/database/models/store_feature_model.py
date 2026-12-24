@@ -1,7 +1,7 @@
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import Boolean, Column, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import false, Boolean, Column, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
 
 from src.infrastructure.database.models.product_model import Base
 from src.infrastructure.database.types import GUID
@@ -25,3 +25,5 @@ class StoreFeatureModel(Base):
     granted_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(UTC))
     expires_at = Column(DateTime(timezone=True), nullable=True)
     note = Column(Text, nullable=True)
+    # Fase 5d: se cobra como complemento.
+    charged = Column(Boolean, nullable=False, default=False, server_default=false())

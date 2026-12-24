@@ -37,6 +37,7 @@ from src.infrastructure.database.repositories.promotion_repository import Promot
 from src.infrastructure.database.repositories.store_repository import StoreRepository
 from src.presentation.dependencies import (
     get_billing_charge_repo,
+    get_addon_repo,
     get_branch_repo,
     get_plan_repo,
     get_platform_audit_log_repo,
@@ -187,11 +188,12 @@ async def plan_preview(
     plan_repo: PlanRepository = Depends(get_plan_repo),
     promo_repo: PromotionRepository = Depends(get_promotion_repo),
     branch_repo: BranchRepository = Depends(get_branch_repo),
+    addon_repo=Depends(get_addon_repo),
 ):
     store = await store_repo.get_by_id(store_id)
     if store is None:
         raise HTTPException(status_code=404, detail="Tienda no encontrada")
-    quoter = PriceQuoter(plan_repo, promo_repo, branch_repo)
+    quoter = PriceQuoter(plan_repo, promo_repo, branch_repo, addon_repo)
     preview = await preview_plan_change(store, plan_code, quoter, datetime.now(UTC))
     new, current = quoter.plan(plan_code), quoter.plan(store.plan_code)
     added = [k for k in (new.features if new else []) if k not in (current.features if current else [])]

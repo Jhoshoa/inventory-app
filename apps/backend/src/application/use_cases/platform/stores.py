@@ -66,7 +66,7 @@ def summarize(row: PlatformStoreRow, now: datetime, plans: dict[str, Plan] | Non
         price = monthly_amount(last.amount, last.months) if last and not store.billing_exempt else None
         return StoreSummary(row=row, state=platform_state(store, now), monthly_amount=price)
     plan = plans.get(store.plan_code)
-    quote = quote_price(store, plan, getattr(plans, "promotions", ()), now, row.active_branches)
+    quote = quote_price(store, plan, getattr(plans, "promotions", ()), now, row.active_branches, row.addons)
     return StoreSummary(
         row=row,
         state=platform_state(store, now),
@@ -262,6 +262,7 @@ class PreviewPaymentUseCase:
                 [add_months(start, i) for i in range(months)],
                 paid_at,
                 rows[0].active_branches if rows else 1,
+                rows[0].addons if rows else (),
             )
             suggested = breakdown.total
         else:

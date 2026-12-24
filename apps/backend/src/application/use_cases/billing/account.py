@@ -37,10 +37,11 @@ MAX_CHARGE = Decimal("100000")
 class PriceQuoter:
     """Lo que paga una tienda en un momento, en líneas. Lee planes y promociones una vez."""
 
-    def __init__(self, plan_repo, promo_repo=None, branch_repo=None):
+    def __init__(self, plan_repo, promo_repo=None, branch_repo=None, addon_repo=None):
         self._plans = plan_repo
         self._promos = promo_repo
         self._branches = branch_repo
+        self._addons = addon_repo
         self._book = None
         self._active: dict[UUID, int] = {}
 
@@ -65,7 +66,8 @@ class PriceQuoter:
             # para el plan nuevo.
             store = copy.copy(store)
             store.plan_code = plan_code
-        return quote_price(store, plan, self._book.promotions, at, await self.active_branches(store.id))
+        addons = await self._addons.charged(store.id, at) if self._addons is not None else ()
+        return quote_price(store, plan, self._book.promotions, at, await self.active_branches(store.id), addons)
 
     def plan(self, code: str):
         return self._book.get(code) if self._book is not None else None

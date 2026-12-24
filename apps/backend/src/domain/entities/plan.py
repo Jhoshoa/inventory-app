@@ -91,7 +91,32 @@ def extra_branch_line(plan: Plan | None, active_branches: int) -> PriceLine | No
     return PriceLine(LINE_EXTRA_BRANCHES, "Sucursales extra", count, unit, money(unit * count))
 
 
-def plan_lines(store, plan: Plan | None, active_branches: int = 1) -> list[PriceLine]:
+LINE_ADDON = "addon"
+
+
+@dataclass(frozen=True)
+class Addon:
+    """Un complemento cobrado (Fase 5d): una función con precio al mes, marcada como cobrada
+    en la fila manual de la tienda."""
+
+    key: str
+    name: str
+    monthly_price: Decimal
+
+
+def addon_lines(plan: Plan | None, addons=()) -> list[PriceLine]:
+    """Una línea por complemento. Lo que el plan ya incluye no se cobra aparte."""
+    included = set(plan.features) if plan is not None else set()
+    lines = []
+    for addon in sorted(addons, key=lambda a: a.key):
+        if addon.key in included:
+            continue
+        price = money(addon.monthly_price)
+        lines.append(PriceLine(LINE_ADDON, f"Complemento {addon.name}", 1, price, price))
+    return lines
+
+
+def plan_lines(store, plan: Plan | None, active_branches: int = 1, addons=()) -> list[PriceLine]:
     """Las líneas del mes sin promoción. Vacío si no paga (exenta) o no hay precio."""
     if store.billing_exempt:
         return []
@@ -106,6 +131,7 @@ def plan_lines(store, plan: Plan | None, active_branches: int = 1) -> list[Price
     extra = extra_branch_line(plan, active_branches)
     if extra is not None:
         lines.append(extra)
+    lines.extend(addon_lines(plan, addons))
     return lines
 
 

@@ -43,6 +43,7 @@ from src.infrastructure.database.models.store_model import StoreModel
 from src.infrastructure.database.models.held_sync_change_model import HeldSyncChangeModel
 from src.infrastructure.database.models.billing_charge_model import BillingChargeLineModel, BillingChargeModel
 from src.infrastructure.database.models.store_request_model import StoreRequestModel
+from src.infrastructure.database.models.feature_price_model import FeaturePriceModel
 from src.infrastructure.database.models.billing_payment_model import BillingPaymentModel
 from src.infrastructure.database.models.billing_notification_model import BillingNotificationModel
 from src.infrastructure.database.models.platform_audit_log_model import PlatformAuditLogModel
@@ -58,6 +59,7 @@ __all__ = [
     "BillingChargeModel",
     "BranchModel",
     "StoreRequestModel",
+    "FeaturePriceModel",
     "MembershipModel",
     "MembershipBranchModel",
     "ProductModel",

@@ -27,6 +27,7 @@ from src.infrastructure.database.repositories.promotion_repository import Promot
 from src.infrastructure.database.repositories.store_repository import StoreRepository
 from src.presentation.dependencies import (
     get_billing_charge_repo,
+    get_addon_repo,
     get_branch_repo,
     get_membership_repo,
     get_plan_repo,
@@ -142,10 +143,11 @@ async def my_stores(
     promo_repo: PromotionRepository = Depends(get_promotion_repo),
     branch_repo: BranchRepository = Depends(get_branch_repo),
     charge_repo=Depends(get_billing_charge_repo),
+    addon_repo=Depends(get_addon_repo),
 ):
     """Cada negocio se cobra por separado (D-B6); aquí se ven juntos."""
     now = datetime.now(UTC)
-    quoter = PriceQuoter(plan_repo, promo_repo, branch_repo)
+    quoter = PriceQuoter(plan_repo, promo_repo, branch_repo, addon_repo)
     store_ids = {m.store_id for m in await membership_repo.list_for_user(user.id) if m.role == "owner" and m.is_active}
     store_ids.add(user.store_id)
     items: list[MyStore] = []

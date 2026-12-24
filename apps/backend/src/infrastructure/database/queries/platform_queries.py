@@ -108,6 +108,9 @@ class PlatformQueries(IPlatformQueries):
                 )
             ).all()
         )
+        from src.infrastructure.database.repositories.addon_repository import AddonRepository
+
+        addons = await AddonRepository(self._session).charged_by_store(ids)
         return [
             PlatformStoreRow(
                 store=StoreRepository._to_entity(model),
@@ -118,6 +121,7 @@ class PlatformQueries(IPlatformQueries):
                 last_sale_at=_aware(last_sales.get(model.id)),
                 users=users.get(model.id, 0),
                 active_branches=max(1, int(branches.get(model.id, 1))),
+                addons=addons.get(model.id, ()),
             )
             for model in stores
         ]

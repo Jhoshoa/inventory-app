@@ -1578,6 +1578,45 @@ el admin la aprueba con las opciones de §14.12.5.
     responder; pruebas de la cuenta;
   - `test_migration_065_store_requests.py`.
 
+#### 14.12.13 5d hecho (2026-12-24)
+
+- **Migración 066:**
+  - tabla `feature_prices`, vacía (precio al mes de una función como complemento);
+  - columna `store_features.charged`, falsa por defecto.
+  - Ninguna tienda cambia de monto al aplicarla.
+- **Plataforma → Funcionalidades:** columna "Complemento" con "Poner precio", "Cambiar precio"
+  y "Quitar precio". Pide permiso de planes y queda en el registro como
+  `addon.price_changed`. El precio nuevo vale desde el próximo cobro: lo ya cobrado no cambia,
+  porque los cargos guardan sus líneas (5b).
+- **Ficha → Funciones → Cambiar:** con la función "Prendida a mano", si tiene precio y el plan
+  no la trae, aparece **"Cobrar como complemento · Bs X/mes"**.
+  - Sin marcar es regalo o prueba: gratis, como antes.
+  - Marcada, suma una línea "Complemento …" al mes, que ven el admin, el dueño, el monto
+    sugerido y el cargo del mes pagado.
+  - Al marcarla se elige **desde el próximo cobro** o **cobrar hoy los días que faltan**. Esto
+    último crea un cargo proporcional de 5b, una sola vez: si ya se cobraba, no se repite.
+  - En prueba (sin período pagado) se rechaza antes de guardar.
+- **Qué se cobra y qué no:**
+  - Se cobra solo una fila manual encendida, vigente y marcada, de una función con precio.
+  - Una fila vencida no se cobra. Quitar el precio deja de cobrarla en todas las tiendas.
+  - No se cobra lo que el plan ya trae (se rechaza al marcar y se salta al sumar).
+  - Tampoco se cobra en una tienda con precio especial o exenta: el precio especial sigue
+    reemplazando todo (D-B13 queda para cuando haya "precio cerrado").
+- **D-B7 (v3):** las funciones de sucursales siguen incluidas en Multi-sucursal. Cualquier
+  función del catálogo puede además venderse aparte a una tienda Estándar. Las nuevas
+  (facturación, cobro por QR, asistente) entran al catálogo y se venden igual, sin crear
+  planes nuevos.
+- **No se hizo en 5d:**
+  - "precio cerrado" (D-B13);
+  - complementos con cantidad (por ejemplo, N cajas);
+  - aviso por correo al dueño cuando se le suma un complemento (lo ve en Plan).
+- **Pruebas:**
+  - `test_billing_5d.py`: solo marcado se cobra; el dueño lo ve y el mes pagado guarda la
+    línea; prueba, vencida o sin precio no se cobra; el plan no cobra doble; precio especial;
+    quitar el precio; prorrateo una sola vez; en prueba no cambia nada; función inexistente;
+  - `test_addon_lines.py`;
+  - `test_migration_066_addon_prices.py`.
+
 #### 14.12.9 Fases de la 5 (cada una en su PR, en orden)
 
 - **5a. Cobro correcto de sucursales.** Sin tablas nuevas de cobro.
@@ -1631,4 +1670,4 @@ el admin la aprueba con las opciones de §14.12.5.
 | D-B13 (propuesta) | ¿El precio especial reemplaza todo? | Solo el plan base; extras y complementos se suman, salvo "precio cerrado" |
 | D-B14 (propuesta) | Cambios a mitad de período | El admin elige: desde el próximo período (por defecto), proporcional por días o prueba; bajar o quitar vale desde el próximo período, sin devolución (saldo a favor opcional) |
 | D-B15 (propuesta) | ¿Descuento por segundo negocio? | Opcional por tienda, como ajuste (porcentaje o monto), visible como línea |
-| D-B7 **(v2)** | ¿Las funciones `transfers`, `branch_manager_role` y `consolidated_reports` se venden aparte o van incluidas en `multi_branch`? | Incluidas en `multi_branch` por ahora (más simple de vender); la tabla ya permite separarlas después |
+| D-B7 **(v3, 2026-12-24)** | ¿Las funciones `transfers`, `branch_manager_role` y `consolidated_reports` se venden aparte o van incluidas en `multi_branch`? | Incluidas en `multi_branch`; desde 5d cualquier función con precio de complemento puede venderse aparte a una tienda cuyo plan no la trae (§14.12.13) |

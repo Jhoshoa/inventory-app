@@ -33,6 +33,7 @@ class PlatformAction(StrEnum):
     STORE_PLAN_CHANGED = "store.plan_changed"
     CHARGE_CREATED = "charge.created"
     CHARGE_VOIDED = "charge.voided"
+    ADDON_PRICE_CHANGED = "addon.price_changed"
     STORE_CREATED = "store.created"
     STORE_REQUEST_DECIDED = "store_request.decided"
     FEATURE_CHANGED = "store.feature_changed"

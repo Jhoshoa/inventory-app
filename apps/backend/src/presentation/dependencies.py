@@ -285,6 +285,14 @@ def get_store_request_repo(
     return StoreRequestRepository(session)
 
 
+def get_addon_repo(
+    session: AsyncSession = Depends(get_db_session, scope="function"),
+):
+    from src.infrastructure.database.repositories.addon_repository import AddonRepository
+
+    return AddonRepository(session)
+
+
 def get_billing_notifier(
     session: AsyncSession = Depends(get_db_session, scope="function"),
 ) -> BillingNotifier:
