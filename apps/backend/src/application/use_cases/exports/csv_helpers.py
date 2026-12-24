@@ -6,7 +6,8 @@ from io import StringIO
 def validate_export_range(from_date: datetime, to_date: datetime) -> None:
     if from_date > to_date:
         raise ValueError("La fecha inicial no puede ser mayor a la fecha final")
-    if to_date - from_date > timedelta(days=90):
+    # +1 h: en una zona con horario de verano, 90 dias de la tienda pueden durar una hora mas.
+    if to_date - from_date > timedelta(days=90, hours=1):
         raise ValueError("El rango máximo es 90 días")
 
 

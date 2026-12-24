@@ -1108,7 +1108,8 @@ Sin migración ni variables nuevas (todo detrás de `MULTI_BRANCH_RELEASED` y la
   `EXPLAIN` cuando una tienda tenga varias sucursales con miles de ventas.
 - **Visto aparte (no es de sucursales)**: las descargas con `from_date/to_date` convierten
   el día a UTC, no a la hora de Bolivia: una venta después de las 20:00 sale en el archivo
-  del día siguiente. Ya pasa en producción; va en su propio arreglo.
+  del día siguiente. Ya pasaba en producción. **Arreglado** (`fix/csv-store-timezone`): las
+  descargas usan la zona horaria de cada tienda (`stores.timezone`), igual que Reportes.
 
 **Pruebas**: `test_branch_reports_3d.py` (8: reportes por sucursal y juntas, función y
 dueño, CSV con columna, catálogo con y sin la función, pedido en la sucursal elegida con su
