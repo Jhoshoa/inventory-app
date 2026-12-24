@@ -17,7 +17,7 @@ from src.application.use_cases.trials.process_grace_period import ProcessGracePe
 from src.config.settings import settings
 from src.domain.entities.store import Store
 from src.domain.entities.store_access import AccessLevel
-from src.infrastructure.database.models import StoreModel, UserModel
+from src.infrastructure.database.models import StoreModel
 from src.infrastructure.database.repositories.billing_audit_log_repository import BillingAuditLogRepository
 from src.infrastructure.database.repositories.billing_notification_repository import (
     BillingNotificationRepository,
@@ -27,6 +27,7 @@ from src.infrastructure.database.repositories.user_repository import UserReposit
 from src.main import app
 from src.presentation import dependencies
 from tests.integration.test_billing_notices import RecordingSender
+from tests.people import person
 
 STORE = dependencies.DEV_STORE_ID
 ADMIN_ID = UUID(int=4242)
@@ -52,8 +53,8 @@ async def _store(db_session) -> StoreModel:
 
 
 async def _as_admin(db_session, role="admin"):
-    db_session.add(
-        UserModel(id=ADMIN_ID, email="admin@platform.dev", role="owner", store_id=STORE, is_active=True,
+    db_session.add_all(
+        person(id=ADMIN_ID, email="admin@platform.dev", role="owner", store_id=STORE, is_active=True,
                   platform_role=role)
     )
     await db_session.commit()

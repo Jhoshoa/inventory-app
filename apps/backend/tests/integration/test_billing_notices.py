@@ -30,6 +30,7 @@ from src.infrastructure.database.repositories.billing_payment_repository import 
 from src.infrastructure.database.repositories.store_repository import StoreRepository
 from src.infrastructure.database.repositories.user_repository import UserRepository
 from src.presentation import dependencies
+from tests.people import person
 
 
 class RecordingSender(IEmailSender):
@@ -136,8 +137,8 @@ async def test_billing_email_is_used_instead_of_the_owners_when_set(db_session):
 
 
 async def test_cashiers_do_not_get_billing_emails(db_session):
-    db_session.add(
-        UserModel(
+    db_session.add_all(
+        person(
             id=UUID(int=777),
             email="cajero@tienda.bo",
             full_name="Cajero",

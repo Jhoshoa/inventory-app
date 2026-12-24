@@ -36,8 +36,7 @@ class ProductModel(Base):
     sku = Column(String(50))
     price = Column(Numeric(10, 2), nullable=False)
     cost_price = Column(Numeric(10, 2))
-    stock = Column(Integer, default=0)
-    min_stock = Column(Integer, default=1)
+    # stock/min_stock se borraron en la Fase 6c (migración 069): están en product_stock.
     unit = Column(String(20), default="unidad")
     photo_url = Column(String(500))
     qr_code = Column(String(100))
@@ -59,7 +58,6 @@ class ProductModel(Base):
         Index("ix_products_store_category", "store_id", "category"),
         Index("ix_products_store_sku", "store_id", "sku"),
         Index("ix_products_store_qr_code", "store_id", "qr_code"),
-        Index("ix_products_store_stock", "store_id", "stock"),
         Index("ix_products_updated_at", "updated_at"),
         # Unicos por tienda y solo entre productos no borrados (migracion 042).
         Index("uq_products_store_qr_code", "store_id", "qr_code", unique=True, postgresql_where=_ACTIVE, sqlite_where=_ACTIVE),

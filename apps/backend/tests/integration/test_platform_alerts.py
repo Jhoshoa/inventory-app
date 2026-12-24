@@ -6,10 +6,11 @@ from uuid import UUID
 import pytest
 
 from src.application.ports.email_sender import IEmailSender
-from src.infrastructure.database.models import StoreModel, UserModel
+from src.infrastructure.database.models import StoreModel
 from src.infrastructure.services.email.templates import platform_alert_email
 from src.main import app
 from src.presentation import dependencies
+from tests.people import person
 
 STORE = UUID(int=8200)
 TARGET = UUID(int=8201)
@@ -45,7 +46,7 @@ async def sender(db_session):
         (BILLING, "cobros@platform.dev", "billing"),
         (PLAIN, "nueva@tienda.bo", None),
     ]:
-        db_session.add(UserModel(id=user_id, email=email, role="owner", store_id=STORE, is_active=True,
+        db_session.add_all(person(id=user_id, email=email, role="owner", store_id=STORE, is_active=True,
                                  platform_role=role))
     await db_session.commit()
 

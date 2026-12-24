@@ -5,7 +5,6 @@ from uuid import UUID
 
 import pytest
 
-from src.infrastructure.database.models import UserModel
 from src.main import app
 from src.presentation import dependencies
 from tests.integration.test_billing_5a import STAFF_STORE
@@ -13,6 +12,7 @@ from tests.integration.test_billing_5b import _active
 from tests.integration.test_billing_5c import OWNER_EMAIL, _as, _as_staff
 from tests.integration.test_billing_5e import RecordingSender, _text
 from tests.integration.test_memberships import STORE_ID
+from tests.people import person
 
 API = "/api/v1"
 STAFF_EMAIL = "staff5a@platform.dev"
@@ -33,7 +33,7 @@ def outbox():
 
 async def test_a_new_request_tells_the_team_that_answers_but_not_support(client, db_session, outbox):
     owner = await _as_staff(db_session)
-    db_session.add(UserModel(id=UUID(int=7301), email="soporte5f@platform.dev", role="owner", store_id=STAFF_STORE,
+    db_session.add_all(person(id=UUID(int=7301), email="soporte5f@platform.dev", role="owner", store_id=STAFF_STORE,
                              is_active=True, platform_role="support"))
     await db_session.commit()
     _as(owner)

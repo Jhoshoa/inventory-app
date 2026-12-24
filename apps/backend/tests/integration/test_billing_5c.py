@@ -8,11 +8,12 @@ from uuid import UUID
 import pytest
 from sqlalchemy import func, select
 
-from src.infrastructure.database.models import BranchModel, MembershipModel, StoreModel, StoreRequestModel, UserModel
+from src.infrastructure.database.models import BranchModel, MembershipModel, StoreModel, StoreRequestModel
 from src.main import app
 from src.presentation import dependencies
 from tests.integration.test_billing_5a import STAFF_STORE, _staff
 from tests.integration.test_memberships import OWNER_ID, STORE_ID
+from tests.people import person
 
 API = "/api/v1"
 OWNER_EMAIL = "dev@local.dev"
@@ -136,7 +137,7 @@ async def test_only_the_admin_role_creates_stores(client, db_session):
     billing_id = UUID(int=7601)
     db_session.add(StoreModel(id=UUID(int=7600), name="Tienda cobro", billing_exempt=True))
     await db_session.flush()
-    db_session.add(UserModel(id=billing_id, email="cobro5c@platform.dev", role="owner", store_id=UUID(int=7600),
+    db_session.add_all(person(id=billing_id, email="cobro5c@platform.dev", role="owner", store_id=UUID(int=7600),
                              is_active=True, platform_role="billing"))
     await db_session.commit()
 

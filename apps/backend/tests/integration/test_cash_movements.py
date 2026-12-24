@@ -1,7 +1,7 @@
 import csv
 from io import StringIO
 
-from src.infrastructure.database.models import UserModel
+from tests.people import set_role
 from src.presentation import dependencies
 
 
@@ -28,9 +28,7 @@ async def test_owner_creates_cash_movement_for_open_day(client):
 
 
 async def test_cashier_cannot_create_or_list_cash_movements(client, db_session):
-    user = await db_session.get(UserModel, dependencies.DEV_USER_ID)
-    user.role = "cashier"
-    await db_session.commit()
+    await set_role(db_session, dependencies.DEV_USER_ID, "cashier")
 
     create_response = await client.post(
         "/api/v1/cash-movements",
@@ -43,9 +41,7 @@ async def test_cashier_cannot_create_or_list_cash_movements(client, db_session):
 
 
 async def test_cashier_cannot_export_cash_movements(client, db_session):
-    user = await db_session.get(UserModel, dependencies.DEV_USER_ID)
-    user.role = "cashier"
-    await db_session.commit()
+    await set_role(db_session, dependencies.DEV_USER_ID, "cashier")
 
     response = await client.get("/api/v1/exports/cash-movements.csv")
 

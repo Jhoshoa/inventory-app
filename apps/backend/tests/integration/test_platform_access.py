@@ -19,9 +19,10 @@ from src.domain.entities.platform_access import (
     parse_platform_role,
     permissions_for,
 )
-from src.infrastructure.database.models import StoreModel, UserModel
+from src.infrastructure.database.models import StoreModel
 from src.main import app
 from src.presentation import dependencies
+from tests.people import person, set_active
 
 STAFF_ID = UUID(int=777)
 OTHER_STORE_ID = UUID(int=778)
@@ -93,8 +94,8 @@ def test_unknown_roles_give_nothing(value):
 async def _staff(db_session, role: str | None, *, store_values: dict | None = None):
     """Agrega una persona de plataforma con su propia tienda y la usa en las requests."""
     db_session.add(StoreModel(id=OTHER_STORE_ID, name="Tienda propia", **(store_values or {})))
-    db_session.add(
-        UserModel(
+    db_session.add_all(
+        person(
             id=STAFF_ID,
             email="staff@platform.dev",
             full_name="Staff",
@@ -136,9 +137,7 @@ async def test_platform_me_lists_the_role_and_permissions(client, db_session):
 
 async def test_inactive_staff_is_rejected(client, db_session):
     await _staff(db_session, "admin")
-    user = await db_session.get(UserModel, STAFF_ID)
-    user.is_active = False
-    await db_session.commit()
+    await set_active(db_session, STAFF_ID, False, OTHER_STORE_ID)
     response = await client.get("/api/v1/platform/me")
     assert response.status_code == 401
 

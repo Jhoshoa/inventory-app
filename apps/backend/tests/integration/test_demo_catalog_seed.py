@@ -3,6 +3,7 @@ from sqlalchemy import func, select
 from src.infrastructure.database.models import ProductModel
 from src.infrastructure.database.seed.demo_catalog import DEMO_CATALOG, seed_demo_catalog
 from src.presentation import dependencies
+from tests.people import primary_stock
 
 EXPECTED_PRODUCTS = sum(len(items) for _, items in DEMO_CATALOG.values())
 
@@ -24,10 +25,13 @@ async def test_every_demo_product_is_sellable_and_has_a_scannable_code_and_sku(d
     await seed_demo_catalog(db_session, dependencies.DEV_STORE_ID)
 
     rows = (await db_session.execute(select(ProductModel))).scalars().all()
-    assert all(p.stock > 0 and p.price > p.cost_price > 0 for p in rows)
+    assert all(p.price > p.cost_price > 0 for p in rows)
     assert all(p.sku and p.qr_code for p in rows)
     assert len({p.qr_code for p in rows}) == len(rows)
     assert len({p.sku for p in rows}) == len(rows)
+    ids = [p.id for p in rows]
+    stocks = [await primary_stock(db_session, product_id) for product_id in ids]
+    assert all(stock is not None and stock[0] > 0 for stock in stocks)
 
 
 async def test_does_nothing_if_the_store_already_has_products(db_session):

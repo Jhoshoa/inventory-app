@@ -1,13 +1,11 @@
 """Conciliación del stock (plan de sucursales §8.1, paso 3).
 
-Compara el stock viejo (`products.stock`/`min_stock`) con el de la Principal en
-`product_stock`, y los lotes de cada sucursal con su stock. Mientras dure la escritura
-doble todo debe dar 0. Si algo no cuadra **solo avisa** (log): no corrige, porque no se
-sabe cuál de los dos números es el bueno; se revisa a mano.
+Revisa que cada producto tenga su fila en la Principal, que las filas sean del negocio
+del producto y que los lotes de cada sucursal no sumen más que su stock. Todo debe dar 0.
+Si algo no cuadra **solo avisa** (log): no corrige; se revisa a mano.
 
-Desde la Fase 6a la app escribe solo `product_stock` y el trigger de la 067 copia la
-Principal de vuelta a `products`: sigue debiendo dar 0. En la 6c, cuando se borre
-`products.stock`, esta revisión deja de comparar los dos lados y queda solo la de lotes.
+Desde la Fase 6c (`products.stock` borrado, migración 069) ya no hay dos lados que
+comparar: `different_from_primary` se quitó.
 
 SQL solo, sin modelos ni configuración: lo usan igual el trabajo diario
 (`scheduler.py`), el ensayo con el backup (`scripts/rehearse_migration.py`) y una
@@ -22,17 +20,11 @@ _PRIMARY = "JOIN branches b ON b.store_id = p.store_id AND b.is_primary"
 
 # nombre → SQL que devuelve los product_id con el problema (se cuentan y se muestran unos pocos).
 CHECKS: dict[str, str] = {
-    # Producto sin su fila en la Principal: en "branch" se vería con stock 0.
+    # Producto sin su fila en la Principal: se vería con stock 0.
     "missing_primary_row": (
         f"SELECT p.id FROM products p {_PRIMARY} "
         "LEFT JOIN product_stock ps ON ps.product_id = p.id AND ps.branch_id = b.id "
         "WHERE ps.product_id IS NULL"
-    ),
-    # Stock o mínimo distinto entre products y la Principal.
-    "different_from_primary": (
-        f"SELECT p.id FROM products p {_PRIMARY} "
-        "JOIN product_stock ps ON ps.product_id = p.id AND ps.branch_id = b.id "
-        "WHERE ps.quantity <> COALESCE(p.stock, 0) OR ps.min_stock <> COALESCE(p.min_stock, 1)"
     ),
     # Productos de un negocio sin Principal (imposible desde la 056).
     "store_without_primary": (

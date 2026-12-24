@@ -19,7 +19,7 @@ from src.infrastructure.database.models.sale_model import SaleItemModel, SaleMod
 from src.infrastructure.database.models.stock_movement_model import StockMovementModel
 from src.infrastructure.database.models.stock_transfer_model import StockTransferItemModel, StockTransferModel
 from src.infrastructure.database.repositories import batch_ledger
-from src.infrastructure.database.stock_source import min_stock_column, stock_column
+from src.infrastructure.database.stock_source import DEFAULT_MIN_STOCK, min_stock_column, stock_column
 
 # Ventana del orden "Mas pedidos" del catalogo publico.
 POPULAR_WINDOW_DAYS = 90
@@ -35,8 +35,8 @@ class ProductRepository(IProductRepository):
         """Guarda el catálogo del producto.
 
         El stock y el mínimo que trae `product` son los de la sucursal de la petición
-        (así se leyó). Desde la Fase 6a viven solo en `product_stock`, también los de la
-        Principal (`products.stock`/`min_stock` los copia el trigger de la 067):
+        (así se leyó). Viven solo en `product_stock`, también los de la Principal (Fases 6a
+        y 6c):
 
         - Un producto que ya existe **no cambia su stock** al guardarse (solo con cambios
           +/−, `update_stock`); su mínimo va a la fila de la sucursal, **antes** de tocar
@@ -115,15 +115,15 @@ class ProductRepository(IProductRepository):
         return self._to_entity(*row) if row else None
 
     def _to_entity(self, model: ProductModel, stock: int, min_stock: int) -> Product:
-        """Stock y mínimo siempre de `product_stock` (los de la sucursal); nunca los de
-        `products`, que solo copia el trigger y en memoria pueden estar viejos."""
+        """Stock y mínimo siempre de `product_stock` (los de la sucursal). Sin fila: 0 y el
+        mínimo por defecto."""
         return Product(
             id=model.id,
             store_id=model.store_id,
             name=model.name,
             price=model.price,
             stock=int(stock or 0),
-            min_stock=int(min_stock if min_stock is not None else model.min_stock or 0),
+            min_stock=int(min_stock if min_stock is not None else DEFAULT_MIN_STOCK),
             category_id=model.category_id,
             category=model.category,
             sku=model.sku,
@@ -709,7 +709,6 @@ class ProductRepository(IProductRepository):
                 product_id=product_id,
                 branch_id=branch_id,
                 delta=quantity,
-                min_stock=model.min_stock,
             )
         except branch_stock.BranchStockShortage as exc:
             raise StockConflictError(

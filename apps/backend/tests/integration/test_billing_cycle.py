@@ -13,12 +13,13 @@ from src.application.use_cases.billing.extend_grace import ExtendGraceInput, Ext
 from src.application.use_cases.billing.mark_past_due import MarkPastDueUseCase
 from src.application.use_cases.trials.process_grace_period import ProcessGracePeriodUseCase
 from src.config.settings import settings
-from src.infrastructure.database.models import StoreModel, UserModel
+from src.infrastructure.database.models import StoreModel
 from src.infrastructure.database.repositories.billing_audit_log_repository import (
     BillingAuditLogRepository,
 )
 from src.infrastructure.database.repositories.store_repository import StoreRepository
 from src.presentation import dependencies
+from tests.people import person
 
 ADMIN_ID = UUID(int=555)
 
@@ -241,8 +242,8 @@ async def test_extending_grace_rejects_out_of_range_days(db_session, days):
 
 @asynccontextmanager
 async def _as_platform_admin(db_session):
-    db_session.add(
-        UserModel(
+    db_session.add_all(
+        person(
             id=ADMIN_ID,
             email="admin@platform.dev",
             full_name="Admin",

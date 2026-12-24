@@ -5,10 +5,11 @@ from datetime import UTC, datetime, timedelta
 from uuid import UUID
 
 from src.domain.entities.billing_audit_log import BillingAuditLogEntry
-from src.infrastructure.database.models import StoreModel, UserModel
+from src.infrastructure.database.models import StoreModel
 from src.infrastructure.database.repositories.billing_audit_log_repository import BillingAuditLogRepository
 from src.main import app
 from src.presentation import dependencies
+from tests.people import person
 
 STORE = dependencies.DEV_STORE_ID
 ADMIN_ID = UUID(int=321)
@@ -21,8 +22,8 @@ async def _admin_does_things(client, db_session):
     store.subscription_status = "past_due"
     store.grace_period_started_at = datetime.now(UTC) - timedelta(days=6)
     store.grace_ends_at = datetime.now(UTC) + timedelta(days=1)
-    db_session.add(
-        UserModel(id=ADMIN_ID, email=ADMIN_EMAIL, role="owner", store_id=STORE, is_active=True, platform_role="admin")
+    db_session.add_all(
+        person(id=ADMIN_ID, email=ADMIN_EMAIL, role="owner", store_id=STORE, is_active=True, platform_role="admin")
     )
     await db_session.commit()
 

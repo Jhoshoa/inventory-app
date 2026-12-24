@@ -4,12 +4,13 @@ from src.application.use_cases.trials.expire_trials import ExpireTrialsUseCase
 from src.application.use_cases.trials.process_grace_period import (
     ProcessGracePeriodUseCase,
 )
-from src.infrastructure.database.models import StoreModel, UserModel
+from src.infrastructure.database.models import StoreModel
 from src.infrastructure.database.repositories.billing_audit_log_repository import (
     BillingAuditLogRepository,
 )
 from src.infrastructure.database.repositories.store_repository import StoreRepository
 from src.presentation import dependencies
+from tests.people import person
 
 
 async def test_owner_can_request_checkout_and_it_is_audited(client, db_session):
@@ -57,8 +58,8 @@ async def test_admin_billing_requires_platform_admin_role(client):
 
 
 async def test_admin_billing_updates_any_store_when_platform_admin(client, db_session):
-    db_session.add(
-        UserModel(
+    db_session.add_all(
+        person(
             id=dependencies.DEV_USER_ID.__class__(int=555),
             email="admin@platform.dev",
             full_name="Admin",
@@ -109,8 +110,8 @@ async def _default_override():
 
 
 async def test_admin_billing_rejects_invalid_subscription_status(client, db_session):
-    db_session.add(
-        UserModel(
+    db_session.add_all(
+        person(
             id=dependencies.DEV_USER_ID.__class__(int=556),
             email="admin2@platform.dev",
             full_name="Admin",
@@ -145,8 +146,8 @@ async def test_admin_billing_rejects_invalid_subscription_status(client, db_sess
 
 
 async def test_admin_billing_rejects_short_reason(client, db_session):
-    db_session.add(
-        UserModel(
+    db_session.add_all(
+        person(
             id=dependencies.DEV_USER_ID.__class__(int=557),
             email="admin3@platform.dev",
             full_name="Admin",

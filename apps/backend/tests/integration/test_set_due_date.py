@@ -9,9 +9,10 @@ import pytest
 
 from src.application.ports.email_sender import IEmailSender
 from src.config.settings import settings
-from src.infrastructure.database.models import HeldSyncChangeModel, StoreModel, UserModel
+from src.infrastructure.database.models import HeldSyncChangeModel, StoreModel
 from src.main import app
 from src.presentation import dependencies
+from tests.people import person
 
 BO = ZoneInfo("America/La_Paz")
 NOW = datetime.now(UTC)
@@ -53,7 +54,7 @@ async def world(db_session):
     s.add(StoreModel(id=EXEMPT, name="Tienda Gratis", billing_exempt=True, subscription_status="active"))
     s.add(StoreModel(id=BLOCKED, name="Bazar Raro", subscription_status="active", access_status="blocked",
                      next_billing_date=NOW + timedelta(days=5)))
-    s.add(UserModel(id=STAFF, email="staff@platform.dev", role="owner", store_id=STAFF_STORE, is_active=True,
+    s.add_all(person(id=STAFF, email="staff@platform.dev", role="owner", store_id=STAFF_STORE, is_active=True,
                     platform_role="admin"))
     await s.flush()
     s.add(HeldSyncChangeModel(id=uuid4(), store_id=READ_ONLY, device_id="d1", client_change_id="c1", entity="sale",
@@ -116,7 +117,7 @@ async def test_limits_and_rejected_stores(client, world):
 async def test_owner_history_shows_a_fixed_text(client, world, db_session):
     await client.post(_url(READ_ONLY), json={"date": (TODAY + timedelta(days=5)).isoformat(), "reason": "Secreto interno"})
     owner = UUID(int=8499)
-    db_session.add(UserModel(id=owner, email="dueno@sol.bo", role="owner", store_id=READ_ONLY, is_active=True))
+    db_session.add_all(person(id=owner, email="dueno@sol.bo", role="owner", store_id=READ_ONLY, is_active=True))
     await db_session.commit()
 
     async def as_owner():

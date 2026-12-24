@@ -9,6 +9,7 @@ from src.domain.repositories.branch_repository import IBranchRepository
 from src.infrastructure.database.models.branch_model import BranchModel
 from src.infrastructure.database.models.membership_model import MembershipBranchModel, MembershipModel
 from src.infrastructure.database.models.product_model import ProductModel
+from src.infrastructure.database.stock_source import DEFAULT_MIN_STOCK
 from src.infrastructure.database.models.product_stock_model import ProductStockModel
 from src.infrastructure.database.models.sale_model import SaleModel
 from src.infrastructure.database.models.store_business_day_model import StoreBusinessDayModel
@@ -72,11 +73,11 @@ class BranchRepository(IBranchRepository):
 
     async def product_stock(self, store_id: UUID, product_id: UUID) -> list[tuple[Branch, int, int]] | None:
         """Stock de un producto en cada sucursal activa (Fase 3d), la Principal primero; None
-        si el producto no es del negocio. Sin fila, 0 y el mínimo del producto. Todo sale de
+        si el producto no es del negocio. Sin fila, 0 y el mínimo de la Principal. Todo sale de
         `product_stock`, también la Principal (Fase 6a)."""
         product = (
             await self._session.execute(
-                select(ProductModel.min_stock).where(
+                select(ProductModel.id).where(
                     ProductModel.id == product_id, ProductModel.store_id == store_id, ProductModel.deleted_at.is_(None)
                 )
             )
@@ -93,10 +94,12 @@ class BranchRepository(IBranchRepository):
                 )
             ).all()
         }
+        branches = [b for b in await self.list_by_store(store_id) if b.is_active]
+        primary_min = next((rows[b.id][1] for b in branches if b.is_primary and b.id in rows), DEFAULT_MIN_STOCK)
         result = []
-        for branch in [b for b in await self.list_by_store(store_id) if b.is_active]:
+        for branch in branches:
             quantity, min_stock = rows.get(branch.id, (0, None))
-            result.append((branch, int(quantity or 0), int(min_stock if min_stock is not None else product.min_stock or 0)))
+            result.append((branch, int(quantity or 0), int(min_stock if min_stock is not None else primary_min)))
         return result
 
     async def open_transfers(self, store_id: UUID, branch_id: UUID) -> int:

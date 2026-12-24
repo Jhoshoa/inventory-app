@@ -6,9 +6,9 @@ from src.infrastructure.database.models import (
     StoreBusinessDayEventModel,
     StoreBusinessDayModel,
     StoreModel,
-    UserModel,
 )
 from src.presentation import dependencies
+from tests.people import person, set_role
 
 
 async def test_get_current_store_day_returns_closed_when_no_open_day(client):
@@ -45,9 +45,7 @@ async def test_owner_can_open_store_day(client, db_session):
 
 
 async def test_cashier_cannot_open_or_close_store_day(client, db_session):
-    user = await db_session.get(UserModel, dependencies.DEV_USER_ID)
-    user.role = "cashier"
-    await db_session.commit()
+    await set_role(db_session, dependencies.DEV_USER_ID, "cashier")
 
     open_response = await client.post("/api/v1/store-day/open")
     close_response = await client.post("/api/v1/store-day/close", json={"counted_cash_amount": "0.00"})
@@ -352,8 +350,8 @@ async def test_close_reports_do_not_leak_other_store_data(client, db_session):
     other_user_id = uuid4()
     other_business_day_id = uuid4()
     db_session.add(StoreModel(id=other_store_id, name="Other Store"))
-    db_session.add(
-        UserModel(
+    db_session.add_all(
+        person(
             id=other_user_id,
             email="other@local.dev",
             store_id=other_store_id,

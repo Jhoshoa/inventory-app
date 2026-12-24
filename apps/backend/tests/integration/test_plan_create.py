@@ -4,9 +4,10 @@ from uuid import UUID
 
 import pytest
 
-from src.infrastructure.database.models import StoreModel, UserModel
+from src.infrastructure.database.models import StoreModel
 from src.main import app
 from src.presentation import dependencies
+from tests.people import person
 
 STAFF, STAFF_STORE, SHOP = UUID(int=8501), UUID(int=8500), UUID(int=8510)
 
@@ -16,7 +17,7 @@ async def staff(db_session):
     db_session.add(StoreModel(id=STAFF_STORE, name="Tienda del admin", billing_exempt=True))
     db_session.add(StoreModel(id=SHOP, name="Bazar Sofia", subscription_status="active"))
     await db_session.flush()
-    db_session.add(UserModel(id=STAFF, email="staff@platform.dev", role="owner", store_id=STAFF_STORE, is_active=True,
+    db_session.add_all(person(id=STAFF, email="staff@platform.dev", role="owner", store_id=STAFF_STORE, is_active=True,
                              platform_role="admin"))
     await db_session.commit()
 

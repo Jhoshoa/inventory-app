@@ -129,8 +129,7 @@ class MembershipRepository(IMembershipRepository):
 
 
 async def ensure_primary_branch(session: AsyncSession, membership_id: UUID, store_id: UUID) -> frozenset[UUID]:
-    """Un Encargado o Cajero sin sucursal queda en la Principal (lo mismo que hace el
-    trigger de la 058 para el negocio de siempre). Devuelve sus sucursales."""
+    """Un Encargado o Cajero sin sucursal queda en la Principal. Devuelve sus sucursales."""
     current = set(
         (
             await session.execute(

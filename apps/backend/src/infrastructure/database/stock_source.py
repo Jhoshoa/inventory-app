@@ -2,8 +2,8 @@
 
 `STOCK_READ_SOURCE` se borró en la 6a: producción leía `branch` desde la Fase 1b y la
 conciliación llevaba semanas en 0. El stock de cada sucursal, también la Principal, sale
-de su fila en `product_stock`; sin fila, el stock es 0 y el mínimo es el del producto
-(`products.min_stock`, que el trigger de la 067 mantiene igual al de la Principal).
+de su fila en `product_stock`; sin fila, el stock es 0 y el mínimo es el de la Principal
+(o 1 si tampoco hay; `products.min_stock` se borró en la 6c).
 """
 
 from sqlalchemy import func, select
@@ -13,6 +13,9 @@ from src.infrastructure.database.branch_defaults import BranchScope
 from src.infrastructure.database.models.branch_model import BranchModel
 from src.infrastructure.database.models.product_model import ProductModel
 from src.infrastructure.database.models.product_stock_model import ProductStockModel
+
+
+DEFAULT_MIN_STOCK = 1
 
 
 def _primary_branch_value(column) -> ColumnElement:
@@ -47,8 +50,10 @@ def stock_column(scope: BranchScope | None = None) -> ColumnElement:
 
 def min_stock_column(scope: BranchScope | None = None) -> ColumnElement:
     branch_id = scope.branch_id if scope is not None else None
-    value = _branch_value(ProductStockModel.min_stock, branch_id) if branch_id else _primary_branch_value(ProductStockModel.min_stock)
-    return func.coalesce(value, ProductModel.min_stock)
+    primary = _primary_branch_value(ProductStockModel.min_stock)
+    if branch_id is None:
+        return func.coalesce(primary, DEFAULT_MIN_STOCK)
+    return func.coalesce(_branch_value(ProductStockModel.min_stock, branch_id), primary, DEFAULT_MIN_STOCK)
 
 
 def stock_version_column(branch_id=None) -> ColumnElement:

@@ -24,6 +24,7 @@ from src.infrastructure.database.models.sale_model import SaleModel
 from src.infrastructure.database.models.stock_movement_model import StockMovementModel
 from src.infrastructure.database.models.store_business_day_model import StoreBusinessDayModel
 from tests.integration.test_memberships import STORE_ID, _other_branch, _primary
+from tests.people import primary_stock
 
 API = "/api/v1"
 
@@ -82,8 +83,8 @@ async def _seen_stock(client, product_id: str, branch: UUID | None = None) -> in
 
 
 async def _legacy_stock(session, product_id: str) -> int:
-    session.expire_all()
-    return (await session.get(ProductModel, UUID(product_id))).stock
+    """El stock de la Principal (antes también products.stock; Fase 6c: solo product_stock)."""
+    return (await primary_stock(session, product_id))[0]
 
 
 async def _row(session, product_id: str, branch: UUID) -> ProductStockModel | None:
@@ -155,7 +156,8 @@ async def test_editing_the_product_in_another_branch_keeps_the_primary_numbers(c
     assert (edited.json()["stock"], edited.json()["min_stock"]) == (2, 1)
     db_session.expire_all()
     model = await db_session.get(ProductModel, UUID(product["id"]))
-    assert (model.stock, model.min_stock, str(model.price)) == (10, 3, "6.50")
+    assert str(model.price) == "6.50"
+    assert await primary_stock(db_session, product["id"]) == (10, 3)  # la Principal no cambió
     assert (await _row(db_session, product["id"], other)).min_stock == 1
 
 
@@ -360,9 +362,7 @@ async def test_one_branch_store_behaves_as_before(client, db_session):
     await _open_day(client)
     assert (await _sell(client, product["id"], 3)).status_code == 201
     assert await _legacy_stock(db_session, product["id"]) == 5
-    db_session.expire_all()
-    model = await db_session.get(ProductModel, UUID(product["id"]))
-    assert model.min_stock == 2
+    assert (await primary_stock(db_session, product["id"]))[1] == 2
     movements = (
         await db_session.execute(select(StockMovementModel).where(StockMovementModel.product_id == UUID(product["id"])))
     ).scalars().all()

@@ -17,6 +17,7 @@ from src.infrastructure.database.models import (
 )
 from src.main import app
 from src.presentation import dependencies
+from tests.people import person
 
 NOW = datetime.now(UTC)
 STAFF_ID = UUID(int=8001)
@@ -38,7 +39,7 @@ async def world(db_session):
     s.add(StoreModel(id=EXEMPT, name="Gratis", billing_exempt=True, subscription_status="active"))
     s.add(StoreModel(id=CUSTOM, name="Especial", subscription_status="active", next_billing_date=NOW + timedelta(days=20),
                      custom_price=Decimal("50.00"), custom_price_reason="Cliente fundador"))
-    s.add(UserModel(id=STAFF_ID, email="staff@platform.dev", role="owner", store_id=STAFF_STORE, is_active=True,
+    s.add_all(person(id=STAFF_ID, email="staff@platform.dev", role="owner", store_id=STAFF_STORE, is_active=True,
                     platform_role="admin"))
     await s.commit()
 

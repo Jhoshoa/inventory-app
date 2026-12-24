@@ -20,7 +20,6 @@ from src.infrastructure.database.models import (
     BillingPaymentModel,
     HeldSyncChangeModel,
     StoreModel,
-    UserModel,
 )
 from src.infrastructure.database.repositories.billing_audit_log_repository import (
     BillingAuditLogRepository,
@@ -31,6 +30,7 @@ from src.infrastructure.database.repositories.billing_payment_repository import 
 from src.infrastructure.database.repositories.store_repository import StoreRepository
 from src.infrastructure.database.repositories.sync_repository import SyncRepository
 from src.presentation import dependencies
+from tests.people import person
 
 ADMIN_ID = UUID(int=555)
 
@@ -258,8 +258,8 @@ async def test_record_payment_endpoint_validates_the_body(client, db_session, bo
 
 
 async def _platform_admin(db_session) -> None:
-    db_session.add(
-        UserModel(
+    db_session.add_all(
+        person(
             id=ADMIN_ID,
             email="admin@platform.dev",
             full_name="Admin",

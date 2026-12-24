@@ -348,8 +348,8 @@ async def test_an_existing_account_can_be_invited_and_accepts_with_it(client, db
     assert await _branches_of(db_session, joined.id) == {await _primary(db_session)}
     # Su tienda de siempre no cambió (ni la cuenta).
     assert (memberships[other].role, memberships[other].is_active) == ("owner", True)
-    account = await db_session.get(UserModel, person)
-    assert (account.store_id, account.role, account.is_active) == (other, "owner", True)
+    account = await UserRepository(db_session).get_by_id(person)
+    assert (account.store_id, account.role, account.is_active) == (other, "owner", True)  # su negocio de siempre
     invitation = (await db_session.execute(select(UserInvitationModel))).scalars().one()
     assert (invitation.status, invitation.accepted_by_user_id) == ("accepted", person)
     assert (await reconcile_memberships(db_session))["problems"] == 0
@@ -518,13 +518,12 @@ async def test_people_of_a_store_include_who_joined_from_another(client, db_sess
     memberships = await _memberships(db_session, person)
     assert (memberships[STORE_ID].role, memberships[STORE_ID].is_active) == ("owner", False)
     assert (memberships[other].role, memberships[other].is_active) == ("owner", True)
-    account = await db_session.get(UserModel, person)
-    assert (account.role, account.is_active) == ("owner", True)
+    account = await UserRepository(db_session).get_by_id(person)
+    assert (account.store_id, account.role, account.is_active) == (other, "owner", True)  # su negocio de siempre
 
 
 async def test_role_change_at_home_does_not_bring_back_someone_who_left(client, db_session):
-    """Con varias tiendas, lo viejo (`users`) no se escribe: si se escribiera, el trigger de
-    la 058 volvería a dar de alta en la tienda de siempre a alguien dado de baja ahí."""
+    """Cambiar el rol de alguien dado de baja no lo vuelve a dar de alta."""
     person = await _user(db_session)
     other = await _store(db_session)
     await _join(db_session, person, other, "owner")
@@ -532,17 +531,6 @@ async def test_role_change_at_home_does_not_bring_back_someone_who_left(client, 
     assert (await client.patch(f"{API}/users/{person}/role", json={"role": "owner"})).status_code == 200
     home = (await _memberships(db_session, person))[STORE_ID]
     assert (home.role, home.is_active) == ("owner", False)
-    assert (await reconcile_memberships(db_session))["problems"] == 0
-
-
-async def test_one_store_people_still_write_the_old_columns(client, db_session):
-    """Para poder volver a "legacy": quien está en un solo negocio queda igual en users."""
-    person = await _user(db_session)
-    assert (await client.patch(f"{API}/users/{person}/role", json={"role": "owner"})).status_code == 200
-    assert (await client.patch(f"{API}/users/{person}/status", json={"is_active": False})).status_code == 200
-    db_session.expire_all()
-    account = await db_session.get(UserModel, person)
-    assert (account.role, account.is_active) == ("owner", False)
     assert (await reconcile_memberships(db_session))["problems"] == 0
 
 

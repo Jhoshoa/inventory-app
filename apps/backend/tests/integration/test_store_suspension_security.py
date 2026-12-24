@@ -208,7 +208,6 @@ async def test_archived_store_data_is_not_deleted(db_session):
             store_id=dependencies.DEV_STORE_ID,
             name="Producto historico",
             price="10.00",
-            stock=5,
         )
     )
     store_repo = StoreRepository(db_session)

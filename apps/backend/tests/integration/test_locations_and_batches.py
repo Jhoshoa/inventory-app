@@ -3,12 +3,12 @@ from uuid import uuid4
 
 from sqlalchemy import func, select
 
+from tests.people import move_to_store, set_role
 from src.application.use_cases.store_day._business_date import local_business_date
 from src.infrastructure.database.models import (
     ProductBatchModel,
     ProductModel,
     StoreModel,
-    UserModel,
 )
 from src.main import app
 from src.presentation import dependencies
@@ -56,9 +56,7 @@ async def _sell(client, product_id: str, quantity: int) -> dict:
 
 
 async def _as_cashier(db_session) -> None:
-    user = await db_session.get(UserModel, dependencies.DEV_USER_ID)
-    user.role = "cashier"
-    await db_session.commit()
+    await set_role(db_session, dependencies.DEV_USER_ID, "cashier")
 
 
 async def _remaining_sum(db_session, product_id: str) -> int:
@@ -339,9 +337,7 @@ async def test_batches_are_store_scoped(client, db_session):
     async def other_store_user():
         return {"id": dependencies.DEV_USER_ID, "email": "dev@local.dev", "store_id": other_store_id}
 
-    user = await db_session.get(UserModel, dependencies.DEV_USER_ID)
-    user.store_id = other_store_id
-    await db_session.commit()
+    await move_to_store(db_session, dependencies.DEV_USER_ID, dependencies.DEV_STORE_ID, other_store_id)
     app.dependency_overrides[dependencies.get_current_user] = other_store_user
 
     assert (await client.get(f"/api/v1/products/{product['id']}/batches")).status_code == 404
@@ -403,9 +399,7 @@ async def test_products_expiring_filter_is_store_scoped(client, db_session):
     async def other_store_user():
         return {"id": dependencies.DEV_USER_ID, "email": "dev@local.dev", "store_id": other_store_id}
 
-    user = await db_session.get(UserModel, dependencies.DEV_USER_ID)
-    user.store_id = other_store_id
-    await db_session.commit()
+    await move_to_store(db_session, dependencies.DEV_USER_ID, dependencies.DEV_STORE_ID, other_store_id)
     app.dependency_overrides[dependencies.get_current_user] = other_store_user
 
     body = (await client.get("/api/v1/products", params={"stock": "expiring"})).json()

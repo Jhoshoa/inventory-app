@@ -16,9 +16,10 @@ from uuid import UUID, uuid4
 import pytest
 
 from src.application.use_cases.sales.void_rights import DAY_NOT_OPEN, NOT_OWN_SALE
-from src.infrastructure.database.models import SaleModel, StoreBusinessDayModel, UserModel
+from src.infrastructure.database.models import SaleModel, StoreBusinessDayModel
 from src.main import app
 from src.presentation import dependencies
+from tests.people import person
 
 OWNER_ID = dependencies.DEV_USER_ID
 STORE_ID = dependencies.DEV_STORE_ID
@@ -35,8 +36,8 @@ def _act_as(user_id) -> None:
 @pytest.fixture
 async def cashier_id(db_session) -> UUID:
     user_id = uuid4()
-    db_session.add(
-        UserModel(
+    db_session.add_all(
+        person(
             id=user_id, email=f"{user_id.hex[:8]}@local.test", full_name="Ana Cajera",
             store_id=STORE_ID, role="cashier", is_active=True,
         )
