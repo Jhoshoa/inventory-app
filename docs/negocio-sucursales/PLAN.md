@@ -1211,6 +1211,17 @@ QR), vista previa con errores por fila, se aplica **todo o nada** en una transac
 mercadería que llega del proveedor directo a una sucursal; si sale de otra, es una
 transferencia.
 
+**4c hecho (2026-12-24).** Transferencias → **Cargar por CSV** (Dueño o Encargado, con
+Multi-sucursal): se elige el archivo, la web lo lee (`,` o `;`, comillas, títulos
+opcionales; hasta 1000 filas) y `POST /stock-loads` revisa cada fila (código inexistente,
+de dos productos, desactivado, repetido, cantidad fuera de 1..100000) con lo que hay y lo
+que quedará. Solo si ninguna fila tiene error, `apply=true` suma todo en una transacción
+(`stock_load`, "Carga por CSV", filas bloqueadas en orden de `product_id`); la API vuelve a
+revisar al aplicar. Se suma, nunca se fija un número: así no pisa una venta que pasó
+mientras tanto. Riesgo: un corte de red después de cargar y un "repetir" sumarían dos
+veces; el mensaje pide mirar Movimientos de stock antes de repetir (la clave de
+idempotencia queda anotada para la Fase 5 si hace falta).
+
 **4d. Solo lectura al quitar o vencer Multi-sucursal** (§6.10, D-B9): las sucursales
 extra no abren caja, no venden en línea, no reciben stock ni ajustes; sí se aceptan las
 ventas sin conexión hechas antes del cambio, y se pueden recibir o cancelar las

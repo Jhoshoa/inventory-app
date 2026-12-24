@@ -17,6 +17,12 @@ class IProductRepository(ABC):
     @abstractmethod
     async def get_by_ids(self, store_id: UUID, product_ids: list[UUID]) -> list[Product]: ...
 
+    async def find_by_codes(self, store_id: UUID, codes: list[str]) -> dict[str, list[tuple[UUID, str, bool]]]:
+        raise NotImplementedError
+
+    async def quantities_at(self, store_id: UUID, product_ids: list[UUID], *, branch_id: UUID | None = None) -> dict[UUID, int]:
+        raise NotImplementedError
+
     @abstractmethod
     async def list_by_store(self, store_id: UUID) -> list[Product]: ...
 
