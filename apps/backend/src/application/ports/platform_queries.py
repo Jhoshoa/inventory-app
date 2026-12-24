@@ -31,6 +31,8 @@ class PlatformStoreRow:
     users: int = 0
     # Fase 5a: sucursales activas (la Principal cuenta); el precio suma las extras.
     active_branches: int = 1
+    # Fase 5d: complementos cobrados (Addon), para el precio en líneas.
+    addons: tuple = ()
 
 
 @dataclass

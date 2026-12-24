@@ -66,6 +66,8 @@ class StoreFeature:
     expires_at: datetime | None = None
     note: str | None = None
     id: UUID = field(default_factory=uuid4)
+    # Fase 5d: se cobra como complemento (solo si la función tiene precio y el plan no la trae).
+    charged: bool = False
 
     def in_effect(self, now: datetime) -> bool:
         return self.expires_at is None or self.expires_at > now
@@ -145,3 +147,17 @@ def resolve_features(
 def plan_limits(plan) -> dict[str, int | None]:
     """Los topes que trae un plan, por función (hoy solo sucursales)."""
     return {"multi_branch": plan.branches_max} if plan is not None else {}
+
+
+def charged_addons(rows, prices: dict, now: datetime) -> tuple:
+    """Los complementos que paga una tienda (Fase 5d): filas manuales encendidas, vigentes y
+    marcadas como cobradas, de funciones con precio. Una prueba (sin marcar) no se cobra."""
+    from src.domain.entities.plan import Addon
+
+    out = []
+    for row in rows:
+        price = prices.get(row.feature)
+        feature = CATALOG_BY_KEY.get(row.feature)
+        if row.charged and row.enabled and row.in_effect(now) and price is not None and feature is not None:
+            out.append(Addon(row.feature, feature.name, price))
+    return tuple(out)

@@ -506,6 +506,7 @@ async function FeaturesCard({ store: s, canEdit }: { store: PlatformStoreDetail;
                   {f.limit ? ` · ${f.limit} ${f.limit_label}` : ""}
                   {f.expires_at ? ` · hasta ${longDate(f.expires_at)}` : ""}
                   {f.origin !== "manual" && f.expired_at ? ` · venció ${longDate(f.expired_at)}` : ""}
+                  {f.charged && f.addon_price ? ` · complemento ${money(f.addon_price)}/mes` : ""}
                 </p>
               </div>
               {canEdit ? <StoreFeatureButton storeId={s.id} storeName={s.name} feature={f} /> : null}
@@ -530,7 +531,12 @@ async function FeaturesCard({ store: s, canEdit }: { store: PlatformStoreDetail;
             const status = featureStatus(f);
             return (
               <tr key={f.key} className="border-t border-[#F2F4F7]">
-                <td className="py-3 pr-3 font-semibold text-text-strong">{f.name}</td>
+                <td className="py-3 pr-3 font-semibold text-text-strong">
+                  {f.name}
+                  {f.charged && f.addon_price ? (
+                    <span className="block text-xs font-normal text-text-muted">Complemento {money(f.addon_price)}/mes</span>
+                  ) : null}
+                </td>
                 <td className="py-3 pr-3">
                   <span className={`whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-bold ${TONE[status.tone]}`}>{status.label}</span>
                 </td>

@@ -44,8 +44,10 @@ class ListPaymentRequestsUseCase:
         plan_repo: IPlanRepository | None = None,
         promo_repo: IPromotionRepository | None = None,
         branch_repo=None,
+        addon_repo=None,
     ):
         self._branches = branch_repo
+        self._addons = addon_repo
         self._requests = request_repo
         self._stores = store_repo
         self._payments = payment_repo
@@ -64,7 +66,8 @@ class ListPaymentRequestsUseCase:
             if plans is not None:
                 # Fase 5a: con las sucursales extra activas.
                 active = await self._branches.count_active(store.id) if self._branches is not None else 1
-                suggested = quote_price(store, plans.get(store.plan_code), promotions, now, max(1, active)).amount
+                addons = await self._addons.charged(store.id, now) if self._addons is not None else ()
+                suggested = quote_price(store, plans.get(store.plan_code), promotions, now, max(1, active), addons).amount
             else:
                 last = await self._payments.latest_confirmed(store.id)
                 suggested = monthly_amount(last.amount, last.months) if last else None

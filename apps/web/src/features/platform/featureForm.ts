@@ -11,6 +11,10 @@ export interface FeatureFormState {
   /** YYYY-MM-DD (Bolivia) cuando expiry = custom. */
   date: string;
   reason: string;
+  /** Fase 5d: cobrarla como complemento. */
+  charged: boolean;
+  /** Desde cuándo: el próximo cobro o hoy los días que faltan. */
+  billing: "next" | "prorated";
 }
 
 const TZ = "America/La_Paz";
@@ -28,6 +32,8 @@ export function initialFeatureForm(feature: StoreFeature): FeatureFormState {
     expiry: manual && feature.expires_at ? "custom" : "none",
     date: manual && feature.expires_at ? boliviaDay(feature.expires_at) : "",
     reason: "",
+    charged: manual && feature.charged,
+    billing: "next",
   };
 }
 
@@ -51,7 +57,18 @@ export function featureRequest(feature: StoreFeature, form: FeatureFormState, no
   const expires = expiryIso(form.expiry, form.date, now);
   if (expires === undefined) return null;
   if (expires && new Date(expires) <= now) return null;
-  return { mode: form.mode, limit_value: limit, expires_at: expires, reason };
+  const body: SetStoreFeatureInput = { mode: form.mode, limit_value: limit, expires_at: expires, reason };
+  if (form.mode === "on" && form.charged && canCharge(feature)) {
+    body.charged = true;
+    // Ya se cobraba: no se vuelve a prorratear.
+    if (form.billing === "prorated" && !feature.charged) body.prorate_now = true;
+  }
+  return body;
+}
+
+/** Se puede cobrar como complemento: tiene precio y el plan de la tienda no la trae. */
+export function canCharge(feature: Pick<StoreFeature, "addon_price" | "in_plan">): boolean {
+  return feature.addon_price !== null && !feature.in_plan;
 }
 
 /** Si con lo elegido la tienda tendría la función (sin mirar el global). */

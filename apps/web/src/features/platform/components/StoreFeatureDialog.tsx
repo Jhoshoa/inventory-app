@@ -10,7 +10,8 @@ import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
 import { Textarea } from "@/components/ui/Textarea";
 import { setStoreFeature } from "../actions";
-import { featureRequest, initialFeatureForm, wouldHave, type ExpiryChoice, type FeatureMode } from "../featureForm";
+import { canCharge, featureRequest, initialFeatureForm, wouldHave, type ExpiryChoice, type FeatureMode } from "../featureForm";
+import { money } from "../format";
 import type { StoreFeature } from "../types";
 
 const EXPIRY: { key: ExpiryChoice; label: string }[] = [
@@ -52,7 +53,10 @@ export function StoreFeatureButton({ storeId, storeName, feature }: { storeId: s
       setError(result.message);
       return;
     }
-    toast[result.data.changed ? "success" : "info"](result.data.changed ? `${feature.name} guardado` : "No había nada que cambiar");
+    const charged = result.data.charge_amount ? ` · cargo de ${money(result.data.charge_amount)}` : "";
+    toast[result.data.changed ? "success" : "info"](
+      result.data.changed ? `${feature.name} guardado${charged}` : "No había nada que cambiar",
+    );
     setOpen(false);
     router.refresh();
   }
@@ -111,6 +115,45 @@ export function StoreFeatureButton({ storeId, storeName, feature }: { storeId: s
                   onChange={(e) => set({ limit: e.target.value.replace(/\D/g, "").slice(0, 2) })}
                   placeholder="Sin límite"
                 />
+              </div>
+            ) : null}
+
+            {form.mode === "on" && canCharge(feature) ? (
+              <div className="space-y-2 rounded-control border border-app-border p-3">
+                <label className="flex min-h-11 cursor-pointer items-start gap-3">
+                  <input
+                    type="checkbox"
+                    checked={form.charged}
+                    onChange={(e) => set({ charged: e.target.checked })}
+                    className="mt-0.5 h-5 w-5 accent-brand-700"
+                  />
+                  <span>
+                    <span className="block text-sm font-semibold text-text-strong">
+                      Cobrar como complemento · {money(feature.addon_price)}/mes
+                    </span>
+                    <span className="block text-xs text-text-muted">
+                      Sin marcar es regalo o prueba: no se cobra. Marcado, se suma a lo que paga cada mes.
+                    </span>
+                  </span>
+                </label>
+                {form.charged && !feature.charged ? (
+                  <div className="flex flex-wrap gap-2 pl-8">
+                    <Chip pressed={form.billing === "next"} onClick={() => set({ billing: "next" })}>
+                      Desde el próximo cobro
+                    </Chip>
+                    <Chip pressed={form.billing === "prorated"} onClick={() => set({ billing: "prorated" })}>
+                      Cobrar hoy los días que faltan
+                    </Chip>
+                  </div>
+                ) : null}
+                {form.charged && !feature.charged && form.billing === "prorated" ? (
+                  <p className="pl-8 text-xs text-text-muted">
+                    Se crea un cargo por los días que quedan del período pagado (si la tienda está en prueba, no se puede).
+                  </p>
+                ) : null}
+                {!form.charged && feature.charged ? (
+                  <p className="pl-8 text-xs text-status-warning">Deja de cobrarse desde el próximo cobro; lo ya cobrado no cambia.</p>
+                ) : null}
               </div>
             ) : null}
 

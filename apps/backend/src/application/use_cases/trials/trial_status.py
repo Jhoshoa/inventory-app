@@ -33,8 +33,11 @@ class BillingStatusResult:
 
 
 class BillingStatusUseCase:
-    def __init__(self, store_repo: IStoreRepository, plan_repo=None, promo_repo=None, branch_repo=None, charge_repo=None):
+    def __init__(
+        self, store_repo: IStoreRepository, plan_repo=None, promo_repo=None, branch_repo=None, charge_repo=None, addon_repo=None
+    ):
         self._charges = charge_repo
+        self._addons = addon_repo
         self._store_repo = store_repo
         self._plans = plan_repo
         self._promos = promo_repo
@@ -50,7 +53,8 @@ class BillingStatusUseCase:
         plans = await load_plans(self._plans, self._promos, now)
         plan = plans.get(store.plan_code) if plans is not None else None
         active = max(1, await self._branches.count_active(store.id)) if self._branches is not None else 1
-        quote = quote_price(store, plan, getattr(plans, "promotions", ()), now, active)
+        addons = await self._addons.charged(store.id, now) if self._addons is not None else ()
+        quote = quote_price(store, plan, getattr(plans, "promotions", ()), now, active, addons)
         return {
             "plan_name": plan.name if plan is not None else None,
             "monthly_amount": f"{quote.amount:.2f}" if quote.amount is not None else None,

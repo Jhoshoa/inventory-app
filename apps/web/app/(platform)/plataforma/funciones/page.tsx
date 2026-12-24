@@ -1,13 +1,16 @@
 import { DataFetchError } from "@/components/ui/DataFetchError";
-import { listCapabilities, listFeatures } from "@/features/platform/api";
+import { getPlatformMe, listCapabilities, listFeatures } from "@/features/platform/api";
+import { AddonPriceButton } from "@/features/platform/components/AddonPriceDialog";
 import { Card, PageTitle } from "@/features/platform/components/parts";
+import { money } from "@/features/platform/format";
 
 /**
  * Funcionalidades (Planes v2 §3.2): todo lo que hace la app. Arriba las opcionales (por plan,
  * con su global y cuántas tiendas); abajo lo que viene en todos los planes, por área.
  */
 export default async function FeaturesPage() {
-  const [result, catalog] = await Promise.all([listFeatures(), listCapabilities()]);
+  const [result, catalog, me] = await Promise.all([listFeatures(), listCapabilities(), getPlatformMe()]);
+  const canPrice = me.ok && me.data.permissions.includes("platform.plans.manage");
   if (!result.ok) return <DataFetchError resource="las funciones" error={result.error.message} />;
   const items = result.data.items;
   const baseAreas = catalog.ok
@@ -33,6 +36,10 @@ export default async function FeaturesPage() {
           función aunque la tenga prendida.
         </p>
       ) : null}
+      <p className="text-sm text-text-muted">
+        <b className="text-text-strong">Complemento:</b> el precio al mes si la vendes aparte. Solo se cobra a las tiendas
+        donde la marques como cobrada; las pruebas y lo que trae el plan no se cobran.
+      </p>
 
       <ul className="flex flex-col gap-3 md:hidden">
         {items.map((f) => (
@@ -49,6 +56,10 @@ export default async function FeaturesPage() {
                 {f.plans.length ? `En ${f.plans.join(", ")}` : "En ningún plan"} · {stores(f.stores)}
                 {f.manual_stores ? ` · ${f.manual_stores} a mano` : ""}
               </p>
+              <div className="mt-2 flex items-center justify-between gap-3">
+                <p className="text-sm text-text-body">Complemento: {f.addon_price ? `${money(f.addon_price)}/mes` : "no se vende aparte"}</p>
+                {canPrice ? <AddonPriceButton feature={f} /> : null}
+              </div>
             </Card>
           </li>
         ))}
@@ -63,6 +74,7 @@ export default async function FeaturesPage() {
               <th className="px-4 py-3">En planes</th>
               <th className="px-4 py-3">Tiendas</th>
               <th className="px-4 py-3">Global</th>
+              <th className="px-4 py-3">Complemento</th>
             </tr>
           </thead>
           <tbody>
@@ -81,6 +93,14 @@ export default async function FeaturesPage() {
                 <td className="px-4 py-3">
                   <GlobalBadge on={f.global_on} />
                   <span className="mt-1 block font-mono text-[11px] text-text-muted">{f.global_setting}</span>
+                </td>
+                <td className="whitespace-nowrap px-4 py-3 text-text-body">
+                  <span className="block">{f.addon_price ? `${money(f.addon_price)}/mes` : "—"}</span>
+                  {canPrice ? (
+                    <span className="mt-1 block">
+                      <AddonPriceButton feature={f} />
+                    </span>
+                  ) : null}
                 </td>
               </tr>
             ))}

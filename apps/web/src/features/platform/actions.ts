@@ -178,10 +178,17 @@ export interface SetStoreFeatureInput {
   /** ISO; sin fecha = sin fin. */
   expires_at?: string | null;
   reason: string;
+  /** Fase 5d: cobrarla como complemento y, opcional, cobrar hoy los días que faltan. */
+  charged?: boolean;
+  prorate_now?: boolean;
 }
 
 export const setStoreFeature = (storeId: string, key: string, input: SetStoreFeatureInput) =>
-  call<{ changed: boolean }>("PUT", `stores/${id(storeId)}/features/${id(key)}`, input);
+  call<{ changed: boolean; charge_amount: string | null }>("PUT", `stores/${id(storeId)}/features/${id(key)}`, input);
+
+/** Fase 5d: precio al mes de una función como complemento; null la deja sin precio. */
+export const setAddonPrice = (key: string, monthlyPrice: string | null, reason: string) =>
+  call<{ changed: boolean }>("PUT", `features/${id(key)}/price`, { monthly_price: monthlyPrice, reason });
 
 /** "70" → "70.00"; "70,5" → "70.50". Vacío si no es un monto. */
 export function normalizeAmount(text: string): string {

@@ -17,6 +17,7 @@ from src.domain.entities.plan import (
     LINE_PROMOTION,
     Plan,
     PriceLine,
+    addon_lines,
     extra_branch_line,
     lines_total,
     money,
@@ -93,7 +94,7 @@ class PriceQuote:
 
 
 def quote_price(
-    store, plan: Plan | None, promotions=(), at: datetime | None = None, active_branches: int = 1
+    store, plan: Plan | None, promotions=(), at: datetime | None = None, active_branches: int = 1, addons=()
 ) -> PriceQuote:
     """Lo que paga la tienda al mes en ese momento y por qué (§3.4), en líneas (Fase 5a).
 
@@ -102,7 +103,7 @@ def quote_price(
     if store.billing_exempt:
         return PriceQuote(None, SOURCE_EXEMPT)
     if store.custom_price is not None:
-        lines = tuple(plan_lines(store, plan, active_branches))
+        lines = tuple(plan_lines(store, plan, active_branches, addons))
         return PriceQuote(lines_total(list(lines)), SOURCE_CUSTOM, lines=lines)
     promotion = best_promotion(store, promotions, at) if at is not None else None
     if promotion is not None:
@@ -111,8 +112,9 @@ def quote_price(
         extra = extra_branch_line(plan, active_branches)
         if extra is not None:
             lines.append(extra)
+        lines.extend(addon_lines(plan, addons))
         return PriceQuote(lines_total(lines), SOURCE_PROMOTION, promotion, tuple(lines))
-    lines = tuple(plan_lines(store, plan, active_branches))
+    lines = tuple(plan_lines(store, plan, active_branches, addons))
     return PriceQuote(lines_total(list(lines)), SOURCE_PLAN, lines=lines)
 
 
@@ -133,17 +135,18 @@ def suggest_amount(
     month_starts: list[datetime],
     paid_at: datetime,
     active_branches: int = 1,
+    addons=(),
 ) -> SuggestedAmount:
     """Monto sugerido mes por mes: la promoción solo cuenta en los meses que empiezan
     mientras está vigente (3 meses con 1 de promo = 1 × promo + 2 × normal). Un mes ya
     empezado se mira en el momento del pago: si hoy hay promo, el mes en curso la tiene."""
-    regular = quote_price(store, plan, active_branches=active_branches).amount
+    regular = quote_price(store, plan, active_branches=active_branches, addons=addons).amount
     total = Decimal("0.00")
     promo_months = 0
     promo_price = None
     used = None
     for start in month_starts:
-        quote = quote_price(store, plan, promotions, max(start, paid_at), active_branches)
+        quote = quote_price(store, plan, promotions, max(start, paid_at), active_branches, addons)
         if quote.amount is None:
             return SuggestedAmount(None, 0, len(month_starts), None, regular, None)
         total += quote.amount

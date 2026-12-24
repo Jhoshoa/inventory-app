@@ -45,6 +45,7 @@ class StoreFeatureRepository(IStoreFeatureRepository):
         model.granted_at = row.granted_at
         model.expires_at = row.expires_at
         model.note = row.note
+        model.charged = bool(row.charged)
         await self._session.flush()
         return self._to_entity(model)
 
@@ -69,4 +70,5 @@ class StoreFeatureRepository(IStoreFeatureRepository):
             granted_at=_aware(model.granted_at),
             expires_at=_aware(model.expires_at),
             note=model.note,
+            charged=bool(getattr(model, "charged", False)),
         )

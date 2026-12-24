@@ -108,6 +108,7 @@ from src.application.use_cases.billing.account import (
     PriceQuoter,
     preview_plan_change,
     proration_charge,
+    quote_charge,
     store_ledger,
     suggested_with_balance,
 )
@@ -117,6 +118,7 @@ from src.presentation.dependencies import (
     get_billing_notifier,
     get_billing_payment_repo,
     get_billing_charge_repo,
+    get_addon_repo,
     get_store_request_repo,
     get_platform_actor,
     get_payment_request_repo,
@@ -243,6 +245,7 @@ async def record_payment(
     plan_repo: PlanRepository = Depends(get_plan_repo),
     promo_repo: PromotionRepository = Depends(get_promotion_repo),
     branch_repo: BranchRepository = Depends(get_branch_repo),
+    addon_repo=Depends(get_addon_repo),
 ):
     """Registra un pago confirmado y reactiva la tienda. Repetirlo con la misma
     referencia no cambia nada (already_applied=true). Cada mes pagado queda como un cargo
@@ -256,7 +259,7 @@ async def record_payment(
         notifier,
         request_repo,
         charge_repo=charge_repo,
-        quoter=PriceQuoter(plan_repo, promo_repo, branch_repo),
+        quoter=PriceQuoter(plan_repo, promo_repo, branch_repo, addon_repo),
     ).execute(
         ActivateSubscriptionInput(
             store_id=store_id,
@@ -390,6 +393,7 @@ async def update_store_plan(
     promo_repo: PromotionRepository = Depends(get_promotion_repo),
     branch_repo: BranchRepository = Depends(get_branch_repo),
     feature_repo: StoreFeatureRepository = Depends(get_store_feature_repo),
+    addon_repo=Depends(get_addon_repo),
 ):
     before_store = await store_repo.get_by_id(store_id)
     if before_store is None:
@@ -407,7 +411,7 @@ async def update_store_plan(
     if dto.change_mode == "prorated":
         if not dto.plan_code or dto.plan_code == before_store.plan_code:
             raise HTTPException(status_code=400, detail="Elige un plan distinto para cobrar la diferencia")
-        preview = await preview_plan_change(before_store, dto.plan_code, PriceQuoter(plan_repo, promo_repo, branch_repo), now)
+        preview = await preview_plan_change(before_store, dto.plan_code, PriceQuoter(plan_repo, promo_repo, branch_repo, addon_repo), now)
         if preview.proration is None:
             raise HTTPException(status_code=409, detail=preview.prorate_blocked or "No se puede prorratear")
         proration = preview.proration
@@ -958,6 +962,8 @@ class FeatureCatalogItemResponse(BaseModel):
     plans: list[str]
     stores: int
     manual_stores: int
+    # Fase 5d: precio al mes como complemento (None = no se vende aparte).
+    addon_price: Decimal | None = None
 
 
 class FeatureCatalogResponse(BaseModel):
@@ -970,9 +976,11 @@ async def list_features(
     plan_repo: PlanRepository = Depends(get_plan_repo),
     feature_repo: StoreFeatureRepository = Depends(get_store_feature_repo),
     queries: PlatformQueries = Depends(get_platform_queries),
+    addon_repo=Depends(get_addon_repo),
 ):
     """Catálogo de funciones: en qué planes vienen, cuántas tiendas la tienen y el global."""
     items = await ListFeaturesUseCase(plan_repo, feature_repo, queries.store_rows).execute(feature_globals())
+    prices = await addon_repo.prices()
     return FeatureCatalogResponse(
         items=[
             FeatureCatalogItemResponse(
@@ -985,6 +993,7 @@ async def list_features(
                 plans=i.plans,
                 stores=i.stores,
                 manual_stores=i.manual_stores,
+                addon_price=prices.get(i.feature.key),
             )
             for i in items
         ]
@@ -1011,6 +1020,9 @@ class StoreFeatureResponse(BaseModel):
     expired_at: datetime | None = None
     expired_enabled: bool | None = None
     expired_note: str | None = None
+    # Fase 5d: la fila manual se cobra como complemento, y el precio del catálogo.
+    charged: bool = False
+    addon_price: Decimal | None = None
 
 
 class StoreFeaturesResponse(BaseModel):
@@ -1018,7 +1030,7 @@ class StoreFeaturesResponse(BaseModel):
     items: list[StoreFeatureResponse]
 
 
-def _feature(state) -> StoreFeatureResponse:
+def _feature(state, addon_price: Decimal | None = None) -> StoreFeatureResponse:
     manual, expired = state.manual, state.expired
     return StoreFeatureResponse(
         key=state.feature.key,
@@ -1038,6 +1050,8 @@ def _feature(state) -> StoreFeatureResponse:
         expired_at=expired.expires_at if expired else None,
         expired_enabled=expired.enabled if expired else None,
         expired_note=expired.note if expired else None,
+        charged=bool(manual.charged) if manual else False,
+        addon_price=addon_price,
     )
 
 
@@ -1048,9 +1062,13 @@ async def store_features(
     store_repo: StoreRepository = Depends(get_store_repo),
     plan_repo: PlanRepository = Depends(get_plan_repo),
     feature_repo: StoreFeatureRepository = Depends(get_store_feature_repo),
+    addon_repo=Depends(get_addon_repo),
 ):
     result = await GetStoreFeaturesUseCase(store_repo, plan_repo, feature_repo).execute(store_id, feature_globals())
-    return StoreFeaturesResponse(plan_name=result.plan_name, items=[_feature(s) for s in result.items])
+    prices = await addon_repo.prices()
+    return StoreFeaturesResponse(
+        plan_name=result.plan_name, items=[_feature(s, prices.get(s.feature.key)) for s in result.items]
+    )
 
 
 class SetStoreFeatureRequest(BaseModel):
@@ -1061,11 +1079,16 @@ class SetStoreFeatureRequest(BaseModel):
     expires_at: datetime | None = None
     # Queda como nota de la fila y como motivo en el registro.
     reason: str = Field(min_length=3, max_length=500)
+    # Fase 5d: cobrarla como complemento (necesita precio en el catálogo y que el plan no la
+    # traiga) y, opcional, cobrar hoy los días que faltan del período.
+    charged: bool = False
+    prorate_now: bool = False
 
 
 class SetStoreFeatureResponse(BaseModel):
     changed: bool
     feature: StoreFeatureResponse
+    charge_amount: Decimal | None = None
 
 
 @router.put("/stores/{store_id}/features/{feature}", response_model=SetStoreFeatureResponse)
@@ -1079,7 +1102,29 @@ async def set_store_feature(
     feature_repo: StoreFeatureRepository = Depends(get_store_feature_repo),
     audit_repo: BillingAuditLogRepository = Depends(get_billing_audit_log_repo),
     platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
+    addon_repo=Depends(get_addon_repo),
+    charge_repo=Depends(get_billing_charge_repo),
 ):
+    price = None
+    if dto.charged:
+        price = (await addon_repo.prices()).get(feature)
+        store = await store_repo.get_by_id(store_id)
+        plan = (await plan_repo.current()).get(store.plan_code) if store else None
+        if dto.mode != "on":
+            raise HTTPException(status_code=400, detail="Solo se cobra una función encendida")
+        if price is None:
+            raise HTTPException(status_code=400, detail="Esta función no tiene precio de complemento (ponlo en Funcionalidades)")
+        if plan is not None and feature in plan.features:
+            raise HTTPException(status_code=400, detail="El plan de la tienda ya incluye esta función: no se cobra aparte")
+        if store is not None and (store.billing_exempt or store.custom_price is not None):
+            raise HTTPException(
+                status_code=400,
+                detail="La tienda tiene precio especial o está exenta: el complemento no se suma (ajusta el precio especial)",
+            )
+    quote = None
+    if dto.charged and dto.prorate_now:
+        # Antes de guardar: si no hay período pagado (tienda en prueba), no se toca nada.
+        quote = quote_charge(store, None, price, datetime.now(UTC))
     result = await SetStoreFeatureUseCase(store_repo, plan_repo, feature_repo, audit_repo).execute(
         SetStoreFeatureInput(
             store_id=store_id,
@@ -1090,6 +1135,7 @@ async def set_store_feature(
             admin_email=actor.email,
             limit_value=dto.limit_value,
             expires_at=dto.expires_at,
+            charged=dto.charged,
         ),
         feature_globals(),
     )
@@ -1103,7 +1149,63 @@ async def set_store_feature(
             after={"feature": feature, **new},
             reason=dto.reason,
         )
-    return SetStoreFeatureResponse(changed=result.changed, feature=_feature(result.after))
+    charge = None
+    was_charged = bool(result.before.manual and result.before.manual.charged)
+    if quote is not None and quote.proration is not None and not was_charged:
+        name = result.after.feature.name
+        charge = proration_charge(
+            store, quote.proration, f"Complemento {name}", actor.email, f"addon:{feature}:{datetime.now(UTC).date().isoformat()}"
+        )
+        charge.note = dto.reason
+        if await charge_repo.add_if_new(charge):
+            await PlatformAuditor(platform_log).record(
+                actor,
+                PlatformAction.CHARGE_CREATED,
+                store_id=store_id,
+                after={"charge_id": charge.id, "concept": charge.concept, "amount": charge.amount, "how": quote.proration.explanation},
+                reason=dto.reason,
+            )
+        else:
+            charge = None
+    return SetStoreFeatureResponse(
+        changed=result.changed,
+        feature=_feature(result.after, (await addon_repo.prices()).get(feature)),
+        charge_amount=charge.amount if charge else None,
+    )
+
+
+class AddonPriceRequest(BaseModel):
+    """Precio al mes de una función como complemento. None la deja sin precio (no se vende)."""
+
+    monthly_price: Decimal | None = Field(default=None, gt=0, le=100000, max_digits=12, decimal_places=2)
+    reason: str = Field(min_length=3, max_length=500)
+
+
+@router.put("/features/{feature}/price", response_model=FeatureCatalogItemResponse | dict)
+async def set_addon_price(
+    feature: str,
+    dto: AddonPriceRequest,
+    actor: PlatformActor = Depends(require_platform_permission(P.PLANS_MANAGE)),
+    addon_repo=Depends(get_addon_repo),
+    platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
+):
+    """Vale desde el próximo cobro de cada tienda que lo tenga marcado; lo ya cobrado no cambia
+    (los cargos guardan sus líneas)."""
+    from src.domain.entities.features import CATALOG_BY_KEY
+
+    if feature not in CATALOG_BY_KEY:
+        raise HTTPException(status_code=404, detail="Esa función no existe")
+    before = (await addon_repo.prices()).get(feature)
+    await addon_repo.set_price(feature, dto.monthly_price, actor.email)
+    if before != dto.monthly_price:
+        await PlatformAuditor(platform_log).record(
+            actor,
+            PlatformAction.ADDON_PRICE_CHANGED,
+            before={"feature": feature, "monthly_price": before},
+            after={"feature": feature, "monthly_price": dto.monthly_price},
+            reason=dto.reason,
+        )
+    return {"feature": feature, "monthly_price": dto.monthly_price, "changed": before != dto.monthly_price}
 
 
 class PlatformPaymentResponse(BaseModel):
@@ -1307,9 +1409,10 @@ async def list_payment_requests(
     plan_repo: PlanRepository = Depends(get_plan_repo),
     promo_repo: PromotionRepository = Depends(get_promotion_repo),
     branch_repo: BranchRepository = Depends(get_branch_repo),
+    addon_repo=Depends(get_addon_repo),
 ):
     items = await ListPaymentRequestsUseCase(
-        request_repo, store_repo, payment_repo, plan_repo, promo_repo, branch_repo
+        request_repo, store_repo, payment_repo, plan_repo, promo_repo, branch_repo, addon_repo
     ).execute(status, limit)
     return PaymentRequestListResponse(items=[PaymentRequestResponse(**vars(i)) for i in items])
 

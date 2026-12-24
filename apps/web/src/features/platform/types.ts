@@ -391,6 +391,8 @@ export interface FeatureCatalogItem {
   plans: string[];
   stores: number;
   manual_stores: number;
+  /** Fase 5d: precio al mes como complemento ("20.00"); null = no se vende aparte. */
+  addon_price: string | null;
 }
 
 export interface StoreFeature {
@@ -414,6 +416,10 @@ export interface StoreFeature {
   expired_at: string | null;
   expired_enabled: boolean | null;
   expired_note: string | null;
+  /** Fase 5d: la fila manual se cobra como complemento. */
+  charged: boolean;
+  /** Precio del catálogo como complemento; null = no se vende aparte. */
+  addon_price: string | null;
 }
 
 export interface StoreFeatures {
