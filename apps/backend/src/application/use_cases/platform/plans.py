@@ -14,13 +14,15 @@ from uuid import UUID, uuid4
 from src.application.exceptions import ApplicationError, ConflictError, NotFoundError
 from src.domain.entities.billing_audit_log import BillingAuditLogEntry
 from src.domain.entities.features import CATALOG, CATALOG_BY_KEY
-from src.domain.entities.plan import STANDARD, Plan, plan_code_from_name
+from src.domain.entities.plan import MULTI_BRANCH, STANDARD, Plan, plan_code_from_name
 from src.domain.repositories.billing_audit_log_repository import IBillingAuditLogRepository
 from src.domain.repositories.plan_repository import IPlanRepository
 from src.domain.repositories.store_repository import IStoreRepository
 
 CENTS = Decimal("0.01")
 MAX_PRICE = Decimal("100000")
+# Fase 5a: tope de sucursales de un plan nuevo con Multi-sucursal (D-B11), si no se elige.
+DEFAULT_BRANCHES_MAX = 5
 MAX_ACTIVE_PLANS = 20
 
 
@@ -72,6 +74,10 @@ class UpdatePlanInput:
     monthly_price: Decimal | None = None
     extra_branch_price: Decimal | None = None
     clear_extra_branch_price: bool = False
+    # Fase 5a: None = no cambiar; `set_branches_max` con None quita el tope.
+    branches_included: int | None = None
+    branches_max: int | None = None
+    set_branches_max: bool = False
     is_public: bool | None = None
     description: str | None = None
     # Claves de funciones incluidas; None = no cambiar.
@@ -106,6 +112,9 @@ class UpdatePlanUseCase:
             extra = None
         elif data.extra_branch_price is not None:
             extra = _money(data.extra_branch_price)
+        included = data.branches_included if data.branches_included is not None else current.branches_included
+        cap = data.branches_max if data.set_branches_max else current.branches_max
+        _check_branches(included, cap)
         features = list(current.features)
         if data.features is not None:
             unknown = sorted(set(data.features) - set(CATALOG_BY_KEY))
@@ -120,6 +129,8 @@ class UpdatePlanUseCase:
             name=(data.name or current.name).strip(),
             monthly_price=price,
             extra_branch_price=extra,
+            branches_included=included,
+            branches_max=cap,
             is_public=current.is_public if data.is_public is None else data.is_public,
             description=current.description if data.description is None else (data.description.strip() or None),
             features=features,
@@ -128,6 +139,8 @@ class UpdatePlanUseCase:
             new.name,
             new.monthly_price,
             new.extra_branch_price,
+            new.branches_included,
+            new.branches_max,
             new.is_public,
             new.description,
             set(new.features),
@@ -135,6 +148,8 @@ class UpdatePlanUseCase:
             current.name,
             current.monthly_price,
             current.extra_branch_price,
+            current.branches_included,
+            current.branches_max,
             current.is_public,
             current.description,
             set(current.features),
@@ -157,6 +172,8 @@ class UpdatePlanUseCase:
                 name=new.name,
                 monthly_price=new.monthly_price,
                 extra_branch_price=new.extra_branch_price,
+                branches_included=new.branches_included,
+                branches_max=new.branches_max,
                 currency=new.currency,
                 is_public=new.is_public,
                 description=new.description,
@@ -237,6 +254,13 @@ class SetStorePlanUseCase:
         return SetStorePlanResult(True, plan_code, custom)
 
 
+def _check_branches(included: int, cap: int | None) -> None:
+    if included < 1:
+        raise ApplicationError("El plan incluye al menos 1 sucursal (la Principal)")
+    if cap is not None and cap < included:
+        raise ApplicationError("El tope de sucursales no puede ser menor que las incluidas")
+
+
 def _features(keys: list[str]) -> list[str]:
     unknown = sorted(set(keys) - set(CATALOG_BY_KEY))
     if unknown:
@@ -251,6 +275,8 @@ class CreatePlanInput:
     reason: str
     monthly_price: Decimal | None = None
     extra_branch_price: Decimal | None = None
+    branches_included: int | None = None
+    branches_max: int | None = None
     description: str | None = None
     features: list[str] | None = None
     is_public: bool = False
@@ -295,6 +321,11 @@ class CreatePlanUseCase:
         if extra is not None and (extra < 0 or extra > MAX_PRICE):
             raise ApplicationError("El precio por sucursal extra debe estar entre 0 y 100000")
         features = _features(data.features if data.features is not None else (source.features if source else []))
+        included = data.branches_included or (source.branches_included if source else 1)
+        cap = data.branches_max if data.branches_max is not None else (
+            source.branches_max if source else (DEFAULT_BRANCHES_MAX if MULTI_BRANCH in features else None)
+        )
+        _check_branches(included, cap)
         description = data.description if data.description is not None else (source.description if source else None)
 
         # Un código usado alguna vez (aunque esté retirado) no se reusa: su historia es de otro plan.
@@ -311,6 +342,8 @@ class CreatePlanUseCase:
                 name=name,
                 monthly_price=price,
                 extra_branch_price=extra,
+                branches_included=included,
+                branches_max=cap,
                 is_public=data.is_public,
                 description=(description or "").strip() or None,
                 features=features,

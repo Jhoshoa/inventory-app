@@ -96,6 +96,7 @@ from src.infrastructure.database.repositories.billing_audit_log_repository impor
 from src.infrastructure.database.repositories.billing_payment_repository import BillingPaymentRepository
 from src.infrastructure.database.queries.platform_queries import PlatformQueries
 from src.infrastructure.database.repositories.payment_request_repository import PaymentRequestRepository
+from src.infrastructure.database.repositories.branch_repository import BranchRepository
 from src.infrastructure.database.repositories.plan_repository import PlanRepository
 from src.infrastructure.database.repositories.promotion_repository import PromotionRepository
 from src.infrastructure.database.repositories.platform_audit_log_repository import PlatformAuditLogRepository
@@ -104,6 +105,7 @@ from src.infrastructure.database.repositories.user_repository import UserReposit
 from src.infrastructure.database.repositories.store_repository import StoreRepository
 from src.infrastructure.database.repositories.sync_repository import SyncRepository
 from src.presentation.dependencies import (
+    get_branch_repo,
     get_billing_audit_log_repo,
     get_billing_notifier,
     get_billing_payment_repo,
@@ -406,11 +408,16 @@ async def update_store_plan(
     )
 
 
+MAX_BRANCHES = 50
+
+
 class PlanResponse(BaseModel):
     code: str
     name: str
     monthly_price: Decimal
     extra_branch_price: Decimal | None = None
+    branches_included: int = 1
+    branches_max: int | None = None
     currency: str
     is_public: bool
     description: str | None = None
@@ -437,6 +444,8 @@ def _plan(plan) -> PlanResponse:
         name=plan.name,
         monthly_price=plan.monthly_price,
         extra_branch_price=plan.extra_branch_price,
+        branches_included=plan.branches_included,
+        branches_max=plan.branches_max,
         currency=plan.currency,
         is_public=plan.is_public,
         description=plan.description,
@@ -451,6 +460,9 @@ class CreatePlanRequest(BaseModel):
     name: str = Field(min_length=2, max_length=60)
     monthly_price: Decimal | None = Field(default=None, gt=0, le=100000)
     extra_branch_price: Decimal | None = Field(default=None, ge=0, le=100000)
+    # Fase 5a: sucursales en el precio base y tope con Multi-sucursal (None = sin tope).
+    branches_included: int | None = Field(default=None, ge=1, le=MAX_BRANCHES)
+    branches_max: int | None = Field(default=None, ge=1, le=MAX_BRANCHES)
     description: str | None = Field(default=None, max_length=300)
     features: list[str] | None = None
     is_public: bool = False
@@ -477,6 +489,8 @@ async def create_plan(
             reason=dto.reason,
             monthly_price=dto.monthly_price,
             extra_branch_price=dto.extra_branch_price,
+            branches_included=dto.branches_included,
+            branches_max=dto.branches_max,
             description=dto.description,
             features=dto.features,
             is_public=dto.is_public,
@@ -693,6 +707,9 @@ class UpdatePlanRequest(BaseModel):
     name: str | None = Field(default=None, min_length=2, max_length=80)
     monthly_price: Decimal | None = Field(default=None, ge=0, le=100000, max_digits=12, decimal_places=2)
     extra_branch_price: Decimal | None = Field(default=None, ge=0, le=100000, max_digits=12, decimal_places=2)
+    branches_included: int | None = Field(default=None, ge=1, le=MAX_BRANCHES)
+    # Con la clave y null: sin tope.
+    branches_max: int | None = Field(default=None, ge=1, le=MAX_BRANCHES)
     is_public: bool | None = None
     description: str | None = Field(default=None, max_length=300)
     # Claves de funciones incluidas (ver GET /platform/features); sin la clave no cambian.
@@ -728,6 +745,9 @@ async def update_plan(
             monthly_price=dto.monthly_price,
             extra_branch_price=dto.extra_branch_price,
             clear_extra_branch_price="extra_branch_price" in dto.model_fields_set and dto.extra_branch_price is None,
+            branches_included=dto.branches_included,
+            branches_max=dto.branches_max,
+            set_branches_max="branches_max" in dto.model_fields_set,
             is_public=dto.is_public,
             description=dto.description,
             features=dto.features,
@@ -1169,8 +1189,11 @@ async def list_payment_requests(
     payment_repo: BillingPaymentRepository = Depends(get_billing_payment_repo),
     plan_repo: PlanRepository = Depends(get_plan_repo),
     promo_repo: PromotionRepository = Depends(get_promotion_repo),
+    branch_repo: BranchRepository = Depends(get_branch_repo),
 ):
-    items = await ListPaymentRequestsUseCase(request_repo, store_repo, payment_repo, plan_repo, promo_repo).execute(status, limit)
+    items = await ListPaymentRequestsUseCase(
+        request_repo, store_repo, payment_repo, plan_repo, promo_repo, branch_repo
+    ).execute(status, limit)
     return PaymentRequestListResponse(items=[PaymentRequestResponse(**vars(i)) for i in items])
 
 
@@ -1465,6 +1488,14 @@ class StoreHealthResponse(BaseModel):
     last_sale_at: datetime | None = None
 
 
+class PriceLineResponse(BaseModel):
+    kind: str
+    concept: str
+    quantity: int
+    unit_price: Decimal
+    amount: Decimal
+
+
 class StoreDetailResponse(StoreListItemResponse):
     owners: list[OwnerResponse]
     billing_email: str | None = None
@@ -1476,6 +1507,9 @@ class StoreDetailResponse(StoreListItemResponse):
     archive_at: datetime | None = None
     held_sales: int = 0
     health: StoreHealthResponse
+    # Fase 5a (§14.12.3): el detalle del monto del mes y las sucursales activas.
+    price_lines: list[PriceLineResponse] = []
+    active_branches: int = 1
 
 
 @router.get("/stores/{store_id}", response_model=StoreDetailResponse)
@@ -1501,6 +1535,13 @@ async def get_store(
         archive_at=detail.archive_at,
         held_sales=detail.held_sales,
         health=StoreHealthResponse(**vars(detail.health)),
+        price_lines=[
+            PriceLineResponse(
+                kind=line.kind, concept=line.concept, quantity=line.quantity, unit_price=line.unit_price, amount=line.amount
+            )
+            for line in detail.summary.price_lines
+        ],
+        active_branches=detail.summary.row.active_branches,
     )
 
 

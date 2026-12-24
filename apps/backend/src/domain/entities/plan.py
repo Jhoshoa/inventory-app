@@ -3,11 +3,15 @@
 Cambiar un precio es una fila nueva "vigente desde": lo cobrado no cambia y queda
 la historia de precios. El precio vigente de una tienda es su precio especial si
 tiene; si no, el de su plan (+ sucursales extra, cuando existan sucursales).
+
+Fase 5a (plan de sucursales §14.12.3): el precio se arma en **líneas** (concepto, cantidad,
+precio unitario, monto) con una sola cuenta para la pantalla del dueño, la del admin y el
+monto sugerido. Cada línea se redondea a 0,01 (half up) y el total es la suma de las líneas.
 """
 
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID, uuid4
 
 STANDARD = "standard"
@@ -20,6 +24,10 @@ class Plan:
     name: str
     monthly_price: Decimal
     extra_branch_price: Decimal | None = None
+    # Fase 5a: sucursales activas que entran en el precio base (1 = la Principal) y tope
+    # de sucursales activas cuando el plan trae Multi-sucursal (None = sin tope).
+    branches_included: int = 1
+    branches_max: int | None = None
     currency: str = "BOB"
     is_public: bool = True
     description: str | None = None
@@ -45,15 +53,67 @@ def plan_code_from_name(name: str) -> str:
     return code
 
 
+CENTS = Decimal("0.01")
+
+LINE_PLAN = "plan"
+LINE_PROMOTION = "promotion"
+LINE_CUSTOM = "custom"
+LINE_EXTRA_BRANCHES = "extra_branches"
+
+
+@dataclass(frozen=True)
+class PriceLine:
+    """Una línea del cobro del mes: "Sucursales extra · 2 × Bs 25,00 = Bs 50,00"."""
+
+    kind: str
+    concept: str
+    quantity: int
+    unit_price: Decimal
+    amount: Decimal
+
+
+def money(value) -> Decimal:
+    return Decimal(value).quantize(CENTS, rounding=ROUND_HALF_UP)
+
+
+def extra_branches(plan: Plan | None, active_branches: int) -> int:
+    """Sucursales activas por encima de las incluidas en el plan (la Principal cuenta)."""
+    included = plan.branches_included if plan is not None else 1
+    return max(0, active_branches - included)
+
+
+def extra_branch_line(plan: Plan | None, active_branches: int) -> PriceLine | None:
+    """La línea de sucursales extra, si hay y el plan les pone precio."""
+    count = extra_branches(plan, active_branches)
+    if count <= 0 or plan is None or not plan.extra_branch_price:
+        return None
+    unit = money(plan.extra_branch_price)
+    return PriceLine(LINE_EXTRA_BRANCHES, "Sucursales extra", count, unit, money(unit * count))
+
+
+def plan_lines(store, plan: Plan | None, active_branches: int = 1) -> list[PriceLine]:
+    """Las líneas del mes sin promoción. Vacío si no paga (exenta) o no hay precio."""
+    if store.billing_exempt:
+        return []
+    if store.custom_price is not None:
+        # Hoy el precio especial reemplaza todo (D-B13: "precio cerrado" llega con 5b).
+        price = money(store.custom_price)
+        return [PriceLine(LINE_CUSTOM, "Precio especial", 1, price, price)]
+    if plan is None:
+        return []
+    base = money(plan.monthly_price)
+    lines = [PriceLine(LINE_PLAN, f"Plan {plan.name}", 1, base, base)]
+    extra = extra_branch_line(plan, active_branches)
+    if extra is not None:
+        lines.append(extra)
+    return lines
+
+
+def lines_total(lines: list[PriceLine]) -> Decimal | None:
+    return sum((line.amount for line in lines), Decimal("0.00")) if lines else None
+
+
 def effective_price(store, plan: Plan | None, extra_branches: int = 0) -> Decimal | None:
     """Lo que paga la tienda al mes. None si no paga (sin cobro) o no hay precio."""
-    if store.billing_exempt:
-        return None
-    if store.custom_price is not None:
-        return Decimal(store.custom_price).quantize(Decimal("0.01"))
-    if plan is None:
-        return None
-    price = Decimal(plan.monthly_price)
-    if extra_branches > 0 and plan.extra_branch_price:
-        price += Decimal(plan.extra_branch_price) * extra_branches
-    return price.quantize(Decimal("0.01"))
+    included = plan.branches_included if plan is not None else 1
+    return lines_total(plan_lines(store, plan, active_branches=included + extra_branches))

@@ -66,6 +66,7 @@ def seed_plans():
         PlanModel(code="multi_branch", name="Multi-sucursal", monthly_price=Decimal("100.00"),
                   extra_branch_price=Decimal("25.00"), is_public=False, effective_from=since,
                   features=["multi_branch", "transfers", "branch_manager_role", "consolidated_reports"],
+                  branches_max=5,
                   created_by_email="system"),
     ]
 

@@ -14,6 +14,20 @@ export interface BillingStatus {
   should_warn: boolean;
   /** Sin cobro (la tienda no paga plan). */
   billing_exempt?: boolean;
+  /** Fase 5a: lo que paga al mes, en líneas (la misma cuenta que usa la plataforma). */
+  plan_name?: string | null;
+  monthly_amount?: string | null;
+  price_source?: string | null;
+  price_lines?: PriceLine[];
+  active_branches?: number;
+}
+
+export interface PriceLine {
+  kind: "plan" | "promotion" | "custom" | "extra_branches" | string;
+  concept: string;
+  quantity: number;
+  unit_price: string;
+  amount: string;
 }
 
 export async function getBillingStatus(): Promise<BillingStatus> {

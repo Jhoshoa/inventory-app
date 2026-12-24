@@ -6,6 +6,14 @@ from uuid import UUID
 from pydantic import BaseModel, Field
 
 
+class PriceLineDTO(BaseModel):
+    kind: str
+    concept: str
+    quantity: int
+    unit_price: str
+    amount: str
+
+
 class BillingStatusResponse(BaseModel):
     subscription_status: str
     access_status: str
@@ -23,6 +31,12 @@ class BillingStatusResponse(BaseModel):
     read_only_since: str | None = None
     # Sin cobro: la web muestra "Sin cobro" en lugar de fechas.
     billing_exempt: bool = False
+    # Fase 5a: lo que paga al mes, en líneas (plan, promoción o precio especial, sucursales extra).
+    plan_name: str | None = None
+    monthly_amount: str | None = None
+    price_source: str | None = None
+    price_lines: list[PriceLineDTO] = []
+    active_branches: int = 1
 
 
 class RecordPaymentRequest(BaseModel):

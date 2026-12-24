@@ -98,7 +98,10 @@ def resolve_feature(
     row: StoreFeature | None,
     global_on: bool,
     now: datetime,
+    plan_limit: int | None = None,
 ) -> FeatureState:
+    """`plan_limit`: el tope que trae el plan (Fase 5a, `plans.branches_max`) para una
+    función con límite; una fila manual vigente lo reemplaza."""
     in_plan = feature.key in plan_features
     if row is not None and row.in_effect(now):
         return FeatureState(
@@ -117,6 +120,7 @@ def resolve_feature(
         entitled=in_plan,
         origin=PLAN if in_plan else None,
         global_on=global_on,
+        limit=plan_limit if in_plan and feature.limit_label else None,
         expired=row,
     )
 
@@ -126,9 +130,18 @@ def resolve_features(
     rows: list[StoreFeature],
     globals_on: dict[str, bool],
     now: datetime | None = None,
+    plan_limits: dict[str, int | None] | None = None,
 ) -> list[FeatureState]:
     now = now or datetime.now(UTC)
     by_key = {r.feature: r for r in rows}
     return [
-        resolve_feature(f, plan_features, by_key.get(f.key), globals_on.get(f.key, False), now) for f in CATALOG
+        resolve_feature(
+            f, plan_features, by_key.get(f.key), globals_on.get(f.key, False), now, (plan_limits or {}).get(f.key)
+        )
+        for f in CATALOG
     ]
+
+
+def plan_limits(plan) -> dict[str, int | None]:
+    """Los topes que trae un plan, por función (hoy solo sucursales)."""
+    return {"multi_branch": plan.branches_max} if plan is not None else {}

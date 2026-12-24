@@ -377,8 +377,27 @@ async function PlanTab({ store: s, canEdit }: { store: PlatformStoreDetail; canE
           )}
         </Row>
         <Row label="Sin cobro">{s.billing_exempt ? `Sí${s.billing_exempt_reason ? ` · ${s.billing_exempt_reason}` : ""}` : "No"}</Row>
+        <Row label="Sucursales activas">{s.active_branches ?? 1}</Row>
         <Row label="Paga al mes">{s.billing_exempt ? "Nada" : s.monthly_amount ? money(s.monthly_amount) : "—"}</Row>
       </dl>
+      {(s.price_lines ?? []).length > 1 ? (
+        <ul aria-label="Detalle de lo que paga" className="mt-2 flex flex-col gap-1 rounded-control bg-app-surface-muted px-3 py-2 text-sm">
+          {(s.price_lines ?? []).map((line) => (
+            <li key={line.concept} className="flex justify-between gap-3">
+              <span className="text-text-body">
+                {line.concept}
+                {line.quantity > 1 || line.kind === "extra_branches" ? (
+                  <span className="text-text-muted">
+                    {" "}
+                    · {line.quantity} × {money(line.unit_price)}
+                  </span>
+                ) : null}
+              </span>
+              <span className="tabular-nums font-semibold text-text-strong">{money(line.amount)}</span>
+            </li>
+          ))}
+        </ul>
+      ) : null}
       <p className="mt-3 text-xs text-text-muted">
         El precio especial gana sobre cualquier promoción, y la promoción sobre el precio del plan. «Paga al mes» es lo que se llena
         al registrar un pago y lo que suma el ingreso mensual.

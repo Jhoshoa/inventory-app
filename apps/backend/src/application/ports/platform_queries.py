@@ -29,6 +29,8 @@ class PlatformStoreRow:
     open_request_at: datetime | None = None
     last_sale_at: datetime | None = None
     users: int = 0
+    # Fase 5a: sucursales activas (la Principal cuenta); el precio suma las extras.
+    active_branches: int = 1
 
 
 @dataclass

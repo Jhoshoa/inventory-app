@@ -9,7 +9,7 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from src.config.settings import settings
-from src.domain.entities.features import CATALOG, CATALOG_BY_KEY, FeatureState, resolve_feature
+from src.domain.entities.features import CATALOG, CATALOG_BY_KEY, FeatureState, plan_limits, resolve_feature
 from src.domain.repositories.plan_repository import IPlanRepository
 from src.domain.repositories.store_feature_repository import IStoreFeatureRepository
 from src.domain.repositories.store_repository import IStoreRepository
@@ -39,6 +39,7 @@ async def store_feature(
         row,
         feature_globals().get(key, False),
         datetime.now(UTC),
+        plan_limits(plan).get(key),
     )
 
 

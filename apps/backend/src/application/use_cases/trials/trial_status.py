@@ -1,4 +1,5 @@
-from dataclasses import dataclass
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from uuid import UUID
 
 from src.domain.repositories.store_repository import IStoreRepository
@@ -20,11 +21,48 @@ class BillingStatusResult:
     grace_ends_at: str | None = None
     read_only_since: str | None = None
     billing_exempt: bool = False
+    # Fase 5a (§14.12.3): lo que paga al mes, en líneas, con la misma cuenta que la plataforma.
+    plan_name: str | None = None
+    monthly_amount: str | None = None
+    price_source: str | None = None
+    price_lines: list[dict] = field(default_factory=list)
+    active_branches: int = 1
 
 
 class BillingStatusUseCase:
-    def __init__(self, store_repo: IStoreRepository):
+    def __init__(self, store_repo: IStoreRepository, plan_repo=None, promo_repo=None, branch_repo=None):
         self._store_repo = store_repo
+        self._plans = plan_repo
+        self._promos = promo_repo
+        self._branches = branch_repo
+
+    async def _price(self, store) -> dict:
+        if self._plans is None:
+            return {}
+        from src.application.use_cases.platform.stores import load_plans
+        from src.domain.entities.promotion import quote_price
+
+        now = datetime.now(UTC)
+        plans = await load_plans(self._plans, self._promos, now)
+        plan = plans.get(store.plan_code) if plans is not None else None
+        active = max(1, await self._branches.count_active(store.id)) if self._branches is not None else 1
+        quote = quote_price(store, plan, getattr(plans, "promotions", ()), now, active)
+        return {
+            "plan_name": plan.name if plan is not None else None,
+            "monthly_amount": f"{quote.amount:.2f}" if quote.amount is not None else None,
+            "price_source": quote.source,
+            "price_lines": [
+                {
+                    "kind": line.kind,
+                    "concept": line.concept,
+                    "quantity": line.quantity,
+                    "unit_price": f"{line.unit_price:.2f}",
+                    "amount": f"{line.amount:.2f}",
+                }
+                for line in quote.lines
+            ],
+            "active_branches": active,
+        }
 
     async def execute(self, store_id: UUID) -> BillingStatusResult:
         store = await self._store_repo.get_by_id(store_id)
@@ -57,4 +95,5 @@ class BillingStatusUseCase:
             grace_ends_at=store.grace_deadline.isoformat() if store.grace_deadline else None,
             read_only_since=access.since.isoformat() if access.since else None,
             billing_exempt=store.billing_exempt,
+            **await self._price(store),
         )

@@ -1477,6 +1477,37 @@ el admin la aprueba con las opciones de §14.12.5.
 | Muchas consultas por petición | Lo que tiene el negocio (plan, funciones, tope) se lee una vez por petición y se reutiliza; prueba de cantidad de consultas |
 | Lo esperado y lo cobrado se desfasan | Revisión diaria de solo lectura (como la conciliación de stock): cobro esperado contra sucursales y funciones activas por negocio |
 
+#### 14.12.10 5a hecho (2026-12-24)
+
+- **Migración 063:** `plans.branches_included` (1) y `plans.branches_max` (tope; los planes
+  con Multi-sucursal quedan con 5, los demás sin tope). No cambia ningún precio (prueba
+  en Postgres).
+- **Precio en líneas** (`plan_lines`, `PriceLine` en `domain/entities/plan.py`):
+  - plan o promoción, más las sucursales extra activas (las que pasan de las incluidas)
+    × `extra_branch_price`;
+  - redondeo half up por línea;
+  - el precio especial sigue reemplazando todo (D-B13 llega con 5b).
+  - `quote_price` y `suggest_amount` reciben las sucursales activas.
+  - La lista y la ficha de la plataforma, el pago sugerido, las solicitudes de pago y
+    `GET /billing/status` usan la misma cuenta.
+- **Tope del plan:** con Multi-sucursal por el plan, crear sucursales respeta
+  `branches_max`; una fila manual (`limit_value`) lo reemplaza. Antes, por el plan no había
+  tope.
+- **Pantallas:**
+  - dueño → Configuración → Plan → "Lo que pagas al mes" (líneas y total);
+  - admin → ficha de la tienda → "Sucursales activas" y el detalle;
+  - admin → Planes → editar "Sucursales incluidas" y "Tope de sucursales".
+- **Precios:** viven en la base y se cambian en Plataforma → Planes y precios (nueva fila
+  "vigente desde"; lo cobrado no cambia). Bajar Estándar de 70 a 40 se hace ahí. Sin
+  marcar "mantener el precio", las tiendas del plan pagan el nuevo desde su próximo pago.
+- **Pruebas:**
+  - `tests/unit/test_price_lines.py` (tabla: 1 a 6 sucursales, incluidas, centavos,
+    promoción, precio especial, exenta);
+  - `test_billing_5a.py` (dueño y plataforma ven lo mismo, pago sugerido, tope del plan y
+    fila manual, editar y quitar el tope);
+  - `test_migration_063_plan_branch_limits.py`.
+  - Quitar las extras hace fallar 8; quitar el tope del plan, 1.
+
 #### 14.12.9 Fases de la 5 (cada una en su PR, en orden)
 
 - **5a. Cobro correcto de sucursales.** Sin tablas nuevas de cobro.

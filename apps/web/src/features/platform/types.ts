@@ -83,6 +83,9 @@ export interface PlatformStoreDetail extends PlatformStoreItem {
   archive_at: string | null;
   held_sales: number;
   health: { products: number; sales_30d: number; users: number; last_sale_at: string | null };
+  /** Fase 5a: el detalle de «Paga al mes» y las sucursales activas (la Principal cuenta). */
+  price_lines?: { kind: string; concept: string; quantity: number; unit_price: string; amount: string }[];
+  active_branches?: number;
 }
 
 export interface StorePayment {
@@ -233,6 +236,9 @@ export interface Plan {
   name: string;
   monthly_price: string;
   extra_branch_price: string | null;
+  /** Fase 5a: sucursales en el precio base (1 = la Principal) y tope con Multi-sucursal (null = sin tope). */
+  branches_included?: number;
+  branches_max?: number | null;
   currency: string;
   is_public: boolean;
   description: string | null;

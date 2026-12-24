@@ -17,6 +17,7 @@ from src.application.ports.platform_queries import (
     StoreOwner,
 )
 from src.infrastructure.database.models import (
+    BranchModel,
     BillingPaymentModel,
     HeldSyncChangeModel,
     PaymentRequestModel,
@@ -97,6 +98,16 @@ class PlatformQueries(IPlatformQueries):
                 )
             ).all()
         )
+        # Fase 5a: sucursales activas (la Principal cuenta), para el precio con extras.
+        branches = dict(
+            (
+                await self._session.execute(
+                    select(BranchModel.store_id, func.count())
+                    .where(BranchModel.store_id.in_(ids), BranchModel.is_active.is_(True))
+                    .group_by(BranchModel.store_id)
+                )
+            ).all()
+        )
         return [
             PlatformStoreRow(
                 store=StoreRepository._to_entity(model),
@@ -106,6 +117,7 @@ class PlatformQueries(IPlatformQueries):
                 open_request_at=_aware(open_requests.get(model.id)),
                 last_sale_at=_aware(last_sales.get(model.id)),
                 users=users.get(model.id, 0),
+                active_branches=max(1, int(branches.get(model.id, 1))),
             )
             for model in stores
         ]
