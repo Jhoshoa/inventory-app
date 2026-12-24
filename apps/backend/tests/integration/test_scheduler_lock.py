@@ -111,3 +111,4 @@ def test_the_daily_stock_reconciliation_is_scheduled(monkeypatch):
     scheduler_module.start_scheduler()
     assert (added["reconcile_stock"]["hour"], added["reconcile_stock"]["minute"]) == (8, 20)
     assert (added["reconcile_memberships"]["hour"], added["reconcile_memberships"]["minute"]) == (8, 25)
+    assert (added["reconcile_billing"]["hour"], added["reconcile_billing"]["minute"]) == (8, 30)

@@ -104,7 +104,7 @@ from src.infrastructure.database.repositories.store_feature_repository import St
 from src.infrastructure.database.repositories.user_repository import UserRepository
 from src.infrastructure.database.repositories.store_repository import StoreRepository
 from src.infrastructure.database.repositories.sync_repository import SyncRepository
-from src.application.use_cases.platform.account_mail import AccountMailer, addon_mail, billing_recipients
+from src.application.use_cases.platform.account_mail import AccountMailer, addon_mail, billing_recipients, charge_mail
 from src.application.use_cases.billing.account import (
     PriceQuoter,
     preview_plan_change,
@@ -382,6 +382,7 @@ class UpdateStorePlanResponse(BaseModel):
 
 @router.patch("/stores/{store_id}/plan", response_model=UpdateStorePlanResponse)
 async def update_store_plan(
+    background: BackgroundTasks,
     store_id: UUID,
     dto: UpdateStorePlanRequest,
     actor: PlatformActor = Depends(require_platform_permission(P.BILLING_MANAGE)),
@@ -395,6 +396,8 @@ async def update_store_plan(
     branch_repo: BranchRepository = Depends(get_branch_repo),
     feature_repo: StoreFeatureRepository = Depends(get_store_feature_repo),
     addon_repo=Depends(get_addon_repo),
+    user_repo: UserRepository = Depends(get_user_repo),
+    email_sender=Depends(get_email_sender),
 ):
     before_store = await store_repo.get_by_id(store_id)
     if before_store is None:
@@ -460,6 +463,9 @@ async def update_store_plan(
                 after={"charge_id": charge.id, "concept": charge.concept, "amount": charge.amount, "how": proration.explanation},
                 reason=dto.reason,
             )
+            # Fase 5f: el dueño se entera del cargo, con su cuenta.
+            mail = charge_mail(after_store, await billing_recipients(after_store, user_repo), charge, proration.explanation)
+            background.add_task(AccountMailer(email_sender).send, mail)
         else:
             charge = None
     if changed_plan or changed_exempt:

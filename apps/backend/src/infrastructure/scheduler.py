@@ -13,6 +13,7 @@ from src.application.use_cases.trials.process_grace_period import (
 )
 from src.config.database import AsyncSessionLocal
 from src.infrastructure.database.advisory_lock import try_transaction_lock
+from src.infrastructure.database.billing_reconciliation import run_daily_billing_reconciliation
 from src.infrastructure.database.membership_reconciliation import run_daily_membership_reconciliation
 from src.infrastructure.database.stock_reconciliation import run_daily_reconciliation
 from src.infrastructure.database.repositories.billing_audit_log_repository import (
@@ -108,6 +109,10 @@ async def _run_reconcile_memberships() -> None:
     await run_locked_job("reconcile_memberships", run_daily_membership_reconciliation)
 
 
+async def _run_reconcile_billing() -> None:
+    await run_locked_job("reconcile_billing", run_daily_billing_reconciliation)
+
+
 def start_scheduler() -> None:
     if scheduler.running:
         return
@@ -181,6 +186,16 @@ def start_scheduler() -> None:
         hour=8,
         minute=25,
         id="reconcile_memberships",
+        misfire_grace_time=3600,
+        replace_existing=True,
+    )
+    # Revisión del cobro (Fase 5f): lo esperado contra lo que se cobraría. Solo avisa.
+    scheduler.add_job(
+        _run_reconcile_billing,
+        "cron",
+        hour=8,
+        minute=30,
+        id="reconcile_billing",
         misfire_grace_time=3600,
         replace_existing=True,
     )

@@ -13,12 +13,12 @@ from decimal import Decimal
 from typing import Literal
 from uuid import UUID
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, BackgroundTasks, Depends
 from pydantic import BaseModel, Field, computed_field
 
 from src.application.use_cases.billing.account import PriceQuoter, store_ledger
 from src.application.use_cases.platform.store_requests import CreateStoreRequestUseCase, NewRequestInput
-from src.application.use_cases.platform.account_mail import feature_name
+from src.application.use_cases.platform.account_mail import AccountMailer, feature_name, new_request_staff_mail, staff_recipients
 from src.domain.entities.features import CATALOG
 from src.domain.entities.store_permissions import StorePermission
 from src.domain.entities.store_request import StoreRequest
@@ -30,6 +30,8 @@ from src.infrastructure.database.repositories.store_repository import StoreRepos
 from src.presentation.dependencies import (
     get_billing_charge_repo,
     get_addon_repo,
+    get_email_sender,
+    get_user_repo,
     get_branch_repo,
     get_membership_repo,
     get_plan_repo,
@@ -91,9 +93,13 @@ def _owner_view(r: StoreRequest) -> OwnerStoreRequest:
 
 @router.post("/requests", response_model=OwnerStoreRequest, status_code=201)
 async def create_request(
+    background: BackgroundTasks,
     dto: StoreRequestCreate,
     user=Depends(require_permission(StorePermission.BILLING_MANAGE)),
     request_repo=Depends(get_store_request_repo),
+    store_repo: StoreRepository = Depends(get_store_repo),
+    user_repo=Depends(get_user_repo),
+    email_sender=Depends(get_email_sender),
 ):
     request = await CreateStoreRequestUseCase(request_repo).execute(
         NewRequestInput(
@@ -109,6 +115,11 @@ async def create_request(
             note=dto.note,
         )
     )
+    # Fase 5f: aviso al equipo que responde (después de guardar; si falla, la solicitud queda igual).
+    store = await store_repo.get_by_id(user.store_id) if user.store_id else None
+    recipients = await staff_recipients(user_repo)
+    mail = new_request_staff_mail(request, recipients, store.name if store else None)
+    background.add_task(AccountMailer(email_sender).send, mail)
     return _owner_view(request)
 
 

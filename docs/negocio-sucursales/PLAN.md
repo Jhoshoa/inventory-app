@@ -1648,6 +1648,52 @@ descuento en %) esperan a que un cliente los pida.
     y nada por un regalo; nombres en las solicitudes; un correo que falla no deshace nada;
   - `test_account_mail.py`: textos por tipo, montos, plantilla escapada y enlace solo al sitio.
 
+#### 14.12.15 5f hecho (2026-12-24): avisos que faltaban y revisión diaria del cobro
+
+Revisión de la Fase 5 contra este diseño: quedaban dos avisos de §14.12.6 y §14.12.7 y la
+revisión diaria de §14.12.8. Sin migración.
+
+- **Correo al equipo por una solicitud nueva** (§14.12.6, paso 2):
+  - Va a quien puede responder: el equipo activo con `platform.billing.manage` (Admin y
+    Facturación). Soporte no lo recibe.
+  - Dice qué pidió, la tienda, quién lo pidió y la nota del dueño, con un botón a Solicitudes.
+  - Sigue el aviso en la plataforma. El tope de 2 solicitudes abiertas evita una lluvia.
+- **Correo al dueño por un cargo nuevo** (§14.12.7):
+  - Cambio de plan proporcional: monto, concepto y la cuenta (`Bs X × días ÷ días del período`).
+  - Cargo a mano: monto, concepto y líneas si hay más de una.
+  - Va a quien paga, como en 5e. No lleva la nota interna (`reason`).
+  - Un doble toque (la misma clave) no crea otro cargo ni otro correo. Un cambio desde el
+    próximo período no avisa nada (no hay cargo).
+- **Revisión diaria del cobro** (§14.12.8): `billing_reconciliation.py`, a las 8:30 después de
+  las otras dos conciliaciones, y a mano con `python -m scripts.reconcile_billing` (sale con 1 si
+  algo no cuadra). Solo lee y solo avisa. El informe trae ids, nunca nombres ni correos.
+  - **Problemas** (suman a `problems`):
+    - `branches_over_cap`: más sucursales activas que el tope de hoy (plan o fila manual);
+    - `extra_branches_not_charged`: un plan con sucursales sin precio de extra (plan mal armado);
+    - `charged_addon_without_price`, `charged_addon_in_plan`, `charged_addon_on_special_price`:
+      complementos marcados que el cobro salta;
+    - `store_without_current_plan`, `paying_store_without_billing_date`;
+    - `charge_lines_mismatch`: cargo vigente cuyo monto no es la suma de sus líneas;
+    - `ledger_payment_without_months`: pago de la cuenta sin ningún mes cargado.
+  - **Solo informa** (en `info`, no suma): `free_extra_branches_by_manual_grant`. Son
+    sucursales extra dadas con una fila manual sin cobrar, un regalo o una prueba que decidió
+    el admin. En local la tienda QA aparece aquí. Así la revisión no falla todos los días por
+    algo decidido.
+  - Usa las mismas reglas del dominio que el cobro (`resolve_feature`, plan vigente), sin una
+    segunda copia de la cuenta.
+- **Pruebas:**
+  - `test_billing_5f.py`: el equipo recibe la solicitud y Soporte no; plan proporcional con su
+    cuenta y sin nota interna; cargo a mano una sola vez; nada desde el próximo período;
+  - `test_billing_reconciliation.py`: tienda normal en 0 y cada problema detectado, en SQLite
+    y Postgres;
+  - `test_account_mail.py`: líneas, cuenta, destinatarios del equipo.
+- **Sigue sin hacer, a propósito, hasta que un cliente lo pida:**
+  - saldo a favor al bajar de plan (D-B14);
+  - plazo propio para pagar un cargo proporcional (hoy entra en el próximo pago sugerido);
+  - registrar el pago en el mismo paso del alta sin prueba;
+  - precio cerrado y descuento en % (D-B13), complementos con cantidad;
+  - prueba de cantidad de consultas.
+
 #### 14.12.9 Fases de la 5 (cada una en su PR, en orden)
 
 - **5a. Cobro correcto de sucursales.** Sin tablas nuevas de cobro.

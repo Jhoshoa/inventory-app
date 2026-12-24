@@ -36,6 +36,8 @@ from src.infrastructure.database.repositories.platform_audit_log_repository impo
 from src.infrastructure.database.repositories.promotion_repository import PromotionRepository
 from src.infrastructure.database.repositories.store_repository import StoreRepository
 from src.presentation.dependencies import (
+    get_email_sender,
+    get_user_repo,
     get_billing_charge_repo,
     get_addon_repo,
     get_branch_repo,
@@ -262,12 +264,15 @@ def _single(charge) -> ChargeResponse:
 
 @router.post("/stores/{store_id}/charges", response_model=CreateChargeResponse, status_code=201)
 async def create_charge(
+    background: BackgroundTasks,
     store_id: UUID,
     dto: CreateChargeRequest,
     actor=Depends(require_platform_permission(P.BILLING_MANAGE)),
     store_repo: StoreRepository = Depends(get_store_repo),
     charge_repo=Depends(get_billing_charge_repo),
     platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
+    user_repo=Depends(get_user_repo),
+    email_sender=Depends(get_email_sender),
 ):
     charge, created = await CreateChargeUseCase(store_repo, charge_repo).execute(
         CreateChargeInput(
@@ -288,6 +293,10 @@ async def create_charge(
             after={"charge_id": charge.id, "concept": charge.concept, "amount": charge.amount, "lines": [ln.concept for ln in charge.lines]},
             reason=dto.reason,
         )
+        # Fase 5f: el dueño se entera (un doble toque no crea otro cargo ni otro correo).
+        store = await store_repo.get_by_id(store_id)
+        mail = charge_mail(store, await billing_recipients(store, user_repo), charge)
+        background.add_task(AccountMailer(email_sender).send, mail)
     return CreateChargeResponse(created=created, charge=_single(charge))
 
 
@@ -329,13 +338,13 @@ from src.domain.entities.store_request import DEFAULT_PAY_DAYS, MAX_PAY_DAYS, MA
 from src.infrastructure.database.repositories.membership_repository import MembershipRepository  # noqa: E402
 from src.infrastructure.database.repositories.user_repository import UserRepository  # noqa: E402
 from src.presentation.dependencies import (  # noqa: E402
-    get_email_sender,
     get_membership_repo,
     get_store_request_repo,
-    get_user_repo,
 )
 from src.application.use_cases.platform.account_mail import (  # noqa: E402
     AccountMailer,
+    billing_recipients,
+    charge_mail,
     feature_name,
     new_store_mail,
     request_decided_mail,
