@@ -47,19 +47,33 @@ class BusinessDateRangeService:
         if (to_date - from_date).days > self.MAX_RANGE_DAYS:
             raise ValueError("El rango máximo es 90 días")
 
-        zone = self._zone(timezone_name)
-        start_local = datetime.combine(from_date, time.min, tzinfo=zone)
-        end_local_exclusive = datetime.combine(to_date + timedelta(days=1), time.min, tzinfo=zone)
+        start_at_utc, end_at_utc = local_day_bounds(from_date, to_date, timezone_name)
         return BusinessDateRange(
             from_date=from_date,
             to_date=to_date,
-            start_at_utc=start_local.astimezone(UTC),
-            end_at_utc=end_local_exclusive.astimezone(UTC),
+            start_at_utc=start_at_utc,
+            end_at_utc=end_at_utc,
             timezone=timezone_name,
         )
 
     def _zone(self, timezone_name: str) -> ZoneInfo:
-        try:
-            return ZoneInfo(timezone_name)
-        except ZoneInfoNotFoundError:
-            return ZoneInfo("America/La_Paz")
+        return store_zone(timezone_name)
+
+
+DEFAULT_TIMEZONE = "America/La_Paz"
+
+
+def store_zone(timezone_name: str | None) -> ZoneInfo:
+    try:
+        return ZoneInfo(timezone_name or DEFAULT_TIMEZONE)
+    except (ZoneInfoNotFoundError, ValueError):
+        return ZoneInfo(DEFAULT_TIMEZONE)
+
+
+def local_day_bounds(from_date: date, to_date: date, timezone_name: str | None) -> tuple[datetime, datetime]:
+    """Del primer dia a las 00:00 al dia siguiente al ultimo a las 00:00 (exclusivo), en la
+    hora de la tienda, pasado a UTC. "El 23" de una tienda en La Paz no es "el 23" en UTC."""
+    zone = store_zone(timezone_name)
+    start_local = datetime.combine(from_date, time.min, tzinfo=zone)
+    end_local_exclusive = datetime.combine(to_date + timedelta(days=1), time.min, tzinfo=zone)
+    return start_local.astimezone(UTC), end_local_exclusive.astimezone(UTC)

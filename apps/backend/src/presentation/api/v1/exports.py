@@ -1,8 +1,9 @@
-from datetime import UTC, date, datetime, time, timedelta
+from datetime import date, datetime
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 
+from src.application.use_cases.date_ranges import local_day_bounds
 from src.domain.entities.store_permissions import StorePermission
 from src.application.use_cases.exports.export_cash_movements_csv import (
     ExportCashMovementsCsvUseCase,
@@ -24,6 +25,7 @@ from src.infrastructure.database.repositories.sale_repository import SaleReposit
 from src.infrastructure.database.repositories.stock_movement_repository import (
     StockMovementRepository,
 )
+from src.infrastructure.database.repositories.store_repository import StoreRepository
 from src.infrastructure.services.rate_limit.in_memory_rate_limiter import (
     restricted_export_rate_limiter,
 )
@@ -33,6 +35,7 @@ from src.presentation.dependencies import (
     get_product_repo,
     get_sale_repo,
     get_stock_movement_repo,
+    get_store_repo,
     require_permission,
 )
 from src.presentation.subscription_policy import allow_in_archived
@@ -83,8 +86,11 @@ async def export_sales_csv(
     user=Depends(restricted_export_quota),
     repo: SaleRepository = Depends(get_sale_repo),
     reads: BranchReads = Depends(branch_reads),
+    store_repo: StoreRepository = Depends(get_store_repo),
 ):
-    from_date, to_date = _resolve_export_range(from_date, to_date, from_business_date, to_business_date)
+    from_date, to_date = await _resolve_export_range(
+        store_repo, user.store_id, from_date, to_date, from_business_date, to_business_date
+    )
     content = await ExportSalesCsvUseCase(repo).execute(user.store_id, from_date, to_date, reads.names)
     return _csv_response(content, "sales.csv")
 
@@ -99,8 +105,11 @@ async def export_stock_movements_csv(
     user=Depends(restricted_export_quota),
     repo: StockMovementRepository = Depends(get_stock_movement_repo),
     reads: BranchReads = Depends(branch_reads),
+    store_repo: StoreRepository = Depends(get_store_repo),
 ):
-    from_date, to_date = _resolve_export_range(from_date, to_date, from_business_date, to_business_date)
+    from_date, to_date = await _resolve_export_range(
+        store_repo, user.store_id, from_date, to_date, from_business_date, to_business_date
+    )
     content = await ExportStockMovementsCsvUseCase(repo).execute(user.store_id, from_date, to_date, reads.names)
     return _csv_response(content, "stock-movements.csv")
 
@@ -116,15 +125,20 @@ async def export_cash_movements_csv(
     user=Depends(restricted_export_quota),
     repo: CashMovementRepository = Depends(get_cash_movement_repo),
     reads: BranchReads = Depends(branch_reads),
+    store_repo: StoreRepository = Depends(get_store_repo),
 ):
-    from_date, to_date = _resolve_export_range(from_date, to_date, from_business_date, to_business_date)
+    from_date, to_date = await _resolve_export_range(
+        store_repo, user.store_id, from_date, to_date, from_business_date, to_business_date
+    )
     content = await ExportCashMovementsCsvUseCase(repo).execute(
         user.store_id, from_date, to_date, movement_type, branch_names=reads.names
     )
     return _csv_response(content, "cash-movements.csv")
 
 
-def _resolve_export_range(
+async def _resolve_export_range(
+    store_repo: StoreRepository,
+    store_id,
     from_datetime: datetime | None,
     to_datetime: datetime | None,
     from_date: date | None,
@@ -138,6 +152,7 @@ def _resolve_export_range(
     if start_date is None or end_date is None:
         return from_datetime, to_datetime
 
-    start = datetime.combine(start_date, time.min, tzinfo=UTC)
-    end = datetime.combine(end_date + timedelta(days=1), time.min, tzinfo=UTC)
-    return start, end
+    # Los dias son los de la tienda (su zona horaria), como en Reportes: una venta a las
+    # 21:00 en La Paz (01:00 UTC del dia siguiente) es del dia que se vendio.
+    store = await store_repo.get_by_id(store_id)
+    return local_day_bounds(start_date, end_date, store.timezone if store else None)
