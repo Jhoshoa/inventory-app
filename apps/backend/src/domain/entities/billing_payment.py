@@ -36,6 +36,8 @@ class BillingPayment:
     voided_by: UUID | None = None
     voided_by_email: str | None = None
     void_reason: str | None = None
+    # Fase 5b: entra en el saldo de la cuenta de cobro (los pagos de antes, no).
+    in_ledger: bool = False
 
     @property
     def is_voided(self) -> bool:

@@ -27,10 +27,14 @@ class BillingStatusResult:
     price_source: str | None = None
     price_lines: list[dict] = field(default_factory=list)
     active_branches: int = 1
+    # Fase 5b (§14.12.4): saldo (+ a favor, − debe) y los cargos por pagar, con su cuenta.
+    balance: str = "0.00"
+    pending_charges: list[dict] = field(default_factory=list)
 
 
 class BillingStatusUseCase:
-    def __init__(self, store_repo: IStoreRepository, plan_repo=None, promo_repo=None, branch_repo=None):
+    def __init__(self, store_repo: IStoreRepository, plan_repo=None, promo_repo=None, branch_repo=None, charge_repo=None):
+        self._charges = charge_repo
         self._store_repo = store_repo
         self._plans = plan_repo
         self._promos = promo_repo
@@ -96,4 +100,35 @@ class BillingStatusUseCase:
             read_only_since=access.since.isoformat() if access.since else None,
             billing_exempt=store.billing_exempt,
             **await self._price(store),
+            **await self._account(store),
         )
+
+    async def _account(self, store) -> dict:
+        if self._charges is None:
+            return {}
+        from src.application.use_cases.billing.account import store_ledger
+
+        ledger = await store_ledger(self._charges, store.id)
+        return {
+            "balance": f"{ledger.balance:.2f}",
+            "pending_charges": [
+                {
+                    "id": str(s.charge.id),
+                    "concept": s.charge.concept,
+                    "amount": f"{s.charge.amount:.2f}",
+                    "remaining": f"{s.remaining:.2f}",
+                    "created_at": s.charge.created_at.isoformat(),
+                    "lines": [
+                        {
+                            "kind": ln.kind,
+                            "concept": ln.concept,
+                            "quantity": ln.quantity,
+                            "unit_price": f"{ln.unit_price:.2f}",
+                            "amount": f"{ln.amount:.2f}",
+                        }
+                        for ln in s.charge.lines
+                    ],
+                }
+                for s in ledger.pending
+            ],
+        }

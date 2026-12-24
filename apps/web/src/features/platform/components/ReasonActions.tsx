@@ -83,7 +83,7 @@ export function ReasonDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange} position="sheet" size="sm">
-      <form onSubmit={submit}>
+      <form onSubmit={submit} className="contents">
         <DialogTitle close>{title}</DialogTitle>
         <DialogBody className="flex flex-col gap-4">
           {description ? <div className="text-sm text-text-muted">{description}</div> : null}

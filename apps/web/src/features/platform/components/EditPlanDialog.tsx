@@ -95,7 +95,7 @@ export function EditPlanButton({ plan, catalog }: { plan: PlanItem; catalog: { k
         Editar
       </Button>
       <Dialog open={open} onOpenChange={setOpen} position="sheet" size="md">
-        <form onSubmit={submit}>
+        <form onSubmit={submit} className="contents">
           <DialogTitle close>Editar {plan.name}</DialogTitle>
           <DialogBody className="flex flex-col gap-4">
             <div className="grid gap-4 sm:grid-cols-2">

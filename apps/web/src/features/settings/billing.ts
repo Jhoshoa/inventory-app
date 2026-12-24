@@ -171,3 +171,21 @@ export function priceRows(billing: BillingStatus): { rows: { label: string; deta
     total: formatCurrency(billing.monthly_amount),
   };
 }
+
+
+/** Fase 5b: el saldo de la cuenta y los cargos por pagar, para "Tu cuenta". */
+export function accountSummary(billing: BillingStatus): { balance: string | null; owes: boolean; pending: { concept: string; detail: string[]; remaining: string }[] } | null {
+  const value = Number(billing.balance ?? "0");
+  const pending = billing.pending_charges ?? [];
+  if (billing.billing_exempt || (value === 0 && pending.length === 0)) return null;
+  return {
+    balance:
+      value > 0 ? `${formatCurrency(billing.balance ?? "0")} a favor` : value < 0 ? `Debes ${formatCurrency(String(-value))}` : null,
+    owes: value < 0,
+    pending: pending.map((charge) => ({
+      concept: charge.concept,
+      detail: charge.lines.map((line) => line.concept),
+      remaining: formatCurrency(charge.remaining),
+    })),
+  };
+}

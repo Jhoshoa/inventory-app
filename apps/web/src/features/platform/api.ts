@@ -10,6 +10,7 @@ import type {
   PlatformOverview,
   PlatformPaymentList,
   PlatformStoreDetail,
+  StoreAccount,
   PlatformStoreList,
   Promotion,
   StoreFeatures,
@@ -53,6 +54,8 @@ export function listPlatformStores(params: {
 }
 
 export const getPlatformStore = (id: string) => get<PlatformStoreDetail>(`/platform/stores/${encodeURIComponent(id)}`);
+
+export const getStoreAccount = (id: string) => get<StoreAccount>(`/platform/stores/${encodeURIComponent(id)}/account`);
 
 export const getStorePeople = (id: string) => get<StorePeople>(`/platform/stores/${encodeURIComponent(id)}/people`);
 

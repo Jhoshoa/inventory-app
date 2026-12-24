@@ -103,7 +103,7 @@ export function CreatePromotionButton({ plans, stores }: { plans: PromotionPlanO
         Crear promoción
       </Button>
       <Dialog open={open} onOpenChange={setOpen} position="sheet" size="md">
-        <form onSubmit={submit}>
+        <form onSubmit={submit} className="contents">
           <DialogTitle close>Crear promoción</DialogTitle>
           <DialogBody className="flex flex-col gap-4">
             <div className="grid gap-4 sm:grid-cols-2">

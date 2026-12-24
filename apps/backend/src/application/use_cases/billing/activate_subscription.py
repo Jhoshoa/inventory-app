@@ -88,6 +88,8 @@ class ActivateSubscriptionUseCase:
         sync_repo: ISyncRepository | None = None,
         notifier: BillingNotifier | None = None,
         request_repo: IPaymentRequestRepository | None = None,
+        charge_repo=None,
+        quoter=None,
     ):
         self._store_repo = store_repo
         self._audit_repo = audit_repo
@@ -95,6 +97,9 @@ class ActivateSubscriptionUseCase:
         self._sync_repo = sync_repo
         self._notifier = notifier
         self._request_repo = request_repo
+        # Fase 5b: con los dos, cada mes pagado queda como un cargo con sus líneas.
+        self._charge_repo = charge_repo
+        self._quoter = quoter
 
     async def execute(self, data: ActivateSubscriptionInput) -> ActivateSubscriptionResult:
         reference = data.reference.strip()
@@ -128,6 +133,15 @@ class ActivateSubscriptionUseCase:
         if access.level is AccessLevel.BLOCKED:
             raise ConflictError("La tienda está bloqueada: desbloquéala antes de registrar el pago")
 
+        start = billing_period_start(store, paid_at)
+        charges = None
+        if self._charge_repo is not None and self._quoter is not None:
+            from src.application.use_cases.billing.account import period_charges
+
+            charges = await period_charges(
+                store, start=start, months=data.months, paid_at=paid_at, quoter=self._quoter, by_email=data.recorded_by_email
+            )
+
         payment = BillingPayment.create(
             store_id=store.id,
             reference=reference,
@@ -142,6 +156,7 @@ class ActivateSubscriptionUseCase:
             previous_next_billing_date=store.next_billing_date,
             previous_state=snapshot_billing_state(store),
         )
+        payment.in_ledger = charges is not None
         if not await self._payment_repo.add_if_new(payment):
             # Otro proceso registro el mismo pago al mismo tiempo.
             refreshed = await self._store_repo.get_by_id(store.id)
@@ -149,7 +164,12 @@ class ActivateSubscriptionUseCase:
                 already_applied=True, next_billing_date=refreshed.next_billing_date if refreshed else None
             )
 
-        next_billing_date = add_months(billing_period_start(store, paid_at), data.months)
+        for charge in charges or ():
+            charge.source_payment_id = payment.id
+            # Si ese mes ya tenía su cargo (no debería), no se cobra dos veces.
+            await self._charge_repo.add_if_new(charge)
+
+        next_billing_date = add_months(start, data.months)
         await self._store_repo.update_subscription(
             store.id,
             subscription_status="active",

@@ -43,7 +43,9 @@ class VoidPaymentUseCase:
         store_repo: IStoreRepository,
         audit_repo: IBillingAuditLogRepository,
         payment_repo: IBillingPaymentRepository,
+        charge_repo=None,
     ):
+        self._charge_repo = charge_repo
         self._store_repo = store_repo
         self._audit_repo = audit_repo
         self._payment_repo = payment_repo
@@ -72,6 +74,10 @@ class VoidPaymentUseCase:
             payment.id, by=data.admin_id, by_email=data.admin_email, reason=data.reason, at=now
         ):
             raise ConflictError("Ese pago ya está anulado")
+
+        if self._charge_repo is not None:
+            # Los meses que armó ese pago dejan de cobrarse (Fase 5b).
+            await self._charge_repo.void_for_payment(payment.id, reason=f"Pago anulado: {data.reason}", at=now)
 
         state = parse_billing_state(payment.previous_state)
         await self._store_repo.restore_billing_state(store.id, state)

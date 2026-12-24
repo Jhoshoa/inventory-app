@@ -1,7 +1,7 @@
 import uuid
 from datetime import UTC, datetime
 
-from sqlalchemy import JSON, Column, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint
+from sqlalchemy import JSON, Boolean, Column, DateTime, ForeignKey, Integer, Numeric, String, Text, UniqueConstraint, false
 
 from src.infrastructure.database.models.product_model import Base
 from src.infrastructure.database.types import GUID
@@ -34,3 +34,5 @@ class BillingPaymentModel(Base):
     voided_by = Column(GUID(), nullable=True)
     voided_by_email = Column(String(255), nullable=True)
     void_reason = Column(Text, nullable=True)
+    # Fase 5b: entra en el saldo de la cuenta de cobro (los pagos de antes, no).
+    in_ledger = Column(Boolean, nullable=False, default=False, server_default=false())

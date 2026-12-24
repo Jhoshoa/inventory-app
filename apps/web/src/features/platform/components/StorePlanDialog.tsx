@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
@@ -9,9 +9,22 @@ import { Input } from "@/components/ui/Input";
 import { Label } from "@/components/ui/Label";
 import { Select } from "@/components/ui/Select";
 import { Textarea } from "@/components/ui/Textarea";
-import { normalizeAmount, updateStorePlan, type UpdateStorePlanInput } from "../actions";
+import { normalizeAmount, previewPlanChange, updateStorePlan, type UpdateStorePlanInput } from "../actions";
 import { money } from "../format";
-import type { Plan } from "../types";
+import type { Plan, PlanChangePreview } from "../types";
+
+type ChangeMode = "next_period" | "prorated" | "trial";
+
+/** Lo que se manda según la opción elegida: la prueba no cambia el plan ni el precio. */
+export function planChangeBody(
+  changes: Omit<UpdateStorePlanInput, "reason">,
+  mode: ChangeMode,
+  trialDays: number,
+): Omit<UpdateStorePlanInput, "reason"> {
+  if (!changes.plan_code || mode === "next_period") return changes;
+  if (mode === "trial") return { plan_code: changes.plan_code, change_mode: "trial", trial_days: trialDays };
+  return { ...changes, change_mode: "prorated" };
+}
 
 export interface StorePlanState {
   id: string;
@@ -45,24 +58,48 @@ export function StorePlanButton({ store, plans }: { store: StorePlanState; plans
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [mode, setMode] = useState<ChangeMode>("next_period");
+  const [trialDays, setTrialDays] = useState("15");
+  const [preview, setPreview] = useState<PlanChangePreview | null>(null);
 
   const plan = plans.find((p) => p.code === planCode);
   const changes = storePlanChanges(store, { planCode, special, price, exempt });
   const priceOk = !special || normalizeAmount(price) !== "";
-  const ready = changes !== null && priceOk && reason.trim().length >= 3;
+  const planChanged = planCode !== store.plan_code;
+  const days = Number(trialDays);
+  const modeOk =
+    mode === "next_period" ||
+    (mode === "prorated" && preview?.proration != null) ||
+    (mode === "trial" && (preview?.trial_features.length ?? 0) > 0 && Number.isInteger(days) && days >= 1 && days <= 90);
+  const ready = changes !== null && priceOk && modeOk && reason.trim().length >= 3;
+
+  useEffect(() => {
+    setPreview(null);
+    setMode("next_period");
+    if (!open || !planChanged) return;
+    let alive = true;
+    previewPlanChange(store.id, planCode).then((result) => {
+      if (alive && result.ok) setPreview(result.data);
+    });
+    return () => {
+      alive = false;
+    };
+  }, [open, planChanged, planCode, store.id]);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     if (!ready || !changes || saving) return;
     setSaving(true);
     setError(null);
-    const result = await updateStorePlan(store.id, { ...changes, reason: reason.trim() });
+    const result = await updateStorePlan(store.id, { ...planChangeBody(changes, mode, days), reason: reason.trim() });
     setSaving(false);
     if (!result.ok) {
       setError(result.message);
       return;
     }
-    toast.success(`Plan de ${store.name} guardado`);
+    if (result.data.trial_ends_at) toast.success(`Prueba activada para ${store.name}`);
+    else if (result.data.charge_amount) toast.success(`Plan guardado · cargo de ${money(result.data.charge_amount)}`);
+    else toast.success(`Plan de ${store.name} guardado`);
     setOpen(false);
     setReason("");
     router.refresh();
@@ -74,7 +111,7 @@ export function StorePlanButton({ store, plans }: { store: StorePlanState; plans
         Cambiar plan o precio
       </Button>
       <Dialog open={open} onOpenChange={setOpen} position="sheet" size="md">
-        <form onSubmit={submit}>
+        <form onSubmit={submit} className="contents">
           <DialogTitle close>Plan y precio</DialogTitle>
           <DialogBody className="flex flex-col gap-4">
             <p className="text-sm text-text-muted">{store.name}</p>
@@ -93,6 +130,49 @@ export function StorePlanButton({ store, plans }: { store: StorePlanState; plans
                 <p className="text-xs text-text-muted">+ {money(plan.extra_branch_price)} por sucursal extra, cuando haya sucursales.</p>
               ) : null}
             </div>
+
+            {planChanged && preview ? (
+              <fieldset className="flex flex-col gap-2 rounded-control border border-app-border p-3">
+                <legend className="px-1 text-sm font-semibold text-text-strong">Cuándo vale el cambio</legend>
+                <p className="text-xs text-text-muted">
+                  Hoy paga {preview.current_amount ? money(preview.current_amount) : "—"} al mes; con el plan nuevo,{" "}
+                  {preview.new_amount ? money(preview.new_amount) : "—"}.
+                </p>
+                <label className="flex items-start gap-3 text-sm text-text-body">
+                  <input type="radio" name="change-mode" checked={mode === "next_period"} onChange={() => setMode("next_period")} className="mt-0.5 h-5 w-5 accent-brand-700" />
+                  <span>
+                    Desde el próximo período
+                    <span className="block text-xs text-text-muted">Se activa hoy; el precio nuevo empieza en la próxima fecha de cobro. Sin cargo hoy.</span>
+                  </span>
+                </label>
+                <label className={`flex items-start gap-3 text-sm ${preview.proration ? "text-text-body" : "text-text-disabled"}`}>
+                  <input type="radio" name="change-mode" disabled={!preview.proration} checked={mode === "prorated"} onChange={() => setMode("prorated")} className="mt-0.5 h-5 w-5 accent-brand-700" />
+                  <span>
+                    Cobrar la diferencia por los días que faltan
+                    <span className="block text-xs text-text-muted">
+                      {preview.proration
+                        ? `Cargo hoy: ${money(preview.proration.amount)} = ${preview.proration.explanation} (cuenta el día de hoy)`
+                        : preview.prorate_blocked}
+                    </span>
+                  </span>
+                </label>
+                <label className={`flex items-start gap-3 text-sm ${preview.trial_features.length ? "text-text-body" : "text-text-disabled"}`}>
+                  <input type="radio" name="change-mode" disabled={!preview.trial_features.length} checked={mode === "trial"} onChange={() => setMode("trial")} className="mt-0.5 h-5 w-5 accent-brand-700" />
+                  <span>
+                    Prueba sin cobro
+                    <span className="block text-xs text-text-muted">
+                      El plan no cambia: lo que suma se activa hasta una fecha y después vuelve atrás solo.
+                    </span>
+                  </span>
+                </label>
+                {mode === "trial" ? (
+                  <div className="ml-8 flex items-center gap-2">
+                    <Label htmlFor="trial-days">Días</Label>
+                    <Input id="trial-days" inputMode="numeric" value={trialDays} onChange={(e) => setTrialDays(e.target.value)} className="w-20" />
+                  </div>
+                ) : null}
+              </fieldset>
+            ) : null}
 
             <label className="flex min-h-11 items-center gap-3 text-sm font-semibold text-text-strong">
               <input type="checkbox" checked={special} onChange={(e) => setSpecial(e.target.checked)} className="h-5 w-5 accent-brand-700" />

@@ -31,6 +31,8 @@ class PlatformAction(StrEnum):
     PROMOTION_CREATED = "promotion.created"
     PROMOTION_ENDED = "promotion.ended"
     STORE_PLAN_CHANGED = "store.plan_changed"
+    CHARGE_CREATED = "charge.created"
+    CHARGE_VOIDED = "charge.voided"
     FEATURE_CHANGED = "store.feature_changed"
     ACCESS_LINK_SENT = "store.access_link_sent"
     DUE_DATE_CHANGED = "store.due_date_changed"

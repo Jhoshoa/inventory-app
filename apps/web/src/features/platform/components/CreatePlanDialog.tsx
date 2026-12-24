@@ -90,7 +90,7 @@ export function CreatePlanButton({ plans, catalog }: { plans: PlanItem[]; catalo
     <>
       <Button onClick={start}>Crear plan</Button>
       <Dialog open={open} onOpenChange={setOpen} position="sheet" size="md">
-        <form onSubmit={submit}>
+        <form onSubmit={submit} className="contents">
           <DialogTitle close>Crear plan</DialogTitle>
           <DialogBody className="flex flex-col gap-4">
             <div className="grid gap-4 sm:grid-cols-2">
