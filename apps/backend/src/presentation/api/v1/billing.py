@@ -26,6 +26,7 @@ from src.infrastructure.database.repositories.payment_request_repository import 
 from src.infrastructure.database.repositories.store_repository import StoreRepository
 from src.infrastructure.database.repositories.user_repository import UserRepository
 from src.presentation.dependencies import (
+    get_billing_charge_repo,
     get_billing_audit_log_repo,
     get_branch_repo,
     get_plan_repo,
@@ -49,8 +50,9 @@ async def billing_status(
     plan_repo: PlanRepository = Depends(get_plan_repo),
     promo_repo: PromotionRepository = Depends(get_promotion_repo),
     branch_repo: BranchRepository = Depends(get_branch_repo),
+    charge_repo=Depends(get_billing_charge_repo),
 ):
-    uc = BillingStatusUseCase(store_repo, plan_repo, promo_repo, branch_repo)
+    uc = BillingStatusUseCase(store_repo, plan_repo, promo_repo, branch_repo, charge_repo)
     return await uc.execute(user.store_id)
 
 

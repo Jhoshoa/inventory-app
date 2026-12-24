@@ -1,5 +1,5 @@
 import type { BillingHistoryEntry, BillingStatus } from "../api/billing";
-import { historyLine, planCard, planFacts, priceRows, type PlanTone } from "../billing";
+import { accountSummary, historyLine, planCard, planFacts, priceRows, type PlanTone } from "../billing";
 import { PaymentRequestButton } from "./PaymentRequestButton";
 import { SettingsCard } from "./SettingsField";
 
@@ -18,6 +18,7 @@ const TONE: Record<PlanTone, string> = {
 export function PlanOverview({ billing, history }: { billing: BillingStatus; history: BillingHistoryEntry[] }) {
   const card = planCard(billing);
   const price = priceRows(billing);
+  const account = accountSummary(billing);
   return (
     <div className="flex flex-col gap-4">
       <section aria-label="Estado del plan" className={`flex flex-col gap-2 rounded-card border p-4 sm:p-5 ${TONE[card.tone]}`}>
@@ -51,6 +52,31 @@ export function PlanOverview({ billing, history }: { billing: BillingStatus; his
               <dd className="text-right tabular-nums font-extrabold text-text-strong">{price.total}</dd>
             </div>
           </dl>
+        </SettingsCard>
+      ) : null}
+
+      {account ? (
+        <SettingsCard title="Tu cuenta" description="Lo que pagaste menos lo que se cobró. Un saldo a favor se usa en el próximo pago.">
+          {account.balance ? (
+            <p className={`text-lg font-extrabold ${account.owes ? "text-status-danger" : "text-status-success"}`}>{account.balance}</p>
+          ) : null}
+          {account.pending.length ? (
+            <ul className="mt-2 flex flex-col gap-2 text-sm">
+              {account.pending.map((charge, i) => (
+                <li key={i} className="flex justify-between gap-3">
+                  <span className="min-w-0">
+                    <span className="font-semibold text-text-strong">{charge.concept}</span>
+                    {charge.detail.map((d) => (
+                      <span key={d} className="block text-xs text-text-muted">
+                        {d}
+                      </span>
+                    ))}
+                  </span>
+                  <span className="shrink-0 tabular-nums font-semibold text-text-strong">{charge.remaining}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </SettingsCard>
       ) : null}
 

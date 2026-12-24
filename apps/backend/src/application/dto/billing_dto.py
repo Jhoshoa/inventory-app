@@ -14,6 +14,15 @@ class PriceLineDTO(BaseModel):
     amount: str
 
 
+class PendingChargeDTO(BaseModel):
+    id: str
+    concept: str
+    amount: str
+    remaining: str
+    created_at: str
+    lines: list[PriceLineDTO] = []
+
+
 class BillingStatusResponse(BaseModel):
     subscription_status: str
     access_status: str
@@ -37,6 +46,8 @@ class BillingStatusResponse(BaseModel):
     price_source: str | None = None
     price_lines: list[PriceLineDTO] = []
     active_branches: int = 1
+    balance: str = "0.00"
+    pending_charges: list[PendingChargeDTO] = []
 
 
 class RecordPaymentRequest(BaseModel):

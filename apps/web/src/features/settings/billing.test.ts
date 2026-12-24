@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { BillingStatus } from "./api/billing";
-import { historyLine, planCard, planFacts, priceRows } from "./billing";
+import { accountSummary, historyLine, planCard, planFacts, priceRows } from "./billing";
 
 const base: BillingStatus = {
   subscription_status: "trial",
@@ -103,5 +103,27 @@ describe("Plan y pagos", () => {
     ]);
     expect(price?.total).toMatch(/150,00/);
     expect(priceRows({ ...base, billing_exempt: true, monthly_amount: "70.00", price_lines: [] })).toBeNull();
+  });
+
+  it("shows what is owed with its explanation, or nothing when settled", () => {
+    const owed = accountSummary({
+      ...base,
+      balance: "-16.94",
+      pending_charges: [
+        {
+          id: "c1",
+          concept: "Sucursal Centro",
+          amount: "16.94",
+          remaining: "16.94",
+          created_at: "2026-12-25T12:00:00Z",
+          lines: [{ kind: "proration", concept: "Sucursal Centro · Bs 25.00 × 21 ÷ 31 días", quantity: 1, unit_price: "16.94", amount: "16.94" }],
+        },
+      ],
+    });
+    expect(owed?.owes).toBe(true);
+    expect(owed?.balance).toMatch(/^Debes Bs\s?16,94$/);
+    expect(owed?.pending[0].detail[0]).toContain("21 ÷ 31");
+    expect(accountSummary({ ...base, balance: "0.00", pending_charges: [] })).toBeNull();
+    expect(accountSummary({ ...base, balance: "10.00" })?.balance).toMatch(/a favor$/);
   });
 });

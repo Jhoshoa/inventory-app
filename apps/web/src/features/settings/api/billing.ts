@@ -20,6 +20,18 @@ export interface BillingStatus {
   price_source?: string | null;
   price_lines?: PriceLine[];
   active_branches?: number;
+  /** Fase 5b: + a favor, − debe; y los cargos por pagar con su cuenta. */
+  balance?: string;
+  pending_charges?: PendingCharge[];
+}
+
+export interface PendingCharge {
+  id: string;
+  concept: string;
+  amount: string;
+  remaining: string;
+  created_at: string;
+  lines: PriceLine[];
 }
 
 export interface PriceLine {

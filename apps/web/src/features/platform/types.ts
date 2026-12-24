@@ -128,10 +128,70 @@ export interface PaymentRequestItem {
   note: string | null;
 }
 
+export interface PriceLineItem {
+  kind: string;
+  concept: string;
+  quantity: number;
+  unit_price: string;
+  amount: string;
+}
+
+/** Fase 5b: un cargo de la cuenta (un mes pagado o un ajuste), con sus líneas guardadas. */
+export interface StoreCharge {
+  id: string;
+  kind: "period" | "adjustment";
+  concept: string;
+  amount: string;
+  status: "paid" | "partial" | "pending" | "void";
+  paid: string;
+  remaining: string;
+  period_start: string | null;
+  period_end: string | null;
+  created_at: string;
+  created_by_email: string;
+  note: string | null;
+  void_reason: string | null;
+  lines: PriceLineItem[];
+}
+
+/** Saldo: + a favor, − debe (cuenta solo desde la Fase 5b). */
+export interface StoreAccount {
+  balance: string;
+  charged: string;
+  paid: string;
+  owed: string;
+  credit: string;
+  charges: StoreCharge[];
+}
+
+export interface Proration {
+  monthly_difference: string;
+  days_left: number;
+  period_days: number;
+  amount: string;
+  period_start: string;
+  period_end: string;
+  explanation: string;
+}
+
+export interface PlanChangePreview {
+  current_amount: string | null;
+  new_amount: string | null;
+  current_lines: PriceLineItem[];
+  new_lines: PriceLineItem[];
+  next_billing_date: string | null;
+  proration: Proration | null;
+  prorate_blocked: string | null;
+  trial_features: string[];
+}
+
 export interface PaymentPreview {
   next_billing_date: string;
   held_sales: number;
+  /** Ya suma lo que debe y descuenta el saldo a favor (Fase 5b). */
   suggested_amount: string | null;
+  months_amount?: string | null;
+  balance?: string;
   currently: PlatformStoreState;
   /** Con promoción: meses a precio de promo y meses al normal. */
   breakdown?: {

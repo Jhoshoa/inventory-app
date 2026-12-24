@@ -1508,6 +1508,44 @@ el admin la aprueba con las opciones de §14.12.5.
   - `test_migration_063_plan_branch_limits.py`.
   - Quitar las extras hace fallar 8; quitar el tope del plan, 1.
 
+#### 14.12.11 5b hecho (2026-12-24)
+
+- **Migración 064:** `billing_charges` y `billing_charge_lines`, y `billing_payments.in_ledger`.
+  - Los pagos de antes quedan fuera del saldo, así nadie aparece debiendo lo que ya pagó.
+  - Un solo cargo de mes vigente por tienda y fecha de inicio (índice único parcial).
+  - Montos > 0; se puede repetir y bajar (prueba en Postgres).
+- **Cada pago arma sus meses:** un cargo por mes con las líneas de ese momento (plan o
+  promoción, sucursales extra). El pago entra en la cuenta. Anular el pago anula sus meses.
+- **Saldo = pagado − cargado.** Los pagos cubren los cargos del más viejo al más nuevo
+  (pagado, en parte, por pagar). Se calcula al leer: no hizo falta la tabla de asignaciones
+  que pensamos en §14.12.4, porque el saldo es una suma y no puede descuadrarse.
+- **Pago sugerido** = los meses + lo que debe − lo que tiene a favor. El diálogo de pago lo
+  explica antes de confirmar.
+- **Cambio de plan con tres opciones**, con la vista previa del número exacto
+  (`GET /platform/stores/{id}/plan-preview`):
+  - desde el próximo período (por defecto);
+  - proporcional por días: un cargo con la cuenta a la vista ("Bs 30.00 × 21 ÷ 31 días");
+    solo si hay un período pagado en curso, el plan nuevo cuesta más y no hay precio especial;
+  - prueba: el plan no cambia; lo que suma se activa a mano con fecha de fin (1 a 90 días).
+- **Cargos a mano** (fijo o mensual proporcional) con clave contra doble toque, y anular un
+  ajuste. Los meses se anulan anulando su pago.
+  - Sirve para "abrió una sucursal a mitad de mes" sin cambiar de plan.
+  - Todo queda en el registro (`charge.created`, `charge.voided`).
+- **Pantallas:**
+  - admin → ficha → Plan: tarjeta "Cuenta" (saldo, cargos con sus líneas y estado, "Agregar
+    cargo", "Anular");
+  - admin → "Cambiar plan o precio": las tres opciones con su monto;
+  - dueño → Plan → "Tu cuenta" (saldo y cargos por pagar con su cuenta).
+- **No se hizo en 5b (queda anotado):**
+  - correos al crear un cargo: el dueño lo ve en Plan y en el aviso de cobro de siempre;
+  - saldo a favor al bajar de plan (D-B14): se puede dar con un cargo negativo más adelante.
+    Hoy bajar de plan vale desde el próximo período, sin devolución.
+- **Pruebas:**
+  - `tests/unit/test_billing_charges.py`: los ejemplos del plan (20,32, 16,94, 0,97, 37,26),
+    febrero, bisiesto, día de Bolivia y FIFO;
+  - `test_billing_5b.py` (12);
+  - `test_migration_064_billing_charges.py`.
+
 #### 14.12.9 Fases de la 5 (cada una en su PR, en orden)
 
 - **5a. Cobro correcto de sucursales.** Sin tablas nuevas de cobro.

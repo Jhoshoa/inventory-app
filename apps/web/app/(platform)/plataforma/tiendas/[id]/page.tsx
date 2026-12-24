@@ -5,6 +5,7 @@ import { DataFetchError } from "@/components/ui/DataFetchError";
 import {
   getPlatformMe,
   getPlatformStore,
+  getStoreAccount,
   getStoreFeatures,
   getStoreHistory,
   getStorePeople,
@@ -14,6 +15,8 @@ import {
 import { StoreFeatureButton } from "@/features/platform/components/StoreFeatureDialog";
 import { expiredText, featureStatus, originLabel } from "@/features/platform/featureForm";
 import { StorePlanButton } from "@/features/platform/components/StorePlanDialog";
+import { AddChargeButton, VoidChargeButton } from "@/features/platform/components/ChargeDialogs";
+import { CHARGE_STATUS, balanceText } from "@/features/platform/account";
 import { RecordPaymentButton } from "@/features/platform/components/RecordPaymentButton";
 import {
   AccessLinkButton,
@@ -117,12 +120,79 @@ export default async function PlatformStorePage({
       {tab === "plan" ? (
         <div className="flex flex-col gap-4">
           <PlanTab store={s} canEdit={can("platform.billing.manage")} />
+          <AccountCard store={s} canEdit={can("platform.billing.manage")} />
           <FeaturesCard store={s} canEdit={can("platform.features.manage")} />
         </div>
       ) : null}
       {tab === "personas" ? <People storeId={s.id} /> : null}
       {tab === "historial" ? <History storeId={s.id} /> : null}
     </div>
+  );
+}
+
+const CHARGE_TONE = {
+  success: "bg-status-successBg text-status-success",
+  warning: "bg-status-warningBg text-status-warning",
+  danger: "bg-status-dangerBg text-status-danger",
+  muted: "bg-app-surface-muted text-text-muted",
+} as const;
+
+/** Cuenta de cobro (Fase 5b): saldo y cargos con sus líneas guardadas. */
+async function AccountCard({ store: s, canEdit }: { store: PlatformStoreDetail; canEdit: boolean }) {
+  const result = await getStoreAccount(s.id);
+  if (!result.ok) return <DataFetchError resource="la cuenta" error={result.error.message} />;
+  const account = result.data;
+  const balance = balanceText(account.balance, money);
+  return (
+    <Card
+      title="Cuenta"
+      action={canEdit && !s.billing_exempt ? <AddChargeButton storeId={s.id} storeName={s.name} /> : null}
+    >
+      <p className={`inline-flex rounded-full px-2.5 py-1 text-sm font-bold ${CHARGE_TONE[balance.tone]}`}>{balance.text}</p>
+      <p className="mt-2 text-xs text-text-muted">
+        Cada pago arma los cargos de sus meses con las líneas de ese momento. Saldo = pagado − cargado (desde la Fase 5b; los
+        pagos anteriores no cuentan). El pago sugerido ya suma lo que debe y descuenta lo que tiene a favor.
+      </p>
+      {account.charges.length === 0 ? (
+        <p className="mt-3 text-sm text-text-muted">Todavía no hay cargos.</p>
+      ) : (
+        <ul className="mt-3 divide-y divide-app-border">
+          {account.charges.map((c) => {
+            const status = CHARGE_STATUS[c.status];
+            return (
+              <li key={c.id} className="flex flex-col gap-1 py-2.5 text-sm">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className={`min-w-0 font-semibold ${c.status === "void" ? "text-text-muted line-through" : "text-text-strong"}`}>
+                    {c.concept}
+                  </span>
+                  <span className="shrink-0 tabular-nums font-bold text-text-strong">{money(c.amount)}</span>
+                </div>
+                <ul className="text-xs text-text-muted">
+                  {c.lines.map((line, i) => (
+                    <li key={i} className="flex justify-between gap-3">
+                      <span>
+                        {line.concept}
+                        {line.quantity > 1 || line.kind === "extra_branches" ? ` · ${line.quantity} × ${money(line.unit_price)}` : ""}
+                      </span>
+                      <span className="tabular-nums">{money(line.amount)}</span>
+                    </li>
+                  ))}
+                </ul>
+                <div className="flex flex-wrap items-center gap-2 text-xs text-text-muted">
+                  <span className={`rounded-full px-2 py-0.5 font-bold ${CHARGE_TONE[status.tone]}`}>{status.text}</span>
+                  {c.status === "partial" ? <span>falta {money(c.remaining)}</span> : null}
+                  <span>
+                    {shortDate(c.created_at)} · {c.created_by_email}
+                  </span>
+                  {c.void_reason ? <span>· {c.void_reason}</span> : null}
+                  {canEdit && c.kind === "adjustment" && c.status !== "void" ? <VoidChargeButton chargeId={c.id} concept={c.concept} /> : null}
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </Card>
   );
 }
 

@@ -122,7 +122,7 @@ export function RecordPaymentDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange} position="sheet" size="md">
-      <form onSubmit={submit}>
+      <form onSubmit={submit} className="contents">
         <DialogTitle close>Registrar pago</DialogTitle>
         <DialogBody className="flex flex-col gap-4">
           <p className="text-sm text-text-muted">{store.name}</p>
@@ -213,6 +213,15 @@ export function RecordPaymentDialog({
                 placeholder="Ej.: descuento por pagar 6 meses"
               />
             </div>
+          ) : null}
+
+          {preview && preview.balance && Number(preview.balance) !== 0 ? (
+            <p className="rounded-control bg-status-warningBg p-3 text-sm text-status-warning">
+              {Number(preview.balance) < 0
+                ? `El sugerido suma ${money(String(-Number(preview.balance)))} que debe (cargos pendientes).`
+                : `El sugerido descuenta ${money(preview.balance)} de saldo a favor.`}
+              {preview.months_amount ? ` Los meses solos: ${money(preview.months_amount)}.` : ""}
+            </p>
           ) : null}
 
           {preview ? (

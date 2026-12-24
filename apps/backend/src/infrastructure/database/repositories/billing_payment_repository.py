@@ -48,6 +48,7 @@ class BillingPaymentRepository(IBillingPaymentRepository):
                         method=payment.method,
                         internal_note=payment.internal_note,
                         status=payment.status,
+                        in_ledger=payment.in_ledger,
                         previous_next_billing_date=payment.previous_next_billing_date,
                         previous_state=payment.previous_state,
                     )
@@ -112,4 +113,5 @@ class BillingPaymentRepository(IBillingPaymentRepository):
             voided_by=model.voided_by,
             voided_by_email=model.voided_by_email,
             void_reason=model.void_reason,
+            in_ledger=bool(model.in_ledger),
         )

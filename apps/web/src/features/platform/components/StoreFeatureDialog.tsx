@@ -69,7 +69,7 @@ export function StoreFeatureButton({ storeId, storeName, feature }: { storeId: s
         Cambiar
       </Button>
       <Dialog open={open} onOpenChange={setOpen} position="sheet" size="md">
-        <form onSubmit={submit}>
+        <form onSubmit={submit} className="contents">
           <DialogTitle close>{feature.name}</DialogTitle>
           <DialogBody className="flex flex-col gap-4">
             <p className="text-sm text-text-muted">

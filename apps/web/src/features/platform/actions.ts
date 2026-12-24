@@ -1,6 +1,6 @@
 "use client";
 
-import type { PaymentPreview } from "./types";
+import type { PaymentPreview, PlanChangePreview, Proration, StoreCharge } from "./types";
 
 // Acciones del panel desde el navegador, por el proxy /api/platform/* (cookie de sesión).
 // La API decide permisos y escribe el registro; aquí solo se manda y se muestra el error.
@@ -137,11 +137,39 @@ export interface UpdateStorePlanInput {
   /** Un monto pone precio especial; null lo quita; sin la clave no se toca. */
   custom_price?: string | null;
   billing_exempt?: boolean;
+  /** Fase 5b: cómo vale el cambio de plan (por defecto, desde el próximo período). */
+  change_mode?: "next_period" | "prorated" | "trial";
+  trial_days?: number;
   reason: string;
 }
 
 export const updateStorePlan = (storeId: string, input: UpdateStorePlanInput) =>
-  call<{ changed: boolean }>("PATCH", `stores/${id(storeId)}/plan`, input);
+  call<{ changed: boolean; charge_amount: string | null; trial_features: string[]; trial_ends_at: string | null }>(
+    "PATCH",
+    `stores/${id(storeId)}/plan`,
+    input,
+  );
+
+export const previewPlanChange = (storeId: string, planCode: string) =>
+  call<PlanChangePreview>("GET", `stores/${id(storeId)}/plan-preview?plan_code=${id(planCode)}`);
+
+export const quoteCharge = (storeId: string, input: { amount?: string; monthly_amount?: string }) => {
+  const query = input.amount ? `amount=${id(input.amount)}` : `monthly_amount=${id(input.monthly_amount ?? "")}`;
+  return call<{ amount: string; proration: Proration | null }>("GET", `stores/${id(storeId)}/charges/quote?${query}`);
+};
+
+export interface CreateChargeInput {
+  concept: string;
+  amount?: string;
+  monthly_amount?: string;
+  reason: string;
+  idempotency_key: string;
+}
+
+export const createCharge = (storeId: string, input: CreateChargeInput) =>
+  call<{ created: boolean; charge: StoreCharge }>("POST", `stores/${id(storeId)}/charges`, input);
+
+export const voidCharge = (chargeId: string, reason: string) => call<StoreCharge>("POST", `charges/${id(chargeId)}/void`, { reason });
 
 export interface SetStoreFeatureInput {
   /** on/off: a mano, gana sobre el plan. plan: vuelve a lo que diga su plan. */

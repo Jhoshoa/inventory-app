@@ -8,7 +8,7 @@ from uuid import UUID
 
 import csv
 import io
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 from decimal import Decimal
 from typing import Literal
@@ -104,11 +104,19 @@ from src.infrastructure.database.repositories.store_feature_repository import St
 from src.infrastructure.database.repositories.user_repository import UserRepository
 from src.infrastructure.database.repositories.store_repository import StoreRepository
 from src.infrastructure.database.repositories.sync_repository import SyncRepository
+from src.application.use_cases.billing.account import (
+    PriceQuoter,
+    preview_plan_change,
+    proration_charge,
+    store_ledger,
+    suggested_with_balance,
+)
 from src.presentation.dependencies import (
     get_branch_repo,
     get_billing_audit_log_repo,
     get_billing_notifier,
     get_billing_payment_repo,
+    get_billing_charge_repo,
     get_platform_actor,
     get_payment_request_repo,
     get_plan_repo,
@@ -230,12 +238,24 @@ async def record_payment(
     notifier: BillingNotifier = Depends(get_billing_notifier),
     platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
     request_repo: PaymentRequestRepository = Depends(get_payment_request_repo),
+    charge_repo=Depends(get_billing_charge_repo),
+    plan_repo: PlanRepository = Depends(get_plan_repo),
+    promo_repo: PromotionRepository = Depends(get_promotion_repo),
+    branch_repo: BranchRepository = Depends(get_branch_repo),
 ):
     """Registra un pago confirmado y reactiva la tienda. Repetirlo con la misma
-    referencia no cambia nada (already_applied=true)."""
+    referencia no cambia nada (already_applied=true). Cada mes pagado queda como un cargo
+    con sus líneas (Fase 5b)."""
     before = billing_snapshot(await store_repo.get_by_id(store_id))
     result = await ActivateSubscriptionUseCase(
-        store_repo, audit_repo, payment_repo, sync_repo, notifier, request_repo
+        store_repo,
+        audit_repo,
+        payment_repo,
+        sync_repo,
+        notifier,
+        request_repo,
+        charge_repo=charge_repo,
+        quoter=PriceQuoter(plan_repo, promo_repo, branch_repo),
     ).execute(
         ActivateSubscriptionInput(
             store_id=store_id,
@@ -336,10 +356,19 @@ class UpdateStorePlanRequest(BaseModel):
     reason: str = Field(min_length=3, max_length=500)
     # Al quitar la exencion: proxima fecha de cobro (por defecto en un mes).
     next_billing_date: datetime | None = None
+    # Fase 5b (§14.12.5): cómo vale un cambio de plan a mitad de período.
+    change_mode: Literal["next_period", "prorated", "trial"] = "next_period"
+    trial_days: int | None = Field(default=None, ge=1, le=90)
 
 
 class UpdateStorePlanResponse(BaseModel):
     changed: bool
+    # Con "proporcional": el cargo de los días que faltan.
+    charge_id: UUID | None = None
+    charge_amount: Decimal | None = None
+    # Con "prueba": las funciones que se activaron y hasta cuándo.
+    trial_features: list[str] = []
+    trial_ends_at: datetime | None = None
     billing_exempt: bool
     next_billing_date: datetime | None = None
     plan_code: str
@@ -356,6 +385,10 @@ async def update_store_plan(
     platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
     plan_repo: PlanRepository = Depends(get_plan_repo),
     alerts: PlatformAlerts = Depends(get_platform_alerts),
+    charge_repo=Depends(get_billing_charge_repo),
+    promo_repo: PromotionRepository = Depends(get_promotion_repo),
+    branch_repo: BranchRepository = Depends(get_branch_repo),
+    feature_repo: StoreFeatureRepository = Depends(get_store_feature_repo),
 ):
     before_store = await store_repo.get_by_id(store_id)
     if before_store is None:
@@ -363,6 +396,20 @@ async def update_store_plan(
     before = billing_snapshot(before_store)
     changed_exempt = changed_plan = False
     exempt_result = None
+    now = datetime.now(UTC)
+    auditor = PlatformAuditor(platform_log)
+
+    if dto.change_mode == "trial":
+        return await _plan_trial(dto, before_store, actor, store_repo, plan_repo, feature_repo, audit_repo, auditor, now)
+
+    proration = None
+    if dto.change_mode == "prorated":
+        if not dto.plan_code or dto.plan_code == before_store.plan_code:
+            raise HTTPException(status_code=400, detail="Elige un plan distinto para cobrar la diferencia")
+        preview = await preview_plan_change(before_store, dto.plan_code, PriceQuoter(plan_repo, promo_repo, branch_repo), now)
+        if preview.proration is None:
+            raise HTTPException(status_code=409, detail=preview.prorate_blocked or "No se puede prorratear")
+        proration = preview.proration
 
     if dto.plan_code is not None or "custom_price" in dto.model_fields_set:
         plan_result = await SetStorePlanUseCase(store_repo, plan_repo, audit_repo).execute(
@@ -391,7 +438,24 @@ async def update_store_plan(
         changed_exempt = exempt_result.changed
 
     after_store = await store_repo.get_by_id(store_id)
-    auditor = PlatformAuditor(platform_log)
+    charge = None
+    if proration is not None and changed_plan:
+        plan = (await plan_repo.current()).get(after_store.plan_code)
+        name = plan.name if plan is not None else after_store.plan_code
+        charge = proration_charge(
+            after_store, proration, f"Cambio al plan {name}", actor.email, f"plan:{after_store.plan_code}:{now.date().isoformat()}"
+        )
+        charge.note = dto.reason
+        if await charge_repo.add_if_new(charge):
+            await auditor.record(
+                actor,
+                PlatformAction.CHARGE_CREATED,
+                store_id=store_id,
+                after={"charge_id": charge.id, "concept": charge.concept, "amount": charge.amount, "how": proration.explanation},
+                reason=dto.reason,
+            )
+        else:
+            charge = None
     if changed_plan or changed_exempt:
         old, new = changed_only(before, billing_snapshot(after_store))
         action = PlatformAction.EXEMPT_CHANGED if changed_exempt and not changed_plan else PlatformAction.STORE_PLAN_CHANGED
@@ -405,6 +469,57 @@ async def update_store_plan(
         next_billing_date=after_store.next_billing_date,
         plan_code=after_store.plan_code,
         custom_price=after_store.custom_price,
+        charge_id=charge.id if charge else None,
+        charge_amount=charge.amount if charge else None,
+    )
+
+
+async def _plan_trial(dto, store, actor, store_repo, plan_repo, feature_repo, audit_repo, auditor, now) -> UpdateStorePlanResponse:
+    """Prueba del plan nuevo: el plan no cambia; las funciones que suma se activan a mano con
+    fecha de fin. Al vencer vuelven atrás solas (en Multi-sucursal, las extras quedan en solo
+    lectura, 4d)."""
+    if not dto.plan_code or not dto.trial_days:
+        raise HTTPException(status_code=400, detail="Para una prueba elige el plan y los días")
+    plans = await plan_repo.current()
+    new, current = plans.get(dto.plan_code), plans.get(store.plan_code)
+    if new is None:
+        raise HTTPException(status_code=404, detail="Plan no encontrado")
+    added = [key for key in new.features if key not in (current.features if current else [])]
+    if not added:
+        raise HTTPException(status_code=409, detail="El plan nuevo no suma funciones para probar")
+    ends = now + timedelta(days=dto.trial_days)
+    for key in added:
+        result = await SetStoreFeatureUseCase(store_repo, plan_repo, feature_repo, audit_repo).execute(
+            SetStoreFeatureInput(
+                store_id=store.id,
+                feature=key,
+                mode="on",
+                reason=f"Prueba del plan {new.name}: {dto.reason}",
+                admin_id=actor.id,
+                admin_email=actor.email,
+                limit_value=new.branches_max if key == "multi_branch" else None,
+                expires_at=ends,
+            ),
+            feature_globals(),
+        )
+        if result.changed:
+            old, after = changed_only(feature_snapshot(result.before), feature_snapshot(result.after))
+            await auditor.record(
+                actor,
+                PlatformAction.FEATURE_CHANGED,
+                store_id=store.id,
+                before={"feature": key, **old},
+                after={"feature": key, **after, "trial_of_plan": new.code},
+                reason=dto.reason,
+            )
+    return UpdateStorePlanResponse(
+        changed=True,
+        billing_exempt=store.billing_exempt,
+        next_billing_date=store.next_billing_date,
+        plan_code=store.plan_code,
+        custom_price=store.custom_price,
+        trial_features=added,
+        trial_ends_at=ends,
     )
 
 
@@ -1133,11 +1248,12 @@ async def void_payment(
     payment_repo: BillingPaymentRepository = Depends(get_billing_payment_repo),
     platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
     alerts: PlatformAlerts = Depends(get_platform_alerts),
+    charge_repo=Depends(get_billing_charge_repo),
 ):
     """Anula el ultimo pago de una tienda y la deja como estaba antes de ese pago."""
     payment = await payment_repo.get_by_id(payment_id)
     before = billing_snapshot(await store_repo.get_by_id(payment.store_id)) if payment else None
-    result = await VoidPaymentUseCase(store_repo, audit_repo, payment_repo).execute(
+    result = await VoidPaymentUseCase(store_repo, audit_repo, payment_repo, charge_repo).execute(
         VoidPaymentInput(payment_id=payment_id, reason=dto.reason, admin_id=actor.id, admin_email=actor.email)
     )
     old, new = changed_only(before, billing_snapshot(await store_repo.get_by_id(result.store_id)))
@@ -1717,6 +1833,10 @@ class PaymentPreviewResponse(BaseModel):
     currently: str
     # Con promoción: cuántos meses van a precio de promo y cuántos al normal.
     breakdown: PaymentBreakdownResponse | None = None
+    # Fase 5b: lo de los meses solo, y el saldo de la cuenta (+ a favor, − debe). El sugerido
+    # ya suma lo que debe y descuenta lo que tiene a favor.
+    months_amount: Decimal | None = None
+    balance: Decimal = Decimal("0.00")
 
 
 @router.get("/stores/{store_id}/payment-preview", response_model=PaymentPreviewResponse)
@@ -1729,14 +1849,18 @@ async def payment_preview(
     queries: PlatformQueries = Depends(get_platform_queries),
     plan_repo: PlanRepository = Depends(get_plan_repo),
     promo_repo: PromotionRepository = Depends(get_promotion_repo),
+    charge_repo=Depends(get_billing_charge_repo),
 ):
     """Hasta cuando queda al dia y cuantas ventas en espera se aplican, antes de confirmar."""
     preview = await PreviewPaymentUseCase(store_repo, queries, plan_repo, promo_repo).execute(store_id, months, paid_at)
+    ledger = await store_ledger(charge_repo, store_id)
     b = preview.breakdown
     return PaymentPreviewResponse(
         next_billing_date=preview.next_billing_date,
         held_sales=preview.held_sales,
-        suggested_amount=preview.suggested_amount,
+        suggested_amount=suggested_with_balance(preview.suggested_amount, ledger),
+        months_amount=preview.suggested_amount,
+        balance=ledger.balance,
         currently=preview.currently,
         breakdown=(
             PaymentBreakdownResponse(
