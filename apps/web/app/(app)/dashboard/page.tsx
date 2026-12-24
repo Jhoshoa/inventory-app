@@ -24,7 +24,7 @@ export default async function DashboardPage({
     getSalesTotals(range).catch(() => null),
     getSalesTotals(comparison).catch(() => null),
     listStorefrontRequests(50, 0, "pending").catch(() => null),
-    loadShellStatus(session.role),
+    loadShellStatus(session.role, session.branchesCount),
   ]);
 
   const pendingItems = pending?.ok ? pending.data.items : [];
@@ -46,6 +46,7 @@ export default async function DashboardPage({
             }
           : null,
         cash: shell.cash,
+        incomingTransfers: shell.transfers?.incoming ?? null,
       }}
     />
   );

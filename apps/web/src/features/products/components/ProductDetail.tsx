@@ -571,6 +571,9 @@ function BranchStockCard({
                 <strong className="tabular-nums text-text-strong">
                   {item.quantity} {units}
                 </strong>
+                {item.in_transit ? (
+                  <span className="text-[13px] text-text-muted">+{item.in_transit} en camino</span>
+                ) : null}
               </span>
             </li>
           );

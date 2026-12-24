@@ -7,6 +7,6 @@ export const metadata: Metadata = { title: "Más" };
 
 export default async function MoreRoute() {
   const session = await requireSession();
-  const status = await loadShellStatus(session.role);
+  const status = await loadShellStatus(session.role, session.branchesCount);
   return <MorePage session={session} status={status} />;
 }

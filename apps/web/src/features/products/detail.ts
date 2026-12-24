@@ -63,12 +63,16 @@ const MOVEMENT_LABEL: Record<string, string> = {
   manual_adjustment: "Ajuste",
   import: "Importación",
   sync_stock_set: "Ajuste desde el celular",
+  transfer_out: "Transferencia enviada",
+  transfer_in: "Transferencia recibida",
+  transfer_cancel: "Transferencia cancelada",
 };
 
-/** "Ajuste: Envase roto", "Venta", "Anulación de venta". */
+/** "Ajuste: Envase roto", "Venta", "Anulación de venta", "Transferencia T-0003 a Centro". */
 export function movementLabel(movement: Pick<StockMovement, "movement_type" | "reason" | "sale_id">) {
   const base = MOVEMENT_LABEL[movement.movement_type] ?? "Movimiento";
   if (movement.movement_type === "manual_adjustment" && movement.reason) return `${base}: ${movement.reason}`;
+  if (movement.movement_type.startsWith("transfer_") && movement.reason) return `Transferencia ${movement.reason}`;
   return base;
 }
 

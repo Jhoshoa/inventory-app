@@ -136,6 +136,17 @@ class TransferSummaryDTO(BaseModel):
     incoming: int
     outgoing: int
     drafts: int
+    # Fase 4b: si esta persona puede crear y enviar ahora (permiso y función activa).
+    can_send: bool = False
+
+
+class DestinationDTO(BaseModel):
+    id: UUID
+    name: str
+
+
+class DestinationListDTO(BaseModel):
+    items: list[DestinationDTO]
 
 
 def _step(transfer: StockTransfer, user_id: UUID | None, at: datetime | None) -> PersonStepDTO | None:
@@ -268,9 +279,32 @@ async def list_transfers(
 async def transfer_summary(
     user: CurrentUserContext = Depends(require_transfer_reader),
     repo: StockTransferRepository = Depends(get_stock_transfer_repo),
+    stores: StoreRepository = Depends(get_store_repo),
+    plans: PlanRepository = Depends(get_plan_repo),
+    features: StoreFeatureRepository = Depends(get_store_feature_repo),
 ):
-    summary = await repo.summary(UUID(str(user.store_id)), _branch(user))
-    return TransferSummaryDTO(incoming=summary.incoming, outgoing=summary.outgoing, drafts=summary.drafts)
+    store_id = UUID(str(user.store_id))
+    summary = await repo.summary(store_id, _branch(user))
+    can_send = user.can(StorePermission.TRANSFERS_SEND) and await included_feature_active(
+        stores, plans, features, store_id, FEATURE
+    )
+    return TransferSummaryDTO(
+        incoming=summary.incoming, outgoing=summary.outgoing, drafts=summary.drafts, can_send=can_send
+    )
+
+
+@router.get("/destinations", response_model=DestinationListDTO)
+async def transfer_destinations(
+    user: CurrentUserContext = Depends(require_transfers_feature),
+    branches: BranchRepository = Depends(get_branch_repo),
+):
+    """Sucursales activas a las que se puede enviar desde la sucursal de la petición. Todas
+    las del negocio: el Encargado de Centro envía a la Principal aunque no trabaje ahí."""
+    origin = _branch(user)
+    items = await branches.list_by_store(UUID(str(user.store_id)))
+    return DestinationListDTO(
+        items=[DestinationDTO(id=b.id, name=b.name) for b in items if b.is_active and b.id != origin]
+    )
 
 
 @router.get("/{transfer_id}", response_model=TransferDTO)

@@ -250,6 +250,20 @@ class StockTransferRepository(IStockTransferRepository):
             or 0
         )
 
+    async def in_transit_by_branch(self, store_id: UUID, product_id: UUID) -> dict[UUID, int]:
+        """Unidades de un producto en camino a cada sucursal (Fase 4b: "Stock por sucursal")."""
+        rows = await self._session.execute(
+            select(StockTransferModel.to_branch_id, func.sum(StockTransferItemModel.quantity))
+            .join(StockTransferModel, StockTransferModel.id == StockTransferItemModel.transfer_id)
+            .where(
+                StockTransferItemModel.store_id == store_id,
+                StockTransferItemModel.product_id == product_id,
+                StockTransferModel.status == TransferStatus.SENT.value,
+            )
+            .group_by(StockTransferModel.to_branch_id)
+        )
+        return {branch_id: int(units or 0) for branch_id, units in rows.all()}
+
     async def product_in_transit(self, store_id: UUID, product_id: UUID) -> bool:
         found = await self._session.scalar(
             select(StockTransferItemModel.id)

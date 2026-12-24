@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   activeMobileTab,
+  isNavItemActive,
   moreNavItems,
   moreParentFor,
   shouldShowMobileTabBar,
@@ -25,7 +26,33 @@ describe("navigation", () => {
     expect(moreNavItems("cashier").map((item) => item.label)).toEqual(["Caja", "Pedidos", "Reportes"]);
   });
 
+  it("Transferencias shows only when the store has it, under Productos in the menu and in Más", () => {
+    expect(visibleNavItems("owner", { transfers: true }).map((item) => item.label)).toEqual([
+      "Inicio",
+      "Vender",
+      "Caja",
+      "Productos",
+      "Transferencias",
+      "Ventas",
+      "Pedidos",
+      "Reportes",
+      "Configuración",
+    ]);
+    expect(moreNavItems("cashier", { transfers: true }).map((item) => item.label)).toEqual([
+      "Caja",
+      "Transferencias",
+      "Pedidos",
+      "Reportes",
+    ]);
+    // Solo una entrada marcada.
+    expect(isNavItemActive("/dashboard/products/transferencias/abc", "/dashboard/products")).toBe(false);
+    expect(isNavItemActive("/dashboard/products/transferencias/abc", "/dashboard/products/transferencias")).toBe(true);
+    expect(isNavItemActive("/dashboard/products/abc", "/dashboard/products")).toBe(true);
+  });
+
   it.each([
+    ["/dashboard/products/transferencias", "mas"],
+    ["/dashboard/products/transferencias/abc", "mas"],
     ["/dashboard", "inicio"],
     ["/dashboard/products", "productos"],
     ["/dashboard/products/abc/edit", "productos"],

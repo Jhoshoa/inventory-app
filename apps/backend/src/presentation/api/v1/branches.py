@@ -28,11 +28,13 @@ from src.domain.entities.store_permissions import StorePermission
 from src.infrastructure.database.repositories.branch_repository import BranchRepository
 from src.infrastructure.database.repositories.plan_repository import PlanRepository
 from src.infrastructure.database.repositories.store_feature_repository import StoreFeatureRepository
+from src.infrastructure.database.repositories.stock_transfer_repository import StockTransferRepository
 from src.infrastructure.database.repositories.store_repository import StoreRepository
 from src.presentation.dependencies import (
     get_branch_repo,
     get_plan_repo,
     get_store_feature_repo,
+    get_stock_transfer_repo,
     get_store_repo,
     require_active_user,
     require_permission,
@@ -83,6 +85,8 @@ class BranchStockDTO(BaseModel):
     is_primary: bool
     quantity: int
     min_stock: int
+    # Fase 4b: lo que viene en camino a esta sucursal (transferencias enviadas).
+    in_transit: int = 0
 
 
 class ProductBranchStockDTO(BaseModel):
@@ -147,15 +151,19 @@ async def product_stock_by_branch(
     product_id: UUID,
     user: CurrentUserContext = Depends(require_permission(StorePermission.STORE_MANAGE)),
     repo: BranchRepository = Depends(get_branch_repo),
+    transfers: StockTransferRepository = Depends(get_stock_transfer_repo),
 ):
-    """Cuánto hay del producto en cada sucursal activa (Fase 3d): solo el dueño, que ve
-    todas; el detalle del producto lo muestra con 2 o más."""
+    """Cuánto hay del producto en cada sucursal activa (Fase 3d) y cuánto viene en camino
+    (Fase 4b): solo el dueño, que ve todas; el detalle del producto lo muestra con 2 o más."""
     rows = await repo.product_stock(user.store_id, product_id)
     if rows is None:
         raise HTTPException(status_code=404, detail="Producto no encontrado")
+    coming = await transfers.in_transit_by_branch(user.store_id, product_id)
     return ProductBranchStockDTO(
         items=[
-            BranchStockDTO(branch_id=b.id, name=b.name, is_primary=b.is_primary, quantity=q, min_stock=m)
+            BranchStockDTO(
+                branch_id=b.id, name=b.name, is_primary=b.is_primary, quantity=q, min_stock=m, in_transit=coming.get(b.id, 0)
+            )
             for b, q, m in rows
         ]
     )

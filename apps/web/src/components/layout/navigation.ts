@@ -1,4 +1,5 @@
 import {
+  ArrowLeftRight,
   BarChart3,
   Boxes,
   Ellipsis,
@@ -21,6 +22,14 @@ export const appNavItems = [
   { key: "vender", href: "/dashboard/pos", label: "Vender", icon: ShoppingCart, allowed: canView },
   { key: "caja", href: "/dashboard/caja", label: "Caja", icon: Wallet, allowed: canView },
   { key: "productos", href: "/dashboard/products", label: "Productos", icon: Boxes, allowed: canView },
+  // Fase 4b: solo con Multi-sucursal o con algo en camino (ver `NavOptions`).
+  {
+    key: "transferencias",
+    href: "/dashboard/products/transferencias",
+    label: "Transferencias",
+    icon: ArrowLeftRight,
+    allowed: canView,
+  },
   { key: "ventas", href: "/dashboard/sales", label: "Ventas", icon: ReceiptText, allowed: canView },
   { key: "pedidos", href: "/dashboard/solicitudes", label: "Pedidos", icon: ShoppingBag, allowed: canView },
   { key: "reportes", href: "/dashboard/reports", label: "Reportes", icon: BarChart3, allowed: canView },
@@ -36,12 +45,27 @@ export const appNavItems = [
 export type NavItem = (typeof appNavItems)[number];
 export type NavKey = NavItem["key"];
 
-export function visibleNavItems(role: UserRole) {
-  return appNavItems.filter((item) => item.allowed(role));
+/** Lo que depende del negocio y no solo del rol. */
+export interface NavOptions {
+  /** Transferencias: con Multi-sucursal o con algo en camino (`showsTransfers`). */
+  transfers?: boolean;
 }
+
+function shown(item: NavItem, role: UserRole, options: NavOptions) {
+  if (item.key === "transferencias" && !options.transfers) return false;
+  return item.allowed(role);
+}
+
+export function visibleNavItems(role: UserRole, options: NavOptions = {}) {
+  return appNavItems.filter((item) => shown(item, role, options));
+}
+
+const TRANSFERS_HREF = "/dashboard/products/transferencias";
 
 export function isNavItemActive(pathname: string, href: string) {
   if (href === "/dashboard") return pathname === href;
+  // Transferencias vive bajo Productos, pero tiene su propia entrada en el menú.
+  if (href === "/dashboard/products" && (pathname === TRANSFERS_HREF || pathname.startsWith(`${TRANSFERS_HREF}/`))) return false;
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
@@ -49,11 +73,11 @@ export const MORE_HREF = "/dashboard/mas";
 export const MoreIcon = Ellipsis;
 
 /** Lo que va en la pantalla Más del celular, en este orden. */
-export function moreNavItems(role: UserRole) {
-  const keys: NavKey[] = ["caja", "pedidos", "reportes", "configuracion"];
+export function moreNavItems(role: UserRole, options: NavOptions = {}) {
+  const keys: NavKey[] = ["caja", "transferencias", "pedidos", "reportes", "configuracion"];
   return keys
     .map((key) => appNavItems.find((item) => item.key === key))
-    .filter((item): item is NavItem => item !== undefined && item.allowed(role));
+    .filter((item): item is NavItem => item !== undefined && shown(item, role, options));
 }
 
 export type MobileTabKey = "inicio" | "productos" | "vender" | "ventas" | "mas";
@@ -61,6 +85,8 @@ export type MobileTabKey = "inicio" | "productos" | "vender" | "ventas" | "mas";
 /** Pestaña marcada en la barra de abajo. Lo que se abre desde Más deja marcado Más (tablero P00). */
 export function activeMobileTab(pathname: string): MobileTabKey | null {
   if (pathname === "/dashboard") return "inicio";
+  // En el celular Transferencias se abre desde Más (tablero M6-A).
+  if (isNavItemActive(pathname, TRANSFERS_HREF)) return "mas";
   if (isNavItemActive(pathname, "/dashboard/products")) return "productos";
   if (isNavItemActive(pathname, "/dashboard/pos")) return "vender";
   if (isNavItemActive(pathname, "/dashboard/sales")) return "ventas";
