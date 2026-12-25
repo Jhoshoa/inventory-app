@@ -56,6 +56,8 @@ ROUTE_PERMISSIONS = {
     "PATCH /api/v1/products/{product_id}": "catalog.edit",
     "PATCH /api/v1/products/{product_id}/stock": "stock.adjust",
     "PATCH /api/v1/store": "store.manage",
+    "GET /api/v1/store/locale": "store.manage",
+    "PATCH /api/v1/store/locale": "store.manage",
     # Fase 3b: sucursales (solo el dueño; crear y activar piden además la función).
     "PATCH /api/v1/branches/{branch_id}": "store.manage",
     "POST /api/v1/branches": "store.manage",

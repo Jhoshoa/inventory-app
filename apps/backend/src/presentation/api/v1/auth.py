@@ -171,6 +171,7 @@ async def login(
             subscription_status=store.subscription_status if store else "trial",
             access_status=store.access_status if store else "active",
             access_level=store.access().level.value if store else "full",
+            store=store,
         ), membership_repo)
 
     supabase = get_supabase_client()
@@ -294,6 +295,7 @@ async def register(
         days_until_trial_ends=result.store.days_until_trial_ends,
         subscription_status=result.store.subscription_status,
         access_status=result.store.access_status,
+        store=result.store,
     ), membership_repo)
 
 

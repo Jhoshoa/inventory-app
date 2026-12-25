@@ -22,6 +22,15 @@ export interface AuthUser {
   days_until_trial_ends?: number | null;
   subscription_status?: string | null;
   access_status?: string | null;
+  /** Plan Internacional: país, moneda y formato del negocio. Las sesiones de antes no los
+   * traen (se usa Bolivia, ver lib/format/storeLocale.ts). */
+  country?: string | null;
+  currency?: string | null;
+  locale?: string | null;
+  timezone?: string | null;
+  currency_decimals?: number | null;
+  phone_prefix?: string | null;
+  tax_id_label?: string | null;
 }
 
 export interface AuthResponse {

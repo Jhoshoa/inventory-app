@@ -14,6 +14,7 @@ from src.application.use_cases.auth.session_store import (
     SessionStore,
     choose_session_store,
 )
+from src.domain.entities.countries import store_locale_fields
 from src.domain.entities.store import Store
 from src.domain.entities.user import User
 from src.domain.repositories.membership_repository import IMembershipRepository
@@ -35,6 +36,7 @@ def _auth_response(
     subscription_status: str = "trial",
     access_status: str = "active",
     access_level: str = "full",
+    store: Store | None = None,
 ) -> AuthResponseDTO:
     return AuthResponseDTO(
         access_token=access_token,
@@ -51,6 +53,8 @@ def _auth_response(
             "subscription_status": subscription_status,
             "access_status": access_status,
             "access_level": access_level,
+            # Plan Internacional: con qué moneda, formato y zona se muestra este negocio.
+            **store_locale_fields(store),
         },
     )
 
@@ -102,6 +106,7 @@ async def _store_response(
         subscription_status=store.subscription_status if store else "trial",
         access_status=store.access_status if store else "active",
         access_level=store.access().level.value if store else "full",
+        store=store,
     )
     if stores_count is not None:
         # Con 2 o más la web muestra dónde está la persona y cómo cambiar (Fase 2).

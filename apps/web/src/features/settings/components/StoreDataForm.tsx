@@ -27,7 +27,8 @@ function snapshot(form: HTMLFormElement | null) {
 
 /**
  * Datos de la tienda (tableros A · Datos de la tienda y P12): logo (el mismo del
- * catálogo y del recibo), nombre, dirección, teléfono y zona horaria (solo lectura).
+ * catálogo y del recibo), nombre, dirección, teléfono y zona horaria (solo lectura: se
+ * cambia en País y moneda).
  * Con cambios aparece "Cambios sin guardar · Descartar · Guardar".
  */
 export function StoreDataForm({ store }: { store: StoreResponse }) {
@@ -109,7 +110,7 @@ export function StoreDataForm({ store }: { store: StoreResponse }) {
           <SettingsField id="phone" label="Teléfono" optional error={errors.phone} hint="Sale en el recibo de cada venta.">
             <PhoneCountryInput id="phone" name="phone" defaultValue={store.phone} error={Boolean(errors.phone)} errorId={errors.phone ? "phone-error" : undefined} />
           </SettingsField>
-          <SettingsField id="timezone" label="Zona horaria" hint="Marca cuándo empieza el día para ventas, cierres y vencimientos. No se cambia desde aquí.">
+          <SettingsField id="timezone" label="Zona horaria" hint="Marca cuándo empieza el día para ventas, cierres y vencimientos. Se cambia en País y moneda.">
             <Input id="timezone" value={timezoneText(store.timezone)} readOnly disabled aria-readonly="true" />
           </SettingsField>
         </SettingsCard>

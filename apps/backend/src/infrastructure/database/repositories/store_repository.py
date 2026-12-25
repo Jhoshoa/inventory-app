@@ -47,6 +47,9 @@ class StoreRepository(IStoreRepository):
         model.phone = store.phone
         model.is_active = store.is_active
         model.timezone = store.timezone
+        model.country = store.country
+        model.currency = store.currency
+        model.locale = store.locale
         model.first_business_date = store.first_business_date
         model.trial_expires_at = _naive_if_aware(store.trial_expires_at)
         model.access_status = store.access_status
@@ -122,6 +125,28 @@ class StoreRepository(IStoreRepository):
             update(StoreModel)
             .where(StoreModel.id == store_id, StoreModel.first_business_date.is_(None))
             .values(first_business_date=first_business_date)
+        )
+        await self._session.flush()
+
+    async def lock_for_locale_change(self, store_id: UUID) -> tuple[Store, bool] | None:
+        from src.infrastructure.database.models.sale_model import SaleModel
+
+        model = (
+            await self._session.execute(select(StoreModel).where(StoreModel.id == store_id).with_for_update())
+        ).scalar_one_or_none()
+        if model is None:
+            return None
+        has_sales = (
+            await self._session.execute(select(SaleModel.id).where(SaleModel.store_id == store_id).limit(1))
+        ).first() is not None
+        return self._to_entity(model), has_sales
+
+    async def set_locale(self, store_id: UUID, country: str, currency: str, locale: str, timezone: str) -> None:
+        # Solo estas columnas: no pisa lo que otro guardado de Configuración cambie a la vez.
+        await self._session.execute(
+            update(StoreModel)
+            .where(StoreModel.id == store_id)
+            .values(country=country, currency=currency, locale=locale, timezone=timezone)
         )
         await self._session.flush()
 
@@ -371,6 +396,9 @@ class StoreRepository(IStoreRepository):
             phone=model.phone,
             is_active=model.is_active,
             timezone=model.timezone or "America/La_Paz",
+            country=model.country or "BO",
+            currency=model.currency or "BOB",
+            locale=model.locale or "es-BO",
             first_business_date=model.first_business_date,
             trial_expires_at=_aware_if_naive(model.trial_expires_at),
             access_status=model.access_status,

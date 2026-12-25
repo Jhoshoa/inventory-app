@@ -1,7 +1,7 @@
 // Secciones de Configuración (tableros A · Configuración y P10): tres grupos, el
 // buscador del índice y el menú de la izquierda en escritorio.
 
-export type SettingsSectionKey = "tienda" | "sucursales" | "precios" | "catalogo" | "usuarios" | "plan" | "perfil";
+export type SettingsSectionKey = "tienda" | "pais" | "sucursales" | "precios" | "catalogo" | "usuarios" | "plan" | "perfil";
 
 export interface SettingsSection {
   key: SettingsSectionKey;
@@ -26,8 +26,16 @@ export const SETTINGS_GROUPS: { title: string; sections: SettingsSection[] }[] =
         label: "Datos de la tienda",
         href: "/dashboard/settings/tienda",
         badge: "Ti",
-        hint: "Nombre, dirección, teléfono, zona horaria",
-        keywords: ["logo", "nombre", "dirección", "teléfono", "recibo", "zona horaria"],
+        hint: "Nombre, dirección, teléfono",
+        keywords: ["logo", "nombre", "dirección", "teléfono", "recibo"],
+      },
+      {
+        key: "pais",
+        label: "País y moneda",
+        href: "/dashboard/settings/pais",
+        badge: "$",
+        hint: "País, moneda y zona horaria",
+        keywords: ["país", "moneda", "zona horaria", "hora", "bolivianos", "pesos", "dólares", "chile", "perú"],
       },
       {
         key: "sucursales",
@@ -155,7 +163,17 @@ const TIMEZONES: Record<string, string> = {
   "America/La_Paz": "Bolivia (La Paz) · GMT−4",
 };
 
+/** "Santiago · GMT−3": la ciudad de la zona y su diferencia con UTC hoy. */
 export function timezoneText(timezone: string | null | undefined) {
   if (!timezone) return TIMEZONES["America/La_Paz"];
-  return TIMEZONES[timezone] ?? timezone.replace(/_/g, " ");
+  if (TIMEZONES[timezone]) return TIMEZONES[timezone];
+  const city = timezone.split("/").pop()!.replace(/_/g, " ");
+  try {
+    const offset = new Intl.DateTimeFormat("en-US", { timeZone: timezone, timeZoneName: "shortOffset" })
+      .formatToParts(new Date())
+      .find((part) => part.type === "timeZoneName")?.value;
+    return offset ? `${city} · ${offset.replace("-", "−")}` : city;
+  } catch {
+    return city;
+  }
 }

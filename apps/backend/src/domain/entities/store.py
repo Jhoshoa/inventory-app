@@ -17,6 +17,10 @@ class Store:
     phone: str | None = None
     is_active: bool = True
     timezone: str = "America/La_Paz"
+    # Plan Internacional (I1): país, moneda y formato de números del negocio.
+    country: str = "BO"
+    currency: str = "BOB"
+    locale: str = "es-BO"
     first_business_date: date | None = None
     trial_expires_at: datetime | None = None
     access_status: str = "active"

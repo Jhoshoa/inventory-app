@@ -6,6 +6,7 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from src.domain.entities.countries import country_of
 from src.application.dto.storefront_dto import (
     PublicPickupBranchDTO,
     PublicStorefrontCategoryDTO,
@@ -180,6 +181,9 @@ async def get_storefront(
         payment_qr_url=store.storefront_payment_qr_url,
         payment_instructions=store.storefront_payment_instructions,
         timezone=store.timezone,
+        currency=store.currency,
+        locale=store.locale,
+        phone_prefix=country_of(store.country).phone_prefix,
         settings=storefront_settings_of(store),
         pickup_branches=[
             PublicPickupBranchDTO(id=b.id, name=b.name, address=b.address) for b in await pickup.choices(store.id)

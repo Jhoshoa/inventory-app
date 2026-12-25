@@ -87,8 +87,11 @@ class StoreResponseDTO(BaseModel):
     address: str | None = None
     phone: str | None = None
     is_active: bool
-    # Solo lectura en Configuracion: cambiarla moveria los dias de venta y cierres.
+    # Se cambian en Configuración → "País y moneda" (PATCH /store/locale), no aquí.
     timezone: str = "America/La_Paz"
+    country: str = "BO"
+    currency: str = "BOB"
+    locale: str = "es-BO"
     allow_percentage_discount: bool = False
     max_percentage_discount: Decimal = Decimal(0)
     allow_manual_discount: bool = False
@@ -121,3 +124,41 @@ class StoreResponseDTO(BaseModel):
             return StorefrontSettingsDTO.model_validate(v)
         except ValueError:
             return {}
+
+
+class StoreLocaleUpdateDTO(BaseModel):
+    """Configuración → "País y moneda". Sin moneda o zona, se usan las del país."""
+
+    country: str = Field(..., min_length=2, max_length=2)
+    currency: str | None = Field(default=None, min_length=3, max_length=3)
+    timezone: str | None = Field(default=None, min_length=3, max_length=64)
+
+
+class CountryOptionDTO(BaseModel):
+    code: str
+    name: str
+    currency: str
+    currencies: list[str]
+    locale: str
+    timezones: list[str]
+    phone_prefix: str
+    tax_id_label: str
+
+
+class CurrencyOptionDTO(BaseModel):
+    code: str
+    name: str
+    decimals: int
+
+
+class StoreLocaleResponseDTO(BaseModel):
+    country: str
+    currency: str
+    locale: str
+    timezone: str
+    # Ya abrió una caja o vendió: la moneda no se puede cambiar (D-I3).
+    currency_locked: bool
+    # Hay una caja abierta: la zona horaria no se puede cambiar hasta cerrarla.
+    timezone_locked: bool
+    countries: list[CountryOptionDTO]
+    currencies: list[CurrencyOptionDTO]

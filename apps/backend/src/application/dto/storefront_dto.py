@@ -35,6 +35,11 @@ class PublicStorefrontDTO(BaseModel):
     payment_instructions: str | None = None
     # Zona horaria de la tienda: con ella el catalogo dice "Abierto ahora".
     timezone: str = "America/La_Paz"
+    # Plan Internacional: el catálogo muestra precios y teléfono en los de la tienda (no en
+    # los de quien mira).
+    currency: str = "BOB"
+    locale: str = "es-BO"
+    phone_prefix: str = "591"
     settings: StorefrontSettingsDTO = Field(default_factory=StorefrontSettingsDTO)
     # Fase 3d: vacía con una sola sucursal (como siempre: no se elige nada).
     pickup_branches: list[PublicPickupBranchDTO] = []
