@@ -74,7 +74,7 @@ docker images inventory-api
 - **Vuelta atrás:** revertir el merge en GitHub (botón *Revert* en el PR y mergear ese
   revert). No hace falta tocar la base: la 067 mantiene `products.stock` al día.
 
-## 2. PR #63 (6b: personas)
+## 2. PR #63 (6b: personas) — ✅ mergeado el 25-dic
 
 1. Verificación de la 6a en 0 (arriba) y marcar la imagen como `inventory-api:pre-6b`.
 2. Merge de #63 → esperar el deploy.
@@ -84,8 +84,15 @@ docker images inventory-api
 
 ## 3. PR #64 (6c: borrar columnas, migración 069)
 
-1. Verificación de la 6b en 0 (arriba) y marcar la imagen como `inventory-api:pre-6c`.
-2. **Backup justo antes del merge:**
+1. Verificación de la 6b en 0 (arriba) y marcar la imagen como `inventory-api:pre-6c`
+   (opcional):
+
+   ```bash
+   docker tag $(docker inspect --format '{{.Config.Image}}' inventory-app-inventory-app-qielwu-api-1) inventory-api:pre-6c
+   ```
+
+2. **Backup justo antes del merge** — ✅ hecho el 25-dic (`backup-antes-6c-2026-12-25-1359.dump`,
+   382K, en el servidor y en `~/backups/`; ensayado: 068 → 069 → 068 → 069, todo cuadra):
 
    ```bash
    docker exec inventory-app-inventory-app-qielwu-inventory-db-1 pg_dump -U postgres -d postgres -Fc > ~/backup-antes-6c-$(date +%F-%H%M).dump
@@ -146,3 +153,5 @@ lo vendido desde el backup).
   069 → 068 → 069: todo cuadra, conciliaciones en 0.
 - La base local en 069, `alembic downgrade 068` y la imagen de `main` (el código anterior a
   la 6a) arrancando contra ella: vende, ajusta, sincroniza; conciliaciones en 0.
+- El backup de antes de la 6c (25-dic 13:59, versión 068) → 069 en 0.7 s y la vuelta atrás
+  069 → 068 → 069: todo cuadra; 64 productos y 4 personas, con sus copias `legacy_*`.
