@@ -27,6 +27,8 @@ const nextConfig: NextConfig = {
   output: "standalone",
   // Workspace de pnpm (plan móvil C0): el lockfile y packages/* están en la raíz.
   outputFileTracingRoot: path.join(__dirname, "../.."),
+  // packages/core se usa como código TS sin compilar.
+  transpilePackages: ["@inventory/core"],
   poweredByHeader: false,
   compress: true,
   generateEtags: true,

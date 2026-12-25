@@ -1,4 +1,6 @@
-export type UserRole = "owner" | "manager" | "cashier" | string;
+import type { UserRole } from "@inventory/core/auth";
+
+export type { UserRole };
 
 export interface AuthUser {
   id: string;

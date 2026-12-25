@@ -1,6 +1,6 @@
 """La lista de países del registro web es un espejo del catálogo del backend.
 
-`apps/web/src/lib/countries.ts` no puede pedirlos a la API (todavía no hay sesión). Si
+`packages/core/src/countries.ts` (lo usa la web) no puede pedirlos a la API (todavía no hay sesión). Si
 alguien suma un país en un lado y no en el otro, esta prueba falla. Se salta si la web no
 está en el checkout (p. ej. una imagen solo del backend).
 """
@@ -12,7 +12,8 @@ import pytest
 
 from src.domain.entities.countries import COUNTRIES
 
-WEB_COUNTRIES = Path(__file__).resolve().parents[3] / "web" / "src" / "lib" / "countries.ts"
+# Vive en packages/core desde el plan móvil C1 (la web y el móvil lo importan de ahí).
+WEB_COUNTRIES = Path(__file__).resolve().parents[4] / "packages" / "core" / "src" / "countries.ts"
 ROW = re.compile(r'\{\s*code:\s*"(?P<code>[A-Z]{2})",\s*name:\s*"(?P<name>[^"]+)",\s*currency:\s*"(?P<currency>[A-Z]{3})"\s*\}')
 
 

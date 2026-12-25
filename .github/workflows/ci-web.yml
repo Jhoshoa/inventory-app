@@ -74,6 +74,13 @@ jobs:
       - name: Unit tests
         run: corepack pnpm test
 
+      # packages/core (plan móvil): lo usan la web y el móvil.
+      - name: Core typecheck, lint and tests
+        run: |
+          corepack pnpm --filter @inventory/core typecheck
+          corepack pnpm --filter @inventory/core lint
+          corepack pnpm --filter @inventory/core test
+
   e2e:
     needs: changes
     if: needs.changes.outputs.web == 'true'
