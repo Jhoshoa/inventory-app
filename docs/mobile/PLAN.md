@@ -47,7 +47,7 @@ funciones y tipos.
 
 ## 3. Decisiones de tecnología
 
-Cada una se revisa al empezar su fase (las versiones cambian rápido).
+Cada una se revisa al empezar su fase (las versiones cambian rápido). El detalle de cada librería, por qué se eligió, las descartadas y la arquitectura de la app están en [ARQUITECTURA.md](ARQUITECTURA.md).
 
 | Tema | Decisión | Por qué / alternativa descartada |
 |---|---|---|
@@ -154,7 +154,7 @@ web con un enlace. Cada pantalla respeta el rol (`permissions` del core) igual q
 | Productos | Lista con filtros, detalle, crear/editar, foto con cámara, ajustar stock, lotes y vencimientos, stock por sucursal | Según permiso | FlashList, búsqueda local en SQLite (instantánea). |
 | Transferencias | Lista, enviar, recibir | Según permiso | |
 | Ventas | Lista por día, detalle, anular (con motivo) | Según permiso | Ventas pendientes/en conflicto arriba, con reintentar/descartar. |
-| Pedidos | Pedidos de la vitrina, atender | Según permiso | Notificaciones push en una fase posterior (§10). |
+| Pedidos | Pedidos de la vitrina, atender | Según permiso | Aviso push de pedido nuevo (B3 y M6b, §10). |
 | Reportes | Resumen del periodo, más vendidos | Dueño | Lo detallado, en la web. |
 | Más / Ajustes | Perfil, cambiar negocio/sucursal, datos del equipo (envíos pendientes), cerrar sesión, "Abrir en la web" para el resto | Todos | Cerrar sesión avisa si quedan ventas sin enviar. |
 | Estados globales | Sin conexión, modo solo lectura (plan vencido/archivado), sesión vencida, actualización obligatoria | Todos | Banner fijo, nunca una pantalla rota. |
@@ -225,6 +225,11 @@ Se agregan filas a medida que aparezcan.
 | NativeWind incompatible con el SDK elegido | Probarlo en M0 antes de construir pantallas; plan B `StyleSheet` + tokens. |
 | El ID de la app (`com.inventory.app`) es genérico y **no se puede cambiar** después de publicar | Decidirlo en M0 (por ejemplo `digital.tutiendamiga.app`). |
 | Tu checkout principal tiene ~200 archivos modificados (fin de línea) | Mover archivos en un worktree limpio; avisarte antes de cada merge que mueva archivos para que no choque con tus cambios locales. |
+| `Intl` de Hermes formatea fechas o montos distinto que el navegador | Correr las pruebas de formato del core en Hermes en M0; polyfill de `@formatjs` solo si falta algo |
+| Una pantalla falla y cierra la app | `ErrorBoundary` por ruta (ARQUITECTURA.md §2.7): la pantalla muestra "Reintentar" y el resto sigue |
+| Permisos pedidos sin explicar (motivo de rechazo de Apple) o negados | Pantalla previa que explica y camino alternativo si se niega (ARQUITECTURA.md §3.8) |
+| Un teléfono con un bug satura la API (reintentos sin fin) | Límite de requests por equipo en el backend (M7) y reintentos con espera creciente en el cliente |
+| Notificaciones con datos sensibles en la pantalla bloqueada | Los avisos no llevan montos ni datos de clientes |
 | Rechazo en la revisión de Apple/Google | Revisar §8 antes de enviar; primero pista interna de Play y TestFlight. |
 
 ## 10. Fases (un PR cada una)
@@ -246,12 +251,14 @@ Las fases C* (core) no cambian lo que ve nadie: son refactor con las mismas prue
 | **M5** | Productos (lista, detalle, crear/editar, foto, stock, lotes) y transferencias | M2 | Maestro + Cloudinary de prueba | 4–5 días |
 | **M6** | Ventas, pedidos, reportes, ajustes y "abrir en la web" | M4 | Maestro | 3–4 días |
 | **B2** | Pedir el borrado de la cuenta (app y web) + proceso del admin con exportación | — | pytest + prueba manual en local | 2–3 días |
-| **M7** | Salida: errores en producción, accesibilidad, rendimiento en gama baja, biometría, ficha de la tienda, privacidad, pista interna de Play, luego producción | M6, B2 | Checklist de §7 y §8, testers reales | 1 semana + revisión de la tienda |
+| **B3** | Notificaciones push: tabla de tokens por teléfono y persona, registrar/borrar token, envío con el servicio de push de Expo para pedidos de la vitrina, transferencias por recibir y ventas en conflicto; limpieza de tokens inválidos | M1 | pytest + teléfono real | 2–3 días |
+| **M6b** | Push en la app: permiso explicado, registro del token, abrir la pantalla al tocar el aviso | B3, M6 | Teléfono real | 1–2 días |
+| **M7** | Salida: errores en producción, accesibilidad, rendimiento en gama baja, biometría, ficha de la tienda, privacidad, pista interna de Play, luego producción | M6, B2 | Checklist de §7 y §8, testers reales. Incluye ícono, splash, capturas para la ficha, textos de permisos, límite de requests por equipo en el backend | 1 semana + revisión de la tienda |
 | **C4** (opcional) | Tipos de la API generados desde `openapi.json` dentro del core, con chequeo en CI de que no quedaron viejos | C2 | typecheck en las dos apps | 1–2 días |
-| **Después** | iOS (TestFlight), notificaciones push de pedidos, impresora Bluetooth de recibos, sync en segundo plano | M7 | — | — |
+| **Después** | iOS (TestFlight), impresora Bluetooth de recibos (si los clientes la usan), tablet, modo oscuro, sync en segundo plano | M7 | — | — |
 
 Orden sugerido: C0 → C1 → (C2 y B1 en paralelo) → M0 → C3 → M1 → M2 → M3 → M4 → M5 → M6
-→ B2 → M7. Las fases del core se pueden mergear y desplegar solas: no cambian nada visible.
+→ B2 → B3 → M6b → M7. B3 puede hacerse en paralelo desde M1. Las fases del core se pueden mergear y desplegar solas: no cambian nada visible.
 
 ## 11. Al empezar cada fase
 
@@ -269,6 +276,7 @@ Orden sugerido: C0 → C1 → (C2 y B1 en paralelo) → M0 → C3 → M1 → M2 
 | 2026-12-25 | Expo + Expo Router; expo-sqlite en vez de WatermelonDB; sin axios | §3 |
 | 2026-12-25 | La app no vende planes; Android primero | §8 |
 | 2026-12-25 | Core como TS sin compilar, consumido por Next (`transpilePackages`) y Metro | §3 |
+| 2026-12-25 | SDK de Expo: el estable más nuevo al empezar M0 (hoy SDK 58; SDK 59 sale en enero). Drizzle sobre expo-sqlite. Estilos: NativeWind v5, v4 o StyleSheet según la prueba de M0 | [ARQUITECTURA.md](ARQUITECTURA.md) §1–§2 |
 
 ### Decisiones pendientes (tuyas)
 
@@ -276,6 +284,9 @@ Orden sugerido: C0 → C1 → (C2 y B1 en paralelo) → M0 → C3 → M1 → M2 
 - ¿Se puede crear la tienda desde la app, o solo entrar? (afecta B2 y la revisión de Apple).
 - Cuentas de desarrollador: Google Play (pago único) y, para iOS, Apple Developer (anual).
 - Versión mínima de Android a soportar (según los teléfonos de tus clientes).
+- Modo oscuro, tablet e idioma: propuesta en ARQUITECTURA.md §3.9 (solo claro, solo celular, solo español).
+- ¿Tus clientes usan impresora térmica Bluetooth? Define si se elige una librería nativa.
+- ¿Se mide el uso de la app? Con qué herramienta, y cómo se refleja en la política de privacidad.
 
 ## 13. Hecho
 
