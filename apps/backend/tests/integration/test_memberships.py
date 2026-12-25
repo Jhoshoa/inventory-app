@@ -2,7 +2,7 @@
 
 - Escritura doble: cada cambio de users.store_id, role e is_active queda igual en
   `memberships` (trigger de la base, en SQLite y Postgres); los cajeros quedan en la Principal.
-- `MEMBERSHIP_READ_SOURCE=membership` saca el negocio, el rol y el estado de las membresías.
+- El negocio, el rol y el estado de las membresías.
 - X-Branch-Id: solo una sucursal activa del negocio donde la persona trabaja.
 - Venta sin conexión enviada por otra persona: queda a nombre de quien la hizo (synced_by).
 - La conciliación da 0 cuando todo cuadra y encuentra cada tipo de diferencia.
@@ -14,7 +14,6 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy import delete, select, text, update
 
-from src.config.settings import settings
 from src.infrastructure.database.membership_reconciliation import (
     reconcile_memberships,
     run_daily_membership_reconciliation,
@@ -36,12 +35,7 @@ STORE_ID = dependencies.DEV_STORE_ID
 
 @pytest.fixture
 def read_membership(monkeypatch):
-    monkeypatch.setattr(settings, "MEMBERSHIP_READ_SOURCE", "membership")
-
-
-@pytest.fixture
-def read_legacy(monkeypatch):
-    monkeypatch.setattr(settings, "MEMBERSHIP_READ_SOURCE", "legacy")
+    """Fase 6b: siempre se lee de las membresías (queda para no tocar cada prueba)."""
 
 
 def _act_as(user_id) -> None:
@@ -188,7 +182,7 @@ async def test_membership_mode_reads_role_and_status_from_memberships(client, db
     assert me.status_code == 200, me.text
     assert me.json()["role"] == "cashier"
 
-    # Solo la membresía dice "ya no trabaja aquí": en "membership" no entra; en "legacy" sí.
+    # Solo la membresía dice "ya no trabaja aquí": no entra.
     await db_session.execute(
         update(MembershipModel).where(MembershipModel.user_id == cashier_id).values(is_active=False)
     )
@@ -197,15 +191,6 @@ async def test_membership_mode_reads_role_and_status_from_memberships(client, db
     # Igual que hoy con users.is_active = false.
     assert blocked.status_code == 401
     assert "inactivo" in blocked.text
-    settings.MEMBERSHIP_READ_SOURCE = "legacy"
-    assert (await client.get("/api/v1/products")).status_code == 200
-
-
-async def test_membership_mode_and_legacy_agree_for_the_owner(client, db_session, read_legacy):
-    legacy = (await client.get("/api/v1/auth/me")).json()
-    settings.MEMBERSHIP_READ_SOURCE = "membership"
-    membership = (await client.get("/api/v1/auth/me")).json()
-    assert membership == legacy
 
 
 async def test_a_person_without_membership_cannot_enter(client, db_session, read_membership):
@@ -216,9 +201,7 @@ async def test_a_person_without_membership_cannot_enter(client, db_session, read
     assert (await client.get("/api/v1/products")).status_code == 401
 
 
-@pytest.mark.parametrize("mode", ["legacy", "membership"])
-async def test_store_header_must_be_a_store_of_the_person(client, db_session, monkeypatch, mode):
-    monkeypatch.setattr(settings, "MEMBERSHIP_READ_SOURCE", mode)
+async def test_store_header_must_be_a_store_of_the_person(client, db_session):
     other_store = await _store(db_session)
     assert (await client.get("/api/v1/products", headers={"X-Store-Id": str(STORE_ID)})).status_code == 200
     response = await client.get("/api/v1/products", headers={"X-Store-Id": str(other_store)})
@@ -229,9 +212,7 @@ async def test_store_header_must_be_a_store_of_the_person(client, db_session, mo
 # --- Sucursal de la petición ---------------------------------------------------------------
 
 
-@pytest.mark.parametrize("mode", ["legacy", "membership"])
-async def test_branch_header_accepts_only_an_active_branch_of_the_store(client, db_session, monkeypatch, mode):
-    monkeypatch.setattr(settings, "MEMBERSHIP_READ_SOURCE", mode)
+async def test_branch_header_accepts_only_an_active_branch_of_the_store(client, db_session):
     primary = await _primary(db_session)
     other_store = await _store(db_session)
     inactive = await _other_branch(db_session, is_active=False)
@@ -360,18 +341,43 @@ async def test_the_sender_itself_or_an_old_client_change_nothing(client, db_sess
 # --- Conciliación --------------------------------------------------------------------------
 
 
+async def _without_mirror_back(session, *statements) -> None:
+    """Corre cambios en memberships **sin** el trigger de vuelta de la 068 (simula un error):
+    con él, la membresía y users se igualan solos y la conciliación no vería nada."""
+    from tests.conftest import IS_SQLITE
+
+    from src.infrastructure.database.models.membership_model import SQLITE_MIRROR_BACK_TRIGGERS_SQL
+
+    if IS_SQLITE:
+        for name in ("trg_memberships_mirror_back_insert", "trg_memberships_mirror_back_update"):
+            await session.execute(text(f"DROP TRIGGER IF EXISTS {name}"))
+    else:
+        await session.execute(text("ALTER TABLE memberships DISABLE TRIGGER trg_memberships_mirror_back"))
+    for statement in statements:
+        await session.execute(statement)
+    if IS_SQLITE:
+        for sql in SQLITE_MIRROR_BACK_TRIGGERS_SQL:
+            await session.execute(text(sql))
+    else:
+        await session.execute(text("ALTER TABLE memberships ENABLE TRIGGER trg_memberships_mirror_back"))
+
+
 async def test_reconciliation_finds_every_kind_of_difference(db_session):
     cashier_id = await _user(db_session)
     membership_id = (await _memberships(db_session, cashier_id))[STORE_ID].id
     lonely_store = await _store(db_session, "Sin dueño")
 
-    # Cambios solo en memberships (sin pasar por users): lo que la conciliación debe ver.
-    await db_session.execute(delete(MembershipBranchModel).where(MembershipBranchModel.membership_id == membership_id))
-    await db_session.execute(update(MembershipModel).where(MembershipModel.id == membership_id).values(role="manager"))
+    # Cambios solo en memberships (sin pasar por users ni por el trigger de vuelta).
+    await _without_mirror_back(
+        db_session,
+        delete(MembershipBranchModel).where(MembershipBranchModel.membership_id == membership_id),
+        update(MembershipModel).where(MembershipModel.id == membership_id).values(role="manager"),
+    )
+    # Una membresía más antigua que la de siempre: el negocio por defecto cambiaría.
     await db_session.execute(
         MembershipModel.__table__.insert().values(
             id=uuid4(), user_id=OWNER_ID, store_id=lonely_store, role="cashier", is_active=True,
-            created_at=datetime.now(UTC), updated_at=datetime.now(UTC),
+            created_at=datetime(2020, 1, 1, tzinfo=UTC), updated_at=datetime.now(UTC),
         )
     )
     orphan = await _user(db_session)
@@ -383,11 +389,13 @@ async def test_reconciliation_finds_every_kind_of_difference(db_session):
     assert counts == {
         "missing_membership": 1,
         "different_from_user": 1,
+        "home_store_differs": 1,
         # El cajero sin filas y la membresía nueva en la tienda sin dueño.
         "non_owner_without_branch": 2,
         "store_without_active_owner": 1,
     }
     assert report["checks"]["missing_membership"]["sample"] == [str(orphan)]
+    assert report["checks"]["home_store_differs"]["sample"] == [str(OWNER_ID)]
     assert report["checks"]["store_without_active_owner"]["sample"] == [str(lonely_store)]
     assert await run_daily_membership_reconciliation(db_session) == report["problems"]
 

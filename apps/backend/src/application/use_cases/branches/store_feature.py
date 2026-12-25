@@ -18,8 +18,12 @@ MULTI_BRANCH = "multi_branch"
 
 
 def feature_globals() -> dict[str, bool]:
-    """Interruptores globales del despliegue (variables de entorno, Dokploy)."""
-    return {f.key: bool(getattr(settings, f.global_setting, False)) for f in CATALOG}
+    """Interruptores globales del despliegue (variables de entorno, Dokploy). Una función
+    sin interruptor (`global_setting=None`) está siempre encendida a nivel global."""
+    return {
+        f.key: True if f.global_setting is None else bool(getattr(settings, f.global_setting, False))
+        for f in CATALOG
+    }
 
 
 async def store_feature(

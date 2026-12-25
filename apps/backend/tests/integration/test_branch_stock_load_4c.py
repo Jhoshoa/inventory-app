@@ -9,7 +9,6 @@ from uuid import UUID
 import pytest
 from sqlalchemy import select
 
-from src.config.settings import settings
 from src.infrastructure.database.models.stock_movement_model import StockMovementModel
 from tests.integration.test_branch_operations_3a import _at, _product, _seen_stock
 from tests.integration.test_memberships import _act_as, _other_branch, _primary, _user
@@ -22,7 +21,6 @@ API = "/api/v1"
 @pytest.fixture(autouse=True)
 def stock_source(monkeypatch):
     # Fase 6a: el stock se lee siempre de product_stock (sin STOCK_READ_SOURCE).
-    monkeypatch.setattr(settings, "MEMBERSHIP_READ_SOURCE", "membership")
     return "branch"
 
 

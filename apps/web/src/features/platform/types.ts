@@ -388,7 +388,7 @@ export interface FeatureCatalogItem {
   description: string;
   limit_label: string | null;
   /** Variable de entorno del interruptor global (se cambia en Dokploy). */
-  global_setting: string;
+  global_setting: string | null;
   global_on: boolean;
   plans: string[];
   stores: number;

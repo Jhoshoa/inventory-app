@@ -1,8 +1,9 @@
 from datetime import UTC, datetime
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
 from src.domain.entities.user import User
 from src.domain.repositories.user_repository import IUserRepository
@@ -11,23 +12,47 @@ from src.infrastructure.database.models.user_model import UserModel
 from src.infrastructure.database.repositories.membership_repository import ensure_primary_branch
 
 
+VALID_ROLES = frozenset({"owner", "manager", "cashier"})
+
+
+def _home_membership():
+    """La membresía más antigua de la persona: su "negocio de siempre" (Fase 6b). La 058 creó
+    las membresías desde `users.store_id`, así que es el mismo negocio; la conciliación lo
+    revisa (`home_store_differs`)."""
+    oldest = aliased(MembershipModel)
+    return (
+        select(oldest.id)
+        .where(oldest.user_id == UserModel.id)
+        .order_by(oldest.created_at.asc(), oldest.store_id.asc())
+        .limit(1)
+        .correlate(UserModel)
+        .scalar_subquery()
+    )
+
+
 class UserRepository(IUserRepository):
-    """Personas. Las de un negocio (Personas, dueños, avisos de cobro) salen de las
-    membresías desde la Fase 2: una persona puede estar en varios negocios y su rol y su
-    estado son de cada uno. Con un solo negocio es lo mismo que `users` (el trigger de la
-    058 los mantiene iguales)."""
+    """Personas. Desde la Fase 6b `users` es **la cuenta** (correo, nombre, contraseña,
+    plataforma) y el negocio, el rol y el estado de cada persona viven **solo** en
+    `memberships`: se escriben y se leen ahí. El trigger de la 068 copia de vuelta a
+    `users.store_id/role/is_active` (para volver atrás y para la conciliación).
+
+    `User.store_id/role/is_active` de una cuenta salen de su membresía más antigua (el
+    negocio de siempre). Las de un negocio (Personas, dueños, avisos de cobro) salen de la
+    membresía de ese negocio."""
 
     def __init__(self, session: AsyncSession):
         self._session = session
 
+    def _accounts(self):
+        return select(UserModel, MembershipModel).outerjoin(MembershipModel, MembershipModel.id == _home_membership())
+
     async def get_by_id(self, user_id: UUID) -> User | None:
-        model = await self._session.get(UserModel, user_id)
-        return self._to_entity(model) if model else None
+        row = (await self._session.execute(self._accounts().where(UserModel.id == user_id))).first()
+        return self._to_account(*row) if row else None
 
     async def get_by_email(self, email: str) -> User | None:
-        result = await self._session.execute(select(UserModel).where(UserModel.email == email))
-        model = result.scalar_one_or_none()
-        return self._to_entity(model) if model else None
+        row = (await self._session.execute(self._accounts().where(UserModel.email == email))).first()
+        return self._to_account(*row) if row else None
 
     async def get_by_store(self, store_id: UUID, user_id: UUID) -> User | None:
         pair = await self._member(store_id, user_id)
@@ -62,9 +87,9 @@ class UserRepository(IUserRepository):
 
     async def list_platform_staff(self) -> list[User]:
         result = await self._session.execute(
-            select(UserModel).where(UserModel.platform_role.isnot(None), UserModel.is_active.is_(True))
+            self._accounts().where(UserModel.platform_role.isnot(None), UserModel.is_active.is_(True))
         )
-        return [self._to_entity(m) for m in result.scalars()]
+        return [self._to_account(user, home) for user, home in result.all()]
 
     async def set_platform_role(self, user_id: UUID, role: str | None) -> None:
         model = await self._session.get(UserModel, user_id)
@@ -76,31 +101,62 @@ class UserRepository(IUserRepository):
         await self._session.flush()
 
     async def save(self, user: User) -> User:
+        return await self._save_account(user, None)
+
+    async def _save_account(self, user: User, password_hash: str | None) -> User:
+        """La cuenta en `users` y, si trae negocio, su membresía ahí (si no la tiene). El rol o
+        el estado de una membresía que ya existe no cambian aquí: eso es `update_role` /
+        `update_status`, en ese negocio."""
         model = await self._session.get(UserModel, user.id)
         if model is None:
             model = UserModel(id=user.id)
             self._session.add(model)
         model.email = user.email
-        model.store_id = user.store_id
         model.full_name = user.full_name
-        model.role = user.role
-        model.is_active = user.is_active
         model.last_login_at = user.last_login_at
         model.updated_at = datetime.now(UTC)
+        if password_hash is not None:
+            model.password_hash = password_hash
         await self._session.flush()
-        return self._to_entity(model)
+        if user.store_id is not None:
+            await self._ensure_membership(user)
+        found = await self.get_by_id(user.id)
+        if found is not None and user.store_id is not None:
+            # La persona tal como se pidió guardar (el negocio de esta alta).
+            pair = await self._member(user.store_id, user.id)
+            if pair is not None:
+                return self._to_person(*pair)
+        return found
+
+    async def _ensure_membership(self, user: User) -> None:
+        exists = await self._session.scalar(
+            select(MembershipModel.id).where(MembershipModel.user_id == user.id, MembershipModel.store_id == user.store_id)
+        )
+        if exists is not None:
+            return
+        now = datetime.now(UTC)
+        role = user.role if user.role in VALID_ROLES else "cashier"
+        membership = MembershipModel(
+            id=uuid4(),
+            user_id=user.id,
+            store_id=user.store_id,
+            role=role,
+            is_active=bool(user.is_active),
+            created_at=now,
+            updated_at=now,
+        )
+        self._session.add(membership)
+        await self._session.flush()
+        if role != "owner":
+            await ensure_primary_branch(self._session, membership.id, user.store_id)
 
     async def update_role(self, store_id: UUID, user_id: UUID, role: str) -> User | None:
         pair = await self._member(store_id, user_id)
         if pair is None:
             return None
         user, membership = pair
-        now = datetime.now(UTC)
-        if await self._mirrors_user_columns(user, store_id):
-            user.role = role
-            user.updated_at = now
         membership.role = role
-        membership.updated_at = now
+        membership.updated_at = datetime.now(UTC)
         await self._session.flush()
         if role != "owner":
             await ensure_primary_branch(self._session, membership.id, store_id)
@@ -112,12 +168,8 @@ class UserRepository(IUserRepository):
         if pair is None:
             return None
         user, membership = pair
-        now = datetime.now(UTC)
-        if await self._mirrors_user_columns(user, store_id):
-            user.is_active = is_active
-            user.updated_at = now
         membership.is_active = is_active
-        membership.updated_at = now
+        membership.updated_at = datetime.now(UTC)
         await self._session.flush()
         return self._to_person(user, membership)
 
@@ -128,30 +180,16 @@ class UserRepository(IUserRepository):
         model.last_login_at = datetime.now(UTC)
         model.updated_at = datetime.now(UTC)
         await self._session.flush()
-        return self._to_entity(model)
+        return await self.get_by_id(user_id)
 
     async def get_by_email_with_password(self, email: str) -> tuple[User, str | None] | None:
-        result = await self._session.execute(select(UserModel).where(UserModel.email == email))
-        model = result.scalar_one_or_none()
-        if model is None:
+        row = (await self._session.execute(self._accounts().where(UserModel.email == email))).first()
+        if row is None:
             return None
-        return (self._to_entity(model), model.password_hash)
+        return (self._to_account(*row), row[0].password_hash)
 
     async def save_with_password(self, user: User, password_hash: str) -> User:
-        model = await self._session.get(UserModel, user.id)
-        if model is None:
-            model = UserModel(id=user.id)
-            self._session.add(model)
-        model.email = user.email
-        model.store_id = user.store_id
-        model.full_name = user.full_name
-        model.role = user.role
-        model.is_active = user.is_active
-        model.last_login_at = user.last_login_at
-        model.updated_at = datetime.now(UTC)
-        model.password_hash = password_hash
-        await self._session.flush()
-        return self._to_entity(model)
+        return await self._save_account(user, password_hash)
 
     async def set_password_hash(self, user_id: UUID, password_hash: str) -> None:
         model = await self._session.get(UserModel, user_id)
@@ -178,19 +216,6 @@ class UserRepository(IUserRepository):
         ).first()
         return (row[0], row[1]) if row else None
 
-    async def _mirrors_user_columns(self, user: UserModel, store_id: UUID) -> bool:
-        """`users.role` / `users.is_active` (lo viejo, para poder volver a "legacy") se
-        siguen escribiendo solo para quien está en un único negocio, el de siempre: ahí
-        son lo mismo que su membresía. Con varios negocios quedan como estaban; si se
-        escribieran, el trigger de la 058 copiaría ese estado a la membresía de siempre
-        (p. ej. volvería a dar de alta a alguien dado de baja ahí)."""
-        if user.store_id != store_id:
-            return False
-        memberships = await self._session.scalar(
-            select(func.count()).select_from(MembershipModel).where(MembershipModel.user_id == user.id)
-        )
-        return int(memberships or 0) <= 1
-
     def _to_person(self, user: UserModel, membership: MembershipModel) -> User:
         """La persona tal como es en este negocio: su rol y su estado ahí."""
         entity = self._to_entity(user)
@@ -199,15 +224,25 @@ class UserRepository(IUserRepository):
         entity.is_active = bool(membership.is_active)
         return entity
 
-    def _to_entity(self, model: UserModel) -> User:
-        return User(
+    def _to_account(self, model: UserModel, home: MembershipModel | None) -> User:
+        """La cuenta con su negocio de siempre (membresía más antigua). Sin ninguna membresía
+        (p. ej. personal de la plataforma): sin negocio, rol por defecto y el estado de la
+        cuenta."""
+        entity = User(
             id=model.id,
             email=model.email,
-            store_id=model.store_id,
             full_name=model.full_name,
-            role=model.role,
-            is_active=model.is_active,
+            is_active=bool(model.is_active) if model.is_active is not None else True,
             platform_role=model.platform_role,
             last_login_at=model.last_login_at,
             updated_at=model.updated_at,
         )
+        if home is not None:
+            entity.store_id = home.store_id
+            entity.role = home.role
+            entity.is_active = bool(home.is_active)
+        return entity
+
+    def _to_entity(self, model: UserModel) -> User:
+        """Solo la cuenta (sin negocio): la persona en un negocio sale de `_to_person`."""
+        return self._to_account(model, None)

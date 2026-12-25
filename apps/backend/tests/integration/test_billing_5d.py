@@ -8,7 +8,6 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import select, update
 
-from src.config.settings import settings
 from src.infrastructure.database.models import BillingChargeModel, StoreFeatureModel, StoreModel
 from tests.integration.test_billing_5a import _lines, _staff
 from tests.integration.test_billing_5b import _active, _as, _as_staff, _pay
@@ -20,8 +19,7 @@ ADDON = "consolidated_reports"
 
 @pytest.fixture(autouse=True)
 def released(monkeypatch):
-    monkeypatch.setattr(settings, "MULTI_BRANCH_RELEASED", True)
-    monkeypatch.setattr(settings, "MEMBERSHIP_READ_SOURCE", "membership")
+    """Fase 6b: Multi-sucursal ya no tiene interruptor global (queda para no tocar cada prueba)."""
 
 
 async def _price(client, amount):

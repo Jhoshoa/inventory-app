@@ -21,7 +21,6 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy import select, update
 
-from src.config.settings import settings
 from src.infrastructure.database.models import BranchModel, MembershipBranchModel, MembershipModel
 from src.infrastructure.database.models.product_model import ProductModel
 from src.infrastructure.database.models.product_stock_model import ProductStockModel
@@ -254,7 +253,6 @@ async def test_a_sale_of_another_branch_uses_that_branch_and_never_the_primary(c
 
 
 async def test_a_branch_the_sender_does_not_work_in_is_refused_without_applying(client, db_session, monkeypatch):
-    monkeypatch.setattr(settings, "MEMBERSHIP_READ_SOURCE", "membership")
     product_id = await _product(client, stock=10)
     await _open_day(client)
     other = await _other_branch(db_session)

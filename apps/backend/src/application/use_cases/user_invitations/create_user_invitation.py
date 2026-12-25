@@ -6,7 +6,6 @@ from uuid import UUID, uuid4
 
 from src.application.exceptions import ConflictError
 from src.application.ports.email_sender import IEmailSender
-from src.application.use_cases.auth.session_store import reads_memberships
 from src.config.settings import settings
 from src.domain.entities.user_invitation import UserInvitation
 from src.domain.repositories.membership_repository import IMembershipRepository
@@ -108,7 +107,7 @@ async def existing_account_check(
     existing_user = await user_repo.get_by_email(email)
     if existing_user is None:
         return False
-    if membership_repo is None or not reads_memberships():
+    if membership_repo is None:
         raise ConflictError(EXISTING_USER_MESSAGE)
     here = next((m for m in await membership_repo.list_for_user(existing_user.id) if m.store_id == store_id), None)
     if here is not None:

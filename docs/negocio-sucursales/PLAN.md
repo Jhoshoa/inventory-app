@@ -511,7 +511,7 @@ Cosas baratas ahora que evitan rehacer después:
 | **3. Multi-sucursal** | En 4 PRs encadenados: **3a** stock, caja, ventas, lotes y lugares de la sucursal de cada petición (sin pantallas); **3b** crear sucursales y elegir la activa; **3c** encargado y personas por sucursal; **3d** reportes por sucursal y consolidado, pedidos con retiro, CSV con `sucursal`, stock por sucursal en el producto | Solo negocios con la función | 6 días |
 | **4. Transferencias y stock de sucursales** | En 4 PRs encadenados (§14.11): **4a** transferencias en la API (documento, lotes, enviar/recibir/cancelar idempotentes, diferencias); **4b** pantallas de transferencias, "en camino" en el producto y aviso en Inicio; **4c** cargar stock de una sucursal por CSV (código, cantidad); **4d** sucursales extra en solo lectura cuando se quita o vence Multi-sucursal (adelantado de la Fase 5) | Solo negocios con la función | 7 días |
 | **5. Plan y cobro** | Rediseñada el 2026-12-24 (§14.12), en 4 PRs: **5a** cobro correcto de sucursales (tope en el plan, extras contadas, desglose en líneas); **5b** cuenta de cobro con cargos y cambios a mitad de período (desde el próximo período o proporcional por días); **5c** otro negocio solo por la plataforma (solicitud del dueño, alta por el admin con días de prueba elegidos); **5d** complementos con precio propio | Dueños y plataforma | 8 días |
-| **6. Contraer** | Tras ≥ 2 semanas de conciliación limpia, en 4 PRs (§14.13): **6a** ✅ stock solo en `product_stock` (trigger de vuelta 067, sin `STOCK_READ_SOURCE`); **6b** personas solo en `memberships`, sin interruptores; **6c** migración que se revisa sola, guarda una copia `legacy_*` y borra `products.stock`, `users.store_id`, `users.role` y los triggers; **6d** limpieza | Nada | 4–5 días + 1–2 semanas de observación |
+| **6. Contraer** | Tras ≥ 2 semanas de conciliación limpia, en 4 PRs (§14.13): **6a** ✅ stock solo en `product_stock` (trigger de vuelta 067, sin `STOCK_READ_SOURCE`); **6b** ✅ personas solo en `memberships` (trigger de vuelta 068), sin interruptores; **6c** migración que se revisa sola, guarda una copia `legacy_*` y borra `products.stock`, `users.store_id`, `users.role` y los triggers; **6d** limpieza | Nada | 4–5 días + 1–2 semanas de observación |
 | **7. Precios por sucursal** (después) | Precio o promoción solo en una sucursal, con fecha de fin, configurable (D-B8) | Solo negocios con la función | 3 días |
 
 **Total: unas 5–6 semanas** de trabajo (v1 decía 3–4; subió por la sincronización
@@ -1749,11 +1749,10 @@ Al implementar se separó el stock de las personas: cada PR es más chico, se pr
 lado y vuelve atrás por su lado.
 
 - **6a. Stock: escribir y leer solo `product_stock`** ✅ (ver §14.13.5).
-- **6b. Personas: escribir y leer solo `memberships`.** Registro, invitaciones, roles y bajas
-  escriben `memberships`; un trigger nuevo copia de vuelta a `users.store_id`/`role` (solo
-  para quien está en un negocio, como hoy compara la conciliación). Negocio por defecto sin
-  `users.store_id` (el último usado; si no, el de dueño más antiguo). Se borran
-  `MEMBERSHIP_READ_SOURCE` y `MULTI_BRANCH_RELEASED`.
+- **6b. Personas: escribir y leer solo `memberships`** ✅ (ver §14.13.6). El negocio por
+  defecto quedó como "el último usado; si no, la membresía **más antigua**" (no "la de dueño
+  más antigua"): es exactamente el `users.store_id` de hoy, así nadie cambia de negocio al
+  entrar.
 - **6c. Borrar lo viejo (la migración).** Después de 6a y 6b desplegadas y observadas al
   menos 1 semana con las conciliaciones en 0.
   - Antes de borrar, la migración **se revisa sola** y aborta sin tocar nada si algo no
@@ -1796,7 +1795,9 @@ lado y vuelve atrás por su lado.
 | Una escritura de la Principal que se olvidó y sigue yendo a `products.stock` | En 6a el trigger va al revés; un test busca en el código escrituras a `products.stock`/`users.store_id`/`users.role` y falla si queda alguna |
 | "Stock insuficiente" deja de bloquear en una venta concurrente | Mismo bloqueo de fila sobre `product_stock` (`FOR UPDATE`); test de dos ventas a la vez en Postgres |
 | Bucle entre triggers en una vuelta atrás | Escribir solo si cambió; `pg_trigger_depth()`; test que corre los dos sentidos |
-| Una persona entra a otro negocio al perder `users.store_id` | Regla clara (última usada, si no la de dueño más antigua); test con 1 y con 2 negocios |
+| Una persona entra a otro negocio al perder `users.store_id` | Regla clara (última usada, si no la membresía más antigua = el `users.store_id` de hoy); la 068 aborta si no es así y la conciliación lo revisa cada día (`home_store_differs`); tests con 1 y con 2 negocios |
+| Una baja en un negocio saca a la persona de todos al volver atrás | El trigger de la 068 copia a `users` solo para quien está en un único negocio; test con 2 negocios |
+| Un `store_id`/`role` viejo en el token asciende o reactiva a alguien | Guardar la cuenta solo crea la membresía si falta; nunca cambia el rol o el estado de una que existe (test) |
 | Un celular viejo manda stock en el catálogo | 6a lo sigue aceptando (fija la Principal en `product_stock`, con log); se retira en la 6d solo si el log da 0 |
 | Datos perdidos al borrar | Revisión dentro de la migración, copia `legacy_*`, downgrade que reconstruye y backup del día |
 
@@ -1844,6 +1845,64 @@ lado y vuelve atrás por su lado.
   - las 2 semanas de conciliación limpia (desde el 7 de enero);
   - 0 `sync.legacy_stock_set`;
   - backup fresco y el ensayo `scripts/rehearse-migration.sh` con ese backup.
+
+#### 14.13.6 6b hecho (2026-12-24): las personas se escriben y se leen solo en `memberships`
+
+**Sin cambios para el usuario ni en la API.** `users` queda como **la cuenta** (correo,
+nombre, contraseña, plataforma); el negocio, el rol y el estado de cada persona viven en
+`memberships`.
+
+- **Escrituras (`UserRepository`):**
+  - `save` / `save_with_password` escriben solo la cuenta y, si la persona trae negocio y no
+    tiene membresía ahí, la crean (un Cajero o Encargado queda en la Principal).
+  - **Nunca cambian el rol o el estado de una membresía que ya existe.** Antes el trigger de
+    la 058 copiaba lo que viniera en `users` (p. ej. un `role` viejo del token); ahora eso
+    solo lo hacen `update_role` / `update_status`, en ese negocio.
+  - `update_role` / `update_status` escriben solo la membresía.
+  - El registro, Google, las invitaciones, el seed local y "otro negocio para la cuenta"
+    pasan por ahí.
+- **Lecturas:** `User.store_id/role/is_active` de una cuenta salen de su **membresía más
+  antigua** (el negocio de siempre); la sesión, el cambio de tienda y el contexto de cada
+  petición salen de las membresías, como en producción desde la 1c.
+- **Migración 068:** trigger `trg_memberships_mirror_back` (membresía → `users.store_id`,
+  `role`, `is_active`).
+  - **Solo para quien está en un único negocio** (la regla de siempre). Con varios, una
+    baja en uno no toca `users.is_active`: el código anterior, si se vuelve atrás, la
+    sacaría de todos.
+  - Escribe solo si cambió y no corre desde otro trigger (`pg_trigger_depth()`): convive con
+    el de la 058 sin bucle (test en los dos sentidos).
+  - Antes de quedar puesta revisa que no haya personas sin membresía, con rol o estado
+    distinto, ni con un negocio de siempre distinto de `users.store_id`. Si hay, aborta sin
+    dejar nada y pide correr `reconcile_memberships`.
+  - Se puede repetir y bajar. No cambia tablas ni datos.
+- **Conciliación:** nueva revisión `home_store_differs` (el negocio de siempre calculado vs
+  `users.store_id`). Tiene que dar 0 todos los días.
+- **Interruptores borrados:**
+  - `MEMBERSHIP_READ_SOURCE`: se quitaron los caminos "legacy" (login, renovar, Google,
+    `/me/memberships`, cambiar de tienda, invitar a una cuenta existente).
+  - `MULTI_BRANCH_RELEASED`: Multi-sucursal la deciden el plan y Plataforma → Funciones.
+    El mecanismo de interruptor global queda (`FeatureDef.global_setting`, ahora opcional)
+    para lanzar una función nueva más adelante.
+  - Si siguen en Dokploy no pasa nada (`extra="ignore"`, con prueba). Se borran de Dokploy
+    en la 6d junto con `STOCK_READ_SOURCE`.
+- **Vuelta atrás:** redesplegar el código anterior (con `MEMBERSHIP_READ_SOURCE=membership`
+  y `MULTI_BRANCH_RELEASED=true` todavía en Dokploy, que es como está). Lee `users`, que la
+  068 mantiene al día; el trigger de la 058 sigue copiando a `memberships`. No hace falta
+  bajar la migración. **Por eso no borrar esas variables de Dokploy antes de la 6d.**
+- **Una prueba impide volver a usar `users.store_id`/`role`:**
+  `test_no_legacy_user_store_writes.py`.
+- **Pruebas nuevas** (`test_people_memberships_6b.py`, `test_migration_068_…`):
+  - alta, cambio de rol y baja escriben la membresía y `users` la sigue;
+  - con 2 negocios, un cambio en uno no toca `users`;
+  - los dos triggers sin bucle;
+  - guardar la cuenta no asciende ni reactiva;
+  - el negocio de siempre es la membresía más antigua; una cuenta sin membresías no tiene
+    negocio;
+  - entrar va a la última tienda usada y, si no, a la de siempre;
+  - las variables borradas no impiden arrancar;
+  - la 068 contra Postgres real: sube, aborta si no cuadra, se repite y baja.
+- **Antes del deploy:** 6a desplegada y observada; `reconcile_memberships` en 0 (ahora
+  incluye `home_store_differs`); backup fresco y el ensayo con ese backup.
 
 ## 15. Cómo se prueba
 

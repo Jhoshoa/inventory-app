@@ -4,7 +4,11 @@ Compara lo viejo (`users.store_id`, `role`, `is_active`) con `memberships`. Mien
 la escritura doble todo debe dar 0. Desde la Fase 2 una persona puede estar en varios
 negocios: eso ya no es un problema, y lo viejo solo se compara para quien está en uno. Si algo no cuadra **solo avisa** (log): no corrige.
 
-`MEMBERSHIP_READ_SOURCE=membership` se activa después de ver esto en 0 en producción.
+Desde la Fase 6b la app escribe solo `memberships` y el trigger de la 068 copia de vuelta a
+`users` (para quien está en un negocio): sigue debiendo dar 0. `home_store_differs` revisa
+que el negocio de siempre que ahora se calcula (la membresía más antigua) sea el mismo que
+`users.store_id`. En la 6c, cuando se borren esas columnas, las revisiones que comparan con
+`users` se quitan.
 Lo usan el trabajo diario (`scheduler.py`), el ensayo con el backup y
 `python -m scripts.reconcile_memberships`.
 """
@@ -28,6 +32,12 @@ CHECKS: dict[str, str] = {
         "SELECT u.id FROM users u JOIN memberships m ON m.user_id = u.id AND m.store_id = u.store_id "
         f"WHERE (m.role <> {_ROLE} OR m.is_active <> COALESCE(u.is_active, true)) "
         "AND (SELECT COUNT(*) FROM memberships o WHERE o.user_id = u.id) = 1"
+    ),
+    # Fase 6b: el negocio de siempre sale de la membresía más antigua; tiene que ser el
+    # mismo que `users.store_id` (si no, alguien entraría a otro negocio por defecto).
+    "home_store_differs": (
+        "SELECT u.id FROM users u WHERE u.store_id IS NOT NULL AND u.store_id <> "
+        "(SELECT m.store_id FROM memberships m WHERE m.user_id = u.id ORDER BY m.created_at, m.store_id LIMIT 1)"
     ),
     # Cajero o Encargado sin ninguna sucursal: no podría vender en ninguna.
     "non_owner_without_branch": (

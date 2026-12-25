@@ -61,10 +61,11 @@ class GetCurrentUserContextUseCase:
         if user is None:
             raise UnauthorizedError("Usuario local no encontrado")
 
-        # De donde sale el negocio, el rol y el estado (MEMBERSHIP_READ_SOURCE). La
-        # escritura doble (trigger de la 058) mantiene iguales las dos fuentes.
+        # El negocio, el rol y el estado salen de la membresía (Fase 6b: siempre). Sin
+        # repositorio de membresías (algunas pruebas del acceso a la tienda), los de la
+        # cuenta: su negocio de siempre (UserRepository._to_account).
         membership_branch_ids: frozenset[UUID] | None = None
-        if self._membership_repo is not None and settings.MEMBERSHIP_READ_SOURCE == "membership":
+        if self._membership_repo is not None:
             membership = pick_membership(
                 await self._membership_repo.list_for_user(user.id), user.store_id, requested_store
             )
@@ -72,10 +73,9 @@ class GetCurrentUserContextUseCase:
                 raise UnauthorizedError("Usuario sin tienda asignada")
             user.store_id = membership.store_id
             user.role = membership.role
-            # Fase 2: el estado es el de la membresia (dado de baja en ESTE negocio).
-            # `users.is_active` solo copia el del negocio de siempre (trigger de la 058) y
-            # no existe todavia la suspension de cuentas en la plataforma: si algun dia
-            # existe, tendra su propia columna en vez de mezclarse con esta.
+            # Fase 2: el estado es el de la membresia (dado de baja en ESTE negocio). No
+            # existe todavia la suspension de cuentas en la plataforma: si algun dia existe,
+            # tendra su propia columna.
             user.is_active = membership.is_active
             membership_branch_ids = membership.branch_ids
         if user.store_id is None:

@@ -13,7 +13,6 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy import select
 
-from src.config.settings import settings
 from src.infrastructure.database.models.branch_model import BranchModel
 from src.infrastructure.database.models.storefront_request_model import StorefrontRequestModel
 from src.presentation.api.v1.branch_reads import CONSOLIDATED_OFF, OWNER_ONLY
@@ -30,12 +29,12 @@ CUSTOMER = {"customer_name": "Juan Perez", "customer_phone": "70011122"}
 
 @pytest.fixture(autouse=True)
 def read_membership(monkeypatch):
-    monkeypatch.setattr(settings, "MEMBERSHIP_READ_SOURCE", "membership")
+    """Fase 6b: siempre se lee de las membresías (queda para no tocar cada prueba)."""
 
 
 @pytest.fixture
 def released(monkeypatch):
-    monkeypatch.setattr(settings, "MULTI_BRANCH_RELEASED", True)
+    """Fase 6b: Multi-sucursal ya no tiene interruptor global (queda para no tocar cada prueba)."""
 
 
 async def _sales_in_two_branches(client, session) -> tuple[UUID, UUID]:
@@ -47,8 +46,6 @@ async def _sales_in_two_branches(client, session) -> tuple[UUID, UUID]:
     from src.infrastructure.database.models import StoreFeatureModel
 
     principal, centro = await _primary(session), await _other_branch(session)
-    released_before = settings.MULTI_BRANCH_RELEASED
-    settings.MULTI_BRANCH_RELEASED = True
     grant = StoreFeatureModel(store_id=STORE_ID, feature="multi_branch", enabled=True, limit_value=3)
     session.add(grant)
     await session.commit()
@@ -60,7 +57,6 @@ async def _sales_in_two_branches(client, session) -> tuple[UUID, UUID]:
             sold = await _sell(client, product["id"], quantity, branch)
             assert sold.status_code == 201, sold.text
     finally:
-        settings.MULTI_BRANCH_RELEASED = released_before
         await session.delete(grant)
         await session.commit()
     return principal, centro

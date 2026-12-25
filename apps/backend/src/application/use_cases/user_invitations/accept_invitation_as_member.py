@@ -11,7 +11,6 @@ from datetime import UTC, datetime
 from uuid import UUID
 
 from src.application.exceptions import ConflictError, ForbiddenError, UnauthorizedError
-from src.application.use_cases.auth.session_store import reads_memberships
 from src.application.use_cases.user_invitations.accept_user_invitation import pending_invitation
 from src.domain.entities.membership import Membership
 from src.domain.repositories.membership_repository import IMembershipRepository
@@ -41,8 +40,6 @@ class AcceptInvitationAsMemberUseCase:
         self._membership_repo = membership_repo
 
     async def execute(self, input: AcceptInvitationAsMemberInput) -> Membership:
-        if not reads_memberships():
-            raise ConflictError("Este email ya pertenece a un usuario existente")
         now = datetime.now(UTC)
         invitation = await pending_invitation(self._invitation_repo, input.token, now)
 

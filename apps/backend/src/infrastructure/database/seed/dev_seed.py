@@ -12,7 +12,8 @@ from src.infrastructure.database import branch_stock
 from src.infrastructure.database.models.exchange_rate_model import ExchangeRateModel
 from src.infrastructure.database.models.product_model import ProductModel
 from src.infrastructure.database.models.store_model import StoreModel
-from src.infrastructure.database.models.user_model import UserModel
+from src.domain.entities.user import User
+from src.infrastructure.database.repositories.user_repository import UserRepository
 
 DEV_PASSWORD_HASH = hash_password("Dev12345!")
 
@@ -37,27 +38,17 @@ async def seed_dev_data(session: AsyncSession) -> None:
     store.subscription_status = "trial"
     store.trial_expires_at = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(days=30)
 
-    user = await session.get(UserModel, DEV_USER_ID)
-    if user is None:
-        user = UserModel(id=DEV_USER_ID)
-        session.add(user)
-    user.email = "dev@local.dev"
-    user.store_id = DEV_STORE_ID
-    user.full_name = "Dev User"
-    user.role = "owner"
-    user.is_active = True
-    user.password_hash = DEV_PASSWORD_HASH
-
-    cashier = await session.get(UserModel, DEV_CASHIER_USER_ID)
-    if cashier is None:
-        cashier = UserModel(id=DEV_CASHIER_USER_ID)
-        session.add(cashier)
-    cashier.email = "cashier@local.dev"
-    cashier.store_id = DEV_STORE_ID
-    cashier.full_name = "Demo Cashier"
-    cashier.role = "cashier"
-    cashier.is_active = True
-    cashier.password_hash = DEV_PASSWORD_HASH
+    # Fase 6b: la cuenta en users y su negocio y rol en memberships (UserRepository).
+    await session.flush()
+    users = UserRepository(session)
+    for user_id, email, name, role in (
+        (DEV_USER_ID, "dev@local.dev", "Dev User", "owner"),
+        (DEV_CASHIER_USER_ID, "cashier@local.dev", "Demo Cashier", "cashier"),
+    ):
+        await users.save_with_password(
+            User(id=user_id, email=email, store_id=DEV_STORE_ID, full_name=name, role=role, is_active=True),
+            DEV_PASSWORD_HASH,
+        )
 
     products = [
         {

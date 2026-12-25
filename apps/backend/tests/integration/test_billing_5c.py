@@ -8,7 +8,6 @@ from uuid import UUID
 import pytest
 from sqlalchemy import func, select
 
-from src.config.settings import settings
 from src.infrastructure.database.models import BranchModel, MembershipModel, StoreModel, StoreRequestModel, UserModel
 from src.main import app
 from src.presentation import dependencies
@@ -21,8 +20,7 @@ OWNER_EMAIL = "dev@local.dev"
 
 @pytest.fixture(autouse=True)
 def released(monkeypatch):
-    monkeypatch.setattr(settings, "MULTI_BRANCH_RELEASED", True)
-    monkeypatch.setattr(settings, "MEMBERSHIP_READ_SOURCE", "membership")
+    """Fase 6b: Multi-sucursal ya no tiene interruptor global (queda para no tocar cada prueba)."""
 
 
 async def _owner_membership(session):

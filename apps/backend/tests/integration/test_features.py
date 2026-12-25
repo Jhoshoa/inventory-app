@@ -20,7 +20,6 @@ BASIC, MULTI, ARCHIVED = (UUID(int=9100 + i) for i in range(3))
 @pytest.fixture(autouse=True)
 def _switches(monkeypatch):
     monkeypatch.setattr(settings, "READ_ONLY_MODE_ENABLED", True)
-    monkeypatch.setattr(settings, "MULTI_BRANCH_RELEASED", False)
 
 
 @pytest.fixture
@@ -62,13 +61,9 @@ async def test_plan_features_show_with_the_global_switch(client, world, monkeypa
     assert list(items) == ["multi_branch", "transfers", "branch_manager_role", "consolidated_reports"]
     multi = items["multi_branch"]
     assert (multi["in_plan"], multi["entitled"], multi["origin"], multi["global_on"], multi["active"]) == (
-        True, True, "plan", False, False,
+        True, True, "plan", True, True,
     )
     assert multi["limit_label"] == "sucursales"
-
-    monkeypatch.setattr(settings, "MULTI_BRANCH_RELEASED", True)
-    _, items = await _features(client, MULTI)
-    assert items["multi_branch"]["active"] is True
 
     _, basic = await _features(client, BASIC)
     assert all(i["entitled"] is False and i["origin"] is None for i in basic.values())
@@ -168,7 +163,6 @@ async def test_unknown_store_is_404(client, world):
 async def test_catalog_counts_plans_stores_and_global(client, world, monkeypatch):
     await _put(client, BASIC, "consolidated_reports", mode="on")
     await _put(client, MULTI, "transfers", mode="off")
-    monkeypatch.setattr(settings, "MULTI_BRANCH_RELEASED", True)
 
     items = {i["key"]: i for i in (await client.get("/api/v1/platform/features")).json()["items"]}
     assert items["multi_branch"]["plans"] == ["Multi-sucursal"]
@@ -177,7 +171,7 @@ async def test_catalog_counts_plans_stores_and_global(client, world, monkeypatch
     assert items["transfers"]["manual_stores"] == 1
     assert items["consolidated_reports"]["stores"] == 2  # plan + regalo
     assert items["multi_branch"]["global_on"] is True
-    assert items["multi_branch"]["global_setting"] == "MULTI_BRANCH_RELEASED"
+    assert items["multi_branch"]["global_setting"] is None  # Fase 6b: sin interruptor
 
 
 async def test_plan_features_can_be_edited(client, world):
@@ -217,5 +211,5 @@ async def test_capability_catalog_lists_base_and_optional(client, world):
     pos = next(i for i in areas["Ventas"] if i["key"] == "pos")
     assert pos["kind"] == "base" and set(pos["plans"]) == set(body["plans"])
     multi = next(i for i in areas["Sucursales"] if i["key"] == "multi_branch")
-    assert multi["kind"] == "optional" and multi["global_on"] is False
+    assert multi["kind"] == "optional" and multi["global_on"] is True
     assert multi["plans"] == ["Multi-sucursal"]  # Estándar no la incluye

@@ -1,7 +1,7 @@
 """Funciones por tienda (PLAN de plataforma §6.7 y §8; plan de sucursales §4).
 
-Una tienda tiene una función si el interruptor global del despliegue está encendido
-y (su plan la incluye o tiene una fila manual prendida y vigente). La fila manual
+Una tienda tiene una función si su interruptor global (si tiene uno) está encendido y
+(su plan la incluye o tiene una fila manual prendida y vigente). La fila manual
 gana sobre el plan: sirve para regalar o quitar algo a una tienda puntual. Una fila
 vencida no cuenta: la tienda vuelve a lo de su plan sin que nadie haga nada.
 """
@@ -19,10 +19,13 @@ class FeatureDef:
     key: str
     name: str
     description: str
-    # Variable de entorno que la enciende para todo el despliegue (se cambia en Dokploy).
-    global_setting: str
     # Unidad del límite ("sucursales") o None si la función no tiene límite.
     limit_label: str | None = None
+    # Variable de entorno que la enciende para todo el despliegue (Dokploy), para una
+    # función nueva mientras se lanza. None = sin interruptor: la decide el plan o la fila
+    # manual. Las de Multi-sucursal no tienen desde la Fase 6b (MULTI_BRANCH_RELEASED se
+    # borró: estaba encendido en producción desde la 1b).
+    global_setting: str | None = None
 
 
 CATALOG: tuple[FeatureDef, ...] = (
@@ -30,22 +33,11 @@ CATALOG: tuple[FeatureDef, ...] = (
         "multi_branch",
         "Multi-sucursal",
         "Más de una sucursal con su propio stock y caja.",
-        "MULTI_BRANCH_RELEASED",
         limit_label="sucursales",
     ),
-    FeatureDef("transfers", "Transferencias", "Mover stock entre sucursales.", "MULTI_BRANCH_RELEASED"),
-    FeatureDef(
-        "branch_manager_role",
-        "Rol encargado",
-        "Una persona a cargo de una sucursal, sin ver las demás.",
-        "MULTI_BRANCH_RELEASED",
-    ),
-    FeatureDef(
-        "consolidated_reports",
-        "Reportes consolidados",
-        "Reportes de todas las sucursales juntas.",
-        "MULTI_BRANCH_RELEASED",
-    ),
+    FeatureDef("transfers", "Transferencias", "Mover stock entre sucursales."),
+    FeatureDef("branch_manager_role", "Rol encargado", "Una persona a cargo de una sucursal, sin ver las demás."),
+    FeatureDef("consolidated_reports", "Reportes consolidados", "Reportes de todas las sucursales juntas."),
 )
 CATALOG_BY_KEY: dict[str, FeatureDef] = {f.key: f for f in CATALOG}
 MAX_LIMIT = 50

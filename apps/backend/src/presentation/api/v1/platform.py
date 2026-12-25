@@ -85,11 +85,11 @@ from src.application.use_cases.platform.payment_requests import (
     DismissPaymentRequestUseCase,
     ListPaymentRequestsUseCase,
 )
-from src.config.settings import settings
 from src.infrastructure.services.rate_limit.in_memory_rate_limiter import password_reset_rate_limiter
 from src.presentation.api.v1.auth_recovery import send_password_reset_email
 from src.domain.entities.capabilities import AREAS as CAPABILITY_AREAS
 from src.domain.entities.capabilities import CAPABILITIES
+from src.application.use_cases.branches.store_feature import feature_globals
 from src.domain.entities.features import CATALOG as FEATURE_CATALOG
 from src.domain.entities.platform_access import SUPPORT_MAX_GRACE_DAYS, PlatformPermission
 from src.infrastructure.database.repositories.billing_audit_log_repository import BillingAuditLogRepository
@@ -900,11 +900,6 @@ async def update_plan(
     return UpdatePlanResponse(changed=result.changed, plan=_plan(result.after), kept_stores=len(result.kept_store_ids))
 
 
-def feature_globals() -> dict[str, bool]:
-    """Interruptores globales del despliegue (variables de entorno, se cambian en Dokploy)."""
-    return {f.key: bool(getattr(settings, f.global_setting, False)) for f in FEATURE_CATALOG}
-
-
 class CapabilityResponse(BaseModel):
     key: str
     name: str
@@ -964,7 +959,7 @@ class FeatureCatalogItemResponse(BaseModel):
     name: str
     description: str
     limit_label: str | None = None
-    global_setting: str
+    global_setting: str | None
     global_on: bool
     plans: list[str]
     stores: int
