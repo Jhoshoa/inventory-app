@@ -511,7 +511,7 @@ Cosas baratas ahora que evitan rehacer después:
 | **3. Multi-sucursal** | En 4 PRs encadenados: **3a** stock, caja, ventas, lotes y lugares de la sucursal de cada petición (sin pantallas); **3b** crear sucursales y elegir la activa; **3c** encargado y personas por sucursal; **3d** reportes por sucursal y consolidado, pedidos con retiro, CSV con `sucursal`, stock por sucursal en el producto | Solo negocios con la función | 6 días |
 | **4. Transferencias y stock de sucursales** | En 4 PRs encadenados (§14.11): **4a** transferencias en la API (documento, lotes, enviar/recibir/cancelar idempotentes, diferencias); **4b** pantallas de transferencias, "en camino" en el producto y aviso en Inicio; **4c** cargar stock de una sucursal por CSV (código, cantidad); **4d** sucursales extra en solo lectura cuando se quita o vence Multi-sucursal (adelantado de la Fase 5) | Solo negocios con la función | 7 días |
 | **5. Plan y cobro** | Rediseñada el 2026-12-24 (§14.12), en 4 PRs: **5a** cobro correcto de sucursales (tope en el plan, extras contadas, desglose en líneas); **5b** cuenta de cobro con cargos y cambios a mitad de período (desde el próximo período o proporcional por días); **5c** otro negocio solo por la plataforma (solicitud del dueño, alta por el admin con días de prueba elegidos); **5d** complementos con precio propio | Dueños y plataforma | 8 días |
-| **6. Contraer** | Tras ≥ 2 semanas de conciliación limpia, en 4 PRs (§14.13): **6a** ✅ stock solo en `product_stock` (trigger de vuelta 067, sin `STOCK_READ_SOURCE`); **6b** ✅ personas solo en `memberships` (trigger de vuelta 068), sin interruptores; **6c** migración que se revisa sola, guarda una copia `legacy_*` y borra `products.stock`, `users.store_id`, `users.role` y los triggers; **6d** limpieza | Nada | 4–5 días + 1–2 semanas de observación |
+| **6. Contraer** | Tras ≥ 2 semanas de conciliación limpia, en 4 PRs (§14.13): **6a** ✅ stock solo en `product_stock` (trigger de vuelta 067, sin `STOCK_READ_SOURCE`); **6b** ✅ personas solo en `memberships` (trigger de vuelta 068), sin interruptores; **6c** ✅ migración 069 que se revisa sola, guarda una copia `legacy_*` y borra `products.stock`/`min_stock`, `users.store_id`/`role` y los 4 triggers (se puede bajar, ensayado); **6d** limpieza | Nada | 4–5 días + 1–2 semanas de observación |
 | **7. Precios por sucursal** (después) | Precio o promoción solo en una sucursal, con fecha de fin, configurable (D-B8) | Solo negocios con la función | 3 días |
 
 **Total: unas 5–6 semanas** de trabajo (v1 decía 3–4; subió por la sincronización
@@ -1753,8 +1753,10 @@ lado y vuelve atrás por su lado.
   defecto quedó como "el último usado; si no, la membresía **más antigua**" (no "la de dueño
   más antigua"): es exactamente el `users.store_id` de hoy, así nadie cambia de negocio al
   entrar.
-- **6c. Borrar lo viejo (la migración).** Después de 6a y 6b desplegadas y observadas al
-  menos 1 semana con las conciliaciones en 0.
+- **6c. Borrar lo viejo (la migración 069)** ✅ (ver §14.13.7). Se planeó para después de
+  1 semana de 6a y 6b en producción; como las 2 tiendas de producción son del dueño y no
+  usan nada multi-sucursal, se decidió desplegar las tres seguidas con la vuelta atrás
+  ensayada (§14.13.7).
   - Antes de borrar, la migración **se revisa sola** y aborta sin tocar nada si algo no
     cuadra.
   - **Copia de archivo** en la misma transacción: `legacy_products_stock (product_id,
@@ -1799,7 +1801,9 @@ lado y vuelve atrás por su lado.
 | Una baja en un negocio saca a la persona de todos al volver atrás | El trigger de la 068 copia a `users` solo para quien está en un único negocio; test con 2 negocios |
 | Un `store_id`/`role` viejo en el token asciende o reactiva a alguien | Guardar la cuenta solo crea la membresía si falta; nunca cambia el rol o el estado de una que existe (test) |
 | Un celular viejo manda stock en el catálogo | 6a lo sigue aceptando (fija la Principal en `product_stock`, con log); se retira en la 6d solo si el log da 0 |
-| Datos perdidos al borrar | Revisión dentro de la migración, copia `legacy_*`, downgrade que reconstruye y backup del día |
+| Datos perdidos al borrar | Revisión dentro de la migración, copia `legacy_*`, downgrade que reconstruye con los datos de ese momento (probado con ventas hechas después de borrar) y backup del día |
+| Volver atrás después de la 069 con el código anterior | Primero `alembic downgrade 068` con la imagen nueva, después revertir el merge; ensayado con el backup de producción y con la imagen de `main` arrancando contra la base bajada |
+| La 069 bloquea las tablas mientras corre | `lock_timeout 15s`: si no consigue el bloqueo, aborta sin tocar nada y el contenedor se reinicia y reintenta; con los datos de producción tarda ~1 s. Si aborta por datos, la API nueva no arranca: se revierte el merge (la base sigue en 068) |
 
 #### 14.13.5 6a hecho (2026-12-24): el stock se escribe y se lee solo en `product_stock`
 
@@ -1903,6 +1907,55 @@ nombre, contraseña, plataforma); el negocio, el rol y el estado de cada persona
   - la 068 contra Postgres real: sube, aborta si no cuadra, se repite y baja.
 - **Antes del deploy:** 6a desplegada y observada; `reconcile_memberships` en 0 (ahora
   incluye `home_store_differs`); backup fresco y el ensayo con ese backup.
+
+#### 14.13.7 6c hecho (2026-12-24): se borran las columnas viejas (migración 069)
+
+**Sin cambios para el usuario ni en la API.**
+
+- **Migración 069** (solo Postgres; en una transacción):
+  1. `lock_timeout 15s` y bloqueo de `products`, `product_stock`, `users`, `memberships`
+     (nadie escribe mientras se revisa y se borra).
+  2. **Se revisa sola** con las mismas reglas de la conciliación (cada producto con su fila
+     de la Principal igual a `products.stock`/`min_stock`; cada persona con su membresía,
+     mismo rol, estado y negocio de siempre). Si algo no cuadra aborta con el detalle y
+     **no borra nada**.
+  3. Copia `legacy_products_stock` y `legacy_users_store` (con RLS y sin permisos para
+     `anon`/`authenticated`), y revisa que tengan todas las filas.
+  4. Borra los 4 triggers y sus funciones (057, 058, 067, 068), los índices de esas
+     columnas y las columnas `products.stock`, `products.min_stock`, `users.store_id`,
+     `users.role`. Sin `CASCADE`: si algo más dependiera de ellas, falla y no borra.
+- **Se puede bajar** (`alembic downgrade 068`): recrea las columnas con **lo de ese
+  momento** (stock y mínimo de la fila de la Principal; negocio y rol de la membresía más
+  antigua, si no de la copia `legacy_*`), los índices y los 4 triggers, y corre las
+  revisiones de la 067 y la 068: si la reconstrucción no cuadra, aborta. Después borra las
+  `legacy_*`.
+- **Código:** sin `stock`/`min_stock` en `ProductModel` ni `store_id`/`role` en
+  `UserModel`. Un producto sin fila en una sucursal toma el mínimo de la Principal (si no,
+  1). Las relaciones `MembershipModel.user/store` existen solo para el orden de inserción
+  (Postgres revisa las claves al instante).
+- **Conciliaciones:** ya no comparan dos lados.
+  - `reconcile_stock`: `missing_primary_row`, `store_without_primary`, `row_of_other_store`,
+    `batches_over_branch_stock`.
+  - `reconcile_memberships`: `account_without_membership` (nueva), `non_owner_without_branch`,
+    `store_without_active_owner`.
+- **Ensayo** (`scripts/rehearse-migration.sh`): ahora con `REHEARSAL_ROLLBACK_TO=068` baja la
+  copia migrada, la compara con la foto de antes y vuelve a subir. Con el backup de
+  producción: 055 → 069 en ~1 s, todo cuadra, y la vuelta atrás también.
+- **Probado:**
+  - SQLite y Postgres completos; la 069 contra Postgres real: borra, deja la copia, aborta
+    si no cuadra (y no borra), baja con ventas y cambios de rol hechos después de borrar,
+    vuelve a subir.
+  - App local en 069: crear, ajustar, vender, "sin stock", editar mínimo, app vieja;
+    invitar, cambiar rol, baja en un negocio, cambiar de tienda. Conciliaciones en 0.
+  - **Vuelta atrás real en local:** `alembic downgrade 068` y la imagen de `main` (el código
+    de producción de antes de la 6a) arranca contra esa base y vende, ajusta y sincroniza
+    bien; después se volvió a subir a 069.
+- **Vuelta atrás en producción:** primero bajar la base con la imagen nueva, después revertir
+  el merge (el código anterior no arranca bien sin las columnas). Ver la guía de deploy del
+  PR. Las variables `STOCK_READ_SOURCE`, `MEMBERSHIP_READ_SOURCE` y `MULTI_BRANCH_RELEASED`
+  siguen en Dokploy hasta la 6d por eso.
+- **6d** (2 a 4 semanas después): borrar `legacy_*`, las variables de Dokploy y, si
+  `sync.legacy_stock_set` da 0, la compatibilidad con apps anteriores a la 1d.
 
 ## 15. Cómo se prueba
 

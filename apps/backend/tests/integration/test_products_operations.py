@@ -1,9 +1,10 @@
 from uuid import uuid4
 
 from src.application.ports.photo_storage import IPhotoStorage
-from src.infrastructure.database.models import StoreModel, UserModel
+from src.infrastructure.database.models import StoreModel
 from src.main import app
 from src.presentation import dependencies
+from tests.people import person
 
 _PNG_BYTES = b"\x89PNG\r\n\x1a\n" + b"0" * 32
 
@@ -104,8 +105,8 @@ async def test_product_qr_lookup_is_store_scoped(client, db_session):
     other_store_id = uuid4()
     other_user_id = uuid4()
     db_session.add(StoreModel(id=other_store_id, name="Other Store"))
-    db_session.add(
-        UserModel(
+    db_session.add_all(
+        person(
             id=other_user_id,
             email="other@local.dev",
             store_id=other_store_id,
@@ -231,8 +232,8 @@ async def test_product_category_prefix_is_unique_by_store(client):
 
 async def test_cashier_cannot_manage_product_categories(client, db_session):
     cashier_id = uuid4()
-    db_session.add(
-        UserModel(
+    db_session.add_all(
+        person(
             id=cashier_id,
             email="cashier-categories@local.dev",
             store_id=dependencies.DEV_STORE_ID,
@@ -269,8 +270,8 @@ async def test_product_category_is_store_scoped(client, db_session):
     other_store_id = uuid4()
     other_user_id = uuid4()
     db_session.add(StoreModel(id=other_store_id, name="Other Store"))
-    db_session.add(
-        UserModel(
+    db_session.add_all(
+        person(
             id=other_user_id,
             email="other-categories@local.dev",
             store_id=other_store_id,

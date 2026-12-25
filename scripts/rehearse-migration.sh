@@ -16,6 +16,8 @@
 #
 # Sale con código 1 si algo no cuadra. Solo para probar esta herramienta:
 #   REHEARSAL_START_AT=<revisión> baja la copia a esa revisión antes de la primera foto.
+#   REHEARSAL_ROLLBACK_TO=<revisión> después de migrar, ensaya la vuelta atrás: baja a esa
+#     revisión, compara con la foto de antes y vuelve a subir (p. ej. 068 para la 6c).
 set -euo pipefail
 
 DUMP="${1:-}"
@@ -72,6 +74,7 @@ DB_URL="postgresql+asyncpg://postgres:$PASSWORD@$NAME:5432/postgres"
 run_api() {
   docker run --rm -i --network "$NETWORK" \
     -e DATABASE_URL="$DB_URL" -e REHEARSAL_DB_HOST="$NAME" -e ENVIRONMENT=test \
+    -e REHEARSAL_ROLLBACK_TO="${REHEARSAL_ROLLBACK_TO:-}" \
     --entrypoint "$1" "$API_IMAGE" "${@:2}"
 }
 
@@ -96,6 +99,8 @@ if r["new_tables"]:
     print("  tablas nuevas: " + ", ".join(r["new_tables"]))
 for p in r["problems"]:
     print("  ✗ " + p)
+if r.get("rollback"):
+    print(f"  vuelta atrás ensayada: bajó a {r['rollback']['version']} y volvió a subir")
 print("  ✓ todo cuadra" if r["ok"] else "  ✗ NO desplegar: revisar los problemas")
 PY
 echo "Informe: $REPORT"

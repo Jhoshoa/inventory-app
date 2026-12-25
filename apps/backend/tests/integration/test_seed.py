@@ -1,5 +1,6 @@
 from sqlalchemy import select
 
+from src.infrastructure.database.repositories.user_repository import UserRepository
 from src.infrastructure.database.models.exchange_rate_model import ExchangeRateModel
 from src.infrastructure.database.models.product_model import ProductModel
 from src.infrastructure.database.models.store_model import StoreModel
@@ -26,11 +27,13 @@ async def test_seed_dev_data_is_idempotent(db_session):
     assert store is not None
     assert store.name == "Mi Tienda Demo"
     assert user is not None
-    assert user.store_id == DEV_STORE_ID
-    assert user.role == "owner"
     assert cashier is not None
     assert cashier.email == "cashier@local.dev"
-    assert cashier.store_id == DEV_STORE_ID
-    assert cashier.role == "cashier"
+    repo = UserRepository(db_session)
+    assert ((await repo.get_by_id(DEV_USER_ID)).store_id, (await repo.get_by_id(DEV_USER_ID)).role) == (DEV_STORE_ID, "owner")
+    assert ((await repo.get_by_id(DEV_CASHIER_USER_ID)).store_id, (await repo.get_by_id(DEV_CASHIER_USER_ID)).role) == (
+        DEV_STORE_ID,
+        "cashier",
+    )
     assert len(products.scalars().all()) == 3
     assert len(rates.scalars().all()) == 2

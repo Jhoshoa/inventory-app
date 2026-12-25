@@ -109,7 +109,7 @@ async def seed_dev_data(session: AsyncSession) -> None:
         product.is_active = True
         product.deleted_at = None
     await session.flush()
-    # Stock y mínimo en la Principal (Fase 6a: solo product_stock; el trigger copia a products).
+    # Stock y mínimo en la Principal (solo product_stock).
     primary_id = await branch_stock.primary_branch(session, DEV_STORE_ID)
     for item in products:
         await branch_stock.initial_row(

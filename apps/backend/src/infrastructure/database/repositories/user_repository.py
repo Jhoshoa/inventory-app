@@ -17,8 +17,8 @@ VALID_ROLES = frozenset({"owner", "manager", "cashier"})
 
 def _home_membership():
     """La membresía más antigua de la persona: su "negocio de siempre" (Fase 6b). La 058 creó
-    las membresías desde `users.store_id`, así que es el mismo negocio; la conciliación lo
-    revisa (`home_store_differs`)."""
+    las membresías desde `users.store_id` (con su fecha de alta), así que es el mismo
+    negocio; la 069 lo revisó antes de borrar esa columna."""
     oldest = aliased(MembershipModel)
     return (
         select(oldest.id)
@@ -33,8 +33,8 @@ def _home_membership():
 class UserRepository(IUserRepository):
     """Personas. Desde la Fase 6b `users` es **la cuenta** (correo, nombre, contraseña,
     plataforma) y el negocio, el rol y el estado de cada persona viven **solo** en
-    `memberships`: se escriben y se leen ahí. El trigger de la 068 copia de vuelta a
-    `users.store_id/role/is_active` (para volver atrás y para la conciliación).
+    `memberships`: se escriben y se leen ahí. Desde la 6c `users.store_id`/`role` ya no
+    existen (migración 069; copia en `legacy_users_store`).
 
     `User.store_id/role/is_active` de una cuenta salen de su membresía más antigua (el
     negocio de siempre). Las de un negocio (Personas, dueños, avisos de cobro) salen de la

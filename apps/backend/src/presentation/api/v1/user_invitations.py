@@ -330,7 +330,7 @@ async def accept_user_invitation(
         AcceptUserInvitationInput(token=dto.token, full_name=dto.full_name, password=dto.password)
     )
     if invitation is not None:
-        # Fase 3c: la membresía (creada por el trigger con la Principal) va a sus sucursales.
+        # Fase 3c: la membresía (creada con la Principal) va a sus sucursales.
         await apply_invitation_branches(invitation_repo, membership_repo, invitation, user.id)
     store = await store_repo.get_by_id(user.store_id)
     user_payload = {

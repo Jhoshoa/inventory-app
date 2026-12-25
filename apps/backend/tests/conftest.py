@@ -11,7 +11,7 @@ from src.config.settings import settings
 from src.infrastructure.database.branch_defaults import forget_request_branches
 from src.infrastructure.auth.token_cache import access_token_cache
 from src.infrastructure.database import models as _models
-from src.infrastructure.database.models import StoreModel, UserModel
+from src.infrastructure.database.models import StoreModel
 from src.infrastructure.database.models.product_model import Base
 from src.infrastructure.services.rate_limit.in_memory_rate_limiter import (
     global_rate_limiter,
@@ -30,6 +30,7 @@ from src.infrastructure.services.rate_limit.in_memory_rate_limiter import (
 )
 from src.main import app
 from src.presentation import dependencies
+from tests.people import person
 
 # Por defecto SQLite en memoria (rapido, sin dependencias). El CI corre la suite
 # otra vez contra Postgres real (TEST_DATABASE_URL=postgresql+asyncpg://...) para
@@ -105,8 +106,8 @@ async def db_session() -> AsyncGenerator[AsyncSession, None]:
                 phone="70000000",
             )
         )
-        session.add(
-            UserModel(
+        session.add_all(
+            person(
                 id=dependencies.DEV_USER_ID,
                 email="dev@local.dev",
                 store_id=dependencies.DEV_STORE_ID,

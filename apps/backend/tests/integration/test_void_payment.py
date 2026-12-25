@@ -11,6 +11,7 @@ from src.config.settings import settings
 from src.infrastructure.database.models import BillingPaymentModel, StoreModel, UserModel
 from src.main import app
 from src.presentation import dependencies
+from tests.people import person
 
 STORE = dependencies.DEV_STORE_ID
 ADMIN_ID = UUID(int=5151)
@@ -40,8 +41,8 @@ def _aware(value):
 
 
 async def _as(db_session, role="admin"):
-    db_session.add(
-        UserModel(id=ADMIN_ID, email="admin@platform.dev", role="owner", store_id=STORE, is_active=True,
+    db_session.add_all(
+        person(id=ADMIN_ID, email="admin@platform.dev", role="owner", store_id=STORE, is_active=True,
                   platform_role=role)
     )
     await db_session.commit()

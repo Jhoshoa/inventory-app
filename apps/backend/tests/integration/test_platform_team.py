@@ -5,9 +5,10 @@ from uuid import UUID
 
 import pytest
 
-from src.infrastructure.database.models import StoreModel, UserModel
+from src.infrastructure.database.models import StoreModel
 from src.main import app
 from src.presentation import dependencies
+from tests.people import person
 
 STORE = UUID(int=8100)
 ADMIN, BILLING, PLAIN, INACTIVE = (UUID(int=8001 + i) for i in range(4))
@@ -23,7 +24,7 @@ async def team(db_session):
         (PLAIN, "nueva@tienda.bo", None, True),
         (INACTIVE, "baja@tienda.bo", None, False),
     ]:
-        db_session.add(UserModel(id=user_id, email=email, role="owner", store_id=STORE, is_active=active,
+        db_session.add_all(person(id=user_id, email=email, role="owner", store_id=STORE, is_active=active,
                                  platform_role=role))
     await db_session.commit()
     _as(ADMIN)

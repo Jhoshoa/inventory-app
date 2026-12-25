@@ -43,8 +43,6 @@ from src.infrastructure.database.stock_reconciliation import reconcile_stock
 # tabla o la columna no existen (backups viejos).
 STORE_TOTALS: list[tuple[str, str, str, str]] = [
     ("products", "products", "id", "COUNT(*)"),
-    ("stock_sum", "products", "stock", "COALESCE(SUM(stock), 0)"),
-    ("min_stock_sum", "products", "min_stock", "COALESCE(SUM(min_stock), 0)"),
     ("sales_total", "sales", "total", "COALESCE(SUM(total), 0)"),
     ("sales_voided", "sales", "voided_at", "COUNT(voided_at)"),
     ("cash_amount", "cash_movements", "amount", "COALESCE(SUM(amount), 0)"),
@@ -84,6 +82,16 @@ async def take_snapshot(conn: AsyncConnection) -> dict[str, Any]:
                 text(f"SELECT store_id, COUNT(*) FROM {_quote(table)} GROUP BY store_id")
             )
             snapshot["per_store"][table] = {str(store): count for store, count in rows}
+        elif table == "users" and "memberships" in columns:
+            # Fase 6c: `users.store_id` se borró; el negocio de cada cuenta es su membresía
+            # más antigua (la que la 058 creó desde users.store_id).
+            rows = await conn.execute(
+                text(
+                    "SELECT (SELECT m.store_id FROM memberships m WHERE m.user_id = u.id "
+                    "ORDER BY m.created_at, m.store_id LIMIT 1) AS home, COUNT(*) FROM users u GROUP BY home"
+                )
+            )
+            snapshot["per_store"][table] = {str(store): count for store, count in rows}
 
     totals: dict[str, dict[str, Any]] = {}
     for name, table, column, expression in STORE_TOTALS:
@@ -92,11 +100,36 @@ async def take_snapshot(conn: AsyncConnection) -> dict[str, Any]:
         rows = await conn.execute(text(f"SELECT store_id, {expression} FROM {_quote(table)} GROUP BY store_id"))
         for store, value in rows:
             totals.setdefault(str(store), {})[name] = _plain(value)
-    if "users" in columns and {"store_id", "role"} <= columns["users"]:
-        rows = await conn.execute(
-            text("SELECT store_id, role, COUNT(*) FROM users WHERE store_id IS NOT NULL GROUP BY store_id, role")
+    # El stock de la Principal y las personas por rol, de donde estén: antes de la 057 en
+    # products/users, desde la 6c solo en product_stock/memberships (Fase 6c: se borran
+    # las columnas viejas y la foto tiene que seguir comparando lo mismo).
+    if "product_stock" in columns:
+        primary_sql = (
+            "SELECT p.store_id, COALESCE(SUM(ps.quantity), 0), COALESCE(SUM(ps.min_stock), 0) FROM products p "
+            "JOIN branches b ON b.store_id = p.store_id AND b.is_primary "
+            "JOIN product_stock ps ON ps.product_id = p.id AND ps.branch_id = b.id GROUP BY p.store_id"
         )
-        for store, role, count in rows:
+    elif {"store_id", "stock", "min_stock"} <= columns.get("products", set()):
+        primary_sql = (
+            "SELECT store_id, COALESCE(SUM(COALESCE(stock, 0)), 0), COALESCE(SUM(COALESCE(min_stock, 1)), 0) "
+            "FROM products GROUP BY store_id"
+        )
+    else:
+        primary_sql = None
+    if primary_sql:
+        for store, stock, min_stock in await conn.execute(text(primary_sql)):
+            totals.setdefault(str(store), {}).update(stock_sum=_plain(stock), min_stock_sum=_plain(min_stock))
+    if "memberships" in columns:
+        people_sql = "SELECT store_id, role, COUNT(*) FROM memberships GROUP BY store_id, role"
+    elif {"store_id", "role"} <= columns.get("users", set()):
+        people_sql = (
+            "SELECT store_id, COALESCE(role, 'cashier'), COUNT(*) FROM users WHERE store_id IS NOT NULL "
+            "GROUP BY store_id, COALESCE(role, 'cashier')"
+        )
+    else:
+        people_sql = None
+    if people_sql:
+        for store, role, count in await conn.execute(text(people_sql)):
             totals.setdefault(str(store), {})[f"users_{role}"] = count
     snapshot["store_totals"] = {store: dict(sorted(values.items())) for store, values in sorted(totals.items())}
     if "branches" in columns:
@@ -168,11 +201,6 @@ def check_product_stock(snapshot: dict[str, Any]) -> list[str]:
         for name, check in report["checks"].items()
         if check["count"]
     ]
-    for store, totals in snapshot["store_totals"].items():
-        if "stock_sum" in totals and totals.get("branch_stock_sum", 0) != totals["stock_sum"]:
-            problems.append(
-                f"negocio {store}: stock {totals['stock_sum']} en products y {totals.get('branch_stock_sum', 0)} por sucursal"
-            )
     return problems
 
 
@@ -249,6 +277,21 @@ def main() -> int:
     problems = compare_snapshots(before, after) + check_branches(after) + check_product_stock(after) + check_memberships(after)
     if again != after:
         problems.append("la segunda corrida de la migración cambió datos (no es idempotente)")
+
+    # Ensayo de la vuelta atrás (REHEARSAL_ROLLBACK_TO=<revisión>, p. ej. 068 para la 6c):
+    # bajar la copia ya migrada, comparar con la foto de antes y volver a subir.
+    rollback_to = os.environ.get("REHEARSAL_ROLLBACK_TO")
+    rollback: dict[str, Any] | None = None
+    if rollback_to:
+        subprocess.run(["alembic", "downgrade", rollback_to], check=True)
+        down = asyncio.run(_snapshot(url))
+        rollback_problems = [f"vuelta atrás a {rollback_to}: {p}" for p in compare_snapshots(before, down)]
+        rollback_problems += [f"vuelta atrás a {rollback_to}: {p}" for p in check_product_stock(down) + check_memberships(down)]
+        _upgrade()
+        up_again = asyncio.run(_snapshot(url))
+        rollback_problems += [f"subir otra vez después de bajar: {p}" for p in compare_snapshots(after, up_again)]
+        problems += rollback_problems
+        rollback = {"to": rollback_to, "version": down["alembic_version"], "problems": rollback_problems}
     report = {
         "ok": not problems,
         "problems": problems,
@@ -258,6 +301,7 @@ def main() -> int:
         "second_run_seconds": second_seconds,
         "new_tables": sorted(set(after["tables"]) - set(before["tables"])),
         "stores": len(before["store_totals"]),
+        "rollback": rollback,
         "before": before,
         "after": after,
     }

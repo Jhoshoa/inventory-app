@@ -1,10 +1,7 @@
 """Stock de cada sucursal, **también la Principal** (plan de sucursales §6.5, Fases 3a y 6a).
 
-Desde la Fase 6a todo el stock se escribe y se lee **solo** en `product_stock`. La Principal
-dejó de escribirse en `products.stock`: el trigger de la 067 copia su fila **de vuelta** a
-`products.stock`/`min_stock` en la misma sentencia, para que el código anterior siga
-funcionando si se vuelve atrás. El trigger viejo de la 057 (de `products` a la Principal)
-sigue puesto por lo mismo; los dos escriben solo si el número cambió, así que no hay bucle.
+Desde la Fase 6a todo el stock se escribe y se lee **solo** en `product_stock`; en la 6c
+se borraron `products.stock`/`min_stock` y los triggers que los copiaban (migración 069).
 
 Reglas:
 
@@ -14,10 +11,10 @@ Reglas:
 - El `UPDATE` bloquea la fila de esa sucursal hasta el fin de la transacción: dos ventas
   del mismo producto en la misma sucursal quedan en fila, y sus lotes no se pisan.
   Sucursales distintas no se bloquean entre sí.
-- **Orden de bloqueo: primero `product_stock`, después `products`.** En la Principal el
-  trigger de la 067 toca `products` dentro del mismo `UPDATE`. Quien cambie el catálogo y
-  el stock en la misma transacción escribe el stock **antes** (si no, una venta y una
-  edición del mismo producto se esperarían en cruz).
+- **Orden de bloqueo: primero `product_stock`, después `products`.** Un cambio de stock en
+  la Principal también sube `products.version`. Quien cambie el catálogo y el stock en la
+  misma transacción escribe el stock **antes** (si no, una venta y una edición del mismo
+  producto se esperarían en cruz).
 - `version` sube con cada cambio (la usa la sincronización).
 """
 
@@ -25,7 +22,7 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -92,8 +89,25 @@ def _insert(session: AsyncSession) -> Any:
     return pg_insert if session.sync_session.get_bind().dialect.name == "postgresql" else sqlite_insert
 
 
-async def _ensure_row(session: AsyncSession, *, store_id: UUID, product_id: UUID, branch_id: UUID, min_stock: int) -> None:
-    """Crea la fila en 0 si no existe (dos peticiones a la vez: la segunda no hace nada)."""
+def _primary_min_stock(product_id: UUID):
+    """El mínimo de la Principal (o 1): el de una sucursal que recién recibe el producto
+    (Fase 6c: antes salía de `products.min_stock`, que era la misma copia)."""
+    primary = (
+        select(ProductStockModel.min_stock)
+        .join(BranchModel, BranchModel.id == ProductStockModel.branch_id)
+        .where(ProductStockModel.product_id == product_id, BranchModel.is_primary.is_(True))
+        .scalar_subquery()
+    )
+    return func.coalesce(primary, 1)
+
+
+async def _ensure_row(
+    session: AsyncSession, *, store_id: UUID, product_id: UUID, branch_id: UUID, min_stock: int | None
+) -> None:
+    """Crea la fila en 0 si no existe (dos peticiones a la vez: la segunda no hace nada).
+    Sin `min_stock`, el de la Principal."""
+    if min_stock is None:
+        min_stock = _primary_min_stock(product_id)
     insert = _insert(session)
     await session.execute(
         insert(ProductStockModel)
@@ -114,8 +128,8 @@ async def initial_row(
     session: AsyncSession, *, store_id: UUID, product_id: UUID, branch_id: UUID, quantity: int, min_stock: int
 ) -> None:
     """Producto **recién creado** (misma transacción): su fila de la sucursal con el stock y el
-    mínimo iniciales, en versión 1. No es un cambio: es como nace (antes lo hacía el trigger
-    de la 057 al insertar en `products`). Solo para productos nuevos."""
+    mínimo iniciales, en versión 1. No es un cambio: es como nace. Solo para productos
+    nuevos."""
     insert = _insert(session)
     statement = insert(ProductStockModel).values(
         product_id=product_id,
@@ -141,7 +155,7 @@ async def change_stock(
     product_id: UUID,
     branch_id: UUID,
     delta: int,
-    min_stock: int,
+    min_stock: int | None = None,
 ) -> tuple[int, int]:
     """Suma `delta` al stock de la sucursal. Devuelve (stock después, stock mínimo).
     `BranchStockShortage` si no alcanza; no cambia nada."""
@@ -179,7 +193,9 @@ async def lock_rows(session: AsyncSession, *, product_ids: list[UUID], branch_id
     )
 
 
-async def locked_quantity(session: AsyncSession, *, store_id: UUID, product_id: UUID, branch_id: UUID, min_stock: int) -> int:
+async def locked_quantity(
+    session: AsyncSession, *, store_id: UUID, product_id: UUID, branch_id: UUID, min_stock: int | None = None
+) -> int:
     """El stock de la sucursal con su fila bloqueada hasta el fin de la transacción (para
     fijar un número exacto sin perder una venta que entra a la vez)."""
     await _ensure_row(session, store_id=store_id, product_id=product_id, branch_id=branch_id, min_stock=min_stock)

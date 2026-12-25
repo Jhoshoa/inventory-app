@@ -5,9 +5,10 @@ from uuid import UUID, uuid4
 
 import pytest
 
-from src.infrastructure.database.models import PlatformAuditLogModel, StoreModel, UserModel
+from src.infrastructure.database.models import PlatformAuditLogModel, StoreModel
 from src.main import app
 from src.presentation import dependencies
+from tests.people import person
 
 ADMIN, BILLING = UUID(int=9501), UUID(int=9502)
 STAFF_STORE, SHOP_A, SHOP_B = UUID(int=9500), UUID(int=9510), UUID(int=9511)
@@ -26,9 +27,9 @@ async def log(db_session):
     s.add(StoreModel(id=STAFF_STORE, name="Tienda del admin", billing_exempt=True))
     s.add(StoreModel(id=SHOP_A, name="Bazar Uno"))
     s.add(StoreModel(id=SHOP_B, name="Bazar Dos"))
-    s.add(UserModel(id=ADMIN, email="admin@platform.dev", role="owner", store_id=STAFF_STORE, is_active=True,
+    s.add_all(person(id=ADMIN, email="admin@platform.dev", role="owner", store_id=STAFF_STORE, is_active=True,
                     platform_role="admin"))
-    s.add(UserModel(id=BILLING, email="cobranza@platform.dev", role="owner", store_id=STAFF_STORE, is_active=True,
+    s.add_all(person(id=BILLING, email="cobranza@platform.dev", role="owner", store_id=STAFF_STORE, is_active=True,
                     platform_role="billing"))
     await s.flush()
     s.add_all([

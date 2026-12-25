@@ -20,9 +20,7 @@ entity "users" as users {
   * id : UUID <<PK>>
   --
   email : varchar(255) <<unique>>
-  store_id : UUID <<FK>>
   full_name : varchar(100)
-  role : varchar(20)
   is_active : boolean
   created_at : timestamptz
 }
@@ -36,8 +34,6 @@ entity "products" as products {
   sku : varchar(50)
   price : numeric(10,2)
   cost_price : numeric(10,2)
-  stock : integer
-  min_stock : integer
   unit : varchar(20)
   photo_url : varchar(500)
   qr_code : varchar(100) <<unique>>
@@ -88,7 +84,7 @@ entity "exchange_rates" as exchange_rates {
   created_at : timestamptz
 }
 
-stores ||--o{ users : owns
+stores ||--o{ users : "members (via memberships, 6c)"
 stores ||--o{ products : has
 stores ||--o{ sales : records
 sales ||--|{ sale_items : contains

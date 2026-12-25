@@ -6,16 +6,17 @@ SKU) chocaba con el de otra tienda y la importacion terminaba en un error 500.
 
 from uuid import uuid4
 
-from src.infrastructure.database.models import StoreModel, UserModel
+from src.infrastructure.database.models import StoreModel
 from src.main import app
 from src.presentation import dependencies
+from tests.people import person
 
 
 async def _use_other_store(db_session):
     store_id, user_id = uuid4(), uuid4()
     db_session.add(StoreModel(id=store_id, name="Otra tienda"))
-    db_session.add(
-        UserModel(id=user_id, email="otra@local.dev", store_id=store_id, full_name="Otra", role="owner", is_active=True)
+    db_session.add_all(
+        person(id=user_id, email="otra@local.dev", store_id=store_id, full_name="Otra", role="owner", is_active=True)
     )
     await db_session.commit()
 

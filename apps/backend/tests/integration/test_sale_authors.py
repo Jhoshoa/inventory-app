@@ -3,6 +3,7 @@ from uuid import uuid4
 from src.infrastructure.database.models import UserModel
 from src.main import app
 from src.presentation import dependencies
+from tests.people import person
 
 
 async def _sale(client) -> dict:
@@ -46,8 +47,8 @@ async def test_sale_author_falls_back_to_email_name(client, db_session):
 async def test_void_records_who_voided_the_sale(client, db_session):
     sale = await _sale(client)
     other_owner_id = uuid4()
-    db_session.add(
-        UserModel(
+    db_session.add_all(
+        person(
             id=other_owner_id,
             email="luis@example.com",
             full_name="Luis Mamani",

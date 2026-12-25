@@ -3,11 +3,11 @@ from uuid import UUID, uuid4
 
 from sqlalchemy import select
 
-from src.infrastructure.database.models import UserModel
 from src.infrastructure.database.models.stock_movement_model import StockMovementModel
 from src.infrastructure.database.models.store_model import StoreModel
 from src.main import app
 from src.presentation import dependencies
+from tests.people import person
 
 
 async def _open_store_day(client):
@@ -183,8 +183,8 @@ async def test_product_and_sale_access_is_isolated_by_store(client, db_session):
     other_store_id = uuid4()
     other_user_id = uuid4()
     db_session.add(StoreModel(id=other_store_id, name="Other Store"))
-    db_session.add(
-        UserModel(
+    db_session.add_all(
+        person(
             id=other_user_id,
             email="other@local.dev",
             store_id=other_store_id,

@@ -10,6 +10,7 @@ from src.config.settings import settings
 from src.infrastructure.database.models import BillingAuditLogModel, StoreFeatureModel, StoreModel, UserModel
 from src.main import app
 from src.presentation import dependencies
+from tests.people import person
 
 NOW = datetime.now(UTC)
 STAFF_ID = UUID(int=9001)
@@ -29,7 +30,7 @@ async def world(db_session):
     s.add(StoreModel(id=BASIC, name="Bazar Uno", subscription_status="active"))
     s.add(StoreModel(id=MULTI, name="Bazar Grande", subscription_status="active", plan_code="multi_branch"))
     s.add(StoreModel(id=ARCHIVED, name="Cerrada", plan_code="multi_branch", access_status="archived"))
-    s.add(UserModel(id=STAFF_ID, email="staff@platform.dev", role="owner", store_id=STAFF_STORE, is_active=True,
+    s.add_all(person(id=STAFF_ID, email="staff@platform.dev", role="owner", store_id=STAFF_STORE, is_active=True,
                     platform_role="admin"))
     await s.commit()
 
@@ -192,7 +193,7 @@ async def test_plan_features_can_be_edited(client, world):
 
 
 async def test_owner_history_says_features_updated_without_the_note(client, world, db_session):
-    db_session.add(UserModel(id=UUID(int=9200), email="owner@bazar.dev", role="owner", store_id=BASIC, is_active=True))
+    db_session.add_all(person(id=UUID(int=9200), email="owner@bazar.dev", role="owner", store_id=BASIC, is_active=True))
     await db_session.commit()
     await _put(client, BASIC, "multi_branch", mode="on", reason="Nota secreta del equipo")
 

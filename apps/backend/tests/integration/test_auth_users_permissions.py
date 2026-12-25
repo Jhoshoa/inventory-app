@@ -3,9 +3,11 @@ from uuid import uuid4
 
 from sqlalchemy import select
 
+from src.infrastructure.database.repositories.user_repository import UserRepository
 from src.infrastructure.database.models import StoreModel, UserModel
 from src.main import app
 from src.presentation import dependencies
+from tests.people import person, set_role, set_active
 
 
 async def test_register_creates_store_and_owner_user(client, db_session):
@@ -30,8 +32,9 @@ async def test_register_creates_store_and_owner_user(client, db_session):
     user = result.scalar_one_or_none()
     assert user is not None
     assert user.email == "owner@example.com"
-    assert user.role == "owner"
-    store = await db_session.get(StoreModel, user.store_id)
+    account = await UserRepository(db_session).get_by_id(user.id)
+    assert account.role == "owner"
+    store = await db_session.get(StoreModel, account.store_id)
     assert store.name == "Owner Store"
 
 
@@ -117,9 +120,7 @@ async def test_auth_me_returns_local_role_and_store(client):
 
 
 async def test_inactive_user_cannot_get_context(client, db_session):
-    user = await db_session.get(UserModel, dependencies.DEV_USER_ID)
-    user.is_active = False
-    await db_session.commit()
+    await set_active(db_session, dependencies.DEV_USER_ID, False)
 
     response = await client.get("/api/v1/auth/me")
 
@@ -127,9 +128,7 @@ async def test_inactive_user_cannot_get_context(client, db_session):
 
 
 async def test_cashier_cannot_update_store(client, db_session):
-    user = await db_session.get(UserModel, dependencies.DEV_USER_ID)
-    user.role = "cashier"
-    await db_session.commit()
+    await set_role(db_session, dependencies.DEV_USER_ID, "cashier")
 
     response = await client.patch("/api/v1/store", json={"name": "Cashier Store"})
 
@@ -147,9 +146,7 @@ async def test_cashier_cannot_delete_product(client, db_session):
     create_response = await client.post("/api/v1/products", json={"name": "Cafe", "price": "10.00", "stock": 1})
     assert create_response.status_code == 201
 
-    user = await db_session.get(UserModel, dependencies.DEV_USER_ID)
-    user.role = "cashier"
-    await db_session.commit()
+    await set_role(db_session, dependencies.DEV_USER_ID, "cashier")
 
     delete_response = await client.delete(f"/api/v1/products/{create_response.json()['id']}")
 
@@ -162,9 +159,7 @@ async def test_cashier_can_list_products_and_create_sale(client, db_session):
     open_response = await client.post("/api/v1/store-day/open", json={"opening_note": "Inicio"})
     assert open_response.status_code == 201
 
-    user = await db_session.get(UserModel, dependencies.DEV_USER_ID)
-    user.role = "cashier"
-    await db_session.commit()
+    await set_role(db_session, dependencies.DEV_USER_ID, "cashier")
 
     products_response = await client.get("/api/v1/products")
     assert products_response.status_code == 200
@@ -181,9 +176,7 @@ async def test_cashier_can_list_products_and_create_sale(client, db_session):
 
 
 async def test_cashier_cannot_create_product(client, db_session):
-    user = await db_session.get(UserModel, dependencies.DEV_USER_ID)
-    user.role = "cashier"
-    await db_session.commit()
+    await set_role(db_session, dependencies.DEV_USER_ID, "cashier")
 
     response = await client.post("/api/v1/products", json={"name": "Cafe", "price": "10.00", "stock": 1})
 
@@ -194,9 +187,7 @@ async def test_cashier_cannot_update_product_or_adjust_stock(client, db_session)
     create_response = await client.post("/api/v1/products", json={"name": "Cafe", "price": "10.00", "stock": 1})
     assert create_response.status_code == 201
 
-    user = await db_session.get(UserModel, dependencies.DEV_USER_ID)
-    user.role = "cashier"
-    await db_session.commit()
+    await set_role(db_session, dependencies.DEV_USER_ID, "cashier")
 
     product_id = create_response.json()["id"]
     update_response = await client.patch(f"/api/v1/products/{product_id}", json={"name": "Cafe Especial"})
@@ -208,8 +199,8 @@ async def test_cashier_cannot_update_product_or_adjust_stock(client, db_session)
 
 async def test_cashier_cannot_manage_users(client, db_session):
     cashier_id = uuid4()
-    db_session.add(
-        UserModel(
+    db_session.add_all(
+        person(
             id=cashier_id,
             email="cashier@example.com",
             store_id=dependencies.DEV_STORE_ID,
@@ -217,9 +208,7 @@ async def test_cashier_cannot_manage_users(client, db_session):
             is_active=True,
         )
     )
-    user = await db_session.get(UserModel, dependencies.DEV_USER_ID)
-    user.role = "cashier"
-    await db_session.commit()
+    await set_role(db_session, dependencies.DEV_USER_ID, "cashier")
 
     list_response = await client.get("/api/v1/users")
     role_response = await client.patch(f"/api/v1/users/{cashier_id}/role", json={"role": "owner"})
@@ -234,8 +223,8 @@ async def test_owner_lists_only_store_users(client, db_session):
     other_store_id = uuid4()
     other_user_id = uuid4()
     db_session.add(StoreModel(id=other_store_id, name="Other Store"))
-    db_session.add(
-        UserModel(
+    db_session.add_all(
+        person(
             id=other_user_id,
             email="other@example.com",
             store_id=other_store_id,
@@ -243,8 +232,8 @@ async def test_owner_lists_only_store_users(client, db_session):
             is_active=True,
         )
     )
-    db_session.add(
-        UserModel(
+    db_session.add_all(
+        person(
             id=uuid4(),
             email="cashier@example.com",
             store_id=dependencies.DEV_STORE_ID,
@@ -263,8 +252,8 @@ async def test_owner_lists_only_store_users(client, db_session):
 
 async def test_owner_changes_cashier_role(client, db_session):
     cashier_id = uuid4()
-    db_session.add(
-        UserModel(
+    db_session.add_all(
+        person(
             id=cashier_id,
             email="cashier@example.com",
             store_id=dependencies.DEV_STORE_ID,
@@ -296,8 +285,8 @@ async def test_cannot_modify_user_from_another_store(client, db_session):
     other_store_id = uuid4()
     other_user_id = uuid4()
     db_session.add(StoreModel(id=other_store_id, name="Other Store"))
-    db_session.add(
-        UserModel(
+    db_session.add_all(
+        person(
             id=other_user_id,
             email="other@example.com",
             store_id=other_store_id,
@@ -314,8 +303,8 @@ async def test_cannot_modify_user_from_another_store(client, db_session):
 
 async def test_users_list_includes_last_login_at(client, db_session):
     logged_at = datetime(2026, 11, 10, 15, 30, tzinfo=UTC)
-    db_session.add(
-        UserModel(
+    db_session.add_all(
+        person(
             id=uuid4(),
             email="luis@example.com",
             store_id=dependencies.DEV_STORE_ID,
@@ -324,8 +313,8 @@ async def test_users_list_includes_last_login_at(client, db_session):
             last_login_at=logged_at,
         )
     )
-    db_session.add(
-        UserModel(
+    db_session.add_all(
+        person(
             id=uuid4(),
             email="nunca@example.com",
             store_id=dependencies.DEV_STORE_ID,

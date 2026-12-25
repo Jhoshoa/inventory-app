@@ -1,13 +1,11 @@
 from datetime import UTC, datetime
 
-from src.infrastructure.database.models import UserModel
+from tests.people import set_role
 from src.presentation import dependencies
 
 
 async def _as_cashier(db_session) -> None:
-    user = await db_session.get(UserModel, dependencies.DEV_USER_ID)
-    user.role = "cashier"
-    await db_session.commit()
+    await set_role(db_session, dependencies.DEV_USER_ID, "cashier")
 
 
 async def _product_with_cost(client) -> dict:

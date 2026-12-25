@@ -50,7 +50,7 @@ def pick_membership(
     como hoy con users.is_active); None = no tiene negocio.
 
     Con cabecera: esa (si no es de la persona, 409). Sin cabecera (Fase 2): la activa
-    usada por última vez; si nunca eligió, la de su negocio de siempre (`users.store_id`).
+    usada por última vez; si nunca eligió, la de su negocio de siempre (la membresía más antigua).
     Con una sola membresía, siempre esa: igual que antes."""
     requested_id = _requested_id(requested, StoreContextMismatchError)
     if requested_id is not None:

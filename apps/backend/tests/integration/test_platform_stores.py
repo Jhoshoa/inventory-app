@@ -21,6 +21,7 @@ from src.infrastructure.database.models import (
 )
 from src.main import app
 from src.presentation import dependencies
+from tests.people import person
 
 NOW = datetime.now(UTC)
 STAFF_ID = UUID(int=7001)
@@ -61,10 +62,10 @@ async def world(db_session):
                      next_billing_date=NOW + timedelta(days=3), billing_nit="4512398"))
     s.add(StoreModel(id=TRIAL_ID, name="Kiosko Nuevo", subscription_status="trial",
                      trial_expires_at=NOW + timedelta(days=18)))
-    s.add(UserModel(id=UUID(int=7201), email="rosa@sofia.bo", full_name="Sofia Rojas", role="owner",
+    s.add_all(person(id=UUID(int=7201), email="rosa@sofia.bo", full_name="Sofia Rojas", role="owner",
                     store_id=DUE_ID, is_active=True))
-    s.add(UserModel(id=UUID(int=7202), email="caja@sofia.bo", role="cashier", store_id=DUE_ID, is_active=True))
-    s.add(UserModel(id=STAFF_ID, email="staff@platform.dev", role="owner", store_id=STAFF_STORE, is_active=True,
+    s.add_all(person(id=UUID(int=7202), email="caja@sofia.bo", role="cashier", store_id=DUE_ID, is_active=True))
+    s.add_all(person(id=STAFF_ID, email="staff@platform.dev", role="owner", store_id=STAFF_STORE, is_active=True,
                     platform_role="admin"))
     # Primero tiendas y personas: sin relaciones, SQLAlchemy no ordena los INSERT por clave foranea.
     await s.flush()

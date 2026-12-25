@@ -1,7 +1,7 @@
 """Membresías, Fase 1c (plan de sucursales §3.5, §3.6, §7).
 
-- Escritura doble: cada cambio de users.store_id, role e is_active queda igual en
-  `memberships` (trigger de la base, en SQLite y Postgres); los cajeros quedan en la Principal.
+- Rol y estado se escriben en `memberships` (desde la 6c, la única fuente); los cajeros
+  quedan en la Principal.
 - El negocio, el rol y el estado de las membresías.
 - X-Branch-Id: solo una sucursal activa del negocio donde la persona trabaja.
 - Venta sin conexión enviada por otra persona: queda a nombre de quien la hizo (synced_by).
@@ -23,11 +23,11 @@ from src.infrastructure.database.models import (
     MembershipBranchModel,
     MembershipModel,
     StoreModel,
-    UserModel,
 )
 from src.infrastructure.database.models.sale_model import SaleModel
 from src.main import app
 from src.presentation import dependencies
+from tests.people import person
 
 OWNER_ID = dependencies.DEV_USER_ID
 STORE_ID = dependencies.DEV_STORE_ID
@@ -47,8 +47,8 @@ def _act_as(user_id) -> None:
 
 async def _user(session, role: str = "cashier", store_id=STORE_ID, **values) -> UUID:
     user_id = uuid4()
-    session.add(
-        UserModel(
+    session.add_all(
+        person(
             id=user_id,
             email=f"{user_id.hex[:10]}@local.test",
             full_name=values.pop("full_name", f"Persona {role}"),
@@ -102,7 +102,7 @@ async def _other_branch(session, store_id=STORE_ID, is_active: bool = True) -> U
     return branch_id
 
 
-# --- Escritura doble -----------------------------------------------------------------------
+# --- Membresías: se escriben y se leen solo aquí (Fase 6c) ---------------------------------
 
 
 async def test_the_owner_has_an_active_membership_without_branch_rows(db_session):
@@ -121,7 +121,7 @@ async def test_a_new_cashier_works_in_the_primary_branch(db_session):
     assert await _branches_of(db_session, membership.id) == {await _primary(db_session)}
 
 
-async def test_role_and_status_changes_are_mirrored(client, db_session):
+async def test_role_and_status_changes_write_the_membership(client, db_session):
     cashier_id = await _user(db_session)
     first_id = (await _memberships(db_session, cashier_id))[STORE_ID].id
 
@@ -133,43 +133,21 @@ async def test_role_and_status_changes_are_mirrored(client, db_session):
 
     response = await client.patch(f"/api/v1/users/{cashier_id}/status", json={"is_active": True})
     assert response.status_code == 200, response.text
-    await db_session.execute(update(UserModel).where(UserModel.id == cashier_id).values(role="owner"))
-    await db_session.commit()
+    response = await client.patch(f"/api/v1/users/{cashier_id}/role", json={"role": "owner"})
+    assert response.status_code == 200, response.text
     membership = (await _memberships(db_session, cashier_id))[STORE_ID]
     assert (membership.role, membership.is_active) == ("owner", True)
     assert (await reconcile_memberships(db_session))["problems"] == 0
 
 
-async def test_an_owner_moved_to_cashier_gets_the_primary_branch(db_session):
+async def test_an_owner_moved_to_cashier_gets_the_primary_branch(client, db_session):
     second_owner = await _user(db_session, role="owner")
     membership = (await _memberships(db_session, second_owner))[STORE_ID]
     assert await _branches_of(db_session, membership.id) == set()
 
-    await db_session.execute(update(UserModel).where(UserModel.id == second_owner).values(role="cashier"))
-    await db_session.commit()
+    response = await client.patch(f"/api/v1/users/{second_owner}/role", json={"role": "cashier"})
+    assert response.status_code == 200, response.text
     assert await _branches_of(db_session, membership.id) == {await _primary(db_session)}
-
-
-async def test_changing_store_deactivates_the_old_membership(db_session):
-    cashier_id = await _user(db_session)
-    other_store = await _store(db_session)
-
-    await db_session.execute(update(UserModel).where(UserModel.id == cashier_id).values(store_id=other_store))
-    await db_session.commit()
-    memberships = await _memberships(db_session, cashier_id)
-    assert memberships[STORE_ID].is_active is False
-    assert memberships[other_store].is_active is True
-    assert await _branches_of(db_session, memberships[other_store].id) == {await _primary(db_session, other_store)}
-
-
-async def test_unrelated_user_changes_do_not_touch_the_membership(db_session):
-    cashier_id = await _user(db_session)
-    before = (await _memberships(db_session, cashier_id))[STORE_ID].updated_at
-
-    await db_session.execute(update(UserModel).where(UserModel.id == cashier_id).values(full_name="Otro nombre"))
-    await db_session.execute(update(UserModel).where(UserModel.id == cashier_id).values(role="cashier"))
-    await db_session.commit()
-    assert (await _memberships(db_session, cashier_id))[STORE_ID].updated_at == before
 
 
 # --- Contexto desde las membresías ---------------------------------------------------------
@@ -341,43 +319,17 @@ async def test_the_sender_itself_or_an_old_client_change_nothing(client, db_sess
 # --- Conciliación --------------------------------------------------------------------------
 
 
-async def _without_mirror_back(session, *statements) -> None:
-    """Corre cambios en memberships **sin** el trigger de vuelta de la 068 (simula un error):
-    con él, la membresía y users se igualan solos y la conciliación no vería nada."""
-    from tests.conftest import IS_SQLITE
-
-    from src.infrastructure.database.models.membership_model import SQLITE_MIRROR_BACK_TRIGGERS_SQL
-
-    if IS_SQLITE:
-        for name in ("trg_memberships_mirror_back_insert", "trg_memberships_mirror_back_update"):
-            await session.execute(text(f"DROP TRIGGER IF EXISTS {name}"))
-    else:
-        await session.execute(text("ALTER TABLE memberships DISABLE TRIGGER trg_memberships_mirror_back"))
-    for statement in statements:
-        await session.execute(statement)
-    if IS_SQLITE:
-        for sql in SQLITE_MIRROR_BACK_TRIGGERS_SQL:
-            await session.execute(text(sql))
-    else:
-        await session.execute(text("ALTER TABLE memberships ENABLE TRIGGER trg_memberships_mirror_back"))
-
-
 async def test_reconciliation_finds_every_kind_of_difference(db_session):
     cashier_id = await _user(db_session)
     membership_id = (await _memberships(db_session, cashier_id))[STORE_ID].id
     lonely_store = await _store(db_session, "Sin dueño")
 
-    # Cambios solo en memberships (sin pasar por users ni por el trigger de vuelta).
-    await _without_mirror_back(
-        db_session,
-        delete(MembershipBranchModel).where(MembershipBranchModel.membership_id == membership_id),
-        update(MembershipModel).where(MembershipModel.id == membership_id).values(role="manager"),
-    )
-    # Una membresía más antigua que la de siempre: el negocio por defecto cambiaría.
+    # Cambios a mano, sin la app: el cajero sin sucursal y una tienda sin dueño.
+    await db_session.execute(delete(MembershipBranchModel).where(MembershipBranchModel.membership_id == membership_id))
     await db_session.execute(
         MembershipModel.__table__.insert().values(
             id=uuid4(), user_id=OWNER_ID, store_id=lonely_store, role="cashier", is_active=True,
-            created_at=datetime(2020, 1, 1, tzinfo=UTC), updated_at=datetime.now(UTC),
+            created_at=datetime.now(UTC), updated_at=datetime.now(UTC),
         )
     )
     orphan = await _user(db_session)
@@ -387,15 +339,12 @@ async def test_reconciliation_finds_every_kind_of_difference(db_session):
     report = await reconcile_memberships(db_session)
     counts = {name: check["count"] for name, check in report["checks"].items()}
     assert counts == {
-        "missing_membership": 1,
-        "different_from_user": 1,
-        "home_store_differs": 1,
+        "account_without_membership": 1,
         # El cajero sin filas y la membresía nueva en la tienda sin dueño.
         "non_owner_without_branch": 2,
         "store_without_active_owner": 1,
     }
-    assert report["checks"]["missing_membership"]["sample"] == [str(orphan)]
-    assert report["checks"]["home_store_differs"]["sample"] == [str(OWNER_ID)]
+    assert report["checks"]["account_without_membership"]["sample"] == [str(orphan)]
     assert report["checks"]["store_without_active_owner"]["sample"] == [str(lonely_store)]
     assert await run_daily_membership_reconciliation(db_session) == report["problems"]
 

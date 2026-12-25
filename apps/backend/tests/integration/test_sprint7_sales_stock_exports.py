@@ -3,11 +3,11 @@ from datetime import UTC, date, datetime, timedelta
 from io import StringIO
 from uuid import uuid4
 
+from tests.people import set_role
 from src.infrastructure.database.models import (
     SaleModel,
     StoreBusinessDayModel,
     StoreModel,
-    UserModel,
 )
 from src.main import app
 from src.presentation import dependencies
@@ -72,9 +72,7 @@ async def test_void_sale_is_rejected_when_already_voided(client):
 
 async def test_cashier_cannot_void_sale(client, db_session):
     _product, sale = await _create_product_and_sale(client)
-    user = await db_session.get(UserModel, dependencies.DEV_USER_ID)
-    user.role = "cashier"
-    await db_session.commit()
+    await set_role(db_session, dependencies.DEV_USER_ID, "cashier")
 
     response = await client.post(f"/api/v1/sales/{sale['id']}/void", json={"reason": "no permitido"})
 
@@ -277,9 +275,7 @@ async def test_export_stock_movements_csv_returns_expected_rows(client):
 
 
 async def test_cashier_cannot_export_csv(client, db_session):
-    user = await db_session.get(UserModel, dependencies.DEV_USER_ID)
-    user.role = "cashier"
-    await db_session.commit()
+    await set_role(db_session, dependencies.DEV_USER_ID, "cashier")
 
     response = await client.get("/api/v1/exports/products.csv")
 

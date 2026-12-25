@@ -7,10 +7,11 @@ from uuid import UUID
 import pytest
 
 from src.application.ports.email_sender import IEmailSender
-from src.infrastructure.database.models import PaymentRequestModel, StoreModel, UserModel
+from src.infrastructure.database.models import PaymentRequestModel, StoreModel
 from src.infrastructure.services.email.templates import payment_request_email
 from src.main import app
 from src.presentation import dependencies
+from tests.people import person
 
 STORE = dependencies.DEV_STORE_ID
 STAFF = {"admin": UUID(int=6001), "billing": UUID(int=6002), "support": UUID(int=6003)}
@@ -36,12 +37,12 @@ async def sender(db_session):
     other_store = UUID(int=6100)
     db_session.add(StoreModel(id=other_store, name="Tienda del personal"))
     for role, user_id in STAFF.items():
-        db_session.add(
-            UserModel(id=user_id, email=f"{role}@platform.dev", role="owner", store_id=other_store,
+        db_session.add_all(
+            person(id=user_id, email=f"{role}@platform.dev", role="owner", store_id=other_store,
                       is_active=True, platform_role=role)
         )
-    db_session.add(
-        UserModel(id=UUID(int=6004), email="inactivo@platform.dev", role="owner", store_id=other_store,
+    db_session.add_all(
+        person(id=UUID(int=6004), email="inactivo@platform.dev", role="owner", store_id=other_store,
                   is_active=False, platform_role="admin")
     )
     await db_session.commit()

@@ -8,10 +8,11 @@ from uuid import UUID
 import pytest
 from sqlalchemy import select, update
 
-from src.infrastructure.database.models import BranchModel, PlanModel, StoreFeatureModel, StoreModel, UserModel
+from src.infrastructure.database.models import BranchModel, PlanModel, StoreFeatureModel, StoreModel
 from src.main import app
 from src.presentation import dependencies
 from tests.integration.test_memberships import STORE_ID, _other_branch
+from tests.people import person
 
 API = "/api/v1"
 STAFF_ID = UUID(int=7501)
@@ -35,7 +36,7 @@ async def _on_plan(session, code: str) -> None:
 async def _staff(session):
     session.add(StoreModel(id=STAFF_STORE, name="Tienda del admin", billing_exempt=True))
     await session.flush()
-    session.add(UserModel(id=STAFF_ID, email="staff5a@platform.dev", role="owner", store_id=STAFF_STORE,
+    session.add_all(person(id=STAFF_ID, email="staff5a@platform.dev", role="owner", store_id=STAFF_STORE,
                           is_active=True, platform_role="admin"))
     await session.commit()
 

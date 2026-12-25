@@ -105,10 +105,8 @@ def test_product_stock_rules_on_a_snapshot():
         },
         "store_totals": {"s1": {"stock_sum": 10, "branch_stock_sum": 9}, "s2": {"stock_sum": 4, "branch_stock_sum": 4}},
     }
-    assert check_product_stock(snapshot) == [
-        "stock: different_from_primary en 2 productos (p. ej. p1, p2)",
-        "negocio s1: stock 10 en products y 9 por sucursal",
-    ]
+    # Fase 6c: los totales de stock se comparan antes/después (compare_snapshots), no aquí.
+    assert check_product_stock(snapshot) == ["stock: different_from_primary en 2 productos (p. ej. p1, p2)"]
     assert check_product_stock({"stock_reconciliation": clean, "store_totals": {"s1": {"stock_sum": 0}}}) == []
 
 

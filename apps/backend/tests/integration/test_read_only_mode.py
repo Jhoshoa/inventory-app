@@ -11,8 +11,9 @@ from types import SimpleNamespace
 import pytest
 from fastapi.routing import APIRoute
 
+from tests.people import set_role
 from src.config.settings import settings
-from src.infrastructure.database.models import StoreModel, UserModel
+from src.infrastructure.database.models import StoreModel
 from src.main import app
 from src.presentation import dependencies
 from src.presentation.subscription_policy import is_allowed, policy_flags
@@ -112,9 +113,7 @@ async def test_read_only_blocks_writes_across_the_app(
 
 async def test_cashier_is_told_to_ask_the_owner(client, db_session, read_only_mode, real_store_checks):
     await _expire_trial(db_session)
-    user = await db_session.get(UserModel, dependencies.DEV_USER_ID)
-    user.role = "cashier"
-    await db_session.commit()
+    await set_role(db_session, dependencies.DEV_USER_ID, "cashier")
 
     response = await client.post("/api/v1/sales", json={"items": [], "payment_method": "efectivo"})
 

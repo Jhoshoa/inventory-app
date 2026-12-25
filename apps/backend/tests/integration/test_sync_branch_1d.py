@@ -27,6 +27,7 @@ from src.infrastructure.database.models.product_stock_model import ProductStockM
 from src.infrastructure.database.models.sale_model import SaleModel
 from src.infrastructure.database.models.stock_movement_model import StockMovementModel
 from tests.integration.test_auth_supabase_flows import LOGIN, supabase  # noqa: F401 - fixture
+from tests.people import primary_stock
 from tests.integration.test_memberships import OWNER_ID, STORE_ID, _act_as, _other_branch, _primary, _user
 
 API = "/api/v1"
@@ -92,8 +93,8 @@ def _sale(product_id: str, **extra) -> dict:
 
 
 async def _stock(session, product_id: str) -> int:
-    session.expire_all()
-    return (await session.get(ProductModel, UUID(product_id))).stock
+    """El stock de la Principal (Fase 6c: solo en product_stock)."""
+    return (await primary_stock(session, product_id))[0]
 
 
 # --- La sucursal con la que se entra ----------------------------------------------------------
@@ -357,7 +358,8 @@ async def test_a_catalog_change_without_stock_leaves_the_stock_alone(client, db_
     assert result["status"] == "accepted", result
     db_session.expire_all()
     product = await db_session.get(ProductModel, UUID(product_id))
-    assert (str(product.price), product.stock) == ("4.50", 10)
+    assert str(product.price) == "4.50"
+    assert await _stock(db_session, product_id) == 10
 
     new_id = str(uuid4())
     assert (await _push(client, _upsert(new_id)))["status"] == "accepted"

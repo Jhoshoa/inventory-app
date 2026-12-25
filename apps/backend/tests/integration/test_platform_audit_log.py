@@ -9,6 +9,7 @@ from sqlalchemy import select
 from src.infrastructure.database.models import PlatformAuditLogModel, StoreModel, UserModel
 from src.main import app
 from src.presentation import dependencies
+from tests.people import person
 
 STAFF_ID = UUID(int=901)
 STORE = dependencies.DEV_STORE_ID
@@ -16,8 +17,8 @@ HEADERS = {"user-agent": "PruebaNavegador/1.0", "x-forwarded-for": "200.87.1.2, 
 
 
 async def _as(db_session, role: str | None):
-    db_session.add(
-        UserModel(
+    db_session.add_all(
+        person(
             id=STAFF_ID,
             email="cobros@platform.dev",
             role="owner",

@@ -10,6 +10,7 @@ import pytest
 from src.infrastructure.database.models import StoreModel, UserModel
 from src.main import app
 from src.presentation import dependencies
+from tests.people import person
 
 STAFF, STAFF_STORE = UUID(int=8601), UUID(int=8600)
 SOFIA, LUIS, SPECIAL, MULTI = UUID(int=8610), UUID(int=8611), UUID(int=8612), UUID(int=8613)
@@ -31,7 +32,7 @@ async def world(db_session):
                      custom_price=Decimal("60.00"), custom_price_reason="acuerdo"))
     s.add(StoreModel(id=MULTI, name="Bazar Grande", subscription_status="active", plan_code="multi_branch"))
     await s.flush()
-    s.add(UserModel(id=STAFF, email="staff@platform.dev", role="owner", store_id=STAFF_STORE, is_active=True,
+    s.add_all(person(id=STAFF, email="staff@platform.dev", role="owner", store_id=STAFF_STORE, is_active=True,
                     platform_role="admin"))
     await s.commit()
 

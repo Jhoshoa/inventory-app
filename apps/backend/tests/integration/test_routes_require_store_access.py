@@ -10,8 +10,9 @@ from uuid import uuid4
 import pytest
 from fastapi.routing import APIRoute
 
+from tests.people import set_active
 from src.config.settings import settings
-from src.infrastructure.database.models import StoreModel, UserModel
+from src.infrastructure.database.models import StoreModel
 from src.main import app
 from src.presentation import dependencies
 
@@ -48,9 +49,7 @@ async def test_former_token_only_routes_reject_a_suspended_store(client, db_sess
 
 @pytest.mark.parametrize(("method", "path"), TOKEN_ONLY_BEFORE)
 async def test_former_token_only_routes_reject_an_inactive_user(client, db_session, monkeypatch, method, path):
-    user = await db_session.get(UserModel, dependencies.DEV_USER_ID)
-    user.is_active = False
-    await db_session.commit()
+    await set_active(db_session, dependencies.DEV_USER_ID, False)
     monkeypatch.setattr(settings, "DEBUG", False)
 
     response = await _call(client, method, path)
