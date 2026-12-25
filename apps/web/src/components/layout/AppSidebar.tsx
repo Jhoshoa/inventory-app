@@ -6,7 +6,7 @@ import { LogOut, ShoppingCart } from "lucide-react";
 import type { Session } from "@/lib/auth/session";
 import { LogoutButton } from "@/features/auth/components/LogoutButton";
 import { BrandMark } from "@/features/marketing/components/BrandLogo";
-import { formatCurrency } from "@/lib/format/currency";
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 import { formatTimeShort } from "@/lib/format/datetime";
 import { canOpenCloseStore, roleText } from "@/lib/auth/permissions";
 import { planLine } from "./plan";
@@ -171,6 +171,7 @@ function StoreBlock({ session }: { session: Session }) {
 }
 
 function CashCard({ session, status }: { session: Session; status: ShellStatus }) {
+  const { formatCurrency } = useStoreFormat();
   if (!status.cash) return null;
   const { isOpen, openedAt, expectedCash } = status.cash;
   const owner = canOpenCloseStore(session.role);

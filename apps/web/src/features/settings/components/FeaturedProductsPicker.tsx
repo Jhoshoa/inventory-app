@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, Plus, Search, X } from "lucide-react";
 import { FieldError } from "@/components/ui/FieldError";
 import { Input } from "@/components/ui/Input";
-import { formatCurrency } from "@/lib/format/currency";
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 
 export const MAX_FEATURED_PRODUCTS = 10;
 const MIN_QUERY_LENGTH = 3;
@@ -27,6 +27,7 @@ export function FeaturedProductsPicker({
   initialProducts: FeaturedProductOption[];
   error?: string;
 }) {
+  const { formatCurrency } = useStoreFormat();
   const [selected, setSelected] = useState(initialProducts);
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<FeaturedProductOption[]>([]);

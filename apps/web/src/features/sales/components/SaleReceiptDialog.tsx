@@ -3,6 +3,7 @@
 import { MessageCircle, Printer } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Dialog, DialogBody, DialogFooter, DialogTitle } from "@/components/ui/Dialog";
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 import { saleReceiptText, whatsappHref } from "../list";
 import { SaleReceipt, type ReceiptStoreInfo } from "./SaleReceipt";
 import type { Sale } from "../types";
@@ -21,6 +22,7 @@ export function SaleReceiptDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const { formatCurrencyText } = useStoreFormat();
   return (
     <Dialog open={open} onOpenChange={onOpenChange} position="sheet" size="sm">
       <DialogTitle close>Recibo</DialogTitle>
@@ -29,7 +31,7 @@ export function SaleReceiptDialog({
       </DialogBody>
       <DialogFooter>
         <Button variant="secondary" className="flex-1" asChild>
-          <a href={whatsappHref(saleReceiptText(sale, store.name, today))} target="_blank" rel="noopener noreferrer">
+          <a href={whatsappHref(saleReceiptText(sale, store.name, today, formatCurrencyText))} target="_blank" rel="noopener noreferrer">
             <MessageCircle className="h-4 w-4" aria-hidden="true" />
             WhatsApp
           </a>

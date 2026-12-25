@@ -1,16 +1,14 @@
-import { formatCurrency } from "@/lib/format/currency";
+"use client";
+
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 import { paymentLabel, saleSourceLabel, saleWhen } from "../list";
 import { discountLabel } from "../schemas";
 import type { Sale } from "../types";
 
-const amountFormatter = new Intl.NumberFormat("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-function amount(value: string | number) {
-  return amountFormatter.format(Number(value) || 0);
-}
 
 /** Productos de la venta: "Coca Cola 2l × 2 · 14,00 … 28,00" (página) o sin precio unitario (panel). */
 export function SaleLines({ sale, compact = false }: { sale: Sale; compact?: boolean }) {
+  const { formatAmount: amount } = useStoreFormat();
   if (sale.items.length === 0) return <p className="text-sm text-text-muted">Sin productos</p>;
   return (
     <ul className="divide-y divide-app-border">
@@ -32,6 +30,7 @@ export function SaleLines({ sale, compact = false }: { sale: Sale; compact?: boo
 
 /** Subtotal, descuento y total; en el panel el total lleva el pago ("Total · Efectivo"). */
 export function SaleTotals({ sale, withPayment = false }: { sale: Sale; withPayment?: boolean }) {
+  const { formatCurrency } = useStoreFormat();
   const discount = Number(sale.discount_amount);
   return (
     <dl className="space-y-1 border-t border-dashed border-app-borderStrong pt-2 text-sm">

@@ -17,14 +17,18 @@ interface MoneyRules {
   required?: boolean;
   // Apertura y efectivo contado pueden ser 0; un movimiento no.
   allowZero?: boolean;
+  /** Decimales de la moneda del negocio (2 si no se dice). */
+  decimals?: number;
 }
 
 export function validateMoneyAmount(value: FormDataEntryValue | null, label: string, rules: MoneyRules = {}) {
   if (value !== null && typeof value !== "string") return `${label} no es válido`;
-  const parsed = parseMoney(value);
+  const decimals = rules.decimals ?? 2;
+  const parsed = parseMoney(value, decimals);
   if (!parsed.ok) {
     if (parsed.reason === "empty") return rules.required ? `${label} es requerido` : "";
     if (parsed.reason === "too_long") return `${label} supera el máximo de ${MAX_MONEY_INTEGER_DIGITS} dígitos`;
+    if (decimals === 0) return `${label} va sin centavos (ej. 1.250)`;
     return `${label} debe ser un número con hasta 2 decimales (ej. 30,50)`;
   }
   if (!rules.allowZero && Number(parsed.value) === 0) return `${label} debe ser mayor a 0`;
@@ -32,9 +36,9 @@ export function validateMoneyAmount(value: FormDataEntryValue | null, label: str
 }
 
 /** Monto listo para la API (con punto), o null si está vacío. Validar antes con validateMoneyAmount. */
-export function moneyValue(formData: FormData, name: string) {
+export function moneyValue(formData: FormData, name: string, decimals = 2) {
   const value = formData.get(name);
-  const parsed = parseMoney(typeof value === "string" ? value : null);
+  const parsed = parseMoney(typeof value === "string" ? value : null, decimals);
   return parsed.ok ? parsed.value : null;
 }
 

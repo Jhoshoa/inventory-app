@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 import { AlertCircle, FileSpreadsheet, Loader2, Upload, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
@@ -43,6 +44,7 @@ export function ProductCsvImportDialog({
 }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+  const { locale } = useStoreFormat();
   const [file, setFile] = useState<File | null>(null);
   const [rows, setRows] = useState<number | null>(null);
   const [fileError, setFileError] = useState<string | null>(null);
@@ -263,14 +265,14 @@ export function ProductCsvImportDialog({
             <p className="text-xs text-text-muted">
               Columnas: <code className="font-mono">name, price, stock</code> (obligatorias) y opcionales{" "}
               <code className="font-mono">category</code> o <code className="font-mono">category_id</code>,{" "}
-              <code className="font-mono">sku, unit, min_stock, cost_price, qr_code, photo_url, vence, aviso_dias</code>. Precio con
-              punto (7.50). <code className="font-mono">vence</code> como 31/12/2026; <code className="font-mono">aviso_dias</code> vacío
+              <code className="font-mono">sku, unit, min_stock, cost_price, qr_code, photo_url, vence, aviso_dias</code>.{" "}
+              {locale.currencyDecimals === 0 ? "Precio en números enteros (1250)." : "Precio con punto (7.50)."} <code className="font-mono">vence</code> como 31/12/2026; <code className="font-mono">aviso_dias</code> vacío
               usa el aviso de la tienda. <code className="font-mono">sku</code> y{" "}
               <code className="font-mono">qr_code</code>: letras A-Z, números y guion; vacíos se crean solos.
             </p>
           </DialogBody>
           <DialogFooter align="between" className="flex-wrap">
-            <Button variant="ghost" onClick={() => downloadText(importTemplateCsv(), "plantilla-productos.csv")}>
+            <Button variant="ghost" onClick={() => downloadText(importTemplateCsv(new Date(), locale.currencyDecimals), "plantilla-productos.csv")}>
               Descargar plantilla
             </Button>
             <div className="flex gap-2">

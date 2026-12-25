@@ -5,7 +5,8 @@ import type { FormEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import { MoneyInput } from "@/components/ui/MoneyInput";
-import { formatCurrency, parseMoney } from "@/lib/format/currency";
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
+import { parseStoreMoney, type StoreFormat } from "@/lib/format/storeFormat";
 import { queueSale } from "@/lib/offline/syncEngine";
 import { createSaleAction } from "../actions";
 import {
@@ -54,6 +55,9 @@ export function PosCheckout({
   /** Cliente del pedido que se está cobrando (Cobrar en Vender). */
   customerName?: string;
 }) {
+  const fmt = useStoreFormat();
+  const { formatCurrency, parseMoney, currencySymbol, moneyPlaceholder } = fmt;
+  const decimals = fmt.locale.currencyDecimals;
   const [payment, setPayment] = useState<PaymentMethod>("efectivo");
   const [received, setReceived] = useState("");
   const [discountType, setDiscountType] = useState<DiscountType>("");
@@ -70,7 +74,7 @@ export function PosCheckout({
 
   const subtotal = calculateCartTotal(items);
   const productDiscount = calculateProductDiscountTotal(items);
-  const manualAmount = calculateDiscountAmount(subtotal, discountType, discountValue);
+  const manualAmount = calculateDiscountAmount(subtotal, discountType, discountValue, decimals);
   const canOverride = policy.allow_cashier_discount_override;
   const resolved = resolveDiscount({
     override: canOverride ? override : "auto",
@@ -79,17 +83,17 @@ export function PosCheckout({
     manualDiscountAmount: manualAmount,
   });
   const total = Math.max(Math.round((subtotal - resolved.amount) * 100) / 100, 0);
-  const cash = payment === "efectivo" ? changeDue(received, total) : null;
-  const quick = quickCashAmounts(total);
+  const cash = payment === "efectivo" ? changeDue(received, total, decimals) : null;
+  const quick = quickCashAmounts(total, fmt.locale.currency);
   const manualAllowed = policy.allow_percentage_discount || policy.allow_manual_discount;
   const units = items.reduce((count, item) => count + item.quantity, 0);
 
   function validate() {
     const found: Record<string, string | undefined> = { ...validateCheckout(items, payment) };
-    const discountError = validateManualDiscount(discountType, discountValue, subtotal, policy);
+    const discountError = validateManualDiscount(discountType, discountValue, subtotal, policy, fmt);
     if (discountError) found.discount_value = discountError;
     if (payment === "efectivo" && received.trim()) {
-      if (cash === null) found.received = "Escribe el monto como 50 o 50,50";
+      if (cash === null) found.received = decimals === 0 ? "Escribe el monto como 5000 o 5.000" : "Escribe el monto como 50 o 50,50";
       else if (cash.missing > 0) found.received = `Falta ${formatCurrency(cash.missing)}`;
     }
     if (customer.trim().length > 100) found.customer_name = "Máximo 100 caracteres";
@@ -119,7 +123,7 @@ export function PosCheckout({
           paymentMethod: payment,
           customerName: customer.trim() || null,
           discountType: discountType || null,
-          discountValue: discountType ? normalizedMoney(discountValue) : "0",
+          discountValue: discountType ? normalizedMoney(discountValue, discountType === "percentage" ? (text) => parseStoreMoney(text, 2) : parseMoney) : "0",
           discountSourceOverride: canOverride ? override : null,
           totalEstimate: total.toFixed(2),
         });
@@ -140,7 +144,7 @@ export function PosCheckout({
       const result: CheckoutActionState = await createSaleAction({ ok: false, fieldErrors: {} }, formData);
       if (result.ok && result.sale) {
         // El cambio sale del total real de la API (puede diferir de la vista previa).
-        const receivedAmount = received.trim() ? Number(normalizedMoney(received)) : 0;
+        const receivedAmount = received.trim() ? Number(normalizedMoney(received, parseMoney)) : 0;
         const realChange = received.trim() ? Math.max(Math.round((receivedAmount - Number(result.sale.total)) * 100) / 100, 0) : 0;
         onFinished({ kind: "online", sale: result.sale, received, change: realChange, items: snapshot });
         reset();
@@ -226,7 +230,7 @@ export function PosCheckout({
             <MoneyInput
               id="pos-received"
               className="!w-32 text-base font-bold"
-              placeholder="0,00"
+              placeholder={moneyPlaceholder}
               value={received}
               onChange={(event) => {
                 setReceived(event.target.value);
@@ -237,7 +241,7 @@ export function PosCheckout({
             />
             <QuickAmount label="Justo" onClick={() => setReceived(toInput(quick.exact))} />
             {quick.notes.map((note) => (
-              <QuickAmount key={note} label={String(note)} onClick={() => setReceived(String(note))} />
+              <QuickAmount key={note} label={fmt.formatNumber(note)} onClick={() => setReceived(String(note))} />
             ))}
           </div>
           {errors.received ? (
@@ -281,9 +285,9 @@ export function PosCheckout({
               {discountType ? (
                 <div className="space-y-1">
                   <MoneyInput
-                    aria-label={discountType === "percentage" ? "Porcentaje de descuento" : "Rebaja en Bs"}
+                    aria-label={discountType === "percentage" ? "Porcentaje de descuento" : `Rebaja en ${currencySymbol}`}
                     className="!w-32"
-                    placeholder={discountType === "percentage" ? "10" : "0,00"}
+                    placeholder={discountType === "percentage" ? "10" : moneyPlaceholder}
                     value={discountValue}
                     onChange={(event) => {
                       setDiscountValue(event.target.value);
@@ -389,7 +393,7 @@ function DiscountOption({ checked, label, onSelect }: { checked: boolean; label:
 }
 
 /** "2,50" → "2.50" (ya validado); "0" si no es un monto. */
-function normalizedMoney(text: string) {
+function normalizedMoney(text: string, parseMoney: StoreFormat["parseMoney"]) {
   const parsed = parseMoney(text);
   return parsed.ok ? parsed.value : "0";
 }

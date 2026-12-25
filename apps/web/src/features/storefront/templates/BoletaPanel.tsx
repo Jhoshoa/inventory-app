@@ -3,7 +3,7 @@
 import { type FormEvent, useState } from "react";
 import { toast } from "sonner";
 import { PhoneCountryInput } from "@/components/ui/PhoneCountryInput";
-import { formatCurrency } from "@/lib/format/currency";
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 import { MAX_LINE_QUANTITY, useBoleta } from "../boleta";
 import { createStorefrontOrderAction } from "../requestActions";
 import type { StorefrontOrder } from "../requestTypes";
@@ -44,6 +44,9 @@ export function BoletaReceipt({
   /** Burbuja "Asi llega a la tienda" (la hoja del celular tiene lugar). */
   showWhatsappPreview?: boolean;
 }) {
+  // Prefijo del país de la tienda: es donde suelen estar sus clientes (plan Internacional).
+  const phoneCountryIso = useStoreFormat().locale.country;
+  const { formatCurrency, currencyParts } = useStoreFormat();
   const { lines, total, increment, decrement, remove, markUnavailable, clear } = useBoleta();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -127,7 +130,7 @@ export function BoletaReceipt({
           <ul aria-label="Productos de tu pedido" className="space-y-2">
             {lines.map((line) => (
               <li key={line.productId} className={line.unavailable ? "bg-[#FDE4DE] px-1" : ""}>
-                <DottedRow left={line.name} right={priceOnly(Number(line.unitPrice) * line.quantity)} />
+                <DottedRow left={line.name} right={currencyParts(Number(line.unitPrice) * line.quantity).amount} />
                 {line.unavailable ? (
                   <div className="flex items-center justify-between gap-2 text-[12px] font-bold text-[#B42318]">
                     <span>Ya no esta disponible</span>
@@ -146,7 +149,7 @@ export function BoletaReceipt({
                       −
                     </button>
                     <span>
-                      {line.quantity} × {priceOnly(Number(line.unitPrice))}
+                      {line.quantity} × {currencyParts(Number(line.unitPrice)).amount}
                     </span>
                     <button
                       type="button"
@@ -226,6 +229,7 @@ export function BoletaReceipt({
               <PhoneCountryInput
                 id="customer_phone"
                 name="customer_phone"
+                defaultCountry={phoneCountryIso}
                 required
                 disabled={isSubmitting}
                 error={Boolean(fieldErrors.customerPhone)}
@@ -290,6 +294,7 @@ export function BoletaSent({
   sent: SentOrder;
   onBack: () => void;
 }) {
+  const { formatCurrency, currencyParts } = useStoreFormat();
   const message = boletaWhatsappMessage({
     storeName: store.name,
     customerName: sent.customerName,
@@ -313,7 +318,7 @@ export function BoletaSent({
         <ul className="mt-2 space-y-0.5 text-left font-receipt text-[12px]">
           {sent.order.items.map((item, index) => (
             <li key={`${item.product_id}-${index}`}>
-              <DottedRow left={`${item.quantity}× ${item.product_name}`} right={priceOnly(Number(item.line_total))} />
+              <DottedRow left={`${item.quantity}× ${item.product_name}`} right={currencyParts(Number(item.line_total)).amount} />
             </li>
           ))}
         </ul>
@@ -355,6 +360,3 @@ export function BoletaSent({
   );
 }
 
-function priceOnly(amount: number) {
-  return formatCurrency(amount).replace(/^\s*Bs\.?\s*/i, "").trim();
-}

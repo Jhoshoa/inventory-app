@@ -17,6 +17,7 @@ import { timezoneText } from "../sections";
 import type { StoreResponse } from "../types";
 import { SettingsCard, SettingsField, UnsavedBar } from "./SettingsField";
 import { StoreImageUploader, STORE_IMAGE_KINDS } from "./StoreImageUploader";
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 
 const FORM_ID = "store-data-form";
 
@@ -32,6 +33,7 @@ function snapshot(form: HTMLFormElement | null) {
  * Con cambios aparece "Cambios sin guardar · Descartar · Guardar".
  */
 export function StoreDataForm({ store }: { store: StoreResponse }) {
+  const storeCountry = useStoreFormat().locale.country;
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   const initialRef = useRef("");
@@ -108,7 +110,7 @@ export function StoreDataForm({ store }: { store: StoreResponse }) {
             <Input id="address" name="address" defaultValue={store.address ?? ""} maxLength={255} autoComplete="street-address" error={Boolean(errors.address)} />
           </SettingsField>
           <SettingsField id="phone" label="Teléfono" optional error={errors.phone} hint="Sale en el recibo de cada venta.">
-            <PhoneCountryInput id="phone" name="phone" defaultValue={store.phone} error={Boolean(errors.phone)} errorId={errors.phone ? "phone-error" : undefined} />
+            <PhoneCountryInput id="phone" name="phone" defaultCountry={storeCountry} defaultValue={store.phone} error={Boolean(errors.phone)} errorId={errors.phone ? "phone-error" : undefined} />
           </SettingsField>
           <SettingsField id="timezone" label="Zona horaria" hint="Marca cuándo empieza el día para ventas, cierres y vencimientos. Se cambia en País y moneda.">
             <Input id="timezone" value={timezoneText(store.timezone)} readOnly disabled aria-readonly="true" />

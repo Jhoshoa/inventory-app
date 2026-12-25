@@ -1,7 +1,7 @@
 "use client";
 
 import { Minus, Plus, ShoppingCart, X } from "lucide-react";
-import { formatCurrency } from "@/lib/format/currency";
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 import type { CartItem } from "../types";
 
 /**
@@ -21,6 +21,7 @@ export function PosSaleItems({
   onQuantityChange: (productId: string, quantity: number) => void;
   onRemove: (productId: string) => void;
 }) {
+  const { formatCurrency } = useStoreFormat();
   if (items.length === 0) {
     return (
       <div className="flex flex-col items-center gap-2 rounded-card border border-dashed border-app-borderStrong px-4 py-8 text-center">

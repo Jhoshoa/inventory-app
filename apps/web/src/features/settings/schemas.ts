@@ -1,6 +1,7 @@
 import { WEEKDAYS, type StorefrontSettings } from "@/features/storefront/settings";
 import { validateInternationalPhone } from "@/lib/format/phone";
 import type { DiscountPolicyFormValues, StoreFormValues, StorefrontFormValues } from "./types";
+import { parseMoney } from "@/lib/format/currency";
 
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{1,58}[a-z0-9])?$/;
 const HEX_COLOR_RE = /^#[0-9A-Fa-f]{6}$/;
@@ -92,7 +93,8 @@ export function validateStorefrontSettings(settings: StorefrontSettings): Record
   return errors;
 }
 
-export function validateDiscountPolicyForm(values: DiscountPolicyFormValues): Record<string, string> {
+/** `decimals`: los de la moneda del negocio para la rebaja máxima ("5,00"; sin centavos "5.000"). */
+export function validateDiscountPolicyForm(values: DiscountPolicyFormValues, decimals = 2): Record<string, string> {
   const errors: Record<string, string> = {};
 
   // Se escribe como en Bolivia ("12,50"); también se acepta punto.
@@ -103,9 +105,10 @@ export function validateDiscountPolicyForm(values: DiscountPolicyFormValues): Re
     errors.maxPercentageDiscount = "Define un máximo mayor a 0 para habilitar esta opción.";
   }
 
-  const maxAmount = Number(values.maxManualDiscountAmount.replace(",", "."));
-  if (values.maxManualDiscountAmount.trim() && (Number.isNaN(maxAmount) || maxAmount < 0)) {
-    errors.maxManualDiscountAmount = "Escribe el monto como 5,00";
+  const parsedAmount = parseMoney(values.maxManualDiscountAmount, decimals);
+  const maxAmount = parsedAmount.ok ? Number(parsedAmount.value) : NaN;
+  if (values.maxManualDiscountAmount.trim() && !parsedAmount.ok) {
+    errors.maxManualDiscountAmount = decimals === 0 ? "Escribe el monto como 5.000" : "Escribe el monto como 5,00";
   } else if (values.allowManualDiscount && (!maxAmount || maxAmount <= 0)) {
     errors.maxManualDiscountAmount = "Define un monto máximo mayor a 0 para habilitar esta opción.";
   }

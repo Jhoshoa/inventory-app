@@ -176,7 +176,7 @@ export function shortSaleId(id: string) {
 }
 
 /** Texto del recibo para WhatsApp (el mismo formato que Vender). */
-export function saleReceiptText(sale: Sale, storeName: string, today: string) {
+export function saleReceiptText(sale: Sale, storeName: string, today: string, formatMoney?: (value: number) => string) {
   return receiptText({
     storeName,
     when: `${saleWhen(sale.created_at, today)} · venta ${shortSaleId(sale.id)}`,
@@ -184,6 +184,7 @@ export function saleReceiptText(sale: Sale, storeName: string, today: string) {
     total: Number(sale.total),
     discount: Number(sale.discount_amount),
     paymentLabel: paymentLabel(sale.payment_method),
+    formatMoney,
   });
 }
 

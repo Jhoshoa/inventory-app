@@ -13,7 +13,7 @@ import { Menu, MenuItem } from "@/components/ui/Menu";
 import { canAdjustStock, canDeleteProduct, canManageProducts } from "@/lib/auth/permissions";
 import type { BranchStock } from "@/features/branches/types";
 import type { UserRole } from "@/lib/auth/types";
-import { formatCurrency } from "@/lib/format/currency";
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 import { ProductLocationsDialog } from "@/features/store-locations/components/ProductLocationsDialog";
 import { useWriteGuard } from "@/features/subscription/components/AccessProvider";
 import { WriteAction } from "@/features/subscription/components/WriteAction";
@@ -73,6 +73,7 @@ export function ProductDetail({
   branchStock?: BranchStock[] | null;
   currentBranchId?: string | null;
 }) {
+  const { formatCurrency } = useStoreFormat();
   const router = useRouter();
   const searchParams = useSearchParams();
   const owner = canManageProducts(role);
@@ -91,8 +92,8 @@ export function ProductDetail({
   const lots = liveBatches(batches?.items ?? []);
   const nextLot = lots[0];
   const state = stockState(product);
-  const discount = discountSummary(product);
-  const profit = owner ? profitLine(product) : null;
+  const discount = discountSummary(product, Date.now(), formatCurrency);
+  const profit = owner ? profitLine(product, formatCurrency) : null;
   const inCatalog = product.is_active && storefrontEnabled;
 
   // Avisos al volver del formulario (tablero P02): creado / guardado, y si la foto

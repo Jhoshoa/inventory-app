@@ -6,7 +6,8 @@ import { ChevronRight, ReceiptText } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { DataFetchError } from "@/components/ui/DataFetchError";
 import { readErrorMessage } from "@/lib/api/errors";
-import { formatCurrency } from "@/lib/format/currency";
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
+import type { StoreFormat } from "@/lib/format/storeFormat";
 import { formatTimeShort } from "@/lib/format/datetime";
 import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import { canExport } from "@/lib/auth/permissions";
@@ -29,12 +30,10 @@ import { SaleSidePanel } from "./SaleSidePanel";
 import { SaleStatusBadge } from "./SaleStatusBadge";
 import { SalesFilters, type SalesFilterValue } from "./SalesFilters";
 
-const wholeFormatter = new Intl.NumberFormat("es-BO", { maximumFractionDigits: 0 });
-const centsFormatter = new Intl.NumberFormat("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 /** "742" o "318,50" (sin "Bs", como en el resumen del tablero). */
-function shortAmount(value: number) {
-  return Number.isInteger(value) ? wholeFormatter.format(value) : centsFormatter.format(value);
+function shortAmount(value: number, fmt: StoreFormat) {
+  return Number.isInteger(value) ? fmt.formatNumber(value, { maximumFractionDigits: 0 }) : fmt.formatAmount(value);
 }
 
 function filterQuery(filters: SalesFilterValue, offset = 0) {
@@ -78,6 +77,7 @@ export function SalesBrowser({
   store: ReceiptStoreInfo;
   today: string;
 }) {
+  const { formatCurrency } = useStoreFormat();
   const [filters, setFilters] = useState(initialFilters);
   const [sales, setSales] = useState(initialData.items);
   const [total, setTotal] = useState(initialData.total);
@@ -182,7 +182,7 @@ export function SalesBrowser({
       <header className="flex items-start justify-between gap-3 sm:items-center">
         <div className="min-w-0">
           <h1 className="text-[22px] font-extrabold tracking-tight text-text-strong sm:text-[26px]">Ventas</h1>
-          {summary ? <p className="text-sm text-text-muted max-md:hidden">{summaryLine(summary)}</p> : null}
+          {summary ? <p className="text-sm text-text-muted max-md:hidden">{summaryLine(summary, formatCurrency)}</p> : null}
         </div>
         {owner ? (
           <Button variant="secondary" asChild className="max-md:!h-[34px] max-md:px-2.5 max-md:text-[13px]">
@@ -257,7 +257,7 @@ function withoutSale(summary: SalesSummary, sale: Sale): SalesSummary {
   };
 }
 
-function summaryLine(summary: SalesSummary) {
+function summaryLine(summary: SalesSummary, formatCurrency: (value: string | number) => string) {
   const parts = [summary.count === 1 ? "1 venta" : `${summary.count} ventas`, formatCurrency(summary.total)];
   if (summary.voided) parts.push(summary.voided === 1 ? "1 anulada" : `${summary.voided} anuladas`);
   return parts.join(" · ");
@@ -265,6 +265,8 @@ function summaryLine(summary: SalesSummary) {
 
 /** Celular: "Hoy · 37 ventas / Bs 1.248,50" y los dos métodos que más suman. */
 function SummaryCard({ summary, label }: { summary: SalesSummary; label: string }) {
+  const fmt = useStoreFormat();
+  const { formatCurrency } = fmt;
   return (
     <div className="flex items-center justify-between gap-3 rounded-card border border-app-border bg-app-surface px-4 py-3 md:hidden">
       <div className="min-w-0">
@@ -277,7 +279,7 @@ function SummaryCard({ summary, label }: { summary: SalesSummary; label: string 
         <ul className="shrink-0 text-right text-[13px] text-text-muted">
           {summary.byMethod.slice(0, 2).map((item) => (
             <li key={item.method} className="tabular-nums">
-              {paymentLabel(item.method)} {shortAmount(item.total)}
+              {paymentLabel(item.method)} {shortAmount(item.total, fmt)}
             </li>
           ))}
         </ul>
@@ -287,6 +289,7 @@ function SummaryCard({ summary, label }: { summary: SalesSummary; label: string 
 }
 
 function PhoneList({ groups }: { groups: ReturnType<typeof groupSalesByDay> }) {
+  const { formatCurrency } = useStoreFormat();
   return (
     <div className="flex flex-col gap-2 md:hidden">
       {groups.map((group) => (
@@ -334,6 +337,7 @@ function SalesTable({
   selectedId: string | null;
   onSelect: (id: string) => void;
 }) {
+  const { formatCurrency } = useStoreFormat();
   return (
     <div className="overflow-hidden rounded-card border border-app-border bg-app-surface max-md:hidden">
       <table className="w-full table-fixed text-sm">

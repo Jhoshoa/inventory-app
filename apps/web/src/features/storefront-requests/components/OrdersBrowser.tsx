@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/Button";
 import { DataFetchError } from "@/components/ui/DataFetchError";
 import { Dialog, DialogBody, DialogTitle } from "@/components/ui/Dialog";
 import { readErrorMessage } from "@/lib/api/errors";
-import { formatCurrency } from "@/lib/format/currency";
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 import { formatPhone } from "@/lib/format/phone";
 import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import {
@@ -274,6 +274,7 @@ function PhoneList({
   now: number | null;
   onSelect: (id: string) => void;
 }) {
+  const { formatCurrency } = useStoreFormat();
   return (
     <ul className="flex flex-col gap-2 md:hidden">
       {requests.map((request) => (
@@ -318,6 +319,7 @@ function OrdersTable({
   compact: boolean;
   onSelect: (id: string) => void;
 }) {
+  const { formatCurrency } = useStoreFormat();
   const wideOnly = compact ? "hidden" : "";
   return (
     <div className="overflow-hidden rounded-card border border-app-border bg-app-surface max-md:hidden">

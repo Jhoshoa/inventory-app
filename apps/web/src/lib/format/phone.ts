@@ -9,6 +9,8 @@ export interface PhoneCountry {
 export const PHONE_COUNTRIES: PhoneCountry[] = [
   { iso: "AR", name: "Argentina", dialCode: "54" },
   { iso: "BO", name: "Bolivia", dialCode: "591" },
+  // Plan Internacional: Brasil está entre los países de un negocio (prefijo por defecto).
+  { iso: "BR", name: "Brasil", dialCode: "55" },
   { iso: "CL", name: "Chile", dialCode: "56" },
   { iso: "CO", name: "Colombia", dialCode: "57" },
   { iso: "CR", name: "Costa Rica", dialCode: "506" },

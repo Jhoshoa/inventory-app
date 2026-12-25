@@ -7,7 +7,7 @@ import { Dialog, DialogBody, DialogFooter, DialogTitle } from "@/components/ui/D
 import { FieldError } from "@/components/ui/FieldError";
 import { Input } from "@/components/ui/Input";
 import { MoneyInput } from "@/components/ui/MoneyInput";
-import { formatCurrency } from "@/lib/format/currency";
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 import { closeStoreDayAction } from "../actions";
 import type { StoreDay } from "../types";
 import { cashDifference } from "./cashRegister";
@@ -30,6 +30,7 @@ export function CloseCashDialog({
   expectedCash: string | null;
   onClosed: (storeDay: StoreDay | undefined) => void;
 }) {
+  const { formatCurrency, currencySymbol, moneyPlaceholder, locale } = useStoreFormat();
   const [skipCount, setSkipCount] = useState(false);
   const [counted, setCounted] = useState("");
   const { state, pending, submit, reset } = useStoreDayAction(closeStoreDayAction, (next) => {
@@ -37,7 +38,7 @@ export function CloseCashDialog({
     onClosed(next.storeDay);
   });
   const id = useId();
-  const difference = skipCount ? null : cashDifference(counted, expectedCash);
+  const difference = skipCount ? null : cashDifference(counted, expectedCash, locale.currencyDecimals);
 
   function close(next: boolean) {
     if (!next) reset();
@@ -79,14 +80,14 @@ export function CloseCashDialog({
           {!skipCount ? (
             <div className="flex flex-col gap-1.5">
               <label htmlFor={`${id}-counted`} className="text-sm font-semibold text-text-strong">
-                Efectivo contado (Bs)
+                Efectivo contado ({currencySymbol})
               </label>
               <MoneyInput
                 id={`${id}-counted`}
                 name="counted_cash_amount"
                 value={counted}
                 onChange={(event) => setCounted(event.target.value)}
-                placeholder="0,00"
+                placeholder={moneyPlaceholder}
                 error={Boolean(state.fieldErrors.counted_cash_amount)}
                 errorId={`${id}-counted-error`}
               />

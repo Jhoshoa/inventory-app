@@ -1,4 +1,6 @@
-import { formatCurrency } from "@/lib/format/currency";
+"use client";
+
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 import type { DifferenceKind } from "../closings";
 
 const STYLE: Record<DifferenceKind, string> = {
@@ -10,6 +12,7 @@ const STYLE: Record<DifferenceKind, string> = {
 
 /** Verde "Cuadra", naranja "Falta Bs 5,00" / "Sobra Bs 3,00", gris "Sin conteo". */
 export function DifferenceTag({ kind, amount }: { kind: DifferenceKind; amount: number }) {
+  const { formatCurrency } = useStoreFormat();
   const text =
     kind === "even" ? "Cuadra" : kind === "uncounted" ? "Sin conteo" : `${kind === "short" ? "Falta" : "Sobra"} ${formatCurrency(amount)}`;
   return (

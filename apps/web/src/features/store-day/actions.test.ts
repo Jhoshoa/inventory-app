@@ -1,4 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { storeFormat as realStoreFormat } from "@/lib/format/storeFormat";
+import { BOLIVIA, type StoreLocale } from "@/lib/format/storeLocale";
+
+const CHILE: StoreLocale = { ...BOLIVIA, country: "CL", currency: "CLP", locale: "es-CL", timezone: "America/Santiago", currencyDecimals: 0, phonePrefix: "56", taxIdLabel: "RUT" };
+let sessionLocale: StoreLocale = BOLIVIA;
 
 const apiRequest = vi.fn();
 const getAuthToken = vi.fn();
@@ -10,6 +15,7 @@ vi.mock("@/lib/api/client", () => ({
 
 vi.mock("@/lib/auth/session", () => ({
   getAuthToken: () => getAuthToken(),
+  getSessionStoreFormat: async () => realStoreFormat(sessionLocale),
 }));
 
 vi.mock("next/cache", () => ({
@@ -38,11 +44,22 @@ function lastBody() {
 
 describe("store-day actions", () => {
   beforeEach(() => {
+  sessionLocale = BOLIVIA;
     apiRequest.mockReset();
     getAuthToken.mockReset();
     revalidatePath.mockReset();
     getAuthToken.mockResolvedValue("token");
     apiRequest.mockResolvedValue({ ok: true, data: {} });
+  });
+
+  it("en Chile la caja va sin centavos: 10.000 es diez mil", async () => {
+    sessionLocale = CHILE;
+    await openStoreDayAction(initialState, form({ opening_cash_amount: "10.000" }));
+    expect(lastBody()).toMatchObject({ opening_cash_amount: "10000" });
+
+    const cents = await openStoreDayAction(initialState, form({ opening_cash_amount: "150,50" }));
+    expect(cents.ok).toBe(false);
+    expect(cents.fieldErrors.opening_cash_amount).toMatch(/sin centavos/);
   });
 
   it("abre la caja con 0 y envía el monto con punto", async () => {

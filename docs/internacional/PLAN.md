@@ -1,6 +1,6 @@
 # Plan: país, moneda y zona horaria por negocio ("Internacional")
 
-Estado: **en curso** — I1 hecha (2026-12-25, §12). Se empezó al terminar la Fase 6 de
+Estado: **en curso** — I1 e I2 hechas (2026-12-25, §12). Se empezó al terminar la Fase 6 de
 `docs/negocio-sucursales/PLAN.md`. Escrito el 2026-12-24.
 
 ## 1. Objetivo
@@ -153,8 +153,8 @@ Países con varias zonas (BR, MX, AR, CL) eligen la zona en un desplegable.
 | Fase | Qué | Migración |
 |---|---|---|
 | **I1** ✅ | Columnas en `stores`, catálogo de países, sesión y catálogo público devuelven moneda/locale, `PATCH` con bloqueo por ventas, Configuración → "País y moneda", zona horaria editable. Nada se formatea distinto todavía. | Sí |
-| **I2** | Web: `formatCurrency` con contexto, `currencyParts`, reemplazo de los "Bs" y `es-BO` fijos, entrada de montos y decimales, catálogo público. | No |
-| **I3** | Backend (textos con monto, validación de decimales, tipo de cambio solo BOB), registro con país, prefijo de teléfono y documento fiscal, móvil. | No |
+| **I2** ✅ | Web: `formatCurrency` con contexto, `currencyParts`, reemplazo de los "Bs" y `es-BO` fijos, entrada de montos y decimales, catálogo público. | No |
+| **I3** | Backend (textos con monto, validación de decimales —también al importar CSV—, tipo de cambio solo BOB), registro con país, documento fiscal, **horas en la zona del negocio en la web** (movido desde I2, §12.2), móvil. | No |
 
 Cada fase se despliega sola. Hasta I3 nadie puede registrarse con otro país, así que en
 producción todo sigue en Bolivia mientras se avanza.
@@ -238,3 +238,50 @@ producción todo sigue en Bolivia mientras se avanza.
   `select country, currency, locale, timezone, count(*) from stores group by 1,2,3,4;` →
   `BO|BOB|es-BO|America/La_Paz|2`.
 
+### 12.2 I2 (2026-12-25): la web muestra y lee montos en la moneda del negocio
+
+**Una tienda boliviana se ve igual que antes**: una prueba compara `storeFormat(BOLIVIA)`
+con el formateo de siempre, y la app local con una tienda boliviana muestra lo mismo
+(`Bs 14,50`, `0,00`, "hasta 2 decimales", billetes 10/20 y montos rápidos 50/100/200).
+
+- **`lib/format/storeFormat.ts`**: los formatos de un negocio (`formatCurrency`,
+  `currencyParts`, `formatAmount`, `currencySymbol`, `moneyPlaceholder`, `parseMoney`,
+  `toMoneyInput`, `formatCurrencyText` para WhatsApp). Siempre se pasa el negocio: en el
+  servidor `storeFormat(session.storeLocale)` (o `getSessionStoreFormat()` en server
+  actions) y en componentes cliente `useStoreFormat()` (`StoreFormatProvider` en el layout
+  del panel y en el del catálogo). **No hay variable global**: el servidor arma páginas de
+  varios negocios a la vez. `lib/format/currency.ts` queda como el formato boliviano de
+  Plataforma (lo que se cobra a las tiendas sigue en Bs).
+- **Entrada de montos**: con centavos, igual que antes ("30,50" o "30.50", sin miles); sin
+  centavos (CLP, PYG) "1.250" o "1,250" son mil doscientos cincuenta y "1250,5" se rechaza
+  con un mensaje ("Esta moneda no usa centavos") en vez de redondear. Lo leen igual el
+  formulario y la server action (precio, costo, rebaja, caja inicial, contado, movimientos,
+  descuento al cobrar, límite de rebaja). El porcentaje de descuento siempre admite
+  decimales. Los montos que vienen de la API ("1250.00") se escriben en el campo como en el
+  país (`toMoneyInput`), así "Igual que ayer" no queda inválido en CLP.
+- **Reemplazados** los "Bs" fijos de la tienda: Vender (billetes por moneda en
+  `lib/format/cash.ts`), recibo ("TOTAL $"), WhatsApp, etiquetas de precio, caja,
+  reportes, cierres, productos, pedidos, sucursales, Configuración (resumen y formulario de
+  descuentos, vista previa del catálogo) y el catálogo público (sticker, precios, total,
+  JSON-LD `priceCurrency`, descripción para buscadores).
+- **Prefijo del WhatsApp** por defecto = país de la tienda (catálogo, Datos de la tienda,
+  WhatsApp del catálogo). Se agregó Brasil (+55) a la lista.
+- **Plantilla CSV**: el ejemplo va en enteros sin centavos. El CSV lo lee el backend
+  (`Decimal` con punto), así que la validación de decimales al importar queda en I3.
+- **Prueba de guardia** (`noHardcodedCurrency.test.ts`): falla con un "Bs" o "BOB" fijo, o
+  con el `formatCurrency` boliviano importado, fuera de `lib/format`, Plataforma y
+  marketing. Así se encontró el último que faltaba (el encabezado del cierre de caja).
+- **Cambio respecto al plan: las horas**. Las horas y "hoy" se siguen calculando en La Paz
+  (como antes de I2). Pasarlas a la zona del negocio toca ~20 helpers que deciden "hoy" y
+  "ayer"; hacerlo a medias mostraría dos zonas en la misma pantalla. Va completo en I3
+  (`storeFormat` ya trae `formatTimeShort` / `formatDateTimeShort` en la zona del negocio,
+  con pruebas). Los nombres de días y meses siguen en español (D-I7).
+- **Probado**: typecheck, lint (0 errores), vitest completo (pruebas nuevas de formato,
+  lectura de montos por moneda, server actions en Chile, render con el proveedor, recibo,
+  catálogo, "Venta registrada"). App local con una tienda en Chile: producto a `1.250`
+  (guardado 1250.00), venta con billetes `2.000/5.000` y cambio `$3.750`, entrada de caja
+  `2.000`, cierre contando `3.300` → "Sobra $50", límite de rebaja `1.000` (guardado
+  1000.00), etiquetas `$1.250`, catálogo con `$ 1.250`, total `$1.250`, `+56 Chile` y
+  JSON-LD `CLP`. En la prueba local apareció y se corrigió "Recibido $5" (lo recibido se
+  leía con el formato viejo).
+- Sin migración ni variables nuevas. Se despliega solo y no depende del orden con I3.

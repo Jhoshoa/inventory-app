@@ -4,8 +4,8 @@ import { DataFetchError } from "@/components/ui/DataFetchError";
 import { EmptyState } from "@/components/ui/EmptyState";
 import type { ShellStatus } from "@/components/layout/shellStatus";
 import type { Session } from "@/lib/auth/session";
-import { formatCurrency } from "@/lib/format/currency";
 import { formatTimeShort } from "@/lib/format/datetime";
+import { storeFormat, type StoreFormat } from "@/lib/format/storeFormat";
 import type { SalesReport } from "@/features/reports/types";
 import type { DashboardSale, DashboardSummary, DashboardSummaryResult } from "../types";
 import {
@@ -42,6 +42,8 @@ const SALES_LABEL: Record<HomePeriod, string> = {
 /** Inicio (tableros "A · Inicio" celular y escritorio). */
 export function HomeOverview({ session, data }: { session: Session; data: HomeData }) {
   const firstName = (session.fullName || "").split(" ")[0];
+  // Montos en la moneda del negocio (plan Internacional I2).
+  const fmt = storeFormat(session.storeLocale);
 
   return (
     <div className="flex flex-col gap-5">
@@ -68,7 +70,7 @@ export function HomeOverview({ session, data }: { session: Session; data: HomeDa
       {!data.summary.ok ? (
         <DataFetchError resource="el resumen de Inicio" error={data.summary.error.message} />
       ) : (
-        <HomeContent summary={data.summary.data} data={data} canAddProducts={session.role === "owner"} />
+        <HomeContent summary={data.summary.data} data={data} canAddProducts={session.role === "owner"} fmt={fmt} />
       )}
     </div>
   );
@@ -97,11 +99,14 @@ function HomeContent({
   summary,
   data,
   canAddProducts,
+  fmt,
 }: {
   summary: DashboardSummary;
   data: HomeData;
   canAddProducts: boolean;
+  fmt: StoreFormat;
 }) {
+  const { formatCurrency } = fmt;
   if (summary.products_total === 0 && summary.sales_today_count === 0 && summary.latest_sales.length === 0) {
     // Un cajero que recién se suma a una tienda nueva (Fase 2) no puede agregar productos.
     if (!canAddProducts) {
@@ -165,11 +170,11 @@ function HomeContent({
       </section>
 
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-        <PaymentBreakdown sales={data.sales} />
+        <PaymentBreakdown sales={data.sales} fmt={fmt} />
         <AttentionList summary={summary} pending={pending} />
       </div>
 
-      <LatestSales sales={summary.latest_sales} />
+      <LatestSales sales={summary.latest_sales} fmt={fmt} />
 
       {summary.exchange_rates.length > 0 ? (
         <section aria-labelledby="tipo-cambio" className="rounded-card border border-app-border bg-app-surface p-[18px]">
@@ -275,7 +280,8 @@ function Kpi({
   );
 }
 
-function PaymentBreakdown({ sales }: { sales: SalesReport | null }) {
+function PaymentBreakdown({ sales, fmt }: { sales: SalesReport | null; fmt: StoreFormat }) {
+  const { formatCurrency } = fmt;
   const methods = sales?.by_payment_method.filter((method) => Number(method.total) > 0) ?? [];
   const max = Math.max(...methods.map((method) => Number(method.total)), 0);
   return (
@@ -414,7 +420,8 @@ function saleProducts(sale: DashboardSale) {
   return items.map((item) => (item.quantity > 1 ? `${item.product_name} × ${item.quantity}` : item.product_name)).join(", ");
 }
 
-function LatestSales({ sales }: { sales: DashboardSale[] }) {
+function LatestSales({ sales, fmt }: { sales: DashboardSale[]; fmt: StoreFormat }) {
+  const { formatCurrency } = fmt;
   return (
     <section aria-labelledby="ultimas-ventas" className="min-w-0 overflow-hidden rounded-card border border-app-border bg-app-surface">
       <div className="flex items-baseline justify-between px-[18px] py-4">
