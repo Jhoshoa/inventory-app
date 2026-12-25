@@ -10,6 +10,7 @@ from src.config.settings import settings
 from src.infrastructure.scheduler import start_scheduler, stop_scheduler
 from src.presentation.api.health import router as health_router
 from src.presentation.api.v1.router import api_v1_router
+from src.presentation.middleware.client_version import add_client_version_middleware
 from src.presentation.middleware.error_handler import add_error_handlers
 from src.presentation.middleware.rate_limit import add_rate_limit_middleware
 from src.presentation.middleware.request_context import add_request_context_middleware
@@ -97,6 +98,7 @@ app.add_middleware(
 
 add_request_context_middleware(app)
 add_rate_limit_middleware(app)
+add_client_version_middleware(app)
 add_error_handlers(app)
 app.include_router(health_router)
 app.include_router(api_v1_router, prefix="/api/v1")

@@ -33,6 +33,8 @@ services:
       # Modo consulta (docs/suscripcion/PLAN.md): con true, una tienda sin pago
       # entra, consulta y paga (402 en lo demas). Con false, sin pago no entra.
       READ_ONLY_MODE_ENABLED: ${READ_ONLY_MODE_ENABLED:-false}
+      # Versión mínima de la app móvil (vacío = no se exige). Ver client_version.py.
+      MOBILE_MIN_VERSION: ${MOBILE_MIN_VERSION:-}
       # Correo por SMTP (ver .env.example): la misma cuenta que usa Auth.
       EMAIL_ENABLED: ${EMAIL_ENABLED:-true}
       SMTP_HOST: ${SMTP_HOST:-}
