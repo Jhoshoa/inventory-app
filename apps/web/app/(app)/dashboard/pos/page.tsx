@@ -10,6 +10,7 @@ import { RequireWriteAccess } from "@/features/subscription/components/ReadOnlyS
 import { getCurrentStoreDay } from "@/features/store-day/api";
 import { canOpenCloseStore } from "@/lib/auth/permissions";
 import { requireSession } from "@/lib/auth/session";
+import { storeFormat } from "@/lib/format/storeFormat";
 
 export const metadata: Metadata = { title: "Vender" };
 
@@ -26,7 +27,7 @@ export default async function PosPage({
     getCurrentStoreDay(),
     getStore().catch(() => null),
     // Más vendidos: los de los últimos 30 días (si falla, se usan los guardados en el equipo).
-    getTopSellingProducts(parseReportSearchParams({ range: "30d" })).catch(() => null),
+    getTopSellingProducts(parseReportSearchParams({ range: "30d" }, new Date(), storeFormat(session.storeLocale).timeZone)).catch(() => null),
   ]);
 
   if (!storeDay.ok) return <PosError resource="el estado de la caja" error={storeDay.error.message} />;

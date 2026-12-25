@@ -1,6 +1,7 @@
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 
 from src.application.exceptions import ForbiddenError
+from src.domain.entities.countries import currency_decimals, format_money
 from src.domain.entities.store import Store
 
 DISCOUNT_SOURCES = ("auto", "product", "manual", "none")
@@ -29,7 +30,7 @@ def validate_discount_against_policy(
         if not store.allow_manual_discount:
             raise ForbiddenError("La rebaja manual no está habilitada para esta tienda")
         if discount_value > store.max_manual_discount_amount:
-            raise ForbiddenError(f"La rebaja máxima permitida es Bs. {store.max_manual_discount_amount}")
+            raise ForbiddenError(f"La rebaja máxima permitida es {format_money(store.max_manual_discount_amount, store.currency)}")
     else:
         raise ValueError("Tipo de descuento inválido")
 
@@ -47,7 +48,8 @@ def compute_manual_discount_amount(
 
     validate_discount_against_policy(store, discount_type, discount_value)
     if discount_type == "percentage":
-        amount = (subtotal * discount_value / Decimal(100)).quantize(Decimal("0.01"))
+        step = Decimal(1).scaleb(-currency_decimals(store.currency))
+        amount = (subtotal * discount_value / Decimal(100)).quantize(step, rounding=ROUND_HALF_UP)
     else:
         amount = discount_value
 

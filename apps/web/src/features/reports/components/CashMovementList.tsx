@@ -21,13 +21,13 @@ export function CashMovementList({
   /** En la página de un cierre todos son del mismo día: solo la hora. */
   showDay?: boolean;
 }) {
-  const { formatCurrency } = useStoreFormat();
+  const { formatCurrency, timeZone } = useStoreFormat();
   return (
     <ul className="divide-y divide-app-border overflow-hidden rounded-card border border-app-border bg-app-surface">
       {movements.map((movement) => {
         const voided = Boolean(movement.voided_at);
         const income = movement.direction === "in";
-        const when = saleWhen(movement.occurred_at, today);
+        const when = saleWhen(movement.occurred_at, today, timeZone);
         const who = names[movement.created_by_user_id];
         return (
           <li key={movement.id} className="flex items-start justify-between gap-3 px-3.5 py-3">

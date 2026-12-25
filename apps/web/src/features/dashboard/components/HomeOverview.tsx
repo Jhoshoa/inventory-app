@@ -4,7 +4,6 @@ import { DataFetchError } from "@/components/ui/DataFetchError";
 import { EmptyState } from "@/components/ui/EmptyState";
 import type { ShellStatus } from "@/components/layout/shellStatus";
 import type { Session } from "@/lib/auth/session";
-import { formatTimeShort } from "@/lib/format/datetime";
 import { storeFormat, type StoreFormat } from "@/lib/format/storeFormat";
 import type { SalesReport } from "@/features/reports/types";
 import type { DashboardSale, DashboardSummary, DashboardSummaryResult } from "../types";
@@ -47,13 +46,13 @@ export function HomeOverview({ session, data }: { session: Session; data: HomeDa
 
   return (
     <div className="flex flex-col gap-5">
-      <PhoneStatusChips cash={data.cash} pendingOrders={data.pendingOrders?.count ?? null} />
+      <PhoneStatusChips formatTimeShort={fmt.formatTimeShort} cash={data.cash} pendingOrders={data.pendingOrders?.count ?? null} />
       <header className="flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <p className="text-[13px] text-text-muted">{longDate(data.today)}</p>
           <h1 className="text-[22px] font-extrabold tracking-tight text-text-strong sm:text-[28px]">Inicio</h1>
           <p className="text-sm text-text-muted">
-            {greeting()}
+            {greeting(new Date(), fmt.timeZone)}
             {firstName ? `, ${firstName}` : ""}.
           </p>
         </div>
@@ -199,7 +198,15 @@ function HomeContent({
   );
 }
 
-function PhoneStatusChips({ cash, pendingOrders }: { cash: ShellStatus["cash"]; pendingOrders: number | null }) {
+function PhoneStatusChips({
+  cash,
+  pendingOrders,
+  formatTimeShort,
+}: {
+  cash: ShellStatus["cash"];
+  pendingOrders: number | null;
+  formatTimeShort: StoreFormat["formatTimeShort"];
+}) {
   if (!cash && !pendingOrders) return null;
   return (
     <div className="flex flex-wrap gap-2 sm:hidden">
@@ -421,7 +428,7 @@ function saleProducts(sale: DashboardSale) {
 }
 
 function LatestSales({ sales, fmt }: { sales: DashboardSale[]; fmt: StoreFormat }) {
-  const { formatCurrency } = fmt;
+  const { formatCurrency, formatTimeShort } = fmt;
   return (
     <section aria-labelledby="ultimas-ventas" className="min-w-0 overflow-hidden rounded-card border border-app-border bg-app-surface">
       <div className="flex items-baseline justify-between px-[18px] py-4">

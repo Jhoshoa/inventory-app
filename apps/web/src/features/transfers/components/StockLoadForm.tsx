@@ -1,10 +1,10 @@
 "use client";
 
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 import { useRouter } from "next/navigation";
 import { useState, type ChangeEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
-import { formatDateTimeShort } from "@/lib/format/datetime";
 import { loadBranchStockAction, type StockLoadCheck } from "../actions";
 import { parseStockCsv, type ParsedRow } from "../stock-load";
 
@@ -31,6 +31,7 @@ function readText(file: File): Promise<string> {
  * confirmar ("Sí, sumar otra vez").
  */
 export function StockLoadForm({ branchName }: { branchName: string }) {
+  const { formatDateTimeShort } = useStoreFormat();
   const router = useRouter();
   const [fileName, setFileName] = useState<string | null>(null);
   const [parsed, setParsed] = useState<ParsedRow[] | null>(null);

@@ -21,6 +21,8 @@ const ALLOWED = [
   "src/features/pos/schemas.ts",
   "src/features/products/label-export.ts",
   "src/features/settings/components/DiscountPolicyForm.tsx",
+  // El catálogo de países del registro (espejo del backend; cada país con su moneda).
+  "src/lib/countries.ts",
 ];
 
 function files(dir: string): string[] {

@@ -15,6 +15,8 @@ from src.application.use_cases.products.code_rules import (
     product_code_error,
 )
 from src.application.use_cases.products.name_normalizer import normalize_product_name
+from src.application.use_cases.money import amount_fits_currency
+from src.domain.entities.countries import currency_decimals
 from src.domain.entities.import_job import ImportJob, ImportJobStatus, RowError
 from src.domain.entities.product import Product
 from src.domain.entities.product_batch import (
@@ -123,6 +125,7 @@ class ImportProductsCsvUseCase:
         filename: str,
         content: str,
         default_alert_days: int = DEFAULT_ALERT_DAYS,
+        currency: str = "BOB",
     ) -> ImportJob:
         job = ImportJob.create(store_id=store_id, user_id=user_id, filename=filename)
         await self._job_repo.save(job)
@@ -147,7 +150,7 @@ class ImportProductsCsvUseCase:
         job.status = ImportJobStatus.VALIDATING
         await self._job_repo.save(job)
 
-        structural_errors = self._validate_structure(raw_rows)
+        structural_errors = self._validate_structure(raw_rows, currency)
         if structural_errors:
             job.complete(len(raw_rows), 0, structural_errors)
             await self._job_repo.save(job)
@@ -261,7 +264,7 @@ class ImportProductsCsvUseCase:
             return None
         return str(value).strip()
 
-    def _validate_structure(self, rows: list[RawProductRow]) -> list[RowError]:
+    def _validate_structure(self, rows: list[RawProductRow], currency: str = "BOB") -> list[RowError]:
         errors: list[RowError] = []
         for row in rows:
             if not row.name:
@@ -276,6 +279,8 @@ class ImportProductsCsvUseCase:
                     price = Decimal(row.price)
                     if price <= 0:
                         errors.append(RowError(row=row.row_number, field="price", message="El precio debe ser mayor a 0"))
+                    elif not amount_fits_currency(price, currency):
+                        errors.append(RowError(row=row.row_number, field="price", message=_decimals_message(currency)))
                 except InvalidOperation:
                     errors.append(RowError(row=row.row_number, field="price", message="El precio debe ser un número válido"))
 
@@ -318,6 +323,8 @@ class ImportProductsCsvUseCase:
                     cp = Decimal(row.cost_price)
                     if cp < 0:
                         errors.append(RowError(row=row.row_number, field="cost_price", message="cost_price no puede ser negativo"))
+                    elif not amount_fits_currency(cp, currency):
+                        errors.append(RowError(row=row.row_number, field="cost_price", message=_decimals_message(currency)))
                 except InvalidOperation:
                     errors.append(RowError(row=row.row_number, field="cost_price", message="cost_price debe ser un número válido"))
 
@@ -511,3 +518,9 @@ class ImportProductsCsvUseCase:
                 errors.append(RowError(row=row.row_number, field="name", message=f"Ya existe un producto con el nombre '{row.name}' y unidad '{row.unit}'"))
 
         return errors
+
+
+def _decimals_message(currency: str) -> str:
+    if currency_decimals(currency) == 0:
+        return "La moneda de la tienda no usa centavos: escribe el monto sin decimales"
+    return f"Máximo {currency_decimals(currency)} decimales"

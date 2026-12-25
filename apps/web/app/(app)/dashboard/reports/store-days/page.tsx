@@ -9,6 +9,7 @@ import { listCloseReports } from "@/features/store-day/api";
 import { listUsers } from "@/features/users/api";
 import { canViewStoreDayReports } from "@/lib/auth/permissions";
 import { requireSession } from "@/lib/auth/session";
+import { storeFormat } from "@/lib/format/storeFormat";
 
 export const metadata: Metadata = { title: "Cierres de caja" };
 
@@ -26,7 +27,8 @@ export default async function StoreDayReportsPage({
   }
 
   const raw = await searchParams;
-  const params = parseReportSearchParams(raw);
+  const timeZone = storeFormat(session.storeLocale).timeZone;
+  const params = parseReportSearchParams(raw, new Date(), timeZone);
   const offset = Math.max(Number(raw.offset) || 0, 0);
   const [reports, users] = await Promise.all([
     listCloseReports({ from_date: params.from, to_date: params.to, limit: LIMIT, offset }),

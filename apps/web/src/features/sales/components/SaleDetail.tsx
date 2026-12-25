@@ -31,7 +31,7 @@ export function SaleDetail({
   store: ReceiptStoreInfo;
   today: string;
 }) {
-  const { formatCurrencyText } = useStoreFormat();
+  const { formatCurrencyText, timeZone } = useStoreFormat();
   const [sale, setSale] = useState(initialSale);
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [voidOpen, setVoidOpen] = useState(false);
@@ -58,7 +58,7 @@ export function SaleDetail({
         </Link>
         <div className="min-w-0 flex-1 pt-1">
           <h1 className="text-lg font-extrabold tracking-tight text-text-strong sm:text-[22px]">Venta {shortSaleId(sale.id)}</h1>
-          <p className="text-xs text-text-muted sm:text-sm">{saleSubtitle(sale, today)}</p>
+          <p className="text-xs text-text-muted sm:text-sm">{saleSubtitle(sale, today, false, timeZone)}</p>
         </div>
         <SaleStatusBadge status={sale.status} className="mt-1.5 shrink-0" />
       </header>
@@ -81,7 +81,7 @@ export function SaleDetail({
             Recibo
           </Button>
           <Button variant="secondary" asChild>
-            <a href={whatsappHref(saleReceiptText(sale, store.name, today, formatCurrencyText))} target="_blank" rel="noopener noreferrer">
+            <a href={whatsappHref(saleReceiptText(sale, store.name, today, formatCurrencyText, timeZone))} target="_blank" rel="noopener noreferrer">
               <MessageCircle className="h-4 w-4 shrink-0 max-[359px]:hidden" aria-hidden="true" />
               WhatsApp
             </a>

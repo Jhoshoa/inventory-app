@@ -11,6 +11,7 @@ import { listCashMovements } from "@/features/store-day/api";
 import { listUsers } from "@/features/users/api";
 import { canViewCashMovements } from "@/lib/auth/permissions";
 import { requireSession } from "@/lib/auth/session";
+import { storeFormat } from "@/lib/format/storeFormat";
 
 export const metadata: Metadata = { title: "Movimientos de caja" };
 
@@ -36,7 +37,8 @@ export default async function CashMovementsPage({
   }
 
   const raw = await searchParams;
-  const params = parseReportSearchParams(raw);
+  const timeZone = storeFormat(session.storeLocale).timeZone;
+  const params = parseReportSearchParams(raw, new Date(), timeZone);
   const typeValue = typeof raw.type === "string" ? raw.type : "all";
   const type = TYPES.some((item) => item.value === typeValue) ? typeValue : "all";
   const offset = Math.max(Number(raw.offset) || 0, 0);
@@ -63,7 +65,7 @@ export default async function CashMovementsPage({
         </p>
       ) : (
         <>
-          <CashMovementList movements={movements.data.items} names={names} today={businessDateKey()} />
+          <CashMovementList movements={movements.data.items} names={names} today={businessDateKey(new Date(), timeZone)} />
           {movements.data.total > movements.data.limit ? (
             <Pagination
               basePath="/dashboard/reports/cash-movements"

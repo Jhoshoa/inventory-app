@@ -1,3 +1,4 @@
+import { storeFormat } from "@/lib/format/storeFormat";
 import type { Metadata } from "next";
 import { ForbiddenState } from "@/components/ui/ForbiddenState";
 import { getTransferSummary, listTransfers } from "@/features/transfers/api";
@@ -36,6 +37,7 @@ export default async function TransfersPage({
       box={box}
       summary={summary}
       branchId={session.branchId}
+      timeZone={storeFormat(session.storeLocale).timeZone}
       branchName={session.branchesCount > 1 ? session.branchName : null}
       page={page?.ok ? { ok: true, data: page.data } : { ok: false, message: page ? page.error.message : "Tu sesión terminó." }}
     />

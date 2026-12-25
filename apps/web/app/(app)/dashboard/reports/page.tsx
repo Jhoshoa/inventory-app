@@ -10,6 +10,7 @@ import type { SalesReport } from "@/features/reports/types";
 import { listSales } from "@/features/sales/api";
 import { businessDateKey } from "@/features/sales/list";
 import { requireSession } from "@/lib/auth/session";
+import { storeFormat } from "@/lib/format/storeFormat";
 
 export const metadata: Metadata = { title: "Reportes" };
 
@@ -19,8 +20,9 @@ export default async function ReportsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const requested = parseReportSearchParams(await searchParams);
   const session = await requireSession();
+  const timeZone = storeFormat(session.storeLocale).timeZone;
+  const requested = parseReportSearchParams(await searchParams, new Date(), timeZone);
   // Fase 3d: "Todas las sucursales" solo si el dueño puede; si no, la de la sesión.
   const { canSeeAll, params } = await reportBranchScope(session, requested);
   const report = await getSalesReport(params);
@@ -70,7 +72,7 @@ export default async function ReportsPage({
         voidedCount={voided?.ok ? voided.data.total : null}
         params={params}
         role={session.role}
-        today={businessDateKey()}
+        today={businessDateKey(new Date(), timeZone)}
       />
     </div>
   );

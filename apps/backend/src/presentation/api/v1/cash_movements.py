@@ -26,6 +26,7 @@ from src.application.use_cases.cash_movements.void_cash_movement import (
 from src.infrastructure.database.repositories.cash_movement_repository import (
     CashMovementRepository,
 )
+from src.infrastructure.database.repositories.store_repository import StoreRepository
 from src.infrastructure.database.repositories.store_business_day_repository import (
     StoreBusinessDayRepository,
 )
@@ -33,6 +34,7 @@ from src.presentation.branch_guard import require_branch_writable
 from src.presentation.dependencies import (
     get_cash_movement_repo,
     get_store_business_day_repo,
+    get_store_repo,
     require_permission,
 )
 
@@ -45,8 +47,9 @@ async def create_cash_movement(
     user: CurrentUserContext = Depends(require_permission(StorePermission.CASH_MOVEMENTS)),
     movement_repo: CashMovementRepository = Depends(get_cash_movement_repo),
     business_day_repo: StoreBusinessDayRepository = Depends(get_store_business_day_repo),
+    store_repo: StoreRepository = Depends(get_store_repo),
 ):
-    return await CreateCashMovementUseCase(movement_repo, business_day_repo).execute(
+    return await CreateCashMovementUseCase(movement_repo, business_day_repo, store_repo).execute(
         CreateCashMovementInput(
             store_id=UUID(str(user.store_id)),
             created_by_user_id=UUID(str(user.id)),

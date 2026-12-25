@@ -82,7 +82,8 @@ class GetDashboardSummaryUseCase:
             limit=5,
         )
         low_stock_products = await self._product_repo.list_low_stock(input.store_id, limit=5)
-        exchange_rates = await self._exchange_rate_repo.list_latest(limit=5)
+        # El tipo de cambio que se guarda es boliviano (Bs por dólar): solo para tiendas en BOB.
+        exchange_rates = await self._exchange_rate_repo.list_latest(limit=5) if store.currency == "BOB" else []
 
         expiring_count = expired_count = 0
         expiry_alerts: list[ProductBatchResponseDTO] = []

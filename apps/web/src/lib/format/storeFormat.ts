@@ -7,6 +7,7 @@
 //
 // Con Bolivia (o una sesión de antes) el resultado es idéntico al de siempre.
 
+import { formatDateLong, formatDateTimeShort, formatTimeShort, localDateKey } from "./datetime";
 import { BOLIVIA, type StoreLocale } from "./storeLocale";
 
 export const MAX_MONEY_INTEGER_DIGITS = 10;
@@ -50,6 +51,10 @@ export interface StoreFormat {
   formatDateTimeShort(value: string): string;
   /** "25 de diciembre de 2026" en la zona del negocio. */
   formatDateLong(value: string): string;
+  /** Zona horaria del negocio, ya validada (una inválida → La Paz). */
+  timeZone: string;
+  /** "2026-12-25": la fecha de hoy (o de `now`) en la zona del negocio. */
+  todayKey(now?: Date): string;
 }
 
 function toNumber(value: string | number) {
@@ -124,9 +129,6 @@ function build(locale: StoreLocale): StoreFormat {
       return BOLIVIA.timezone;
     }
   })();
-  const time = new Intl.DateTimeFormat(locale.locale, { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: zone });
-  const dateTime = new Intl.DateTimeFormat(locale.locale, { dateStyle: "short", timeStyle: "short", timeZone: zone });
-  const dateLong = new Intl.DateTimeFormat(locale.locale, { day: "2-digit", month: "long", year: "numeric", timeZone: zone });
 
   const parts = (value: string | number): CurrencyParts => {
     const pieces = money.formatToParts(toNumber(value));
@@ -154,15 +156,12 @@ function build(locale: StoreLocale): StoreFormat {
     parseMoney: (input) => parseStoreMoney(input, decimals),
     toMoneyInput: (value) => moneyInputText(value, decimals),
     formatNumber: (value, options) => new Intl.NumberFormat(locale.locale, options).format(value),
-    formatTimeShort: (value) => normalizeSpaces(time.format(new Date(value))),
-    formatDateTimeShort: (value) => normalizeSpaces(dateTime.format(new Date(value))),
-    formatDateLong: (value) => {
-      try {
-        return normalizeSpaces(dateLong.format(new Date(value)));
-      } catch {
-        return value;
-      }
-    },
+    // Fechas y horas con el patrón de siempre (D-I7: en español, dd/mm), en la zona del negocio.
+    timeZone: zone,
+    formatTimeShort: (value) => formatTimeShort(value, zone),
+    formatDateTimeShort: (value) => formatDateTimeShort(value, zone),
+    formatDateLong: (value) => formatDateLong(value, zone),
+    todayKey: (now) => localDateKey(now, zone),
   };
 }
 

@@ -22,7 +22,7 @@ export interface ReceiptStoreInfo {
  */
 export function SaleReceipt({ sale, store }: { sale: Sale; store: ReceiptStoreInfo }) {
   // Montos sin símbolo con los decimales de la moneda; el símbolo va en "TOTAL".
-  const { formatAmount: amount, currencySymbol } = useStoreFormat();
+  const { formatAmount: amount, currencySymbol, locale, timeZone } = useStoreFormat();
   const contact = [store.address, store.phone ? `Tel ${formatPhone(store.phone)}` : null].filter(Boolean).join(" · ");
   const discount = Number(sale.discount_amount);
 
@@ -37,11 +37,15 @@ export function SaleReceipt({ sale, store }: { sale: Sale; store: ReceiptStoreIn
       ) : null}
       <p className="text-center text-sm font-bold uppercase">{store.name}</p>
       {contact ? <p className="text-center">{contact}</p> : null}
-      {store.nit ? <p className="text-center">NIT {store.nit}</p> : null}
+      {store.nit ? (
+        <p className="text-center">
+          {locale.taxIdLabel} {store.nit}
+        </p>
+      ) : null}
       <Rule />
       <p>Venta {shortSaleId(sale.id)}</p>
       <p>
-        {saleDateTime(sale.created_at)} · {paymentLabel(sale.payment_method)}
+        {saleDateTime(sale.created_at, timeZone)} · {paymentLabel(sale.payment_method)}
       </p>
       {sale.customer_name ? <p>Cliente: {sale.customer_name}</p> : null}
       <Rule />

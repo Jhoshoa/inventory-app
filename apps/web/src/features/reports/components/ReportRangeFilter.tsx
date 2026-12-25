@@ -5,6 +5,7 @@ import { useEffect, useId, useState } from "react";
 import { Chip } from "@/components/ui/Chip";
 import { Input } from "@/components/ui/Input";
 import { businessDateKey } from "@/features/sales/list";
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 import { RANGE_CHIPS, datesForReportRange, validateReportRange } from "../schemas";
 import type { ReportRangePreset, ReportSearchParams } from "../types";
 
@@ -22,7 +23,8 @@ export function ReportRangeFilter({ params }: { params: ReportSearchParams }) {
   const [to, setTo] = useState(params.to);
   const [error, setError] = useState<string | null>(null);
   const errorId = useId();
-  const today = businessDateKey();
+  const { timeZone } = useStoreFormat();
+  const today = businessDateKey(new Date(), timeZone);
 
   useEffect(() => {
     setFrom(params.from);
@@ -57,7 +59,7 @@ export function ReportRangeFilter({ params }: { params: ReportSearchParams }) {
               pressed={params.range === chip.value && !customOpen}
               onClick={() => {
                 setCustomOpen(false);
-                const dates = datesForReportRange(chip.value);
+                const dates = datesForReportRange(chip.value, new Date(), timeZone);
                 go(chip.value, dates.from, dates.to);
               }}
             >

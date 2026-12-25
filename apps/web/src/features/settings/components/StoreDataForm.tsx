@@ -33,7 +33,8 @@ function snapshot(form: HTMLFormElement | null) {
  * Con cambios aparece "Cambios sin guardar · Descartar · Guardar".
  */
 export function StoreDataForm({ store }: { store: StoreResponse }) {
-  const storeCountry = useStoreFormat().locale.country;
+  const { locale: storeLocale } = useStoreFormat();
+  const storeCountry = storeLocale.country;
   const router = useRouter();
   const formRef = useRef<HTMLFormElement>(null);
   const initialRef = useRef("");
@@ -89,7 +90,7 @@ export function StoreDataForm({ store }: { store: StoreResponse }) {
     }
   }
 
-  const sample = sampleSale();
+  const sample = sampleSale(storeLocale.currencyDecimals === 0 ? 100 : 1);
 
   return (
     <div className="flex flex-col gap-4">
@@ -166,18 +167,20 @@ export function StoreDataForm({ store }: { store: StoreResponse }) {
   );
 }
 
-function sampleSale(): Sale {
+/** Venta de ejemplo para el recibo; `scale` 100 en monedas sin centavos (CLP: $1.400, no $14). */
+function sampleSale(scale = 1): Sale {
+  const money = (value: number) => (value * scale).toFixed(2);
   return {
     id: "ejemplo0-0000-0000-0000-000000000000",
     items: [
-      { product_id: "a", product_name: "Coca Cola 2l", quantity: 2, unit_price: "14.00", subtotal: "28.00" },
-      { product_id: "b", product_name: "Pan de batalla", quantity: 10, unit_price: "0.50", subtotal: "5.00" },
+      { product_id: "a", product_name: "Coca Cola 2l", quantity: 2, unit_price: money(14), subtotal: money(28) },
+      { product_id: "b", product_name: "Pan de batalla", quantity: 10, unit_price: money(0.5), subtotal: money(5) },
     ],
-    subtotal: "33.00",
+    subtotal: money(33),
     discount_type: null,
     discount_value: "0",
     discount_amount: "0",
-    total: "33.00",
+    total: money(33),
     payment_method: "efectivo",
     status: "completed",
     business_day_id: null,

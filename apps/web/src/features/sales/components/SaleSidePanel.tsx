@@ -6,6 +6,7 @@ import { Printer, ReceiptText, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Dialog, DialogBody, DialogTitle } from "@/components/ui/Dialog";
 import { canVoidThisSale } from "@/lib/auth/permissions";
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 import type { UserRole } from "@/lib/auth/types";
 import { shortSaleId } from "../list";
 import type { Sale } from "../types";
@@ -39,6 +40,7 @@ export function SaleSidePanel({
   onVoided: (sale: Sale) => void;
   onConflict: () => void;
 }) {
+  const { timeZone } = useStoreFormat();
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [voidOpen, setVoidOpen] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -55,7 +57,7 @@ export function SaleSidePanel({
         <h2 ref={headingRef} tabIndex={-1} className="text-[17px] font-extrabold text-text-strong focus:outline-none">
           Venta {shortSaleId(sale.id)}
         </h2>
-        <p className="text-[13px] text-text-muted">{saleSubtitle(sale, today, true)}</p>
+        <p className="text-[13px] text-text-muted">{saleSubtitle(sale, today, true, timeZone)}</p>
       </div>
       <button
         type="button"
@@ -112,7 +114,7 @@ export function SaleSidePanel({
       <Dialog open onOpenChange={(open) => !open && onClose()} position="right" className="!max-w-[380px]">
         <DialogTitle close>
           Venta {shortSaleId(sale.id)}
-          <span className="block text-[13px] font-normal text-text-muted">{saleSubtitle(sale, today, true)}</span>
+          <span className="block text-[13px] font-normal text-text-muted">{saleSubtitle(sale, today, true, timeZone)}</span>
         </DialogTitle>
         <DialogBody className="flex flex-col pb-5">{body}</DialogBody>
       </Dialog>

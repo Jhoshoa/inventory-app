@@ -17,13 +17,13 @@ export function displayName(user: Pick<UserResponse, "full_name" | "email">) {
 }
 
 /** "Ahora", "Hoy 11:30", "Ayer 09:10", "05/11/2026" o "Nunca entró". */
-export function lastLoginText(iso: string | null | undefined, now: number) {
+export function lastLoginText(iso: string | null | undefined, now: number, timeZone?: string) {
   if (!iso) return "Nunca entró";
   if (now - Date.parse(iso) < 5 * 60_000) return "Ahora";
-  const day = businessDateKey(iso);
-  const today = businessDateKey(new Date(now));
-  if (day === today) return `Hoy ${formatTimeShort(iso)}`;
-  if (day === shiftDate(today, -1)) return `Ayer ${formatTimeShort(iso)}`;
+  const day = businessDateKey(iso, timeZone);
+  const today = businessDateKey(new Date(now), timeZone);
+  if (day === today) return `Hoy ${formatTimeShort(iso, timeZone)}`;
+  if (day === shiftDate(today, -1)) return `Ayer ${formatTimeShort(iso, timeZone)}`;
   const [year, month, date] = day.split("-");
   return `${date}/${month}/${year}`;
 }

@@ -124,3 +124,10 @@ class SubscriptionAccessError(ApplicationError):
             extra={"code": self.error, "access_level": access_level, "can_pay": can_pay},
         )
 
+
+
+class InvalidAmountError(ApplicationError):
+    """Un monto con más decimales de los que usa la moneda del negocio (p. ej. centavos en CLP)."""
+
+    status_code = 422
+    error = "invalid_amount"

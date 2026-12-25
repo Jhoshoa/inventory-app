@@ -1,21 +1,30 @@
-// Zona horaria fija (no la del sistema): el servidor y el navegador pueden
-// correr en zonas distintas, y sin esto el mismo timestamp se formatea
-// diferente en cada uno, causando errores de hidratacion en componentes
-// cliente. El negocio opera unicamente en Bolivia, asi que fijarla es correcto.
-const BOLIVIA_TIMEZONE = "America/La_Paz";
+// Zona horaria explícita (nunca la del sistema): el servidor y el navegador pueden correr
+// en zonas distintas, y sin esto el mismo timestamp se formatea diferente en cada uno
+// (errores de hidratación). Cada función recibe la zona del negocio
+// (`session.storeLocale.timezone` / `useStoreFormat().locale.timezone`); sin zona es
+// La Paz, como antes del plan Internacional (I3).
+export const DEFAULT_TIMEZONE = "America/La_Paz";
 
-const dateTimeShortFormatter = new Intl.DateTimeFormat("es-BO", {
-  dateStyle: "short",
-  timeStyle: "short",
-  timeZone: BOLIVIA_TIMEZONE,
-});
+const formatterCache = new Map<string, Intl.DateTimeFormat>();
 
-const dateLongFormatter = new Intl.DateTimeFormat("es-BO", {
-  day: "2-digit",
-  month: "long",
-  year: "numeric",
-  timeZone: BOLIVIA_TIMEZONE,
-});
+/** Un `Intl.DateTimeFormat` por estilo y zona (crearlos es caro). Zona inválida → La Paz. */
+function cached(kind: string, timeZone: string, options: Intl.DateTimeFormatOptions): Intl.DateTimeFormat {
+  const key = `${kind}|${timeZone}`;
+  let formatter = formatterCache.get(key);
+  if (!formatter) {
+    try {
+      formatter = new Intl.DateTimeFormat("es-BO", { ...options, timeZone });
+    } catch {
+      formatter = new Intl.DateTimeFormat("es-BO", { ...options, timeZone: DEFAULT_TIMEZONE });
+    }
+    formatterCache.set(key, formatter);
+  }
+  return formatter;
+}
+
+const DATE_TIME_SHORT: Intl.DateTimeFormatOptions = { dateStyle: "short", timeStyle: "short" };
+const DATE_LONG: Intl.DateTimeFormatOptions = { day: "2-digit", month: "long", year: "numeric" };
+const TIME_SHORT: Intl.DateTimeFormatOptions = { hour: "2-digit", minute: "2-digit", hour12: false };
 
 const businessDateFormatter = new Intl.DateTimeFormat("es-BO", {
   day: "2-digit",
@@ -35,28 +44,28 @@ function normalizeSpaces(text: string): string {
   return text.replace(WHITESPACE_VARIANTS_RE, " ");
 }
 
-const timeShortFormatter = new Intl.DateTimeFormat("es-BO", {
-  hour: "2-digit",
-  minute: "2-digit",
-  hour12: false,
-  timeZone: BOLIVIA_TIMEZONE,
-});
-
-/** "08:02": hora en Bolivia, 24 h. */
-export function formatTimeShort(value: string) {
-  return normalizeSpaces(timeShortFormatter.format(new Date(value)));
+/** "08:02": hora en la zona del negocio, 24 h. */
+export function formatTimeShort(value: string, timeZone: string = DEFAULT_TIMEZONE) {
+  return normalizeSpaces(cached("time", timeZone, TIME_SHORT).format(new Date(value)));
 }
 
-export function formatDateTimeShort(value: string) {
-  return normalizeSpaces(dateTimeShortFormatter.format(new Date(value)));
+export function formatDateTimeShort(value: string, timeZone: string = DEFAULT_TIMEZONE) {
+  return normalizeSpaces(cached("datetime", timeZone, DATE_TIME_SHORT).format(new Date(value)));
 }
 
-export function formatDateLong(value: string) {
+export function formatDateLong(value: string, timeZone: string = DEFAULT_TIMEZONE) {
   try {
-    return normalizeSpaces(dateLongFormatter.format(new Date(value)));
+    return normalizeSpaces(cached("long", timeZone, DATE_LONG).format(new Date(value)));
   } catch {
     return value;
   }
+}
+
+/** "2026-12-25": la fecha de hoy (o de `now`) en la zona del negocio. */
+export function localDateKey(now: Date = new Date(), timeZone: string = DEFAULT_TIMEZONE): string {
+  const parts = cached("key", timeZone, { year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(now);
+  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
 }
 
 export function formatBusinessDate(value: string) {

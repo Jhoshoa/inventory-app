@@ -1,6 +1,6 @@
 # Plan: país, moneda y zona horaria por negocio ("Internacional")
 
-Estado: **en curso** — I1 e I2 hechas (2026-12-25, §12). Se empezó al terminar la Fase 6 de
+Estado: **hecho** — I1, I2 e I3 (2026-12-25, §12). Deploy: `docs/internacional/DEPLOY.md`. Se empezó al terminar la Fase 6 de
 `docs/negocio-sucursales/PLAN.md`. Escrito el 2026-12-24.
 
 ## 1. Objetivo
@@ -154,7 +154,7 @@ Países con varias zonas (BR, MX, AR, CL) eligen la zona en un desplegable.
 |---|---|---|
 | **I1** ✅ | Columnas en `stores`, catálogo de países, sesión y catálogo público devuelven moneda/locale, `PATCH` con bloqueo por ventas, Configuración → "País y moneda", zona horaria editable. Nada se formatea distinto todavía. | Sí |
 | **I2** ✅ | Web: `formatCurrency` con contexto, `currencyParts`, reemplazo de los "Bs" y `es-BO` fijos, entrada de montos y decimales, catálogo público. | No |
-| **I3** | Backend (textos con monto, validación de decimales —también al importar CSV—, tipo de cambio solo BOB), registro con país, documento fiscal, **horas en la zona del negocio en la web** (movido desde I2, §12.2), móvil. | No |
+| **I3** ✅ | Backend (textos con monto, validación de decimales —también al importar CSV—, tipo de cambio solo BOB), registro con país, documento fiscal, **horas en la zona del negocio en la web** (movido desde I2, §12.2), móvil. | No |
 
 Cada fase se despliega sola. Hasta I3 nadie puede registrarse con otro país, así que en
 producción todo sigue en Bolivia mientras se avanza.
@@ -285,3 +285,47 @@ con el formateo de siempre, y la app local con una tienda boliviana muestra lo m
   JSON-LD `CLP`. En la prueba local apareció y se corrigió "Recibido $5" (lo recibido se
   leía con el formato viejo).
 - Sin migración ni variables nuevas. Se despliega solo y no depende del orden con I3.
+
+### 12.3 I3 (2026-12-25): backend, registro con país y horas del negocio
+
+- **Montos según la moneda** (`application/use_cases/money.py`): una moneda sin centavos
+  (CLP, PYG) rechaza montos con centavos con **422** (`invalid_amount`, "esta moneda no usa
+  centavos"); con centavos, más de 2 decimales también es 422. Se valida en productos
+  (crear y editar: precio, costo, rebaja fija), caja (inicial y contado), movimientos,
+  rebaja al cobrar, límite de rebaja, **importación CSV** (error por fila) y productos que
+  llegan **sin conexión** (quedan en conflicto, el resto del envío sigue). Bolivia sigue igual.
+- **Descuento por porcentaje redondeado** a los decimales de la moneda (también el de
+  producto): 15 % de $1.250 = $188, total $1.062 (antes habría quedado $1.062,50, que no se
+  puede cobrar en pesos). En Bolivia sigue redondeando a centavos, como antes.
+- **Textos con monto**: `format_money` en `countries.py` (`$ 1.000`, `S/ 14,50`,
+  `Bs 1.250,00`); "La rebaja máxima permitida es …" usa la moneda del negocio. El cobro de
+  la plataforma sigue en Bs (es lo que se cobra a las tiendas). `Price.currency` es `BOB`
+  (código ISO) en vez de "Bs".
+- **Tipo de cambio solo en BOB**: el Inicio lo muestra solo a tiendas en bolivianos (es Bs
+  por dólar). La API `/exchange-rates` no cambió.
+- **Registro con país**: `country` opcional en `POST /auth/register` (sin país = Bolivia,
+  así las apps viejas siguen; uno desconocido = 422). Con confirmación por correo el país
+  queda en los datos de la cuenta en Supabase y la tienda se crea en ese país al primer
+  ingreso. La web tiene el selector "País del negocio" (sugerido por el idioma del
+  navegador, dice la moneda) con su lista en `apps/web/src/lib/countries.ts`; una prueba
+  del backend falla si deja de coincidir con `countries.py`. Con Google la tienda nueva
+  queda en Bolivia (se cambia en Configuración antes de la primera caja).
+- **Documento fiscal**: el recibo dice el del país (`RUT`, `RUC`, `NIT`…) en vez de "NIT"
+  fijo. El prefijo de teléfono por país ya estaba en I2.
+- **Horas y "hoy" en la zona del negocio** (lo que se movió de I2): `lib/format/datetime.ts`
+  recibe la zona (sin zona = La Paz, como antes) y cada pantalla pasa la del negocio: Inicio
+  (saludo, "hoy", últimas ventas), Ventas (grupos por día, "Hoy/Ayer"), recibo y WhatsApp,
+  Reportes (rangos y listas), cierres, caja, Vender, pedidos, transferencias, personas, barra
+  lateral y "Más". En la caja se ve la ciudad de la zona ("Lima", "Santiago").
+- **Móvil**: la app de este repo todavía es un esqueleto (pantallas sin API ni sesión). Se
+  cambió el "Bs 0" fijo por `lib/money.ts` (formato con la moneda de la sesión, Bolivia por
+  defecto). Cuando el móvil use la sesión (que ya trae moneda y decimales desde I1), tiene
+  que pasarle la moneda.
+- **Probado**: SQLite 1123 y Postgres 1156 (21 pruebas nuevas de I3 más la del espejo de
+  países); web: typecheck, lint y vitest 998 (horas por zona, registro con país). App local:
+  registro de una bodega en Perú desde la web con confirmación por correo → la tienda se creó
+  en `PE/PEN/es-PE/America/Lima` al primer ingreso; caja "Desde 10:45 · Lima" (en La Paz eran
+  las 11:45), venta a las 10:45 en Ventas, Inicio y recibo; "Buen día"; sin tipo de cambio. La
+  API local rechazó `990.5` en Chile y `3.505` en Perú con 422 y aceptó `990` y `3.50`.
+- Sin migración ni variables nuevas.
+

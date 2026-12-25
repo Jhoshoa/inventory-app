@@ -11,7 +11,7 @@ import { DataFetchError } from "@/components/ui/DataFetchError";
 import { canOpenCloseStore } from "@/lib/auth/permissions";
 import type { UserRole } from "@/lib/auth/types";
 import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
-import { formatBusinessDateShort, formatTimeShort } from "@/lib/format/datetime";
+import { formatBusinessDateShort } from "@/lib/format/datetime";
 import { VoidsByPersonList } from "../components/VoidsByPersonList";
 import type { CashMovement, StoreDay, StoreDayCloseReport, StoreDayClosingPreview, StoreDayEvent } from "../types";
 import {
@@ -43,6 +43,7 @@ export interface CashRegisterData {
 
 /** Página Caja y jornada (tablero P09 y "A · Caja"). */
 export function CashRegisterView({ role, data }: { role: UserRole; data: CashRegisterData }) {
+  const { formatTimeShort } = useStoreFormat();
   const router = useRouter();
   const owner = canOpenCloseStore(role);
   const { storeDay } = data;
@@ -159,6 +160,7 @@ export function CashRegisterView({ role, data }: { role: UserRole; data: CashReg
 }
 
 function CashierStatus({ isOpen, openedAt }: { isOpen: boolean; openedAt: string | null }) {
+  const { formatTimeShort } = useStoreFormat();
   return (
     <section className="flex flex-col items-start gap-3 rounded-card border border-app-border bg-app-surface p-5">
       <p className="text-base font-bold text-text-strong">
@@ -305,7 +307,7 @@ function MovementsSection({
   names: Record<string, string>;
   onVoid: (movement: CashMovement) => void;
 }) {
-  const { formatCurrency } = useStoreFormat();
+  const { formatCurrency, formatTimeShort } = useStoreFormat();
   return (
     <section aria-labelledby="movimientos-hoy" className="flex flex-col gap-3">
       <h2 id="movimientos-hoy" className="text-base font-bold text-text-strong">
@@ -367,7 +369,7 @@ function HistorySection({
   names: Record<string, string>;
   openingCash: string | null;
 }) {
-  const { formatCurrency } = useStoreFormat();
+  const { formatCurrency, formatTimeShort } = useStoreFormat();
   if (events === null) return null;
   return (
     <section aria-labelledby="historial-jornada" className="flex flex-col gap-3">

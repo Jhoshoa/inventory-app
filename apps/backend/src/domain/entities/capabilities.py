@@ -84,8 +84,9 @@ CAPABILITIES: tuple[Capability, ...] = (
     Capability("store_settings", "Configuración", "Datos de la tienda",
                "Nombre, teléfono y datos de facturación (NIT, razón social)."),
     Capability("store_locale", "Configuración", "País y moneda",
-               "País, moneda y zona horaria del negocio: los montos se ven y se escriben en su "
-               "moneda (sin centavos en pesos chilenos); la moneda queda fija al abrir la primera caja."),
+               "País, moneda y zona horaria del negocio, elegidos al registrarse: montos, horas y "
+               "documento fiscal del país (sin centavos en pesos chilenos); la moneda queda fija al "
+               "abrir la primera caja."),
     Capability("discount_limits", "Configuración", "Límites de descuento",
                "Hasta cuánto se puede rebajar al cobrar y en cada producto."),
     Capability("exchange_rates", "Configuración", "Tipo de cambio",

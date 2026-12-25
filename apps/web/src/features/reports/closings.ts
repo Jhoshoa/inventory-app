@@ -35,15 +35,15 @@ export function closingDay(businessDate: string, long = false) {
  * "08:00–21:10"; si cerró otro día, "16:20 – 12/11 16:39"; solo "cerró 21:10" si la API no
  * trae la apertura.
  */
-export function closingHours(report: Pick<StoreDayCloseReport, "opened_at" | "closed_at">) {
+export function closingHours(report: Pick<StoreDayCloseReport, "opened_at" | "closed_at">, timeZone?: string) {
   if (!report.closed_at) return "";
-  if (!report.opened_at) return `cerró ${formatTimeShort(report.closed_at)}`;
-  const closedDay = businessDateKey(report.closed_at);
-  if (businessDateKey(report.opened_at) === closedDay) {
-    return `${formatTimeShort(report.opened_at)}–${formatTimeShort(report.closed_at)}`;
+  if (!report.opened_at) return `cerró ${formatTimeShort(report.closed_at, timeZone)}`;
+  const closedDay = businessDateKey(report.closed_at, timeZone);
+  if (businessDateKey(report.opened_at, timeZone) === closedDay) {
+    return `${formatTimeShort(report.opened_at, timeZone)}–${formatTimeShort(report.closed_at, timeZone)}`;
   }
   const [, month, day] = closedDay.split("-");
-  return `${formatTimeShort(report.opened_at)} – ${day}/${month} ${formatTimeShort(report.closed_at)}`;
+  return `${formatTimeShort(report.opened_at, timeZone)} – ${day}/${month} ${formatTimeShort(report.closed_at, timeZone)}`;
 }
 
 /** QR + transferencia + tarjeta: lo vendido que no entra a la caja. */

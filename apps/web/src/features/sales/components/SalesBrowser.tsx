@@ -8,7 +8,6 @@ import { DataFetchError } from "@/components/ui/DataFetchError";
 import { readErrorMessage } from "@/lib/api/errors";
 import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 import type { StoreFormat } from "@/lib/format/storeFormat";
-import { formatTimeShort } from "@/lib/format/datetime";
 import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import { canExport } from "@/lib/auth/permissions";
 import type { UserRole } from "@/lib/auth/types";
@@ -77,7 +76,7 @@ export function SalesBrowser({
   store: ReceiptStoreInfo;
   today: string;
 }) {
-  const { formatCurrency } = useStoreFormat();
+  const { formatCurrency, timeZone: fmtZone } = useStoreFormat();
   const [filters, setFilters] = useState(initialFilters);
   const [sales, setSales] = useState(initialData.items);
   const [total, setTotal] = useState(initialData.total);
@@ -173,7 +172,7 @@ export function SalesBrowser({
   }, [selectedId, wide]);
 
   const label = rangeLabel(filters.from_date, filters.to_date, today, firstBusinessDate);
-  const groups = groupSalesByDay(sales);
+  const groups = groupSalesByDay(sales, fmtZone);
   const multiDay = filters.from_date !== filters.to_date;
   const owner = canExport(role);
 
@@ -289,7 +288,7 @@ function SummaryCard({ summary, label }: { summary: SalesSummary; label: string 
 }
 
 function PhoneList({ groups }: { groups: ReturnType<typeof groupSalesByDay> }) {
-  const { formatCurrency } = useStoreFormat();
+  const { formatCurrency, formatTimeShort } = useStoreFormat();
   return (
     <div className="flex flex-col gap-2 md:hidden">
       {groups.map((group) => (
@@ -337,7 +336,7 @@ function SalesTable({
   selectedId: string | null;
   onSelect: (id: string) => void;
 }) {
-  const { formatCurrency } = useStoreFormat();
+  const { formatCurrency, formatTimeShort } = useStoreFormat();
   return (
     <div className="overflow-hidden rounded-card border border-app-border bg-app-surface max-md:hidden">
       <table className="w-full table-fixed text-sm">

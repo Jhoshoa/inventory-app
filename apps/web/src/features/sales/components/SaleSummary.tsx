@@ -77,12 +77,13 @@ export function SaleFacts({ sale }: { sale: Sale }) {
 
 /** Venta anulada: cuándo, quién y la razón (en lugar del botón Anular). */
 export function SaleVoidedNote({ sale, today }: { sale: Sale; today: string }) {
+  const { timeZone } = useStoreFormat();
   if (sale.status !== "voided") return null;
   const who = sale.voided_by_name ? ` por ${sale.voided_by_name}` : "";
   return (
     <div className="rounded-card border border-status-dangerBorder bg-status-dangerBg px-4 py-3 text-sm">
       <p className="font-bold text-status-danger">
-        Anulada{sale.voided_at ? ` ${saleWhen(sale.voided_at, today).replace(/^(Hoy|Ayer)/, (day) => day.toLowerCase())}` : ""}
+        Anulada{sale.voided_at ? ` ${saleWhen(sale.voided_at, today, timeZone).replace(/^(Hoy|Ayer)/, (day) => day.toLowerCase())}` : ""}
         {who}
       </p>
       <p className="mt-0.5 text-text-body">Razón: {sale.void_reason?.trim() || "Sin razón registrada"}</p>
@@ -91,8 +92,8 @@ export function SaleVoidedNote({ sale, today }: { sale: Sale; today: string }) {
 }
 
 /** "Hoy 11:47 · Luis" (más "· En línea" en el panel). */
-export function saleSubtitle(sale: Sale, today: string, withSource = false) {
-  return [saleWhen(sale.created_at, today), sale.created_by_name, withSource ? saleSourceLabel(sale.device_id) : null]
+export function saleSubtitle(sale: Sale, today: string, withSource = false, timeZone?: string) {
+  return [saleWhen(sale.created_at, today, timeZone), sale.created_by_name, withSource ? saleSourceLabel(sale.device_id) : null]
     .filter(Boolean)
     .join(" · ");
 }

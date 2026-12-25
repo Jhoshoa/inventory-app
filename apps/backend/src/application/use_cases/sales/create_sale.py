@@ -1,9 +1,11 @@
 from dataclasses import dataclass
 from datetime import datetime
-from decimal import Decimal
+from decimal import ROUND_HALF_UP, Decimal
 from uuid import UUID
 
 from src.application.exceptions import ConflictError, NotFoundError, StockConflictError
+from src.application.use_cases.money import ensure_currency_amount
+from src.domain.entities.countries import currency_decimals
 from src.application.use_cases.sales.discount_engine import (
     compute_manual_discount_amount,
     resolve_discount,
@@ -101,9 +103,14 @@ class CreateSaleUseCase:
 
         subtotal = sum((si.subtotal for si in sale_items), Decimal(0))
         product_discount_amount = min(product_discount_amount, subtotal)
+        # Sin centavos en CLP/PYG: el descuento de producto se compara ya redondeado.
+        decimals = currency_decimals(store.currency)
+        product_discount_amount = product_discount_amount.quantize(Decimal(1).scaleb(-decimals), rounding=ROUND_HALF_UP)
 
         manual_discount_type = input.discount_type
         manual_discount_value = input.discount_value
+        if manual_discount_type == "fixed":
+            ensure_currency_amount(manual_discount_value, store.currency, "Rebaja")
         manual_discount_amount = compute_manual_discount_amount(
             store, manual_discount_type, manual_discount_value, subtotal
         )
@@ -130,6 +137,7 @@ class CreateSaleUseCase:
             discount_value=final_value,
             id=input.sale_id,
             created_at=input.created_at,
+            amount_decimals=decimals,
         )
         sale = await self._sale_repo.save(sale)
 

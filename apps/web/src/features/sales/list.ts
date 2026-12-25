@@ -1,11 +1,10 @@
 import { PAYMENT_METHOD_LABEL, isPaymentMethod, receiptText } from "@/features/pos/schemas";
-import { formatTimeShort } from "@/lib/format/datetime";
+import { DEFAULT_TIMEZONE, formatTimeShort, localDateKey } from "@/lib/format/datetime";
 import type { SalesReport } from "@/features/reports/types";
 import type { Sale, SaleSearchParams, SaleStatusFilter } from "./types";
 
 // Lista de ventas (tablero P06): rangos rápidos, grupos por día y textos de cada venta.
 
-const BOLIVIA_TIMEZONE = "America/La_Paz";
 /** La API no acepta rangos de más de 90 días. */
 export const MAX_RANGE_DAYS = 90;
 /** Razones rápidas al anular (llenan el texto, se puede editar). */
@@ -27,16 +26,9 @@ export const STATUS_CHIPS: { value: SaleStatusFilter; label: string }[] = [
   { value: "voided", label: "Anuladas" },
 ];
 
-const dateKeyFormatter = new Intl.DateTimeFormat("en-CA", {
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-  timeZone: BOLIVIA_TIMEZONE,
-});
-
-/** "2026-11-12": el día de hoy (o de `value`) en Bolivia. */
-export function businessDateKey(value: Date | string = new Date()) {
-  return dateKeyFormatter.format(typeof value === "string" ? new Date(value) : value);
+/** "2026-11-12": el día de hoy (o de `value`) en la zona del negocio (La Paz si no se pasa). */
+export function businessDateKey(value: Date | string = new Date(), timeZone: string = DEFAULT_TIMEZONE) {
+  return localDateKey(typeof value === "string" ? new Date(value) : value, timeZone);
 }
 
 export function shiftDate(dateKey: string, days: number) {
@@ -107,23 +99,23 @@ export function rangeLabel(from: string, to: string, today: string, firstBusines
 }
 
 /** "Hoy 11:47", "Ayer 09:10" o "10/11/2026 11:47". */
-export function saleWhen(createdAt: string, today: string) {
-  const key = businessDateKey(createdAt);
+export function saleWhen(createdAt: string, today: string, timeZone: string = DEFAULT_TIMEZONE) {
+  const key = businessDateKey(createdAt, timeZone);
   const day = key === today ? "Hoy" : key === shiftDate(today, -1) ? "Ayer" : dayMonthYear(key);
-  return `${day} ${formatTimeShort(createdAt)}`;
+  return `${day} ${formatTimeShort(createdAt, timeZone)}`;
 }
 
 /** "10/11/2026 11:47" (recibo). */
-export function saleDateTime(createdAt: string) {
-  return `${dayMonthYear(businessDateKey(createdAt))} ${formatTimeShort(createdAt)}`;
+export function saleDateTime(createdAt: string, timeZone: string = DEFAULT_TIMEZONE) {
+  return `${dayMonthYear(businessDateKey(createdAt, timeZone))} ${formatTimeShort(createdAt, timeZone)}`;
 }
 
 /**
- * Día en que se hizo la venta (en Bolivia). No el día de caja: una caja abierta ayer
+ * Día en que se hizo la venta (en la zona del negocio). No el día de caja: una caja abierta ayer
  * sigue vendiendo hoy, y la lista filtra por la hora de la venta.
  */
-export function saleDayKey(sale: Pick<Sale, "created_at">) {
-  return businessDateKey(sale.created_at);
+export function saleDayKey(sale: Pick<Sale, "created_at">, timeZone: string = DEFAULT_TIMEZONE) {
+  return businessDateKey(sale.created_at, timeZone);
 }
 
 export interface SaleDayGroup {
@@ -134,10 +126,10 @@ export interface SaleDayGroup {
 }
 
 /** Agrupa por día en el orden que viene (más recientes primero). */
-export function groupSalesByDay(sales: Sale[]): SaleDayGroup[] {
+export function groupSalesByDay(sales: Sale[], timeZone: string = DEFAULT_TIMEZONE): SaleDayGroup[] {
   const groups: SaleDayGroup[] = [];
   for (const sale of sales) {
-    const date = saleDayKey(sale);
+    const date = saleDayKey(sale, timeZone);
     let group = groups.find((item) => item.date === date);
     if (!group) {
       group = { date, total: 0, sales: [] };
@@ -176,10 +168,16 @@ export function shortSaleId(id: string) {
 }
 
 /** Texto del recibo para WhatsApp (el mismo formato que Vender). */
-export function saleReceiptText(sale: Sale, storeName: string, today: string, formatMoney?: (value: number) => string) {
+export function saleReceiptText(
+  sale: Sale,
+  storeName: string,
+  today: string,
+  formatMoney?: (value: number) => string,
+  timeZone?: string,
+) {
   return receiptText({
     storeName,
-    when: `${saleWhen(sale.created_at, today)} · venta ${shortSaleId(sale.id)}`,
+    when: `${saleWhen(sale.created_at, today, timeZone)} · venta ${shortSaleId(sale.id)}`,
     items: sale.items.map((item) => ({ name: item.product_name, quantity: item.quantity, amount: Number(item.subtotal) })),
     total: Number(sale.total),
     discount: Number(sale.discount_amount),

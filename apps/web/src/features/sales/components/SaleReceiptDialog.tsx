@@ -22,7 +22,7 @@ export function SaleReceiptDialog({
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
-  const { formatCurrencyText } = useStoreFormat();
+  const { formatCurrencyText, timeZone } = useStoreFormat();
   return (
     <Dialog open={open} onOpenChange={onOpenChange} position="sheet" size="sm">
       <DialogTitle close>Recibo</DialogTitle>
@@ -31,7 +31,7 @@ export function SaleReceiptDialog({
       </DialogBody>
       <DialogFooter>
         <Button variant="secondary" className="flex-1" asChild>
-          <a href={whatsappHref(saleReceiptText(sale, store.name, today, formatCurrencyText))} target="_blank" rel="noopener noreferrer">
+          <a href={whatsappHref(saleReceiptText(sale, store.name, today, formatCurrencyText, timeZone))} target="_blank" rel="noopener noreferrer">
             <MessageCircle className="h-4 w-4" aria-hidden="true" />
             WhatsApp
           </a>

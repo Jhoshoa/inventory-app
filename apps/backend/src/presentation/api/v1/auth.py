@@ -32,6 +32,7 @@ from src.application.use_cases.auth.register_store_owner import (
 from src.application.use_cases.trials.expire_trials import ExpireTrialsUseCase
 from src.application.use_cases.trials.trial_status import BillingStatusUseCase
 from src.config.settings import settings
+from src.domain.entities.countries import DEFAULT_COUNTRY, apply_store_locale, locale_for_new_store
 from src.domain.entities.store import Store
 from src.infrastructure.auth.password import hash_password, verify_password
 from src.infrastructure.auth.supabase_client import get_supabase_admin_client, get_supabase_client
@@ -90,6 +91,7 @@ def _auth_response_from_supabase(response) -> AuthResponseDTO:
             "email": user.email,
             "store_id": user.user_metadata.get("store_id"),
             "store_name": user.user_metadata.get("store_name"),
+            "country": user.user_metadata.get("country"),
             "full_name": user.user_metadata.get("full_name"),
             "role": user.user_metadata.get("role"),
         },
@@ -198,6 +200,8 @@ async def login(
                 id=UUID(str(store_id)),
                 name=raw_user.get("store_name", raw_user.get("full_name", "Mi Tienda")),
             )
+            # El país que eligió al registrarse (guardado en Supabase hasta confirmar el correo).
+            apply_store_locale(store, locale_for_new_store(raw_user.get("country")))
             store.trial_expires_at = Store.calculate_trial_expiry()
             await store_repo.save(store)
 
@@ -235,6 +239,7 @@ async def register(
                 full_name=dto.full_name,
                 store_name=dto.store_name,
                 password_hash=hash_password(dto.password),
+                country=dto.country,
             )
         )
         return RegisterSuccessDTO(message="Tienda creada exitosamente. Ahora puedes iniciar sesión.")
@@ -253,6 +258,7 @@ async def register(
                         "store_name": dto.store_name,
                         "store_id": store_id,
                         "role": "owner",
+                        "country": dto.country or DEFAULT_COUNTRY,
                     },
                     # El SDK lee email_redirect_to (no redirect_to): sin esto el enlace del
                     # correo volvia a la pagina de inicio en vez de "Correo confirmado".
@@ -280,6 +286,7 @@ async def register(
             full_name=dto.full_name,
             store_name=dto.store_name,
             store_id=UUID(store_id),
+            country=dto.country,
         )
     )
     return await _with_branch(_auth_response(

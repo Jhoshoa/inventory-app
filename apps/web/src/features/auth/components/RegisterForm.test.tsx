@@ -1,7 +1,7 @@
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { RegisterForm, validateRegister } from "./RegisterForm";
+import { RegisterForm, suggestedCountry, validateRegister } from "./RegisterForm";
 
 const replace = vi.fn();
 const refresh = vi.fn();
@@ -21,12 +21,21 @@ async function fill(password = "Clave123!") {
 
 describe("validateRegister", () => {
   it("pide cada dato", () => {
-    expect(validateRegister({ store_name: " ", full_name: "", email: "x", password: "abc" })).toEqual({
+    expect(validateRegister({ store_name: " ", country: "BO", full_name: "", email: "x", password: "abc" })).toEqual({
       store_name: "Escribe el nombre de tu tienda",
       full_name: "Escribe tu nombre",
       email: "Ese correo no es válido. Ej.: rosa@correo.com",
       password: "La contraseña todavía no cumple los requisitos",
     });
+  });
+});
+
+describe("suggestedCountry", () => {
+  it("toma la región del idioma si es un país disponible", () => {
+    expect(suggestedCountry(["es-CL", "es"])).toBe("CL");
+    expect(suggestedCountry(["en-US", "pt-BR"])).toBe("BR");
+    expect(suggestedCountry(["en-US", "es"])).toBe("BO");
+    expect(suggestedCountry([])).toBe("BO");
   });
 });
 
@@ -59,10 +68,25 @@ describe("RegisterForm", () => {
     await vi.waitFor(() => expect(replace).toHaveBeenCalledWith("/dashboard"));
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({
       store_name: "Tienda Rosa",
+      country: "BO",
       full_name: "Rosa Quispe",
       email: "rosa@correo.com",
       password: "Clave123!",
     });
+  });
+
+  it("envía el país elegido y dice la moneda", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(reply({ user: { role: "owner" } }, 201));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<RegisterForm />);
+
+    await userEvent.selectOptions(screen.getByLabelText("País del negocio"), "CL");
+    expect(screen.getByText(/Precios en CLP/)).toBeInTheDocument();
+    await fill();
+    await userEvent.click(screen.getByRole("button", { name: "Crear mi tienda" }));
+
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).country).toBe("CL");
   });
 
   it("pide confirmar el correo cuando la API no devuelve sesión", async () => {

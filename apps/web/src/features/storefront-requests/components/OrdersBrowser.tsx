@@ -274,7 +274,7 @@ function PhoneList({
   now: number | null;
   onSelect: (id: string) => void;
 }) {
-  const { formatCurrency } = useStoreFormat();
+  const { formatCurrency, timeZone } = useStoreFormat();
   return (
     <ul className="flex flex-col gap-2 md:hidden">
       {requests.map((request) => (
@@ -287,7 +287,7 @@ function PhoneList({
             <span className="flex w-full items-baseline justify-between gap-3">
               <strong className="min-w-0 truncate text-[15px] text-text-strong">{request.customer_name}</strong>
               <span className="shrink-0 text-xs text-text-muted">
-                {now ? relativeTime(request.created_at, now) : receivedAt(request.created_at, Date.parse(request.created_at))}
+                {now ? relativeTime(request.created_at, now, timeZone) : receivedAt(request.created_at, Date.parse(request.created_at), timeZone)}
               </span>
             </span>
             <span className="flex w-full items-baseline justify-between gap-3">
@@ -319,7 +319,7 @@ function OrdersTable({
   compact: boolean;
   onSelect: (id: string) => void;
 }) {
-  const { formatCurrency } = useStoreFormat();
+  const { formatCurrency, timeZone } = useStoreFormat();
   const wideOnly = compact ? "hidden" : "";
   return (
     <div className="overflow-hidden rounded-card border border-app-border bg-app-surface max-md:hidden">
@@ -363,7 +363,7 @@ function OrdersTable({
                 </td>
                 <td className="px-3 py-2.5 text-right font-bold tabular-nums text-text-strong">{request.total ? formatCurrency(request.total) : "—"}</td>
                 <td className={`px-3 py-2.5 text-xs text-text-muted ${wideOnly}`}>
-                  {now ? relativeTime(request.created_at, now) : receivedAt(request.created_at, Date.parse(request.created_at))}
+                  {now ? relativeTime(request.created_at, now, timeZone) : receivedAt(request.created_at, Date.parse(request.created_at), timeZone)}
                 </td>
               </tr>
             );

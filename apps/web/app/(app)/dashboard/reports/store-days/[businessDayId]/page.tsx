@@ -19,7 +19,7 @@ export const metadata: Metadata = { title: "Cierre de caja" };
 // Página de un cierre (tablero P08 · "Ver página del cierre"): las cuentas y el libro de caja del día.
 export default async function StoreDayCloseReportPage({ params }: { params: Promise<{ businessDayId: string }> }) {
   const session = await requireSession();
-  const { formatCurrency } = storeFormat(session.storeLocale);
+  const { formatCurrency, timeZone } = storeFormat(session.storeLocale);
   if (!canViewStoreDayReports(session.role)) {
     return <ForbiddenState description="Solo el dueño de la tienda puede ver el resumen del cierre." />;
   }
@@ -48,7 +48,7 @@ export default async function StoreDayCloseReportPage({ params }: { params: Prom
         </h1>
         {report.ok ? (
           <p className="text-sm text-text-muted">
-            {closingHours(report.data)} · vendido {formatCurrency(report.data.sales_total)}
+            {closingHours(report.data, timeZone)} · vendido {formatCurrency(report.data.sales_total)}
           </p>
         ) : null}
       </header>
@@ -69,7 +69,7 @@ export default async function StoreDayCloseReportPage({ params }: { params: Prom
             ) : movements.data.items.length === 0 ? (
               <p className="text-sm text-text-muted">Ese día no hubo entradas ni salidas de caja.</p>
             ) : (
-              <CashMovementList movements={movements.data.items} names={names} today={businessDateKey()} showDay={false} />
+              <CashMovementList movements={movements.data.items} names={names} today={businessDateKey(new Date(), timeZone)} showDay={false} />
             )}
           </section>
         </>

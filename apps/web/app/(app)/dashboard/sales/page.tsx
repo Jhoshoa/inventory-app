@@ -8,6 +8,7 @@ import { parseSalesSearchParams } from "@/features/sales/schemas";
 import type { SaleSearchParams } from "@/features/sales/types";
 import { getStore } from "@/features/settings/api";
 import { requireSession } from "@/lib/auth/session";
+import { storeFormat } from "@/lib/format/storeFormat";
 
 export const metadata: Metadata = { title: "Ventas" };
 
@@ -18,8 +19,9 @@ export default async function SalesPage({
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   const params = parseSalesSearchParams(await searchParams);
-  const today = businessDateKey();
   const [session, store] = await Promise.all([requireSession(), getStore().catch(() => null)]);
+  // "Hoy" del negocio, en su zona horaria (I3).
+  const today = businessDateKey(new Date(), storeFormat(session.storeLocale).timeZone);
 
   let sales = await listSales({ ...params, offset: 0 });
   // Fechas de un enlace viejo (antes del primer día o más de 90 días): se muestra hoy.
