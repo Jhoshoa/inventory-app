@@ -12,13 +12,14 @@ import { getCloseReport, listCashMovements } from "@/features/store-day/api";
 import { listUsers } from "@/features/users/api";
 import { canViewStoreDayReports } from "@/lib/auth/permissions";
 import { requireSession } from "@/lib/auth/session";
-import { formatCurrency } from "@/lib/format/currency";
+import { storeFormat } from "@/lib/format/storeFormat";
 
 export const metadata: Metadata = { title: "Cierre de caja" };
 
 // Página de un cierre (tablero P08 · "Ver página del cierre"): las cuentas y el libro de caja del día.
 export default async function StoreDayCloseReportPage({ params }: { params: Promise<{ businessDayId: string }> }) {
   const session = await requireSession();
+  const { formatCurrency } = storeFormat(session.storeLocale);
   if (!canViewStoreDayReports(session.role)) {
     return <ForbiddenState description="Solo el dueño de la tienda puede ver el resumen del cierre." />;
   }

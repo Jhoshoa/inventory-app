@@ -9,6 +9,7 @@ import { Select } from "@/components/ui/Select";
 import type { ProductCategory } from "@/features/product-categories/types";
 import { errorFromResponse } from "@/lib/api/errors";
 import { PRODUCT_SEARCH_DEBOUNCE_MS } from "@/lib/constants/ui";
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 import { exportLabelSheetSvg } from "../label-export";
 import {
   calculateLabelDimensions,
@@ -56,6 +57,7 @@ export function ProductLabelPage({
   /** "Imprimir etiqueta" desde el QR de un producto: llega ya elegido (?producto=). */
   initialSelected?: SelectedLabelProduct[];
 }) {
+  const fmt = useStoreFormat();
   const [params, setParams] = useState(initialParams);
   const [query, setQuery] = useState(initialParams.q ?? "");
   const [products, setProducts] = useState(initialProducts);
@@ -145,7 +147,7 @@ export function ProductLabelPage({
   }
 
   async function downloadSvg() {
-    if (canPrint) await exportLabelSheetSvg({ selectedProducts: selected, settings, dimensions });
+    if (canPrint) await exportLabelSheetSvg({ selectedProducts: selected, settings, dimensions, fmt });
   }
 
   const summary = `${totalLabels === 1 ? "1 etiqueta" : `${totalLabels} etiquetas`}${

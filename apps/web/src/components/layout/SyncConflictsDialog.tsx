@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Dialog, DialogBody, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/Dialog";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { formatCurrency } from "@/lib/format/currency";
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 import { formatDateTimeShort } from "@/lib/format/datetime";
 import { openOfflineDb, type PendingSale } from "@/lib/offline/db";
 import { discardPendingSale, listConflictedSales, retryPendingSale } from "@/lib/offline/syncEngine";
@@ -19,6 +19,7 @@ interface SyncConflictsDialogProps {
 }
 
 export function SyncConflictsDialog({ open, onOpenChange, onResolved }: SyncConflictsDialogProps) {
+  const { formatCurrency } = useStoreFormat();
   const [sales, setSales] = useState<PendingSale[] | null>(null);
   const [retryingId, setRetryingId] = useState<string | null>(null);
 

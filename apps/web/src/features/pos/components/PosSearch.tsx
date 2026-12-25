@@ -4,7 +4,7 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "re
 import { Camera, MapPin, Search } from "lucide-react";
 import { MIN_PRODUCT_SEARCH_LENGTH } from "@/features/products/schemas";
 import { PRODUCT_SEARCH_DEBOUNCE_MS } from "@/lib/constants/ui";
-import { formatCurrency } from "@/lib/format/currency";
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 import { openOfflineDb } from "@/lib/offline/db";
 import { toPosProduct } from "../catalog";
 import type { PosProduct, PosProductListResponse } from "../types";
@@ -250,6 +250,7 @@ function ProductTile({
   inCart: number;
   onAdd: () => void;
 }) {
+  const { formatCurrency } = useStoreFormat();
   const out = product.stock <= 0;
   const full = inCart >= product.stock;
   const discounted = Number(product.effective_price) < Number(product.price);

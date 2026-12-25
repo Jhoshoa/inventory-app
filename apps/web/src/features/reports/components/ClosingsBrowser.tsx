@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { ChevronRight, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Dialog, DialogBody, DialogTitle } from "@/components/ui/Dialog";
-import { formatCurrency } from "@/lib/format/currency";
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 import { useMediaQuery } from "@/lib/hooks/useMediaQuery";
 import type { StoreDayCloseReport } from "@/features/store-day/types";
 import { closingDay, closingDifference, closingHours } from "../closings";
@@ -18,6 +18,7 @@ import { DifferenceTag } from "./DifferenceTag";
  * resumen al costado (desde 1280 px) o en una ventana lateral.
  */
 export function ClosingsBrowser({ reports, names }: { reports: StoreDayCloseReport[]; names: Record<string, string> }) {
+  const { formatCurrency } = useStoreFormat();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const wide = useMediaQuery("(min-width: 1280px)");
   const selected = reports.find((report) => report.business_day_id === selectedId) ?? null;

@@ -13,6 +13,7 @@ vi.mock("@/lib/api/client", () => ({
 
 vi.mock("@/lib/auth/session", () => ({
   getAuthToken: () => getAuthToken(),
+  getSessionStoreFormat: async () => (await import("@/lib/format/storeFormat")).storeFormat(),
   SESSION_COOKIE: "session",
   serializeSession: (user: unknown) => JSON.stringify(user),
 }));

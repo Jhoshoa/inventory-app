@@ -13,7 +13,8 @@ import { CardBoletaButton } from "@/features/storefront/templates/BoletaControls
 import { DiscountTag, PriceSticker, ProductVisual, discountPercent, offerUntilLabel } from "@/features/storefront/templates/shared";
 import { VitrinaCard } from "@/features/storefront/templates/Vitrina";
 import { StorefrontShareButton } from "@/features/storefront/components/StorefrontShareButton";
-import { formatCurrency } from "@/lib/format/currency";
+import { storeFormat } from "@/lib/format/storeFormat";
+import { storeLocaleFromStorefront } from "@/lib/format/storeLocale";
 import { storefrontWhatsappHref } from "@/features/storefront/whatsapp";
 import type { PublicStorefrontProduct } from "@/features/storefront/types";
 
@@ -60,6 +61,7 @@ export async function generateMetadata({
     getPublicStorefrontProduct(slug, productId),
   ]);
   if (!store || !product) return {};
+  const { formatCurrency } = storeFormat(storeLocaleFromStorefront(store));
 
   const title = `${product.name} - ${store.name}`;
   const description = `${formatCurrency(product.effective_price)} · ${product.available ? "Disponible" : "Agotado"} en ${store.name}`;
@@ -99,6 +101,8 @@ export default async function StorefrontProductPage({
   const product = branch ? await getPublicStorefrontProduct(slug, productId, branch) : shared;
 
   if (!product) notFound();
+  // La moneda de la tienda, no la de quien mira el catálogo (plan Internacional I2).
+  const { formatCurrency } = storeFormat(storeLocaleFromStorefront(store));
 
   const relatedItems = await getRelatedProducts(slug, product, branch);
 
@@ -111,7 +115,7 @@ export default async function StorefrontProductPage({
     offers: {
       "@type": "Offer",
       price: product.effective_price,
-      priceCurrency: "BOB",
+      priceCurrency: storeLocaleFromStorefront(store).currency,
       availability: product.available
         ? "https://schema.org/InStock"
         : "https://schema.org/OutOfStock",

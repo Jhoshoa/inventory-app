@@ -43,8 +43,8 @@ export function movementWithArticle(type: string) {
  * Lo que falta o sobra al contar: contado − debería haber, en centavos para no
  * arrastrar errores de punto flotante. null si lo escrito no es un monto válido.
  */
-export function cashDifference(counted: string, expected: string | null | undefined) {
-  const parsed = parseMoney(counted);
+export function cashDifference(counted: string, expected: string | null | undefined, decimals = 2) {
+  const parsed = parseMoney(counted, decimals);
   if (!parsed.ok || expected === null || expected === undefined) return null;
   const toCents = (value: string) => Math.round(Number(value) * 100);
   const cents = toCents(parsed.value) - toCents(expected);

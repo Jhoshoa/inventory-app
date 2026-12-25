@@ -1,6 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 import { useId, useState } from "react";
 import { MapPin, MoreHorizontal, Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -31,6 +32,7 @@ type Toggling = { branch: Branch; active: boolean };
  * desactiva; ninguna se borra (las ventas viejas la siguen nombrando).
  */
 export function BranchesManager({ list, currentBranchId }: { list: BranchList; currentBranchId: string | null }) {
+  const { formatCurrency } = useStoreFormat();
   const router = useRouter();
   const [editing, setEditing] = useState<Editing | null>(null);
   const [toggling, setToggling] = useState<Toggling | null>(null);
@@ -80,7 +82,7 @@ export function BranchesManager({ list, currentBranchId }: { list: BranchList; c
                   <span className="rounded-full bg-brand-50 px-2 py-0.5 text-[11px] font-bold text-brand-700">Estás aquí</span>
                 ) : null}
               </p>
-              <p className="truncate text-[13px] text-text-muted">{branchTodayText(branch)}</p>
+              <p className="truncate text-[13px] text-text-muted">{branchTodayText(branch, formatCurrency)}</p>
               {branch.address && branch.is_active ? (
                 <p className="truncate text-[13px] text-text-muted">{branch.address}</p>
               ) : null}

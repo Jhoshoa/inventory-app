@@ -16,18 +16,23 @@ export function discountPolicyFromStore(
 }
 
 /** "Ganas Bs 6,50 por unidad (35%)": ganancia sobre el precio de venta. null si falta precio o costo. */
-export function margin(priceText: string, costText: string): { amount: number; percent: number } | null {
-  const price = moneyNumber(priceText);
-  const cost = moneyNumber(costText);
+export function margin(priceText: string, costText: string, decimals = 2): { amount: number; percent: number } | null {
+  const price = moneyNumber(priceText, decimals);
+  const cost = moneyNumber(costText, decimals);
   if (price === null || cost === null || price <= 0) return null;
   const amount = Math.round((price - cost) * 100) / 100;
   return { amount, percent: Math.round((amount / price) * 100) };
 }
 
 /** Precio al vender con el descuento escrito (como `effective_price` de la API); null sin descuento válido. */
-export function discountedPrice(priceText: string, type: ProductDiscountType | "", valueText: string): number | null {
-  const price = moneyNumber(priceText);
-  const value = moneyNumber(valueText);
+export function discountedPrice(
+  priceText: string,
+  type: ProductDiscountType | "",
+  valueText: string,
+  decimals = 2,
+): number | null {
+  const price = moneyNumber(priceText, decimals);
+  const value = moneyNumber(valueText, type === "percentage" ? 2 : decimals);
   if (!type || price === null || value === null || value <= 0) return null;
   const result = type === "percentage" ? price - (price * value) / 100 : price - value;
   return Math.max(Math.round(result * 100) / 100, 0);

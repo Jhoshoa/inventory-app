@@ -1,7 +1,9 @@
+"use client";
+
 import Link from "next/link";
 import { ArrowDown, ArrowUp, BarChart3, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/Button";
-import { formatCurrency } from "@/lib/format/currency";
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 import type { UserRole } from "@/lib/auth/types";
 import { paymentLabel } from "@/features/sales/list";
 import { averageTicket } from "../schemas";
@@ -47,6 +49,7 @@ export function SalesOverview({
   role: UserRole;
   today: string;
 }) {
+  const { formatCurrency } = useStoreFormat();
   const total = Number(report.total_sales);
   const methods = report.by_payment_method.filter((method) => Number(method.total) > 0).sort((a, b) => Number(b.total) - Number(a.total));
   const links = visibleSections(role).filter((section) => section.key !== "ventas");

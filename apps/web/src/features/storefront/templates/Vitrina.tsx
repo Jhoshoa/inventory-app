@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { Pagination } from "@/components/ui/Pagination";
-import { formatCurrency } from "@/lib/format/currency";
+import { Money } from "./Price";
 import { formatPhone } from "@/lib/format/phone";
 import { publicFontVariables } from "@/lib/fonts";
 import { StorefrontOpenStatus } from "../components/StorefrontOpenStatus";
@@ -131,7 +131,7 @@ function VitrinaHero({
                             {discountPercent(product) ? <DiscountTag percent={discountPercent(product) ?? 0} /> : null}
                           </span>
                         }
-                        right={formatCurrency(product.effective_price)}
+                        right={<Money value={product.effective_price} />}
                       />
                     </Link>
                   </li>
@@ -312,7 +312,7 @@ export function VitrinaCard({ slug, product }: { slug: string; product: PublicSt
         </h3>
         {percent ? (
           <p className="-mt-1 text-xs font-semibold text-sf-ink">
-            Antes <span className="font-normal line-through decoration-[#FF4A1C] decoration-2">{formatCurrency(product.price)}</span>
+            Antes <span className="font-normal line-through decoration-[#FF4A1C] decoration-2"><Money value={product.price} /></span>
           </p>
         ) : null}
         <div className="mt-auto">

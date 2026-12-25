@@ -12,7 +12,7 @@ import { canAdjustStock, canDeleteProduct, canManageProducts } from "@/lib/auth/
 import { useWriteGuard } from "@/features/subscription/components/AccessProvider";
 import { WriteAction } from "@/features/subscription/components/WriteAction";
 import type { UserRole } from "@/lib/auth/types";
-import { formatCurrency } from "@/lib/format/currency";
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 import {
   expiryLabel,
   hasActiveDiscount,
@@ -237,6 +237,7 @@ function StockTag({ label, tone }: { label: string; tone: StockTone }) {
 }
 
 function PriceCell({ product }: { product: Product }) {
+  const { formatCurrency } = useStoreFormat();
   const discounted = hasActiveDiscount(product);
   return (
     <span className="block text-right">

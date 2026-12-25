@@ -6,7 +6,7 @@ import { ChevronLeft, PackageCheck, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
-import { formatCurrency } from "@/lib/format/currency";
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 import { useConnectionStatus } from "@/lib/offline/useConnectionStatus";
 import { loadTopProducts } from "../catalog";
 import { loadOrderProducts, resolveOrderItems, takeOrderForPos } from "../order";
@@ -48,6 +48,7 @@ export function PosScreen({
   /** ?pedido=: el pedido del catálogo que se cobra (Cobrar en Vender, tablero P07). */
   orderId?: string | null;
 }) {
+  const { formatCurrency } = useStoreFormat();
   const [cart, dispatch] = useReducer(posCartReducer, initialCartState);
   const [view, setView] = useState<View>("search");
   const [finished, setFinished] = useState<FinishedSale | null>(null);

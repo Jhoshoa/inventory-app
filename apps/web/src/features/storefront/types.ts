@@ -12,6 +12,10 @@ export interface PublicStorefront {
   payment_qr_url: string | null;
   payment_instructions: string | null;
   timezone: string;
+  /** Plan Internacional: moneda, formato y prefijo de la tienda (faltan en una API anterior = Bolivia). */
+  currency?: string;
+  locale?: string;
+  phone_prefix?: string;
   settings: StorefrontSettings;
   /** Fase 3d: dónde se puede recoger; vacía con una sola sucursal. */
   pickup_branches?: PublicPickupBranch[];

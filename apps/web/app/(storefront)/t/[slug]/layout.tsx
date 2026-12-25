@@ -9,6 +9,8 @@ import { BoletaBar } from "@/features/storefront/templates/BoletaDock";
 import { boletaStoreOf } from "@/features/storefront/templates/catalogData";
 import { MadeWithPill } from "@/features/storefront/templates/shared";
 import { publicFontVariables } from "@/lib/fonts";
+import { StoreFormatProvider } from "@/lib/format/StoreFormatProvider";
+import { storeLocaleFromStorefront } from "@/lib/format/storeLocale";
 
 export async function generateMetadata({
   params,
@@ -69,6 +71,7 @@ export default async function StorefrontLayout({
     : null;
 
   return (
+    <StoreFormatProvider locale={storeLocaleFromStorefront(store)}>
     <StorefrontBoletaProvider slug={slug}>
       <div
         data-storefront
@@ -107,5 +110,6 @@ export default async function StorefrontLayout({
         />
       </div>
     </StorefrontBoletaProvider>
+    </StoreFormatProvider>
   );
 }

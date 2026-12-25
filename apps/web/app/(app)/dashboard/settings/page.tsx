@@ -10,6 +10,7 @@ import { discountSummary, teamSummary } from "@/features/settings/sections";
 import { listUserInvitations, listUsers } from "@/features/users/api";
 import { canViewSettings } from "@/lib/auth/permissions";
 import { requireSession, type Session } from "@/lib/auth/session";
+import { storeFormat } from "@/lib/format/storeFormat";
 
 export const metadata: Metadata = { title: "Configuración" };
 
@@ -34,7 +35,7 @@ export default async function SettingsPage() {
       storeName={store?.name ?? session.storeName}
       plan={indexPlanLine(session)}
       rows={{
-        precios: store ? { summary: discountSummary(store) } : undefined,
+        precios: store ? { summary: discountSummary(store, storeFormat(session.storeLocale)) } : undefined,
         catalogo: store
           ? { tag: store.storefront_enabled ? { label: "Activo", tone: "success" } : { label: "Apagado", tone: "muted" } }
           : undefined,

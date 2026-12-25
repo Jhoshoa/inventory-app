@@ -5,7 +5,7 @@ import { useState } from "react";
 import { MessageCircle, ShoppingCart } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
-import { formatCurrency } from "@/lib/format/currency";
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 import { formatPhone } from "@/lib/format/phone";
 import { saveOrderForPos } from "@/features/pos/order";
 import { storefrontWhatsappHref } from "@/features/storefront/whatsapp";
@@ -29,6 +29,7 @@ export function OrderDetail({
   now: number;
   onUpdated: (request: StorefrontRequestResponse, previous: StorefrontRequestResponse) => void;
 }) {
+  const { formatCurrency } = useStoreFormat();
   const router = useRouter();
   const [busy, setBusy] = useState<"status" | "payment" | null>(null);
   const [suggestContacted, setSuggestContacted] = useState(false);
@@ -121,7 +122,7 @@ export function OrderDetail({
       ) : null}
 
       <a
-        href={storefrontWhatsappHref(request.customer_phone, customerWhatsappMessage(request, storeName))}
+        href={storefrontWhatsappHref(request.customer_phone, customerWhatsappMessage(request, storeName, formatCurrency))}
         target="_blank"
         rel="noopener noreferrer"
         onClick={() => request.status === "pending" && setSuggestContacted(true)}

@@ -7,13 +7,13 @@ import { Dialog, DialogBody, DialogDescription, DialogFooter, DialogTitle } from
 import { FieldError } from "@/components/ui/FieldError";
 import { Input } from "@/components/ui/Input";
 import { MoneyInput } from "@/components/ui/MoneyInput";
-import { formatCurrency, parseMoney } from "@/lib/format/currency";
+import { openingQuickAmounts } from "@/lib/format/cash";
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 import { formatBusinessDateShort } from "@/lib/format/datetime";
 import { openStoreDayAction } from "../actions";
 import { timezoneLabel } from "./cashRegister";
 import { useStoreDayAction } from "./useStoreDayAction";
 
-const QUICK_AMOUNTS = ["50", "100", "200"];
 
 export function OpenCashDialog({
   open,
@@ -30,6 +30,11 @@ export function OpenCashDialog({
   lastOpeningAmount: string | null;
   onOpened: () => void;
 }) {
+  const fmt = useStoreFormat();
+  const { formatCurrency, parseMoney, moneyPlaceholder } = fmt;
+  const quickAmounts = openingQuickAmounts(fmt.locale.currency).map(String);
+  // La caja de ayer viene de la API ("1250.00"): se escribe como en el país para que se lea igual.
+  const lastOpeningText = lastOpeningAmount !== null ? fmt.toMoneyInput(lastOpeningAmount) : null;
   const [amount, setAmount] = useState("");
   const { state, pending, submit, reset } = useStoreDayAction(openStoreDayAction, () => {
     onOpenChange(false);
@@ -69,22 +74,22 @@ export function OpenCashDialog({
               name="opening_cash_amount"
               value={amount}
               onChange={(event) => setAmount(event.target.value)}
-              placeholder="0,00"
+              placeholder={moneyPlaceholder}
               error={Boolean(state.fieldErrors.opening_cash_amount)}
               errorId={amountErrorId}
             />
             <FieldError id={amountErrorId} message={state.fieldErrors.opening_cash_amount} />
-            <p className="text-xs text-text-muted">Puedes dejarlo en 0. Solo números, hasta 2 decimales.</p>
+            <p className="text-xs text-text-muted">Puedes dejarlo en 0. {fmt.locale.currencyDecimals === 0 ? "Solo números, sin centavos." : "Solo números, hasta 2 decimales."}</p>
             <div className="flex flex-wrap gap-2" role="group" aria-label="Montos rápidos">
-              {QUICK_AMOUNTS.map((value) => (
+              {quickAmounts.map((value) => (
                 <QuickChip key={value} active={amount === value} onClick={() => setAmount(value)}>
-                  {value}
+                  {fmt.formatNumber(Number(value))}
                 </QuickChip>
               ))}
-              {lastOpeningAmount !== null ? (
+              {lastOpeningAmount !== null && lastOpeningText !== null ? (
                 <QuickChip
-                  active={amount === lastOpeningAmount}
-                  onClick={() => setAmount(lastOpeningAmount)}
+                  active={amount === lastOpeningText}
+                  onClick={() => setAmount(lastOpeningText)}
                 >
                   Igual que ayer ({formatCurrency(lastOpeningAmount)})
                 </QuickChip>

@@ -8,7 +8,7 @@ import { Dialog, DialogBody, DialogDescription, DialogFooter, DialogTitle } from
 import { FieldError } from "@/components/ui/FieldError";
 import { Label } from "@/components/ui/Label";
 import { Textarea } from "@/components/ui/Textarea";
-import { formatCurrency } from "@/lib/format/currency";
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 import { voidSaleAction } from "../actions";
 import { saleUnits, VOID_REASONS } from "../list";
 import { VOID_REASON_MAX, validateVoidSale } from "../schemas";
@@ -32,6 +32,7 @@ export function VoidSaleDialog({
   onVoided: (sale: Sale) => void;
   onConflict: () => void;
 }) {
+  const { formatCurrency } = useStoreFormat();
   const [reason, setReason] = useState("");
   const [error, setError] = useState<string | undefined>();
   const [saving, setSaving] = useState(false);

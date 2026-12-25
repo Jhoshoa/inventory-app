@@ -1,6 +1,8 @@
 // Secciones de Configuración (tableros A · Configuración y P10): tres grupos, el
 // buscador del índice y el menú de la izquierda en escritorio.
 
+import { storeFormat, type StoreFormat } from "@/lib/format/storeFormat";
+
 export type SettingsSectionKey = "tienda" | "pais" | "sucursales" | "precios" | "catalogo" | "usuarios" | "plan" | "perfil";
 
 export interface SettingsSection {
@@ -138,11 +140,11 @@ export function discountSummary(store: {
   allow_manual_discount: boolean;
   max_manual_discount_amount: string;
   allow_cashier_discount_override: boolean;
-}) {
+}, fmt: StoreFormat = storeFormat()) {
   const parts: string[] = [];
   if (store.allow_percentage_discount) parts.push(`Hasta ${Number(store.max_percentage_discount)}%`);
   if (store.allow_manual_discount) {
-    parts.push(`hasta Bs ${Number(store.max_manual_discount_amount).toLocaleString("es-BO", { maximumFractionDigits: 2 })}`);
+    parts.push(`hasta ${fmt.currencySymbol} ${fmt.formatNumber(Number(store.max_manual_discount_amount), { maximumFractionDigits: 2 })}`);
   }
   if (parts.length === 0) return "Sin descuentos al cobrar";
   if (store.allow_cashier_discount_override) parts.push("cajeros con permiso");

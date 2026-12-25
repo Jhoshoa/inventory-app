@@ -6,18 +6,21 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { MoneyInput } from "@/components/ui/MoneyInput";
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
+import type { StoreFormat } from "@/lib/format/storeFormat";
 import { updateDiscountPolicyAction } from "../actions";
 import { validateDiscountPolicyForm } from "../schemas";
 import type { DiscountPolicyFormValues, StoreResponse } from "../types";
 import { SettingsCard } from "./SettingsField";
 
-function initialValues(store: StoreResponse): DiscountPolicyFormValues {
+function initialValues(store: StoreResponse, fmt: StoreFormat): DiscountPolicyFormValues {
   const amount = Number(store.max_manual_discount_amount);
   return {
     allowPercentageDiscount: store.allow_percentage_discount,
     maxPercentageDiscount: Number(store.max_percentage_discount) > 0 ? String(Number(store.max_percentage_discount)) : "",
     allowManualDiscount: store.allow_manual_discount,
-    maxManualDiscountAmount: amount > 0 ? amount.toFixed(2).replace(".", ",") : "",
+    // "5,00" como siempre en Bolivia; sin centavos (CLP), "5000".
+    maxManualDiscountAmount: amount > 0 ? (fmt.locale.currencyDecimals === 0 ? fmt.toMoneyInput(amount) : amount.toFixed(2).replace(".", ",")) : "",
     allowCashierDiscountOverride: store.allow_cashier_discount_override,
   };
 }
@@ -28,7 +31,8 @@ function initialValues(store: StoreResponse): DiscountPolicyFormValues {
  */
 export function DiscountPolicyForm({ store }: { store: StoreResponse }) {
   const router = useRouter();
-  const [values, setValues] = useState(() => initialValues(store));
+  const fmt = useStoreFormat();
+  const [values, setValues] = useState(() => initialValues(store, fmt));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState(false);
 
@@ -45,7 +49,7 @@ export function DiscountPolicyForm({ store }: { store: StoreResponse }) {
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (saving) return;
-    const found = validateDiscountPolicyForm(values);
+    const found = validateDiscountPolicyForm(values, fmt.locale.currencyDecimals);
     setErrors(found);
     if (Object.keys(found).length > 0) {
       document.getElementById(found.maxPercentageDiscount ? "max-percentage" : "max-amount")?.focus();
@@ -103,12 +107,12 @@ export function DiscountPolicyForm({ store }: { store: StoreResponse }) {
         <div className="border-t border-app-border" />
         <DiscountRow
           id="allow-amount"
-          title="Rebaja en bolivianos"
-          example="Ej. Bs 5 menos"
+          title={fmt.locale.currency === "BOB" ? "Rebaja en bolivianos" : "Rebaja en monto fijo"}
+          example={`Ej. ${fmt.formatCurrency(fmt.locale.currencyDecimals === 0 ? 500 : 5).replace(/[.,]00$/, "")} menos`}
           checked={values.allowManualDiscount}
           onToggle={(checked) => set("allowManualDiscount", checked)}
           inputId="max-amount"
-          inputLabel="Hasta (Bs)"
+          inputLabel={`Hasta (${fmt.currencySymbol})`}
           error={errors.maxManualDiscountAmount}
           hint={values.allowManualDiscount ? undefined : "Define un monto máximo mayor a 0 para habilitar esta opción."}
         >
@@ -116,7 +120,7 @@ export function DiscountPolicyForm({ store }: { store: StoreResponse }) {
             id="max-amount"
             value={values.maxManualDiscountAmount}
             onChange={(event) => set("maxManualDiscountAmount", event.target.value)}
-            placeholder="5,00"
+            placeholder={fmt.locale.currencyDecimals === 0 ? "500" : "5,00"}
             disabled={!values.allowManualDiscount}
             error={Boolean(errors.maxManualDiscountAmount)}
             aria-describedby={errors.maxManualDiscountAmount ? "max-amount-error" : undefined}

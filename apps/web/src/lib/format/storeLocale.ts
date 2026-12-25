@@ -54,3 +54,30 @@ export function storeLocaleFrom(user: Record<string, unknown> | null | undefined
     taxIdLabel: text(user.tax_id_label, BOLIVIA.taxIdLabel),
   };
 }
+
+/** El catálogo público usa la moneda de la tienda, no la de quien mira (campos del
+ * `PublicStorefrontDTO`). Los decimales salen de la moneda (ISO 4217, igual que la API). */
+export function storeLocaleFromStorefront(store: {
+  currency?: string | null;
+  locale?: string | null;
+  timezone?: string | null;
+  phone_prefix?: string | null;
+}): StoreLocale {
+  const base = storeLocaleFrom({
+    currency: store.currency,
+    locale: store.locale,
+    timezone: store.timezone,
+    phone_prefix: store.phone_prefix,
+  });
+  let decimals = BOLIVIA.currencyDecimals;
+  try {
+    decimals = new Intl.NumberFormat(base.locale, { style: "currency", currency: base.currency }).resolvedOptions()
+      .maximumFractionDigits ?? decimals;
+  } catch {
+    return BOLIVIA;
+  }
+  // El país sale de la región del locale ("es-CL" → CL): el catálogo no trae `country`.
+  const region = base.locale.split("-")[1];
+  const country = region && /^[A-Z]{2}$/.test(region) ? region : base.country;
+  return { ...base, country, currencyDecimals: decimals };
+}

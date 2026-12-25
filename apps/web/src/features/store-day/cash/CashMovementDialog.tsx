@@ -7,6 +7,7 @@ import { Dialog, DialogBody, DialogFooter, DialogTitle } from "@/components/ui/D
 import { FieldError } from "@/components/ui/FieldError";
 import { Input } from "@/components/ui/Input";
 import { MoneyInput } from "@/components/ui/MoneyInput";
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 import { createCashMovementAction } from "../actions";
 import { MOVEMENT_TYPES, type CashMovementDirection } from "./cashRegister";
 import { QuickChip } from "./OpenCashDialog";
@@ -23,6 +24,7 @@ export function CashMovementDialog({
   initialDirection: CashMovementDirection;
   onSaved: () => void;
 }) {
+  const { currencySymbol, moneyPlaceholder } = useStoreFormat();
   const [direction, setDirection] = useState<CashMovementDirection>(initialDirection);
   const [type, setType] = useState(MOVEMENT_TYPES[initialDirection][0].value);
   const { state, pending, submit, reset } = useStoreDayAction(createCashMovementAction, () => {
@@ -85,12 +87,12 @@ export function CashMovementDialog({
           ) : null}
           <div className="flex flex-col gap-1.5">
             <label htmlFor={`${id}-amount`} className="text-sm font-semibold text-text-strong">
-              Monto (Bs)
+              Monto ({currencySymbol})
             </label>
             <MoneyInput
               id={`${id}-amount`}
               name="amount"
-              placeholder="0,00"
+              placeholder={moneyPlaceholder}
               required
               error={Boolean(state.fieldErrors.amount)}
               errorId={`${id}-amount-error`}

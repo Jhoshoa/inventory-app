@@ -1,14 +1,8 @@
 import type { ReactNode } from "react";
 import { BrandMark } from "@/features/marketing/components/BrandLogo";
 import { BRAND } from "@/lib/brand";
-import { formatCurrency } from "@/lib/format/currency";
 import { categoryTint, initials } from "../settings";
 import type { PublicStorefront, PublicStorefrontProduct } from "../types";
-
-/** "18,00" sin el "Bs": el sticker pone "Bs" chico arriba. */
-export function priceDigits(value: string): string {
-  return formatCurrency(value).replace(/^\s*Bs\.?\s*/i, "").trim();
-}
 
 export function StoreLogo({
   store,
@@ -65,18 +59,6 @@ export function ProductVisual({
       <span aria-hidden="true" className={`font-display text-[#111111] opacity-85 ${textClassName}`}>
         {initials(product.name)}
       </span>
-    </div>
-  );
-}
-
-/** Sticker redondo con el precio. */
-export function PriceSticker({ price, className = "" }: { price: string; className?: string }) {
-  return (
-    <div
-      className={`flex flex-col items-center justify-center rounded-full border-2 border-sf-ink bg-sf-sticker leading-none text-sf-onSticker ${className}`}
-    >
-      <span className="font-receipt text-[0.65em] font-bold">Bs</span>
-      <span className="font-display">{priceDigits(price)}</span>
     </div>
   );
 }
@@ -146,3 +128,6 @@ export function offerUntilLabel(endsAt: string | null | undefined, timeZone: str
     return null;
   }
 }
+
+// El sticker de precio vive en ./Price (componente cliente: usa la moneda de la tienda).
+export { PriceSticker } from "./Price";

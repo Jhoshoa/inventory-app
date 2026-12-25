@@ -9,6 +9,7 @@ import {
   storeIdFromSession,
 } from "./cookies";
 import { storeLocaleFrom, type StoreLocale } from "@/lib/format/storeLocale";
+import { storeFormat, type StoreFormat } from "@/lib/format/storeFormat";
 import type { AuthUser, UserRole } from "./types";
 
 export { ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE, SESSION_COOKIE, serializeSession };
@@ -93,4 +94,10 @@ function sessionFromUser(user: AuthUser): Session {
     accessStatus: user.access_status ?? null,
     storeLocale: storeLocaleFrom(user as unknown as Record<string, unknown>),
   };
+}
+
+/** Moneda, números y horas del negocio de la sesión, para server actions y páginas
+ * (plan Internacional I2). Sin sesión, Bolivia. */
+export async function getSessionStoreFormat(): Promise<StoreFormat> {
+  return storeFormat((await getSession())?.storeLocale);
 }

@@ -49,7 +49,7 @@ Use Python 3.12+ for backend code. Keep backend modules aligned with the existin
 
 Use TypeScript for web and mobile. Prefer feature-oriented files and React component names in PascalCase. Keep environment-specific values out of source code.
 
-Money and dates are per store, not Bolivian by default in code: show amounts with `formatCurrency` (web `apps/web/src/lib/format/currency.ts`), never a hard-coded "Bs", "BOB" or "es-BO" in store screens (Plataforma billing is the exception). Store timestamps in UTC; turn a business day into a range with the store's `timezone` (`local_day_bounds` in `apps/backend/src/application/use_cases/date_ranges.py`). See `docs/internacional/PLAN.md`.
+Money and dates are per store, not Bolivian by default in code: show and read amounts with the store's format (web: `useStoreFormat()` in client components, `storeFormat(session.storeLocale)` / `getSessionStoreFormat()` on the server, from `apps/web/src/lib/format/storeFormat.ts`), never a hard-coded "Bs", "BOB" or the Bolivian `formatCurrency` in store screens (Plataforma billing is the exception; `noHardcodedCurrency.test.ts` checks it). Store timestamps in UTC; turn a business day into a range with the store's `timezone` (`local_day_bounds` in `apps/backend/src/application/use_cases/date_ranges.py`). See `docs/internacional/PLAN.md`.
 
 ## Product Capabilities
 
