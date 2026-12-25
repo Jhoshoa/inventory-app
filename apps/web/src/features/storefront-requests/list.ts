@@ -61,24 +61,24 @@ export function orderLine(request: StorefrontRequestResponse) {
 }
 
 /** "hace 25 min", "hace 2 h", "ayer 18:10" o "10/11 09:30". */
-export function relativeTime(createdAt: string, now: number) {
+export function relativeTime(createdAt: string, now: number, timeZone?: string) {
   const minutes = Math.floor((now - Date.parse(createdAt)) / 60_000);
   if (minutes < 1) return "recién";
   if (minutes < 60) return `hace ${minutes} min`;
-  const today = businessDateKey(new Date(now));
-  const day = businessDateKey(createdAt);
+  const today = businessDateKey(new Date(now), timeZone);
+  const day = businessDateKey(createdAt, timeZone);
   if (day === today) return `hace ${Math.floor(minutes / 60)} h`;
-  if (day === shiftDate(today, -1)) return `ayer ${formatTimeShort(createdAt)}`;
+  if (day === shiftDate(today, -1)) return `ayer ${formatTimeShort(createdAt, timeZone)}`;
   const [, month, date] = day.split("-");
-  return `${date}/${month} ${formatTimeShort(createdAt)}`;
+  return `${date}/${month} ${formatTimeShort(createdAt, timeZone)}`;
 }
 
 /** "hoy 11:22" o "10/11 11:22" para el detalle. */
-export function receivedAt(createdAt: string, now: number) {
-  const day = businessDateKey(createdAt);
-  if (day === businessDateKey(new Date(now))) return `hoy ${formatTimeShort(createdAt)}`;
+export function receivedAt(createdAt: string, now: number, timeZone?: string) {
+  const day = businessDateKey(createdAt, timeZone);
+  if (day === businessDateKey(new Date(now), timeZone)) return `hoy ${formatTimeShort(createdAt, timeZone)}`;
   const [, month, date] = day.split("-");
-  return `${date}/${month} ${formatTimeShort(createdAt)}`;
+  return `${date}/${month} ${formatTimeShort(createdAt, timeZone)}`;
 }
 
 /** Mensaje armado con el pedido para escribirle al cliente. */

@@ -31,12 +31,15 @@ export function TransferList({
   summary,
   branchId,
   branchName,
+  timeZone,
 }: {
   box: TransferBox;
   page: { ok: true; data: TransferPage } | { ok: false; message: string };
   summary: TransferSummary | null;
   branchId: string | null;
   branchName: string | null;
+  /** Zona del negocio (componente de servidor: se pasa desde la página). */
+  timeZone?: string;
 }) {
   return (
     <div className="flex flex-col gap-4">
@@ -100,7 +103,7 @@ export function TransferList({
                         {transfer.code} · {transfer.from_branch_name} → {transfer.to_branch_name}
                       </p>
                       <p className="text-[13px] text-text-muted">
-                        {transferSize(transfer)} · {transferLastStep(transfer)}
+                        {transferSize(transfer)} · {transferLastStep(transfer, new Date(), timeZone)}
                       </p>
                     </div>
                     <Badge variant={tag.variant}>{tag.label}</Badge>

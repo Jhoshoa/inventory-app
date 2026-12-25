@@ -1,4 +1,4 @@
-import { formatTimeShort } from "@/lib/format/datetime";
+import { formatTimeShort, localDateKey } from "@/lib/format/datetime";
 import type { DifferenceReason, Transfer, TransferStatus } from "./types";
 
 export const STATUS_TEXT: Record<TransferStatus, string> = {
@@ -38,19 +38,15 @@ export function transferSize(transfer: Pick<Transfer, "products" | "units">) {
   return `${plural(transfer.products, "producto", "productos")} · ${transfer.units} u.`;
 }
 
-// Hora de Bolivia, como el resto del panel (lib/format/datetime): el servidor corre en UTC
-// y el mismo texto tiene que salir igual en el servidor y en el navegador.
-const dayFormatter = new Intl.DateTimeFormat("en-CA", { timeZone: "America/La_Paz", year: "numeric", month: "2-digit", day: "2-digit" });
+// Hora del negocio (lib/format/datetime; La Paz si no se pasa): el servidor corre en UTC y
+// el mismo texto tiene que salir igual en el servidor y en el navegador.
 
-function dayKey(value: Date) {
-  return dayFormatter.format(value);
-}
-
-/** "Hoy 10:12", "Ayer 18:20", "10/11 14:03" en hora de Bolivia. */
-export function stepWhen(iso: string, now = new Date()) {
+/** "Hoy 10:12", "Ayer 18:20", "10/11 14:03" en la hora del negocio. */
+export function stepWhen(iso: string, now = new Date(), timeZone?: string) {
   const date = new Date(iso);
-  const time = formatTimeShort(iso);
+  const time = formatTimeShort(iso, timeZone);
   const yesterday = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  const dayKey = (value: Date) => localDateKey(value, timeZone);
   if (dayKey(date) === dayKey(now)) return `Hoy ${time}`;
   if (dayKey(date) === dayKey(yesterday)) return `Ayer ${time}`;
   const [, mm, dd] = dayKey(date).split("-");
@@ -58,19 +54,19 @@ export function stepWhen(iso: string, now = new Date()) {
 }
 
 /** Lo último que pasó: "enviada hoy 10:12 por Juan", "recibida ayer con 1 faltante". */
-export function transferLastStep(transfer: Transfer, now = new Date()) {
+export function transferLastStep(transfer: Transfer, now = new Date(), timeZone?: string) {
   const by = (step: { name: string | null }) => (step.name ? ` por ${step.name}` : "");
   if (transfer.status === "received" && transfer.received?.at) {
     const missing = transfer.missing > 0 ? ` con ${plural(transfer.missing, "faltante", "faltantes")}` : "";
-    return `recibida ${stepWhen(transfer.received.at, now).toLowerCase()}${missing}`;
+    return `recibida ${stepWhen(transfer.received.at, now, timeZone).toLowerCase()}${missing}`;
   }
   if (transfer.status === "cancelled" && transfer.cancelled?.at) {
-    return `cancelada ${stepWhen(transfer.cancelled.at, now).toLowerCase()}${by(transfer.cancelled)}`;
+    return `cancelada ${stepWhen(transfer.cancelled.at, now, timeZone).toLowerCase()}${by(transfer.cancelled)}`;
   }
   if (transfer.status === "sent" && transfer.sent?.at) {
-    return `enviada ${stepWhen(transfer.sent.at, now).toLowerCase()}${by(transfer.sent)}`;
+    return `enviada ${stepWhen(transfer.sent.at, now, timeZone).toLowerCase()}${by(transfer.sent)}`;
   }
-  return `creada ${stepWhen(transfer.created_at, now).toLowerCase()}${by(transfer.created)}`;
+  return `creada ${stepWhen(transfer.created_at, now, timeZone).toLowerCase()}${by(transfer.created)}`;
 }
 
 /**

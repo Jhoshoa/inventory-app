@@ -25,7 +25,16 @@ export function stockMovementLabel(movement: Pick<StockMovement, "movement_type"
  * Movimientos de stock (tablero P08): producto, cuándo y por qué; a la derecha cuánto
  * cambió y con cuánto quedó ("−1 → 10"). El nombre lleva al producto.
  */
-export function StockMovementList({ movements, today }: { movements: StockMovement[]; today: string }) {
+export function StockMovementList({
+  movements,
+  today,
+  timeZone,
+}: {
+  movements: StockMovement[];
+  today: string;
+  /** Zona del negocio (es un componente de servidor: no usa el contexto). */
+  timeZone?: string;
+}) {
   return (
     <ul className="divide-y divide-app-border overflow-hidden rounded-card border border-app-border bg-app-surface">
       {movements.map((movement) => {
@@ -41,7 +50,7 @@ export function StockMovementList({ movements, today }: { movements: StockMoveme
                 <span className="block truncate text-sm font-bold text-text-muted">Producto borrado</span>
               )}
               <p className="truncate text-xs text-text-muted">
-                {saleWhen(movement.created_at, today)} · {stockMovementLabel(movement)}
+                {saleWhen(movement.created_at, today, timeZone)} · {stockMovementLabel(movement)}
               </p>
             </div>
             <p className="shrink-0 text-right text-sm tabular-nums">

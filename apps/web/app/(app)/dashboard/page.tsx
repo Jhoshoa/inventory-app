@@ -1,9 +1,10 @@
 import { HomeOverview } from "@/features/dashboard/components/HomeOverview";
 import { getDashboardSummary, getSalesTotals } from "@/features/dashboard/api";
-import { boliviaToday, comparisonRange, parseHomePeriod, periodRange } from "@/features/dashboard/home";
+import { storeToday, comparisonRange, parseHomePeriod, periodRange } from "@/features/dashboard/home";
 import { listStorefrontRequests } from "@/features/storefront-requests/api";
 import { loadShellStatus } from "@/components/layout/shellStatus";
 import { requireSession } from "@/lib/auth/session";
+import { storeFormat } from "@/lib/format/storeFormat";
 
 // Inicio (tableros "A · Inicio"). Cada dato es opcional: si una llamada falla,
 // el resto de la página se muestra igual.
@@ -15,7 +16,8 @@ export default async function DashboardPage({
   const rawParams = await searchParams;
   const period = parseHomePeriod(rawParams.scope);
   const session = await requireSession();
-  const today = boliviaToday();
+  // "Hoy" del negocio, en su zona horaria (I3).
+  const today = storeToday(new Date(), storeFormat(session.storeLocale).timeZone);
   const range = periodRange(period, today);
   const comparison = comparisonRange(period, today);
 

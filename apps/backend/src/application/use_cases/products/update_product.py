@@ -4,6 +4,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from src.application.exceptions import ApplicationError, ConflictError, NotFoundError
+from src.application.use_cases.money import ensure_currency_amount
 from src.application.use_cases.products.code_rules import (
     free_product_code,
     normalize_product_code,
@@ -69,6 +70,18 @@ class UpdateProductUseCase:
             ):
                 raise ConflictError(f"Ya existe un producto con el nombre '{product.name}' y unidad '{product.unit}'")
 
+        if self._store_repo is not None and (
+            input.price is not None
+            or input.cost_price is not None
+            or (input.discount_type == "fixed" and input.discount_value is not None)
+        ):
+            locale_store = await self._store_repo.get_by_id(input.store_id)
+            if locale_store is not None:
+                # Montos con los decimales de la moneda del negocio (sin centavos en CLP/PYG).
+                ensure_currency_amount(input.price, locale_store.currency, "Precio")
+                ensure_currency_amount(input.cost_price, locale_store.currency, "Costo")
+                if input.discount_type == "fixed":
+                    ensure_currency_amount(input.discount_value, locale_store.currency, "Rebaja")
         if input.price is not None:
             product.price = input.price
         if input.category_id is not None:

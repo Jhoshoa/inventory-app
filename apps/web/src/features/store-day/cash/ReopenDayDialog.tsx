@@ -1,12 +1,12 @@
 "use client";
 
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 import { useId } from "react";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { Dialog, DialogBody, DialogFooter, DialogTitle } from "@/components/ui/Dialog";
 import { FieldError } from "@/components/ui/FieldError";
 import { Input } from "@/components/ui/Input";
-import { formatTimeShort } from "@/lib/format/datetime";
 import { reopenStoreDayAction } from "../actions";
 import { useStoreDayAction } from "./useStoreDayAction";
 
@@ -21,6 +21,7 @@ export function ReopenDayDialog({
   closedAt: string | null;
   onReopened: () => void;
 }) {
+  const { formatTimeShort } = useStoreFormat();
   const { state, pending, submit, reset } = useStoreDayAction(reopenStoreDayAction, () => {
     onOpenChange(false);
     onReopened();

@@ -13,6 +13,7 @@ Reglas (D-I4):
 """
 
 from dataclasses import dataclass
+from decimal import ROUND_HALF_UP, Decimal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 DEFAULT_COUNTRY = "BO"
@@ -146,6 +147,31 @@ def currency_decimals(code: str | None) -> int:
     return currency.decimals if currency else 2
 
 
+# Símbolo de cada moneda en textos del backend (mensajes de error, correos). Igual que el
+# que muestra la web con Intl en el locale del país.
+CURRENCY_SYMBOLS: dict[str, str] = {
+    "BOB": "Bs", "PEN": "S/", "CLP": "$", "ARS": "$", "PYG": "₲",
+    "COP": "$", "MXN": "$", "BRL": "R$", "USD": "US$",
+}
+# Monedas que se escriben con coma de miles y punto decimal (1,250.00); el resto al revés.
+_DOT_DECIMAL = {"MXN", "USD"}
+
+
+def format_money(amount: Decimal | int | float | str, currency: str | None) -> str:
+    """`Bs 1.250,00`, `$ 1.250` (CLP), `S/ 14,50`, `US$ 1,250.00`.
+
+    Para textos que arma el backend. La web formatea con Intl; esto es el mismo resultado
+    con espacios normales.
+    """
+    code = (currency or DEFAULT_CURRENCY).upper()
+    decimals = currency_decimals(code)
+    value = Decimal(str(amount)).quantize(Decimal(1).scaleb(-decimals), rounding=ROUND_HALF_UP)
+    text = f"{value:,.{decimals}f}"  # 1,250.00
+    if code not in _DOT_DECIMAL:
+        text = text.replace(",", "X").replace(".", ",").replace("X", ".")
+    return f"{CURRENCY_SYMBOLS.get(code, code)} {text}"
+
+
 def _known_zone(name: str) -> bool:
     try:
         ZoneInfo(name)
@@ -169,6 +195,24 @@ def resolve_store_locale(country: str, currency: str | None = None, timezone: st
     if zone not in chosen.timezones or not _known_zone(zone):
         raise ValueError(f"Zona horaria no disponible para {chosen.name}")
     return StoreLocale(country=code, currency=money, locale=chosen.locale, timezone=zone)
+
+
+def locale_for_new_store(country: str | None) -> StoreLocale:
+    """País, moneda, formato y zona de un negocio nuevo. Un país desconocido (o ninguno)
+    queda en Bolivia: el registro nunca falla por esto en el paso de crear la tienda (el
+    DTO ya rechazó un país inválido con 422)."""
+    try:
+        return resolve_store_locale(country or DEFAULT_COUNTRY)
+    except ValueError:
+        return resolve_store_locale(DEFAULT_COUNTRY)
+
+
+def apply_store_locale(store: object, locale: StoreLocale) -> None:
+    """Escribe país, moneda, formato y zona en una tienda (entidad) todavía sin guardar."""
+    store.country = locale.country  # type: ignore[attr-defined]
+    store.currency = locale.currency  # type: ignore[attr-defined]
+    store.locale = locale.locale  # type: ignore[attr-defined]
+    store.timezone = locale.timezone  # type: ignore[attr-defined]
 
 
 def store_locale_fields(store: object | None) -> dict[str, str | int]:

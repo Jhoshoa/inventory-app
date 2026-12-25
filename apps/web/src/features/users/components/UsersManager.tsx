@@ -1,5 +1,6 @@
 "use client";
 
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Check, Copy, MoreHorizontal, Plus } from "lucide-react";
@@ -59,6 +60,7 @@ export function UsersManager({
   /** Fase 3c: el rol Encargado se puede elegir (Multi-sucursal). */
   managerRole?: boolean;
 }) {
+  const { timeZone } = useStoreFormat();
   const router = useRouter();
   const [now, setNow] = useState<number | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
@@ -147,7 +149,7 @@ export function UsersManager({
         <ul className="divide-y divide-app-border">
           {sortedUsers.map((user) => {
             const self = user.id === currentUserId;
-            const login = now ? lastLoginText(user.last_login_at, clock) : "";
+            const login = now ? lastLoginText(user.last_login_at, clock, timeZone) : "";
             return (
               <li key={user.id} className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 px-4 py-3 md:grid-cols-[minmax(0,1fr)_110px_44px] lg:grid-cols-[minmax(0,1fr)_120px_140px_44px] ${user.is_active ? "" : "opacity-70"}`}>
                 <div className="flex min-w-0 items-center gap-3">

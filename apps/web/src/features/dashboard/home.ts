@@ -1,7 +1,7 @@
 // Lógica de Inicio (tableros "A · Inicio"): periodos, comparación y saludo.
-// Las fechas son de la tienda, en Bolivia (mismo criterio que lib/format/datetime).
+// Las fechas son de la tienda, en su zona horaria (La Paz si no se pasa; ver lib/format/datetime).
 
-const BOLIVIA_TIMEZONE = "America/La_Paz";
+import { DEFAULT_TIMEZONE, localDateKey } from "@/lib/format/datetime";
 
 export type HomePeriod = "today" | "7d" | "month";
 
@@ -21,16 +21,14 @@ export interface DateRange {
   to: string;
 }
 
-const isoFormatter = new Intl.DateTimeFormat("en-CA", {
-  timeZone: BOLIVIA_TIMEZONE,
-  year: "numeric",
-  month: "2-digit",
-  day: "2-digit",
-});
+/** Fecha de hoy en la zona del negocio, "AAAA-MM-DD". */
+export function storeToday(now: Date = new Date(), timeZone: string = DEFAULT_TIMEZONE) {
+  return localDateKey(now, timeZone);
+}
 
-/** Fecha de hoy en Bolivia, "AAAA-MM-DD". */
+/** @deprecated usar `storeToday(now, timezone)`; queda para Bolivia. */
 export function boliviaToday(now: Date = new Date()) {
-  return isoFormatter.format(now);
+  return storeToday(now);
 }
 
 function shift(iso: string, days: number) {
@@ -82,11 +80,9 @@ export function percentChange(current: string | number, previous: string | numbe
   return { percent: Math.abs(percent), direction: percent > 0 ? "up" : percent < 0 ? "down" : "same" } as const;
 }
 
-/** "Buen día", "Buenas tardes" o "Buenas noches" según la hora en Bolivia. */
-export function greeting(now: Date = new Date()) {
-  const hour = Number(
-    new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hour12: false, timeZone: BOLIVIA_TIMEZONE }).format(now),
-  );
+/** "Buen día", "Buenas tardes" o "Buenas noches" según la hora del negocio. */
+export function greeting(now: Date = new Date(), timeZone: string = DEFAULT_TIMEZONE) {
+  const hour = Number(new Intl.DateTimeFormat("en-GB", { hour: "2-digit", hour12: false, timeZone }).format(now));
   if (hour >= 5 && hour < 12) return "Buen día";
   if (hour >= 12 && hour < 19) return "Buenas tardes";
   return "Buenas noches";

@@ -4,6 +4,7 @@ from typing import Any
 from uuid import UUID
 
 from src.application.exceptions import NotFoundError
+from src.application.use_cases.money import ensure_currency_amount
 from src.domain.entities.store import Store
 from src.domain.repositories.store_repository import IStoreRepository
 
@@ -68,6 +69,7 @@ class UpdateStoreUseCase:
         if input.allow_manual_discount is not None:
             store.allow_manual_discount = input.allow_manual_discount
         if input.max_manual_discount_amount is not None:
+            ensure_currency_amount(input.max_manual_discount_amount, store.currency, "Rebaja máxima")
             store.max_manual_discount_amount = input.max_manual_discount_amount
         if input.default_alert_days is not None:
             store.default_alert_days = input.default_alert_days

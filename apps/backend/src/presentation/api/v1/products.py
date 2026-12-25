@@ -586,9 +586,15 @@ async def import_products_csv(
     job_repo = ImportJobRepository(session)
     batch_repo = ProductBatchRepository(session)
     use_case = ImportProductsCsvUseCase(session, product_repo, category_repo, job_repo, batch_repo)
-    default_alert_days = await _default_alert_days(StoreRepository(session), user.store_id)
+    store = await StoreRepository(session).get_by_id(user.store_id)
+    default_alert_days = store.default_alert_days if store else DEFAULT_ALERT_DAYS
     job = await use_case.execute(
-        user.store_id, user.id, file.filename or "productos.csv", content, default_alert_days=default_alert_days
+        user.store_id,
+        user.id,
+        file.filename or "productos.csv",
+        content,
+        default_alert_days=default_alert_days,
+        currency=store.currency if store else "BOB",
     )
 
     return _job_to_response(job)

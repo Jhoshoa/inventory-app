@@ -8,6 +8,7 @@ import { StockMovementList } from "@/features/reports/components/StockMovementLi
 import { buildReportQueryString, parseStockMovementSearchParams } from "@/features/reports/schemas";
 import { businessDateKey } from "@/features/sales/list";
 import { requireSession } from "@/lib/auth/session";
+import { storeFormat } from "@/lib/format/storeFormat";
 
 export const metadata: Metadata = { title: "Movimientos de stock" };
 
@@ -25,8 +26,10 @@ export default async function StockMovementsPage({
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const params = parseStockMovementSearchParams(await searchParams);
-  const [session, movements] = await Promise.all([requireSession(), listStockMovements(params)]);
+  const session = await requireSession();
+  const timeZone = storeFormat(session.storeLocale).timeZone;
+  const params = parseStockMovementSearchParams(await searchParams, new Date(), timeZone);
+  const movements = await listStockMovements(params);
   const query = (type: string) => {
     const search = new URLSearchParams(buildReportQueryString(params));
     if (type !== "all") search.set("type", type);
@@ -51,7 +54,7 @@ export default async function StockMovementsPage({
         </p>
       ) : (
         <>
-          <StockMovementList movements={movements.data.items} today={businessDateKey()} />
+          <StockMovementList movements={movements.data.items} today={businessDateKey(new Date(), timeZone)} timeZone={timeZone} />
           {movements.data.total > movements.data.limit ? (
             <Pagination
               basePath="/dashboard/reports/stock-movements"

@@ -7,6 +7,7 @@ import { ReportsHeader } from "@/features/reports/components/ReportsHeader";
 import { parseReportSearchParams } from "@/features/reports/schemas";
 import { canExport } from "@/lib/auth/permissions";
 import { requireSession } from "@/lib/auth/session";
+import { storeFormat } from "@/lib/format/storeFormat";
 
 export const metadata: Metadata = { title: "Descargas" };
 
@@ -20,7 +21,7 @@ export default async function ReportDownloadsPage({
   if (!canExport(session.role)) {
     return <ForbiddenState description="Las descargas son solo del dueño de la tienda." />;
   }
-  const { canSeeAll, params } = await reportBranchScope(session, parseReportSearchParams(await searchParams));
+  const { canSeeAll, params } = await reportBranchScope(session, parseReportSearchParams(await searchParams, new Date(), storeFormat(session.storeLocale).timeZone));
   return (
     <div className="flex flex-col gap-3">
       <ReportsHeader section="descargas" role={session.role} params={params} />

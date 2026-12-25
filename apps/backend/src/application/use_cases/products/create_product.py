@@ -4,6 +4,7 @@ from decimal import Decimal
 from uuid import UUID
 
 from src.application.exceptions import ApplicationError, ConflictError, NotFoundError
+from src.application.use_cases.money import ensure_currency_amount
 from src.application.use_cases.products.code_rules import (
     free_product_code,
     normalize_product_code,
@@ -60,10 +61,14 @@ class CreateProductUseCase:
     async def execute(self, input: CreateProductInput) -> Product:
         if input.initial_batch is not None and (input.stock <= 0 or self._batch_repo is None):
             raise ValueError("La fecha de vencimiento necesita un stock inicial mayor a cero")
+        store = await self._store_repo.get_by_id(input.store_id) if self._store_repo is not None else None
+        if store is not None:
+            # Montos con los decimales de la moneda del negocio (sin centavos en CLP/PYG).
+            ensure_currency_amount(input.price, store.currency, "Precio")
+            ensure_currency_amount(input.cost_price, store.currency, "Costo")
+            if input.discount_type == "fixed":
+                ensure_currency_amount(input.discount_value, store.currency, "Rebaja")
         if input.discount_type is not None:
-            if self._store_repo is None:
-                raise NotFoundError("Tienda no encontrada")
-            store = await self._store_repo.get_by_id(input.store_id)
             if store is None:
                 raise NotFoundError("Tienda no encontrada")
             validate_discount_against_policy(store, input.discount_type, input.discount_value)

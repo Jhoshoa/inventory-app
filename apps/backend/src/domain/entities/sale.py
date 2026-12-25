@@ -75,7 +75,10 @@ class Sale:
         discount_value: Decimal = Decimal(0),
         id: UUID | None = None,
         created_at: datetime | None = None,
+        amount_decimals: int = 2,
     ) -> "Sale":
+        """`amount_decimals`: los de la moneda del negocio (0 en CLP/PYG). El descuento se
+        redondea a esos decimales para que el total sea un monto que se puede cobrar."""
         if not items:
             raise ValueError("La venta debe tener al menos un producto")
 
@@ -92,8 +95,11 @@ class Sale:
                 if discount_value > 100:
                     raise ValueError("El porcentaje de descuento no puede superar 100%")
                 discount_amount = (subtotal * discount_value / Decimal(100)).quantize(
-                    Decimal("0.01"), rounding=ROUND_HALF_UP
+                    Decimal(1).scaleb(-amount_decimals), rounding=ROUND_HALF_UP
                 )
+            elif discount_type == "product":
+                # Suma de los descuentos de cada producto: con un porcentaje puede tener centavos.
+                discount_amount = discount_value.quantize(Decimal(1).scaleb(-amount_decimals), rounding=ROUND_HALF_UP)
             else:
                 discount_amount = discount_value
 

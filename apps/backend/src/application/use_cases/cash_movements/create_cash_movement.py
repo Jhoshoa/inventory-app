@@ -4,11 +4,13 @@ from uuid import UUID
 
 from src.application.dto.cash_movement_dto import CashMovementResponseDTO
 from src.application.exceptions import ConflictError
+from src.application.use_cases.money import ensure_currency_amount
 from src.domain.entities.cash_movement import CashMovement
 from src.domain.repositories.cash_movement_repository import ICashMovementRepository
 from src.domain.repositories.store_business_day_repository import (
     IStoreBusinessDayRepository,
 )
+from src.domain.repositories.store_repository import IStoreRepository
 
 
 @dataclass
@@ -25,11 +27,17 @@ class CreateCashMovementUseCase:
         self,
         movement_repo: ICashMovementRepository,
         business_day_repo: IStoreBusinessDayRepository,
+        store_repo: IStoreRepository | None = None,
     ):
         self._movement_repo = movement_repo
         self._business_day_repo = business_day_repo
+        self._store_repo = store_repo
 
     async def execute(self, input: CreateCashMovementInput) -> CashMovementResponseDTO:
+        if self._store_repo is not None:
+            store = await self._store_repo.get_by_id(input.store_id)
+            if store is not None:
+                ensure_currency_amount(input.amount, store.currency, "Monto")
         business_day = await self._business_day_repo.get_open_by_store(input.store_id)
         if business_day is None:
             raise ConflictError("No hay una jornada abierta para registrar movimientos de caja")

@@ -1,5 +1,6 @@
 "use client";
 
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -34,6 +35,7 @@ export function TransferDetail({
   /** Puede cancelar (Dueño o Encargado; no hace falta la función: lo que está en camino vuelve). */
   canCancel: boolean;
 }) {
+  const { timeZone } = useStoreFormat();
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const isOrigin = transfer.from_branch_id === branchId;
@@ -119,22 +121,22 @@ export function TransferDetail({
         </h2>
         <ul className="flex flex-col gap-1 text-text-body">
           <li>
-            {stepWhen(transfer.created_at)} · {transfer.created.name ?? "Alguien"} creó el borrador
+            {stepWhen(transfer.created_at, new Date(), timeZone)} · {transfer.created.name ?? "Alguien"} creó el borrador
           </li>
           {transfer.sent?.at ? (
             <li>
-              {stepWhen(transfer.sent.at)} · {transfer.sent.name ?? "Alguien"} la envió
+              {stepWhen(transfer.sent.at, new Date(), timeZone)} · {transfer.sent.name ?? "Alguien"} la envió
             </li>
           ) : null}
           {transfer.received?.at ? (
             <li>
-              {stepWhen(transfer.received.at)} · {transfer.received.name ?? "Alguien"} la recibió
+              {stepWhen(transfer.received.at, new Date(), timeZone)} · {transfer.received.name ?? "Alguien"} la recibió
               {transfer.missing > 0 ? ` (faltaron ${transfer.missing} u.)` : ""}
             </li>
           ) : null}
           {transfer.cancelled?.at ? (
             <li>
-              {stepWhen(transfer.cancelled.at)} · {transfer.cancelled.name ?? "Alguien"} la canceló
+              {stepWhen(transfer.cancelled.at, new Date(), timeZone)} · {transfer.cancelled.name ?? "Alguien"} la canceló
             </li>
           ) : null}
         </ul>

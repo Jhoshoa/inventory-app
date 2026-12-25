@@ -5,7 +5,7 @@ from decimal import Decimal
 @dataclass(frozen=True)
 class Price:
     value: Decimal
-    currency: str = "Bs"
+    currency: str = "BOB"  # código ISO 4217 (antes "Bs")
 
     def __post_init__(self):
         if self.value < 0:

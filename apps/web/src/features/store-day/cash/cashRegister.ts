@@ -5,10 +5,10 @@ const TIMEZONE_LABELS: Record<string, string> = {
   "America/La_Paz": "Bolivia (La Paz)",
 };
 
-/** "America/La_Paz" → "Bolivia (La Paz)". Otras zonas se muestran tal cual. */
+/** "America/La_Paz" → "Bolivia (La Paz)"; otra zona → su ciudad ("America/Santiago" → "Santiago"). */
 export function timezoneLabel(timezone: string | null | undefined) {
   if (!timezone) return "";
-  return TIMEZONE_LABELS[timezone] ?? timezone.replace(/_/g, " ");
+  return TIMEZONE_LABELS[timezone] ?? timezone.split("/").pop()!.replace(/_/g, " ");
 }
 
 export type CashMovementDirection = "in" | "out";

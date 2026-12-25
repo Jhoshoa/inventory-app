@@ -1,4 +1,5 @@
 import { View, Text } from "react-native";
+import { formatMoney } from "../../../lib/money";
 
 export default function DashboardScreen() {
   return (
@@ -10,7 +11,7 @@ export default function DashboardScreen() {
       </View>
       <View className="bg-white rounded-xl p-4 shadow-sm mb-3">
         <Text className="text-gray-500">Ventas hoy</Text>
-        <Text className="text-2xl font-bold">Bs 0</Text>
+        <Text className="text-2xl font-bold">{formatMoney(0)}</Text>
       </View>
       <View className="bg-white rounded-xl p-4 shadow-sm mb-3">
         <Text className="text-gray-500">Stock bajo</Text>

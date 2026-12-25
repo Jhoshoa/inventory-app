@@ -6,7 +6,6 @@ import { Check, CheckCircle2, CloudOff, MessageCircle, Printer } from "lucide-re
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
-import { formatTimeShort } from "@/lib/format/datetime";
 import { updateStorefrontRequestStatusAction } from "@/features/storefront-requests/actions";
 import { PAYMENT_METHOD_LABEL, isPaymentMethod, receiptText } from "../schemas";
 import type { FinishedSale } from "./PosCheckout";
@@ -30,7 +29,7 @@ export function PosDone({
   order?: { id: string; customerName: string } | null;
   onNewSale: () => void;
 }) {
-  const { formatCurrency, formatCurrencyText, parseMoney } = useStoreFormat();
+  const { formatCurrency, formatCurrencyText, parseMoney, formatTimeShort } = useStoreFormat();
   const [orderState, setOrderState] = useState<"open" | "closing" | "closed">("open");
   const online = finished.kind === "online";
   const total = online ? Number(finished.sale.total) : finished.total;

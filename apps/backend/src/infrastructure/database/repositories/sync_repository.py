@@ -24,6 +24,7 @@ from src.application.dto.sync_dto import (
     SyncResultStatus,
 )
 from src.application.exceptions import ApplicationError, StockConflictError
+from src.application.use_cases.money import amount_fits_currency
 from src.application.use_cases.sales.create_sale import (
     CreateSaleInput,
     CreateSaleUseCase,
@@ -40,6 +41,7 @@ from src.infrastructure.database.models.product_model import ProductModel
 from src.infrastructure.database.models.product_stock_model import ProductStockModel
 from src.infrastructure.database.models.sale_model import SaleModel
 from src.infrastructure.database.models.stock_movement_model import StockMovementModel
+from src.infrastructure.database.models.store_model import StoreModel
 from src.infrastructure.database.models.sync_change_model import SyncChangeModel
 from src.infrastructure.database.repositories import batch_ledger
 from src.infrastructure.database.repositories.product_repository import ProductRepository
@@ -371,6 +373,12 @@ class SyncRepository(ISyncRepository):
         model = await self._session.get(ProductModel, change.entity_id)
         if model is not None and model.store_id != store_id:
             raise ValueError("Producto pertenece a otra tienda")
+        store = await self._session.get(StoreModel, store_id)
+        currency = store.currency if store is not None else None
+        for label, amount in (("Precio", payload.price), ("Costo", payload.cost_price)):
+            if amount is not None and not amount_fits_currency(amount, currency):
+                # Queda como conflicto (no se guarda un precio con centavos en CLP/PYG).
+                raise ValueError(f"{label}: esta moneda no usa centavos")
 
         now = datetime.now(timezone.utc)
         primary_id = await branch_stock.primary_branch(self._session, store_id)

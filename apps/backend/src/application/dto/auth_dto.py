@@ -4,6 +4,8 @@ from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
 
+from src.domain.entities.countries import resolve_store_locale
+
 _EMAIL_RE = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 _PASSWORD_RE = re.compile(r"^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[!@#$%^&*()_+\-=\[\]{};':\"\\|,.<>\/?]).{8,}$")
 
@@ -34,6 +36,8 @@ class RegisterDTO(BaseModel):
     password: str = Field(..., min_length=1)
     full_name: str = Field(..., min_length=1, max_length=100)
     store_name: str = Field(..., min_length=1, max_length=100)
+    # País del negocio (ISO 3166, p. ej. "CL"). Sin país = Bolivia (apps viejas, móvil).
+    country: str | None = Field(default=None, max_length=2)
 
     @field_validator("email")
     @classmethod
@@ -41,6 +45,13 @@ class RegisterDTO(BaseModel):
         if not _EMAIL_RE.match(v):
             raise ValueError("Email inválido")
         return v
+
+    @field_validator("country")
+    @classmethod
+    def validate_country(cls, v: str | None) -> str | None:
+        if v is None or not v.strip():
+            return None
+        return resolve_store_locale(v).country  # ValueError("País no disponible") → 422
 
     @field_validator("password")
     @classmethod

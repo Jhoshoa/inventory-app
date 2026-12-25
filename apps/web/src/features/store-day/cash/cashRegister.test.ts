@@ -47,7 +47,8 @@ function createClosedStoreDay(): StoreDay {
 describe("cashRegister helpers", () => {
   it("names the Bolivian timezone", () => {
     expect(timezoneLabel("America/La_Paz")).toBe("Bolivia (La Paz)");
-    expect(timezoneLabel("America/Sao_Paulo")).toBe("America/Sao Paulo");
+    expect(timezoneLabel("America/Sao_Paulo")).toBe("Sao Paulo");
+    expect(timezoneLabel("America/Santiago")).toBe("Santiago");
     expect(timezoneLabel(null)).toBe("");
   });
 

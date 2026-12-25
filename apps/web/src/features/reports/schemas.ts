@@ -39,6 +39,8 @@ export const ALL_BRANCHES_PARAM = "todas";
 export function parseReportSearchParams(
   searchParams: Record<string, string | string[] | undefined>,
   now = new Date(),
+  /** Zona del negocio para "hoy" (La Paz si no se pasa). */
+  timeZone?: string,
 ): ReportSearchParams {
   const all = firstValue(searchParams.sucursal) === ALL_BRANCHES_PARAM ? { all: true } : {};
   const rangeValue = firstValue(searchParams.range);
@@ -47,16 +49,16 @@ export function parseReportSearchParams(
   const to = normalizeDateInput(firstValue(searchParams.to));
 
   if (from && to) {
-    if (validateReportRange(from, to)) return { range: "today", ...rangeToDates("today", now), ...all };
+    if (validateReportRange(from, to)) return { range: "today", ...rangeToDates("today", now, timeZone), ...all };
     return { range, from, to, ...all };
   }
   if (range === "custom") {
-    const fallback = rangeToDates("month", now);
+    const fallback = rangeToDates("month", now, timeZone);
     const resolved = { from: from ?? fallback.from, to: to ?? fallback.to };
-    if (validateReportRange(resolved.from, resolved.to)) return { range: "today", ...rangeToDates("today", now), ...all };
+    if (validateReportRange(resolved.from, resolved.to)) return { range: "today", ...rangeToDates("today", now, timeZone), ...all };
     return { range, ...resolved, ...all };
   }
-  return { range, ...rangeToDates(range, now), ...all };
+  return { range, ...rangeToDates(range, now, timeZone), ...all };
 }
 
 /** null si el rango sirve; si no, el mensaje para mostrar. */
@@ -70,8 +72,9 @@ export function validateReportRange(from: string, to: string) {
 export function parseStockMovementSearchParams(
   searchParams: Record<string, string | string[] | undefined>,
   now = new Date(),
+  timeZone?: string,
 ): StockMovementSearchParams {
-  const reportParams = parseReportSearchParams(searchParams, now);
+  const reportParams = parseReportSearchParams(searchParams, now, timeZone);
   const typeValue = firstValue(searchParams.type);
 
   return {
@@ -83,8 +86,8 @@ export function parseStockMovementSearchParams(
   };
 }
 
-export function datesForReportRange(range: ReportRangePreset, now = new Date()) {
-  return rangeToDates(range === "custom" ? "month" : range, now);
+export function datesForReportRange(range: ReportRangePreset, now = new Date(), timeZone?: string) {
+  return rangeToDates(range === "custom" ? "month" : range, now, timeZone);
 }
 
 /** El mismo largo justo antes: 04–10/11 → 28/10–03/11 (para "↑ 6% vs. semana anterior"). */
@@ -158,8 +161,8 @@ export function averageTicket(totalSales: string, salesCount: number) {
   return (Number(totalSales) / salesCount).toFixed(2);
 }
 
-function rangeToDates(range: Exclude<ReportRangePreset, "custom">, now: Date) {
-  const to = businessDateKey(now);
+function rangeToDates(range: Exclude<ReportRangePreset, "custom">, now: Date, timeZone?: string) {
+  const to = businessDateKey(now, timeZone);
   if (range === "today") return { from: to, to };
   if (range === "month") return { from: `${to.slice(0, 8)}01`, to };
   return { from: shiftDate(to, range === "7d" ? -6 : -29), to };

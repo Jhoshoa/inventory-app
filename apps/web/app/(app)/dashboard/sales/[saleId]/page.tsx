@@ -6,6 +6,7 @@ import { SaleDetail } from "@/features/sales/components/SaleDetail";
 import { businessDateKey } from "@/features/sales/list";
 import { getStore } from "@/features/settings/api";
 import { requireSession } from "@/lib/auth/session";
+import { storeFormat } from "@/lib/format/storeFormat";
 
 export const metadata: Metadata = { title: "Venta" };
 
@@ -25,7 +26,7 @@ export default async function SaleDetailPage({
       sale={sale.data}
       role={session.role}
       store={{ name: store?.name ?? "", address: store?.address, phone: store?.phone, logoUrl: store?.storefront_logo_url }}
-      today={businessDateKey()}
+      today={businessDateKey(new Date(), storeFormat(session.storeLocale).timeZone)}
     />
   );
 }

@@ -1,6 +1,7 @@
 from dataclasses import dataclass
 from uuid import UUID
 
+from src.domain.entities.countries import apply_store_locale, locale_for_new_store
 from src.domain.entities.store import Store
 from src.domain.entities.user import User
 from src.domain.repositories.store_repository import IStoreRepository
@@ -15,6 +16,7 @@ class RegisterStoreOwnerInput:
     store_name: str
     store_id: UUID | None = None
     password_hash: str | None = None
+    country: str | None = None  # None = Bolivia
 
 
 @dataclass
@@ -33,6 +35,7 @@ class RegisterStoreOwnerUseCase:
             store = Store(id=input.store_id, name=input.store_name)
         else:
             store = Store.create(input.store_name)
+        apply_store_locale(store, locale_for_new_store(input.country))
         store.trial_expires_at = Store.calculate_trial_expiry()
         store = await self._store_repo.save(store)
         user_entity = User(

@@ -29,7 +29,7 @@ export function OrderDetail({
   now: number;
   onUpdated: (request: StorefrontRequestResponse, previous: StorefrontRequestResponse) => void;
 }) {
-  const { formatCurrency } = useStoreFormat();
+  const { formatCurrency, timeZone } = useStoreFormat();
   const router = useRouter();
   const [busy, setBusy] = useState<"status" | "payment" | null>(null);
   const [suggestContacted, setSuggestContacted] = useState(false);
@@ -84,7 +84,7 @@ export function OrderDetail({
     <div className="flex flex-col gap-3">
       <div className="flex items-start justify-between gap-2">
         <p className="text-[13px] text-text-muted">
-          {formatPhone(request.customer_phone)} · {receivedAt(request.created_at, now)}
+          {formatPhone(request.customer_phone)} · {receivedAt(request.created_at, now, timeZone)}
         </p>
         <OrderStatusBadge status={request.status} className="shrink-0" />
       </div>

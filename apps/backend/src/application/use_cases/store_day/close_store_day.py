@@ -4,6 +4,7 @@ from uuid import UUID
 
 from src.application.dto.store_day_dto import StoreDayResponseDTO
 from src.application.exceptions import ConflictError, NotFoundError
+from src.application.use_cases.money import ensure_currency_amount
 from src.application.use_cases.store_day.get_current_store_day import _to_response
 from src.domain.entities.store_business_day_event import StoreBusinessDayEvent
 from src.domain.repositories.cash_movement_repository import ICashMovementRepository
@@ -45,6 +46,7 @@ class CloseStoreDayUseCase:
         if store is None:
             raise NotFoundError("Tienda no encontrada")
 
+        ensure_currency_amount(input.counted_cash_amount, store.currency, "Dinero contado")
         business_day = await self._business_day_repo.get_open_by_store(input.store_id)
         if business_day is None:
             raise ConflictError("No hay una jornada abierta para cerrar")

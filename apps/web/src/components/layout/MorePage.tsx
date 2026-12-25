@@ -3,7 +3,6 @@ import { ChevronRight, LogOut } from "lucide-react";
 import type { Session } from "@/lib/auth/session";
 import { LogoutButton } from "@/features/auth/components/LogoutButton";
 import { canOpenCloseStore, isOwner, roleText } from "@/lib/auth/permissions";
-import { formatTimeShort } from "@/lib/format/datetime";
 import { storeFormat } from "@/lib/format/storeFormat";
 import { planLine } from "./plan";
 import { moreNavItems, type NavKey } from "./navigation";
@@ -27,7 +26,7 @@ const hints: Record<NavKey, { owner: string; cashier: string }> = {
 /** Pantalla Más del celular (tablero "A · Menú Más"). En escritorio también funciona como índice. */
 export function MorePage({ session, status }: { session: Session; status: ShellStatus }) {
   const owner = isOwner(session.role);
-  const { formatCurrency } = storeFormat(session.storeLocale);
+  const { formatCurrency, formatTimeShort } = storeFormat(session.storeLocale);
   const items = moreNavItems(session.role, { transfers: showsTransfers(status) }).filter((item) => item.key !== "caja");
   const cash = status.cash;
   const plan = planLine(session);

@@ -18,7 +18,7 @@ import { DifferenceTag } from "./DifferenceTag";
  * resumen al costado (desde 1280 px) o en una ventana lateral.
  */
 export function ClosingsBrowser({ reports, names }: { reports: StoreDayCloseReport[]; names: Record<string, string> }) {
-  const { formatCurrency } = useStoreFormat();
+  const { formatCurrency, timeZone } = useStoreFormat();
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const wide = useMediaQuery("(min-width: 1280px)");
   const selected = reports.find((report) => report.business_day_id === selectedId) ?? null;
@@ -56,7 +56,7 @@ export function ClosingsBrowser({ reports, names }: { reports: StoreDayCloseRepo
                   <span className="min-w-0">
                     <strong className="block text-[15px] text-text-strong">{closingDay(report.business_date)}</strong>
                     <span className="text-xs text-text-muted">
-                      {closingHours(report)} · vendido {formatCurrency(report.sales_total)}
+                      {closingHours(report, timeZone)} · vendido {formatCurrency(report.sales_total)}
                     </span>
                   </span>
                   <span className="flex shrink-0 items-center gap-1">
@@ -98,7 +98,7 @@ export function ClosingsBrowser({ reports, names }: { reports: StoreDayCloseRepo
                         className="block w-full text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-focus"
                       >
                         <strong className="block text-text-strong">{closingDay(report.business_date)}</strong>
-                        <span className="text-xs text-text-muted">{closingHours(report)}</span>
+                        <span className="text-xs text-text-muted">{closingHours(report, timeZone)}</span>
                       </button>
                     </td>
                     <td className="px-3 py-2.5 text-right font-bold tabular-nums text-text-strong">{formatCurrency(report.sales_total)}</td>
