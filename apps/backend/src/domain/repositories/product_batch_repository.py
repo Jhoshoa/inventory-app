@@ -8,7 +8,7 @@ from src.domain.entities.product_batch import NewBatch, ProductBatch
 class IProductBatchRepository(ABC):
     @abstractmethod
     async def add(self, store_id: UUID, product_id: UUID, quantity: int, batch: NewBatch) -> ProductBatch:
-        """Lote para unidades que ya estan en products.stock (p. ej. al crear el producto)."""
+        """Lote para unidades que ya estan en el stock de la sucursal (p. ej. al crear el producto)."""
 
     @abstractmethod
     async def list_for_product(self, store_id: UUID, product_id: UUID, *, include_depleted: bool = False) -> list[ProductBatch]: ...

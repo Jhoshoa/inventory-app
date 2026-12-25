@@ -41,10 +41,8 @@ class Settings(BaseSettings):
     # Interruptor global de Multi-sucursal (plan de sucursales §4.1). Apagado, ninguna
     # tienda la usa aunque su plan o una fila de store_features la incluya.
     MULTI_BRANCH_RELEASED: bool = False
-    # De dónde se lee el stock (plan de sucursales §8.1): "legacy" = products.stock;
-    # "branch" = product_stock de la sucursal. Se escribe siempre en los dos (Fase 1b).
-    # Pasar a "branch" solo cuando la conciliación diaria lleve días sin diferencias.
-    STOCK_READ_SOURCE: Literal["legacy", "branch"] = "legacy"
+    # STOCK_READ_SOURCE se borró en la Fase 6a: el stock se lee siempre de product_stock.
+    # Si la variable sigue en Dokploy no pasa nada (extra="ignore").
     # De dónde sale el negocio, el rol y el estado de cada persona en cada petición (Fase
     # 1c): "legacy" = users.store_id/role/is_active; "membership" = memberships. Se escribe
     # siempre en los dos (trigger). Pasar a "membership" con la conciliación en 0.

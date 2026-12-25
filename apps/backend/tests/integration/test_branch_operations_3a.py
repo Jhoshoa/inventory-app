@@ -42,10 +42,10 @@ async def multi_branch_on(db_session, monkeypatch):
     await db_session.commit()
 
 
-@pytest.fixture(params=["legacy", "branch"], autouse=True)
-def stock_source(request, monkeypatch):
-    monkeypatch.setattr(settings, "STOCK_READ_SOURCE", request.param)
-    return request.param
+@pytest.fixture(autouse=True)
+def stock_source(monkeypatch):
+    # Fase 6a: el stock se lee siempre de product_stock (sin STOCK_READ_SOURCE).
+    return "branch"
 
 
 def _at(branch: UUID | None) -> dict:

@@ -35,24 +35,29 @@ class ProductRepository(IProductRepository):
         """Guarda el catálogo del producto.
 
         El stock y el mínimo que trae `product` son los de la sucursal de la petición
-        (así se leyó). En la Principal se escriben en `products` (como siempre: el trigger
-        los copia). En otra sucursal **no se tocan** `products.stock` ni `min_stock` (son
-        de la Principal): el mínimo va a la fila de esa sucursal y el stock solo cambia
-        con cambios (+/−) (`update_stock`); un producto nuevo entra con su stock inicial
-        en esa sucursal y 0 en la Principal.
+        (así se leyó). Desde la Fase 6a viven solo en `product_stock`, también los de la
+        Principal (`products.stock`/`min_stock` los copia el trigger de la 067):
+
+        - Un producto que ya existe **no cambia su stock** al guardarse (solo con cambios
+          +/−, `update_stock`); su mínimo va a la fila de la sucursal, **antes** de tocar
+          `products` (orden de bloqueo de `branch_stock.py`).
+        - Uno nuevo entra con su stock inicial en la sucursal de la petición; la Principal
+          toma su mínimo (es el que hereda una sucursal sin fila).
         """
         scope = await branch_stock.write_branch(self._session, product.store_id)
         model = await self._session.get(ProductModel, product.id)
         is_new = model is None
-        if model is None:
+        if not is_new:
+            await branch_stock.set_min_stock(
+                self._session,
+                store_id=product.store_id,
+                product_id=product.id,
+                branch_id=scope.branch_id,
+                min_stock=product.min_stock,
+            )
+        else:
             model = ProductModel(id=product.id, store_id=product.store_id)
             self._session.add(model)
-        if scope.is_primary:
-            model.stock = product.stock
-            model.min_stock = product.min_stock
-        elif is_new:
-            model.stock = 0
-            model.min_stock = product.min_stock
         model.name = product.name
         model.price = product.price
         model.category_id = product.category_id
@@ -69,24 +74,24 @@ class ProductRepository(IProductRepository):
         model.discount_ends_at = product.discount_ends_at
         model.updated_at = datetime.now(UTC)
         await self._session.flush()
-        if not scope.is_primary:
-            await branch_stock.set_min_stock(
+        if is_new:
+            await self._initial_stock(product, scope)
+        return product
+
+    async def _initial_stock(self, product: Product, scope: BranchScope) -> None:
+        """Producto nuevo (la fila de `products` ya existe, por la FK): nace con su stock en la
+        sucursal de la petición y 0 en la Principal si es otra; las dos con su mínimo."""
+        primary_id = scope.branch_id if scope.is_primary else await branch_stock.primary_branch(self._session, product.store_id)
+        rows = {primary_id: 0, scope.branch_id: product.stock}
+        for branch_id, quantity in rows.items():
+            await branch_stock.initial_row(
                 self._session,
                 store_id=product.store_id,
                 product_id=product.id,
-                branch_id=scope.branch_id,
+                branch_id=branch_id,
+                quantity=quantity,
                 min_stock=product.min_stock,
             )
-            if is_new and product.stock > 0:
-                await branch_stock.change_stock(
-                    self._session,
-                    store_id=product.store_id,
-                    product_id=product.id,
-                    branch_id=scope.branch_id,
-                    delta=product.stock,
-                    min_stock=product.min_stock,
-                )
-        return product
 
     def _scope(self, store_id: UUID) -> BranchScope | None:
         """Sucursal de la petición (Fase 3a): su stock y su mínimo. Sin contexto (catálogo
@@ -109,16 +114,16 @@ class ProductRepository(IProductRepository):
         row = result.one_or_none()
         return self._to_entity(*row) if row else None
 
-    def _to_entity(self, model: ProductModel, stock: int | None = None, min_stock: int | None = None) -> Product:
-        """Sin `stock`/`min_stock` usa los de `products` (después de escribirlos: son iguales
-        a los de la Principal porque el trigger copia en la misma sentencia)."""
+    def _to_entity(self, model: ProductModel, stock: int, min_stock: int) -> Product:
+        """Stock y mínimo siempre de `product_stock` (los de la sucursal); nunca los de
+        `products`, que solo copia el trigger y en memoria pueden estar viejos."""
         return Product(
             id=model.id,
             store_id=model.store_id,
             name=model.name,
             price=model.price,
-            stock=model.stock if stock is None else stock,
-            min_stock=model.min_stock if min_stock is None else min_stock,
+            stock=int(stock or 0),
+            min_stock=int(min_stock if min_stock is not None else model.min_stock or 0),
             category_id=model.category_id,
             category=model.category,
             sku=model.sku,
@@ -167,21 +172,15 @@ class ProductRepository(IProductRepository):
         return found
 
     async def quantities_at(self, store_id: UUID, product_ids: list[UUID], *, branch_id: UUID | None = None) -> dict[UUID, int]:
-        """Fase 4c: cuánto hay de cada producto en una sucursal, sea cual sea
-        `STOCK_READ_SOURCE` (la Principal en `products.stock`, las demás en `product_stock`)."""
+        """Fase 4c: cuánto hay de cada producto en una sucursal (`product_stock`)."""
         if not product_ids:
             return {}
         scope = await branch_stock.write_branch(self._session, store_id, branch_id)
-        if scope.is_primary:
-            rows = await self._session.execute(
-                select(ProductModel.id, ProductModel.stock).where(ProductModel.store_id == store_id, ProductModel.id.in_(product_ids))
+        rows = await self._session.execute(
+            select(ProductStockModel.product_id, ProductStockModel.quantity).where(
+                ProductStockModel.branch_id == scope.branch_id, ProductStockModel.product_id.in_(product_ids)
             )
-        else:
-            rows = await self._session.execute(
-                select(ProductStockModel.product_id, ProductStockModel.quantity).where(
-                    ProductStockModel.branch_id == scope.branch_id, ProductStockModel.product_id.in_(product_ids)
-                )
-            )
+        )
         found = {product_id: int(quantity or 0) for product_id, quantity in rows.all()}
         return {product_id: found.get(product_id, 0) for product_id in product_ids}
 
@@ -554,15 +553,7 @@ class ProductRepository(IProductRepository):
         if len(ids) < 2:
             return
         scope = await branch_stock.write_branch(self._session, store_id, branch_id)
-        if scope.is_primary:
-            await self._session.execute(
-                select(ProductModel.id)
-                .where(ProductModel.store_id == store_id, ProductModel.id.in_(ids))
-                .order_by(ProductModel.id)
-                .with_for_update()
-            )
-        else:
-            await branch_stock.lock_rows(self._session, product_ids=ids, branch_id=scope.branch_id)
+        await branch_stock.lock_rows(self._session, product_ids=ids, branch_id=scope.branch_id)
 
     async def update_stock(
         self,
@@ -585,12 +576,19 @@ class ProductRepository(IProductRepository):
         if new_batch is not None and quantity <= 0:
             raise ValueError("Un lote nuevo solo entra con un ingreso de stock")
         scope = await branch_stock.write_branch(self._session, store_id, branch_id)
+        model, stock_after, min_stock = await self._change_branch_stock(store_id, product_id, quantity, scope.branch_id)
         if scope.is_primary:
-            model, stock_after = await self._change_primary_stock(store_id, product_id, quantity)
-            entity = self._to_entity(model)
-        else:
-            model, stock_after, min_stock = await self._change_branch_stock(store_id, product_id, quantity, scope.branch_id)
-            entity = self._to_entity(model, stock_after, min_stock)
+            # Como siempre en la Principal: el producto cambia de versión con su stock (el
+            # contrato de la API y las apps anteriores lo esperan). Después del stock: orden
+            # de bloqueo de branch_stock.py.
+            await self._session.execute(
+                update(ProductModel)
+                .where(ProductModel.id == product_id)
+                .values(version=ProductModel.version + 1, updated_at=datetime.now(UTC))
+                .execution_options(synchronize_session=False)
+            )
+            await self._session.refresh(model, ["version", "updated_at"])
+        entity = self._to_entity(model, stock_after, min_stock)
         movement_id = uuid4()
         self.last_movement = StockMovementModel(
             id=movement_id,
@@ -690,45 +688,11 @@ class ProductRepository(IProductRepository):
             reason="transfer_cancel",
         )
 
-    async def _change_primary_stock(self, store_id: UUID, product_id: UUID, quantity: int) -> tuple[ProductModel, int]:
-        """La Principal: `products.stock` (el trigger de la 057 copia a su fila)."""
-        filters = [
-            ProductModel.store_id == store_id,
-            ProductModel.id == product_id,
-            ProductModel.deleted_at.is_(None),
-        ]
-        if quantity < 0:
-            filters.append(ProductModel.stock >= abs(quantity))
-
-        result = await self._session.execute(
-            update(ProductModel)
-            .where(*filters)
-            .values(
-                stock=ProductModel.stock + quantity,
-                version=ProductModel.version + 1,
-                updated_at=datetime.now(UTC),
-            )
-            .returning(ProductModel)
-        )
-        model = result.scalar_one_or_none()
-        if not model:
-            existing = await self.get_by_id(store_id, product_id)
-            if not existing:
-                raise ValueError("Producto no encontrado")
-            if quantity < 0:
-                raise StockConflictError(
-                    product_id=str(existing.id),
-                    product_name=existing.name,
-                    available_stock=existing.stock,
-                    requested_quantity=abs(quantity),
-                )
-            raise ValueError("No se pudo actualizar stock")
-        return model, model.stock
-
     async def _change_branch_stock(
         self, store_id: UUID, product_id: UUID, quantity: int, branch_id: UUID
     ) -> tuple[ProductModel, int, int]:
-        """Otra sucursal: solo su fila de `product_stock` (branch_stock.py)."""
+        """Solo la fila de la sucursal en `product_stock` (branch_stock.py), también la
+        Principal (Fase 6a)."""
         model = await self._session.scalar(
             select(ProductModel).where(
                 ProductModel.store_id == store_id,

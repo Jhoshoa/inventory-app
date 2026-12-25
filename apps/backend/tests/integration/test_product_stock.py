@@ -1,9 +1,10 @@
 """Stock por sucursal, Fase 1b (plan de sucursales §8.1).
 
 - Escritura doble: cada camino que cambia el stock deja la fila de la Principal en
-  `product_stock` igual a `products.stock` (trigger de la base, en SQLite y Postgres).
-- `STOCK_READ_SOURCE=branch` lee de `product_stock` en todas las pantallas, filtros,
-  catálogo y sincronización; `legacy` sigue leyendo `products`.
+  `product_stock` igual a `products.stock` (triggers de la base, en SQLite y Postgres; desde
+  la Fase 6a se escribe en `product_stock` y la 067 copia de vuelta).
+- Todas las pantallas, filtros, catálogo y sincronización leen `product_stock` (Fase 6a:
+  sin `STOCK_READ_SOURCE`).
 - La conciliación da 0 cuando todo cuadra y encuentra cada tipo de diferencia.
 """
 
@@ -13,7 +14,6 @@ from uuid import UUID, uuid4
 import pytest
 from sqlalchemy import select, text, update
 
-from src.config.settings import settings
 from src.infrastructure.database.models import BranchModel, ProductModel, ProductStockModel
 from src.infrastructure.database.stock_reconciliation import reconcile_stock, run_daily_reconciliation
 from src.presentation import dependencies
@@ -22,8 +22,8 @@ SINCE = datetime(2020, 1, 1, tzinfo=UTC).isoformat()
 
 
 @pytest.fixture
-def read_branch(monkeypatch):
-    monkeypatch.setattr(settings, "STOCK_READ_SOURCE", "branch")
+def read_branch():
+    """Fase 6a: siempre se lee product_stock; queda para no tocar las pruebas que lo piden."""
 
 
 async def _primary_row(session, product_id) -> ProductStockModel | None:
@@ -91,6 +91,30 @@ async def _set_branch_stock(session, product_id, quantity: int, min_stock: int |
     await session.execute(
         update(ProductStockModel).where(ProductStockModel.product_id == UUID(str(product_id))).values(**values)
     )
+    await session.commit()
+
+
+async def _diverge(session, product_id, quantity: int) -> None:
+    """Deja la Principal distinta de products **sin** los triggers (simula un error): solo
+    así se puede ver que la conciliación lo encuentra, porque con ellos se igualan solos."""
+    from tests.conftest import IS_SQLITE
+
+    from src.infrastructure.database.models.product_stock_model import SQLITE_MIRROR_BACK_TRIGGERS_SQL
+
+    names = ("trg_product_stock_mirror_back_insert", "trg_product_stock_mirror_back_update")
+    if IS_SQLITE:
+        for name in names:
+            await session.execute(text(f"DROP TRIGGER IF EXISTS {name}"))
+    else:
+        await session.execute(text("ALTER TABLE product_stock DISABLE TRIGGER trg_product_stock_mirror_back"))
+    await session.execute(
+        update(ProductStockModel).where(ProductStockModel.product_id == UUID(str(product_id))).values(quantity=quantity)
+    )
+    if IS_SQLITE:
+        for sql in SQLITE_MIRROR_BACK_TRIGGERS_SQL:
+            await session.execute(text(sql))
+    else:
+        await session.execute(text("ALTER TABLE product_stock ENABLE TRIGGER trg_product_stock_mirror_back"))
     await session.commit()
 
 
@@ -227,20 +251,15 @@ async def test_after_a_full_day_the_reconciliation_is_clean(client, db_session):
     assert report["products"] == 2
 
 
-# --- STOCK_READ_SOURCE -------------------------------------------------------------------
+# --- Lectura (Fase 6a: siempre product_stock) ---------------------------------------------
 
 
-async def test_legacy_reads_products_and_branch_reads_product_stock(client, db_session, monkeypatch):
-    monkeypatch.setattr(settings, "STOCK_READ_SOURCE", "legacy")
-    product_id = await _product(client, name="Leche", stock=5, min_stock=1)
-    await _set_branch_stock(db_session, product_id, 42, min_stock=50)
+def test_a_leftover_stock_read_source_variable_is_ignored(monkeypatch):
+    """Fase 6a: si `STOCK_READ_SOURCE` sigue en Dokploy, la API arranca igual."""
+    from src.config.settings import Settings
 
-    legacy = (await client.get(f"/api/v1/products/{product_id}")).json()
-    assert (legacy["stock"], legacy["min_stock"]) == (5, 1)
-
-    monkeypatch.setattr(settings, "STOCK_READ_SOURCE", "branch")
-    branch = (await client.get(f"/api/v1/products/{product_id}")).json()
-    assert (branch["stock"], branch["min_stock"]) == (42, 50)
+    monkeypatch.setenv("STOCK_READ_SOURCE", "legacy")
+    assert not hasattr(Settings(), "STOCK_READ_SOURCE")
 
 
 async def test_branch_source_is_used_by_every_read(client, db_session, read_branch):
@@ -322,11 +341,11 @@ async def test_reconciliation_finds_each_kind_of_difference(client, db_session):
     missing = await _product(client, stock=5)
     over = await _product(client, stock=3, expires_on=(date.today() + timedelta(days=20)).isoformat())
 
-    await _set_branch_stock(db_session, different, 4)
+    await _diverge(db_session, different, 4)
     await db_session.execute(text("DELETE FROM product_stock WHERE product_id = :p"), {"p": _db_id(missing)})
     await db_session.commit()
     # Lotes que suman más que el stock de su sucursal.
-    await _set_branch_stock(db_session, over, 1)
+    await _diverge(db_session, over, 1)
 
     report = await reconcile_stock(db_session)
     checks = report["checks"]
@@ -342,7 +361,7 @@ async def test_daily_job_logs_one_line_without_personal_data(client, db_session,
     product_id = await _product(client, name="Producto secreto", stock=5)
     assert await run_daily_reconciliation(db_session) == 0
 
-    await _set_branch_stock(db_session, product_id, 1)
+    await _diverge(db_session, product_id, 1)
     with caplog.at_level("WARNING"):
         assert await run_daily_reconciliation(db_session) == 1
     [line] = [r.getMessage() for r in caplog.records if "stock_reconciliation" in r.getMessage()]
@@ -355,3 +374,149 @@ def _db_id(product_id: str):
     from tests.conftest import IS_SQLITE
 
     return product_id if IS_SQLITE else UUID(product_id)
+
+
+# --- Fase 6a: se escribe product_stock y la 067 copia de vuelta -----------------------------
+
+
+async def test_the_primary_row_is_copied_back_to_products_and_back_again(client, db_session):
+    product_id = await _product(client, stock=5, min_stock=2)
+
+    # Camino nuevo: la app cambia product_stock; products queda igual (volver atrás).
+    await _set_branch_stock(db_session, product_id, 9, min_stock=3)
+    db_session.expire_all()
+    product = await db_session.get(ProductModel, UUID(product_id))
+    assert (product.stock, product.min_stock) == (9, 3)
+
+    # Camino del código anterior: escribe products; la Principal lo sigue, sin bucle.
+    row = await _primary_row(db_session, product_id)
+    version = row.version
+    await db_session.execute(update(ProductModel).where(ProductModel.id == UUID(product_id)).values(stock=4))
+    await db_session.commit()
+    row = await _primary_row(db_session, product_id)
+    assert (row.quantity, row.version) == (4, version + 1)
+    assert (await reconcile_stock(db_session))["problems"] == 0
+
+
+async def test_another_branch_is_not_copied_to_products(client, db_session):
+    product_id = await _product(client, stock=5)
+    other = uuid4()
+    now = datetime.now(UTC)
+    store_id = (await db_session.get(ProductModel, UUID(product_id))).store_id
+    db_session.add(BranchModel(id=other, store_id=store_id, name="Centro", kind="store", is_primary=False,
+                               is_active=True, created_at=now, updated_at=now))
+    await db_session.flush()
+    db_session.add(ProductStockModel(product_id=UUID(product_id), branch_id=other, store_id=store_id, quantity=40, min_stock=1))
+    await db_session.commit()
+
+    db_session.expire_all()
+    assert (await db_session.get(ProductModel, UUID(product_id))).stock == 5
+
+
+async def test_a_sale_and_an_adjustment_write_product_stock_and_keep_the_product_version(client, db_session):
+    product_id = await _product(client, stock=10)
+    before = (await client.get(f"/api/v1/products/{product_id}")).json()
+
+    adjusted = await client.patch(f"/api/v1/products/{product_id}/stock", json={"quantity": -3})
+
+    assert adjusted.status_code == 200, adjusted.text
+    assert adjusted.json()["stock"] == 7
+    assert adjusted.json()["version"] == before["version"] + 1  # como siempre en la Principal
+    assert (await _primary_row(db_session, product_id)).quantity == 7
+    shortage = await client.patch(f"/api/v1/products/{product_id}/stock", json={"quantity": -8})
+    assert shortage.status_code == 409
+    assert (await reconcile_stock(db_session))["problems"] == 0
+
+
+_PG_ONLY = pytest.mark.skipif(
+    __import__("tests.conftest", fromlist=["IS_SQLITE"]).IS_SQLITE, reason="el bloqueo de fila es de Postgres"
+)
+
+
+@_PG_ONLY
+async def test_the_last_unit_sold_twice_at_once_is_sold_once(client, db_session):
+    """Fase 6a: el bloqueo ahora es la fila de la Principal en product_stock."""
+    import asyncio
+
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from src.application.exceptions import StockConflictError
+    from src.infrastructure.database.repositories.product_repository import ProductRepository
+
+    product_id = UUID(await _product(client, stock=1))
+    store_id = (await db_session.get(ProductModel, product_id)).store_id
+    await db_session.commit()
+    factory = async_sessionmaker(db_session.bind, expire_on_commit=False)
+    first_inside = asyncio.Event()
+
+    async def sell(hold: bool) -> str:
+        async with factory() as session:
+            if not hold:
+                await asyncio.wait_for(first_inside.wait(), 10)
+            try:
+                await ProductRepository(session).update_stock(store_id, product_id, -1, movement_type="sale")
+            except StockConflictError:
+                await session.rollback()
+                return "sin stock"
+            if hold:
+                first_inside.set()
+                await asyncio.sleep(0.3)
+            await session.commit()
+            return "vendido"
+
+    assert await asyncio.gather(sell(True), sell(False)) == ["vendido", "sin stock"]
+    assert (await _primary_row(db_session, product_id)).quantity == 0
+    assert (await db_session.get(ProductModel, product_id)).stock == 0
+
+
+@_PG_ONLY
+async def test_selling_in_the_middle_of_an_edit_does_not_deadlock(client, db_session, monkeypatch):
+    """Orden de bloqueo de branch_stock.py: primero product_stock, después products.
+
+    La edición se frena justo antes de escribir el mínimo y en ese momento entra una venta
+    del mismo producto. Si `save` tocara `products` antes (el orden al revés), la edición
+    tendría `products` y esperaría `product_stock`, y la venta al revés: Postgres cortaría
+    una con "deadlock detected". Con el orden de la 6a, la venta pasa y la edición sigue."""
+    import asyncio
+
+    from sqlalchemy.ext.asyncio import async_sessionmaker
+
+    from src.infrastructure.database import branch_stock
+    from src.infrastructure.database.repositories.product_repository import ProductRepository
+
+    product_id = UUID(await _product(client, stock=10, min_stock=2))
+    store_id = (await db_session.get(ProductModel, product_id)).store_id
+    await db_session.commit()
+    factory = async_sessionmaker(db_session.bind, expire_on_commit=False)
+    edit_paused, sale_done = asyncio.Event(), asyncio.Event()
+    original = branch_stock.set_min_stock
+
+    async def paused_set_min_stock(*args, **kwargs):
+        edit_paused.set()
+        await asyncio.wait_for(sale_done.wait(), 5)  # la venta tiene que poder terminar
+        return await original(*args, **kwargs)
+
+    monkeypatch.setattr(branch_stock, "set_min_stock", paused_set_min_stock)
+
+    async def edit() -> None:
+        async with factory() as session:
+            repo = ProductRepository(session)
+            product = await repo.get_by_id(store_id, product_id)
+            product.min_stock = 5
+            product.name = "Arroz editado"
+            await repo.save(product)
+            await session.commit()
+
+    async def sale() -> None:
+        await asyncio.wait_for(edit_paused.wait(), 10)
+        async with factory() as session:
+            await ProductRepository(session).update_stock(store_id, product_id, -1, movement_type="sale")
+            await session.commit()
+        sale_done.set()
+
+    await asyncio.wait_for(asyncio.gather(edit(), sale()), 20)
+    row = await _primary_row(db_session, product_id)
+    assert (row.quantity, row.min_stock) == (9, 5)
+    product = await db_session.get(ProductModel, product_id)
+    assert (product.stock, product.min_stock, product.name) == (9, 5, "Arroz editado")
+    assert (await reconcile_stock(db_session))["problems"] == 0

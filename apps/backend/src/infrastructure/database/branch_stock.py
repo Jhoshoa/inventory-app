@@ -1,21 +1,24 @@
-"""Stock de una sucursal que no es la Principal (plan de sucursales §6.5, Fase 3a).
+"""Stock de cada sucursal, **también la Principal** (plan de sucursales §6.5, Fases 3a y 6a).
 
-La Principal se sigue escribiendo en `products.stock` (escritura doble: el trigger de la
-057 lo copia a su fila de `product_stock` en la misma sentencia), así que su camino no
-cambia y `legacy` sigue siendo la vuelta atrás.
+Desde la Fase 6a todo el stock se escribe y se lee **solo** en `product_stock`. La Principal
+dejó de escribirse en `products.stock`: el trigger de la 067 copia su fila **de vuelta** a
+`products.stock`/`min_stock` en la misma sentencia, para que el código anterior siga
+funcionando si se vuelve atrás. El trigger viejo de la 057 (de `products` a la Principal)
+sigue puesto por lo mismo; los dos escriben solo si el número cambió, así que no hay bucle.
 
-Las demás sucursales no están en `products`: su stock se escribe **solo** en su fila de
-`product_stock`. Reglas:
+Reglas:
 
 - **Cambios (+/−), nunca "fijar" un número**: `UPDATE ... SET quantity = quantity + d`
   con la condición `quantity >= -d` en la misma sentencia. Sin fila, el stock es 0: la
   fila se crea recién cuando entra stock (§6.5 v2).
 - El `UPDATE` bloquea la fila de esa sucursal hasta el fin de la transacción: dos ventas
-  del mismo producto en la misma sucursal quedan en fila (igual que el `UPDATE` de
-  `products` en la Principal), y sus lotes no se pisan. Sucursales distintas no se
-  bloquean entre sí.
-- `version` sube con cada cambio (la usa la sincronización, igual que el trigger).
-- `products.version` no cambia: el catálogo no cambió (Fase 1d separa las versiones).
+  del mismo producto en la misma sucursal quedan en fila, y sus lotes no se pisan.
+  Sucursales distintas no se bloquean entre sí.
+- **Orden de bloqueo: primero `product_stock`, después `products`.** En la Principal el
+  trigger de la 067 toca `products` dentro del mismo `UPDATE`. Quien cambie el catálogo y
+  el stock en la misma transacción escribe el stock **antes** (si no, una venta y una
+  edición del mismo producto se esperarían en cruz).
+- `version` sube con cada cambio (la usa la sincronización).
 """
 
 from datetime import UTC, datetime
@@ -27,7 +30,7 @@ from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.dialects.sqlite import insert as sqlite_insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.application.exceptions import NotFoundError
+from src.application.exceptions import ConflictError, NotFoundError
 from src.infrastructure.database.branch_defaults import BranchScope, request_branch
 from src.infrastructure.database.models.branch_model import BranchModel
 from src.infrastructure.database.models.product_stock_model import ProductStockModel
@@ -68,8 +71,21 @@ async def write_branch(session: AsyncSession, store_id: UUID, branch_id: UUID | 
     primary = await session.scalar(
         select(BranchModel.id).where(BranchModel.store_id == store_id, BranchModel.is_primary.is_(True))
     )
-    # Sin Principal (solo código anterior a la 056): products.stock, como siempre.
+    if primary is None:
+        # Todo negocio tiene Principal desde la 056 (alta, migración); la conciliación lo
+        # revisa. Sin ella no hay dónde escribir: mejor un error claro que un stock perdido.
+        raise ConflictError("El negocio no tiene sucursal Principal")
     return BranchScope(primary, True)
+
+
+async def primary_branch(session: AsyncSession, store_id: UUID) -> UUID:
+    """La Principal del negocio (no la de la petición)."""
+    primary = await session.scalar(
+        select(BranchModel.id).where(BranchModel.store_id == store_id, BranchModel.is_primary.is_(True))
+    )
+    if primary is None:
+        raise ConflictError("El negocio no tiene sucursal Principal")
+    return primary
 
 
 def _insert(session: AsyncSession) -> Any:
@@ -91,6 +107,30 @@ async def _ensure_row(session: AsyncSession, *, store_id: UUID, product_id: UUID
             updated_at=datetime.now(UTC),
         )
         .on_conflict_do_nothing(index_elements=["product_id", "branch_id"])
+    )
+
+
+async def initial_row(
+    session: AsyncSession, *, store_id: UUID, product_id: UUID, branch_id: UUID, quantity: int, min_stock: int
+) -> None:
+    """Producto **recién creado** (misma transacción): su fila de la sucursal con el stock y el
+    mínimo iniciales, en versión 1. No es un cambio: es como nace (antes lo hacía el trigger
+    de la 057 al insertar en `products`). Solo para productos nuevos."""
+    insert = _insert(session)
+    statement = insert(ProductStockModel).values(
+        product_id=product_id,
+        branch_id=branch_id,
+        store_id=store_id,
+        quantity=quantity,
+        min_stock=min_stock,
+        version=1,
+        updated_at=datetime.now(UTC),
+    )
+    await session.execute(
+        statement.on_conflict_do_update(
+            index_elements=["product_id", "branch_id"],
+            set_={"quantity": quantity, "min_stock": min_stock, "version": 1, "updated_at": datetime.now(UTC)},
+        )
     )
 
 
@@ -137,6 +177,18 @@ async def lock_rows(session: AsyncSession, *, product_ids: list[UUID], branch_id
         .order_by(ProductStockModel.product_id)
         .with_for_update()
     )
+
+
+async def locked_quantity(session: AsyncSession, *, store_id: UUID, product_id: UUID, branch_id: UUID, min_stock: int) -> int:
+    """El stock de la sucursal con su fila bloqueada hasta el fin de la transacción (para
+    fijar un número exacto sin perder una venta que entra a la vez)."""
+    await _ensure_row(session, store_id=store_id, product_id=product_id, branch_id=branch_id, min_stock=min_stock)
+    value = await session.scalar(
+        select(ProductStockModel.quantity)
+        .where(ProductStockModel.product_id == product_id, ProductStockModel.branch_id == branch_id)
+        .with_for_update()
+    )
+    return int(value or 0)
 
 
 async def branch_quantity(session: AsyncSession, *, product_id: UUID, branch_id: UUID) -> int:

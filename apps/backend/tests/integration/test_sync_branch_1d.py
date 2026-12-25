@@ -33,10 +33,10 @@ from tests.integration.test_memberships import OWNER_ID, STORE_ID, _act_as, _oth
 API = "/api/v1"
 
 
-@pytest.fixture(params=["legacy", "branch"])
-def stock_source(request, monkeypatch):
-    monkeypatch.setattr(settings, "STOCK_READ_SOURCE", request.param)
-    return request.param
+@pytest.fixture()
+def stock_source(monkeypatch):
+    # Fase 6a: el stock se lee siempre de product_stock (sin STOCK_READ_SOURCE).
+    return "branch"
 
 
 async def _product(client, stock: int = 10, name: str | None = None) -> str:
@@ -160,7 +160,6 @@ async def test_pull_brings_the_branch_stock_with_its_version(client, db_session,
 
 
 async def test_pull_with_another_branch_reads_that_branch_stock(client, db_session, monkeypatch):
-    monkeypatch.setattr(settings, "STOCK_READ_SOURCE", "branch")
     product_id = await _product(client, stock=10)
     other = await _other_branch(db_session)
     db_session.add(ProductStockModel(product_id=UUID(product_id), branch_id=other, store_id=STORE_ID, quantity=4, min_stock=2))

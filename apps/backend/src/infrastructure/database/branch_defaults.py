@@ -109,9 +109,9 @@ def _single_active_branch(session: Session, store_id: Any, pending: dict[Any, An
 
 @dataclass(frozen=True)
 class BranchScope:
-    """La sucursal donde pasa lo que hace la petición. `is_primary` decide dónde se escribe
-    el stock: la Principal sigue en `products.stock` (escritura doble, trigger de la 057);
-    las demás, directo en `product_stock`."""
+    """La sucursal donde pasa lo que hace la petición. Desde la Fase 6a el stock de todas,
+    también la Principal, se escribe en `product_stock` (`branch_stock.py`); `is_primary`
+    queda para lo que es solo de la Principal (p. ej. la versión del producto)."""
 
     branch_id: Any
     is_primary: bool
