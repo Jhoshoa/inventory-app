@@ -56,8 +56,11 @@ Guarda la imagen que corre ahora con un nombre, por si hay que volver a ella. Ca
 etiqueta en cada paso (`pre-6b`, `pre-6c`):
 
 ```bash
-docker tag $(docker inspect --format '{{.Image}}' inventory-app-inventory-app-qielwu-api-1) inventory-api:pre-6b
+docker tag $(docker inspect --format '{{.Config.Image}}' inventory-app-inventory-app-qielwu-api-1) inventory-api:pre-6b
 ```
+
+(Se usa el nombre de la imagen, `{{.Config.Image}}`: el id que da `{{.Image}}` no siempre se
+puede etiquetar en este servidor.)
 
 Ver las etiquetas guardadas:
 
