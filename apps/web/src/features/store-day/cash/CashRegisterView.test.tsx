@@ -386,4 +386,30 @@ describe("CashRegisterView", () => {
     expect(screen.getAllByRole("alert").length).toBeGreaterThanOrEqual(1);
     expect(screen.getByRole("button", { name: "Cerrar caja" })).toBeInTheDocument();
   });
+
+  it("en la primera caja avisa que la moneda queda fija, con enlace para cambiarla", async () => {
+    const user = userEvent.setup();
+    render(
+      <CashRegisterView
+        role="owner"
+        data={data({ localeNotice: { countryName: "Bolivia", currency: "BOB", zone: "Bolivia (La Paz)" } })}
+      />,
+    );
+
+    await user.click(screen.getByRole("button", { name: "Abrir caja" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).getByText(/Es la primera caja: al abrirla, la moneda queda fija en Bs \(BOB\)/)).toBeInTheDocument();
+    expect(within(dialog).getByRole("link", { name: "Cambiar país y moneda" })).toHaveAttribute("href", "/dashboard/settings/pais");
+  });
+
+  it("después de la primera caja no avisa nada", async () => {
+    const user = userEvent.setup();
+    render(<CashRegisterView role="owner" data={data()} />);
+
+    await user.click(screen.getByRole("button", { name: "Abrir caja" }));
+
+    const dialog = await screen.findByRole("dialog");
+    expect(within(dialog).queryByText(/Es la primera caja/)).not.toBeInTheDocument();
+  });
 });

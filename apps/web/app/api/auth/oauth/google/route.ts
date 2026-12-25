@@ -1,8 +1,13 @@
 import { NextResponse } from "next/server";
+import { OAUTH_COUNTRY_COOKIE, oauthCountryCookieOptions, registerCountryOrNull } from "@/lib/auth/oauthCountry";
 import { getBackendApiUrl } from "@/lib/env/server";
 import { clientIpFromHeaders, forwardedForHeaders } from "@/lib/http/clientIp";
 
 export async function POST(request: Request) {
+  // "Crear con Google" desde Crear tienda manda el país elegido; "Entrar con Google", nada.
+  const body = (await request.json().catch(() => null)) as { country?: unknown } | null;
+  const country = registerCountryOrNull(body?.country);
+
   const res = await fetch(`${getBackendApiUrl()}/api/v1/auth/oauth/google`, {
     method: "POST",
     headers: {
@@ -16,5 +21,8 @@ export async function POST(request: Request) {
   }
 
   const data = await res.json();
-  return NextResponse.json(data);
+  const response = NextResponse.json(data);
+  if (country) response.cookies.set(OAUTH_COUNTRY_COOKIE, country, oauthCountryCookieOptions());
+  else response.cookies.delete(OAUTH_COUNTRY_COOKIE); // uno viejo de otro intento no se usa
+  return response;
 }

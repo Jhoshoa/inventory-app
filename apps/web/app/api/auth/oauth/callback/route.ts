@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getBackendApiUrl } from "@/lib/env/server";
 import { setAuthCookies } from "@/lib/auth/server";
 import { clientIpFromHeaders, forwardedForHeaders } from "@/lib/http/clientIp";
+import { OAUTH_COUNTRY_COOKIE, registerCountryOrNull } from "@/lib/auth/oauthCountry";
 
 export async function POST(request: NextRequest) {
   try {
@@ -17,7 +18,8 @@ export async function POST(request: NextRequest) {
         "content-type": "application/json",
         ...forwardedForHeaders(clientIpFromHeaders(request.headers)),
       },
-      body: JSON.stringify({ code, state }),
+      // El país elegido antes de ir a Google (si hay): el backend lo usa si crea una tienda nueva.
+      body: JSON.stringify({ code, state, country: registerCountryOrNull(request.cookies.get(OAUTH_COUNTRY_COOKIE)?.value) }),
     });
 
     if (!res.ok) {
@@ -28,6 +30,7 @@ export async function POST(request: NextRequest) {
     const data = await res.json();
     const response = NextResponse.json({ user: data.user });
     setAuthCookies(response, data);
+    response.cookies.delete(OAUTH_COUNTRY_COOKIE);
 
     return response;
   } catch {

@@ -513,6 +513,9 @@ async def oauth_callback(
                 # Se puede cambiar en Configuracion > Datos de la tienda.
                 store_name = f"Tienda de {user_data.get('full_name') or user_data['email'].split('@')[0]}"
                 new_store = Store.create(store_name)
+                # El país elegido en el registro (sin país = Bolivia; se cambia en País y moneda
+                # hasta abrir la primera caja).
+                apply_store_locale(new_store, locale_for_new_store(dto.country))
                 new_store.trial_expires_at = Store.calculate_trial_expiry()
                 new_store = await store_repo.save(new_store)
                 user_data["store_id"] = str(new_store.id)

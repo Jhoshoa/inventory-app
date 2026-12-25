@@ -329,3 +329,25 @@ con el formateo de siempre, y la app local con una tienda boliviana muestra lo m
   API local rechazó `990.5` en Chile y `3.505` en Perú con 422 y aceptó `990` y `3.50`.
 - Sin migración ni variables nuevas.
 
+### 12.4 Después de I3 (2026-12-25): Google y el aviso antes de la primera caja
+
+Hueco encontrado después del deploy: una tienda creada con Google quedaba en Bolivia sin que
+nadie lo eligiera, y la persona se enteraba recién al ver "Bs" en un producto (o nunca, y la
+moneda se fijaba al abrir la primera caja).
+
+- **"Crear con Google" respeta el país** elegido en Crear tienda: la web lo guarda en una
+  cookie corta (`oauth_country`, httpOnly, 15 min) mientras la persona va a Google y lo manda
+  en `/auth/oauth/callback`. Solo se usa si esa cuenta crea una tienda nueva; sin país o con
+  uno desconocido queda Bolivia y el ingreso nunca falla. "Continuar con Google" del login no
+  manda país (y borra uno viejo).
+- **Aviso mientras la moneda se puede cambiar** (dueño, antes de la primera caja): en el
+  Inicio "Tu negocio está en Bolivia: precios en Bs (BOB) y hora de Bolivia (La Paz)…" con
+  enlace a País y moneda, y en el diálogo de la primera apertura "al abrirla, la moneda queda
+  fija en …". Desaparece al abrir la primera caja. Las tiendas que ya abrieron caja (las de
+  producción) no ven nada.
+- **Probado**: pytest SQLite 1129 (6 nuevas de Google) y las de Google/I3 en Postgres; web
+  typecheck, lint y vitest 1011 (cookie, rutas, botón, aviso). App local: tienda nueva sin
+  país → aviso en Inicio y en la primera apertura; al pasar a Chile el aviso dice "$ (CLP) y
+  hora de Santiago"; al abrir la caja desaparece. El paso por Google no se puede probar en
+  local (el backend local no llama a Google): lo cubren las pruebas.
+

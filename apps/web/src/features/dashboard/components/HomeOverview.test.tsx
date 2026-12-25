@@ -267,4 +267,22 @@ describe("HomeOverview", () => {
     fireEvent.submit(input.closest("form")!);
     expect(push).toHaveBeenCalledWith("/dashboard/products?q=coca");
   });
+
+  it("avisa el país y la moneda mientras se pueden cambiar", () => {
+    render(
+      <HomeOverview
+        session={session}
+        data={data({ localeNotice: { countryName: "Bolivia", currency: "BOB", zone: "Bolivia (La Paz)" } })}
+      />,
+    );
+
+    expect(screen.getByText(/Tu negocio está en/)).toHaveTextContent("Tu negocio está en Bolivia: precios en Bs (BOB) y hora de Bolivia (La Paz).");
+    expect(screen.getByRole("link", { name: "Cambiar país y moneda" })).toHaveAttribute("href", "/dashboard/settings/pais");
+  });
+
+  it("sin aviso cuando la moneda ya quedó fija", () => {
+    render(<HomeOverview session={session} data={data()} />);
+    expect(screen.queryByText(/Tu negocio está en/)).not.toBeInTheDocument();
+  });
 });
+

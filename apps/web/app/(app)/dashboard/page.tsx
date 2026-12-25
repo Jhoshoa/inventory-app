@@ -3,6 +3,8 @@ import { getDashboardSummary, getSalesTotals } from "@/features/dashboard/api";
 import { storeToday, comparisonRange, parseHomePeriod, periodRange } from "@/features/dashboard/home";
 import { listStorefrontRequests } from "@/features/storefront-requests/api";
 import { loadShellStatus } from "@/components/layout/shellStatus";
+import { getStoreLocale } from "@/features/settings/api";
+import { localeNotice } from "@/features/settings/localeNotice";
 import { requireSession } from "@/lib/auth/session";
 import { storeFormat } from "@/lib/format/storeFormat";
 
@@ -21,12 +23,14 @@ export default async function DashboardPage({
   const range = periodRange(period, today);
   const comparison = comparisonRange(period, today);
 
-  const [summary, sales, previousSales, pending, shell] = await Promise.all([
+  const [summary, sales, previousSales, pending, shell, locale] = await Promise.all([
     period === "7d" ? getDashboardSummary("custom", range) : getDashboardSummary(period === "month" ? "month" : "today"),
     getSalesTotals(range).catch(() => null),
     getSalesTotals(comparison).catch(() => null),
     listStorefrontRequests(50, 0, "pending").catch(() => null),
     loadShellStatus(session.role, session.branchesCount),
+    // Solo el dueño puede cambiar país y moneda (y leerlos): a él se le avisa.
+    session.role === "owner" ? getStoreLocale().catch(() => null) : Promise.resolve(null),
   ]);
 
   const pendingItems = pending?.ok ? pending.data.items : [];
@@ -49,6 +53,7 @@ export default async function DashboardPage({
           : null,
         cash: shell.cash,
         incomingTransfers: shell.transfers?.incoming ?? null,
+        localeNotice: localeNotice(locale),
       }}
     />
   );

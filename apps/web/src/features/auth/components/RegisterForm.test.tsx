@@ -89,6 +89,19 @@ describe("RegisterForm", () => {
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).country).toBe("CL");
   });
 
+  it("'Crear con Google' lleva el país elegido", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(reply({}));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<RegisterForm />);
+
+    await userEvent.selectOptions(screen.getByLabelText("País del negocio"), "PE");
+    await userEvent.click(screen.getByRole("button", { name: "Crear con Google" }));
+
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    expect(fetchMock.mock.calls[0][0]).toBe("/api/auth/oauth/google");
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toEqual({ country: "PE" });
+  });
+
   it("pide confirmar el correo cuando la API no devuelve sesión", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(reply({ message: "ok" }, 201)));
     render(<RegisterForm />);
