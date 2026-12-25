@@ -10,6 +10,7 @@ import {
 } from "@/features/storefront/settings";
 import { cookies } from "next/headers";
 import { apiRequest } from "@/lib/api/client";
+import { AUTH_COOKIE_MAX_AGE_SECONDS, authCookieOptions } from "@/lib/auth/cookies";
 import { getAuthToken, SESSION_COOKIE, serializeSession } from "@/lib/auth/session";
 import { validateDiscountPolicyForm, validateStoreForm, validateStorefrontForm } from "./schemas";
 import type {
@@ -18,6 +19,8 @@ import type {
   DiscountPolicyState,
   StoreEditorState,
   StoreFormValues,
+  StoreLocaleSettings,
+  StoreLocaleState,
   StoreResponse,
   StorefrontFormValues,
   StorefrontState,
@@ -324,4 +327,48 @@ export async function createStoreRequestAction(input: StoreRequestInput): Promis
   if (!result.ok) return { ok: false, message: result.error.message || "No se pudo enviar la solicitud" };
   revalidatePath("/dashboard/settings/billing");
   return { ok: true };
+}
+
+
+/** Plan Internacional I1: país, moneda y zona del negocio. La API valida y bloquea (409 si la
+ * moneda ya quedó fija o la caja está abierta); aquí se guarda lo nuevo en la cookie de
+ * sesión para que se vea sin volver a entrar. */
+export async function updateStoreLocaleAction(input: {
+  country: string;
+  currency: string;
+  timezone: string;
+}): Promise<StoreLocaleState> {
+  const token = await getAuthToken();
+  if (!token) return { ok: false, message: "Tu sesión terminó. Vuelve a entrar." };
+  const result = await apiRequest<StoreLocaleSettings>("/store/locale", {
+    method: "PATCH",
+    token,
+    body: { country: input.country, currency: input.currency, timezone: input.timezone },
+  });
+  if (!result.ok) return { ok: false, message: result.error.message || "No se pudo guardar" };
+
+  const settings = result.data;
+  const cookieStore = await cookies();
+  const rawSession = cookieStore.get(SESSION_COOKIE)?.value;
+  if (rawSession) {
+    try {
+      const user = JSON.parse(Buffer.from(rawSession, "base64url").toString("utf8"));
+      const country = settings.countries.find((option) => option.code === settings.country);
+      const currency = settings.currencies.find((option) => option.code === settings.currency);
+      Object.assign(user, {
+        country: settings.country,
+        currency: settings.currency,
+        locale: settings.locale,
+        timezone: settings.timezone,
+        currency_decimals: currency?.decimals ?? 2,
+        phone_prefix: country?.phone_prefix ?? user.phone_prefix,
+        tax_id_label: country?.tax_id_label ?? user.tax_id_label,
+      });
+      cookieStore.set(SESSION_COOKIE, serializeSession(user), authCookieOptions(AUTH_COOKIE_MAX_AGE_SECONDS));
+    } catch {
+      // Cookie ilegible: al renovar la sesión llega lo nuevo desde la API.
+    }
+  }
+  revalidatePath("/dashboard", "layout");
+  return { ok: true, settings };
 }

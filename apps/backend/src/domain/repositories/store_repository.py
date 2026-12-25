@@ -22,6 +22,13 @@ class IStoreRepository(ABC):
     @abstractmethod
     async def set_first_business_date(self, store_id: UUID, first_business_date: date) -> None: ...
 
+    async def lock_for_locale_change(self, store_id: UUID) -> tuple[Store, bool] | None:
+        """La tienda con su fila bloqueada hasta el fin de la transacción, y si ya vendió.
+        Abrir la primera caja escribe esa fila, así no se cruza con un cambio de moneda."""
+        ...
+
+    async def set_locale(self, store_id: UUID, country: str, currency: str, locale: str, timezone: str) -> None: ...
+
     @abstractmethod
     async def list_by_expired_trial(self, cutoff: datetime) -> list[Store]: ...
 

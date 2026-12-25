@@ -75,6 +75,7 @@ from src.infrastructure.services.rate_limit.in_memory_rate_limiter import (
 from src.application.use_cases.user_invitations.accept_user_invitation import pending_invitation
 from src.infrastructure.auth.password import verify_password
 from src.presentation.api.v1._auth_errors import translate_auth_error
+from src.domain.entities.countries import store_locale_fields
 from src.presentation.api.v1.session_payload import chosen_store_response
 from src.presentation.dependencies import (
     get_current_user,
@@ -340,6 +341,7 @@ async def accept_user_invitation(
         "store_name": store.name if store else None,
         "full_name": user.full_name,
         "role": user.role,
+        **store_locale_fields(store),
     }
 
     if settings.DEBUG:

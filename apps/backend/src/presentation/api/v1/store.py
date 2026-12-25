@@ -3,7 +3,14 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 
 from src.domain.entities.store_permissions import StorePermission
-from src.application.dto.store_dto import StoreResponseDTO, StoreUpdateDTO
+from src.application.dto.store_dto import (
+    CountryOptionDTO,
+    CurrencyOptionDTO,
+    StoreLocaleResponseDTO,
+    StoreLocaleUpdateDTO,
+    StoreResponseDTO,
+    StoreUpdateDTO,
+)
 from src.application.ports.image_validator import (
     ALLOWED_MIME_TYPES,
     validate_image_magic_bytes,
@@ -15,7 +22,14 @@ from src.application.use_cases.store.update_store import (
     UpdateStoreUseCase,
     refresh_storefront_tier,
 )
+from src.application.use_cases.store.update_store_locale import (
+    UpdateStoreLocaleInput,
+    UpdateStoreLocaleUseCase,
+    currency_locked,
+)
 from src.config.settings import settings
+from src.domain.entities.countries import COUNTRIES, CURRENCIES
+from src.infrastructure.database.repositories.store_business_day_repository import StoreBusinessDayRepository
 from src.infrastructure.database.repositories.store_repository import StoreRepository
 from src.infrastructure.services.cloudinary.photo_storage import (
     parse_public_id_from_url,
@@ -24,6 +38,7 @@ from src.application.use_cases.auth.get_current_user_context import CurrentUserC
 from src.presentation.dependencies import (
     require_active_user,
     get_photo_storage,
+    get_store_business_day_repo,
     get_store_repo,
     require_permission,
 )
@@ -75,6 +90,76 @@ async def update_store(
             ),
         )
     )
+
+
+_COUNTRY_OPTIONS = [
+    CountryOptionDTO(
+        code=c.code,
+        name=c.name,
+        currency=c.currency,
+        currencies=list(c.currencies),
+        locale=c.locale,
+        timezones=list(c.timezones),
+        phone_prefix=c.phone_prefix,
+        tax_id_label=c.tax_id_label,
+    )
+    for c in COUNTRIES.values()
+]
+_CURRENCY_OPTIONS = [CurrencyOptionDTO(code=c.code, name=c.name, decimals=c.decimals) for c in CURRENCIES.values()]
+
+
+async def _locale_response(
+    store_id: UUID, repo: StoreRepository, days: StoreBusinessDayRepository
+) -> StoreLocaleResponseDTO:
+    locked = await repo.lock_for_locale_change(store_id)
+    if locked is None:
+        raise HTTPException(status_code=404, detail="Tienda no encontrada")
+    store, has_sales = locked
+    return StoreLocaleResponseDTO(
+        country=store.country,
+        currency=store.currency,
+        locale=store.locale,
+        timezone=store.timezone,
+        currency_locked=currency_locked(store.first_business_date, has_sales),
+        timezone_locked=await days.get_open_by_store(store_id) is not None,
+        countries=_COUNTRY_OPTIONS,
+        currencies=_CURRENCY_OPTIONS,
+    )
+
+
+@router.get("/locale", response_model=StoreLocaleResponseDTO)
+async def get_store_locale(
+    user: CurrentUserContext = Depends(require_active_user),
+    _owner=Depends(require_permission(StorePermission.STORE_MANAGE)),
+    repo: StoreRepository = Depends(get_store_repo),
+    days: StoreBusinessDayRepository = Depends(get_store_business_day_repo),
+):
+    """País, moneda y zona del negocio, si se pueden cambiar y las opciones (plan
+    Internacional I1)."""
+    return await _locale_response(UUID(str(user.store_id)), repo, days)
+
+
+@router.patch("/locale", response_model=StoreLocaleResponseDTO)
+async def update_store_locale(
+    dto: StoreLocaleUpdateDTO,
+    user: CurrentUserContext = Depends(require_active_user),
+    _owner=Depends(require_permission(StorePermission.STORE_MANAGE)),
+    repo: StoreRepository = Depends(get_store_repo),
+    days: StoreBusinessDayRepository = Depends(get_store_business_day_repo),
+):
+    """Cambia país, moneda y zona juntos. 409 si la moneda ya quedó fija (primera caja) o
+    si se cambia la zona con la caja abierta."""
+    store_id = UUID(str(user.store_id))
+    await UpdateStoreLocaleUseCase(repo, days).execute(
+        UpdateStoreLocaleInput(
+            store_id=store_id,
+            user_id=UUID(str(user.id)),
+            country=dto.country,
+            currency=dto.currency,
+            timezone=dto.timezone,
+        )
+    )
+    return await _locale_response(store_id, repo, days)
 
 
 _STOREFRONT_IMAGES = {

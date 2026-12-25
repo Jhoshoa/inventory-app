@@ -16,6 +16,10 @@ class StoreModel(Base):
     phone = Column(String(20))
     is_active = Column(Boolean, default=True)
     timezone = Column(String(64), nullable=False, default="America/La_Paz")
+    # Plan Internacional (migración 070): la lista permitida vive en domain/entities/countries.py.
+    country = Column(String(2), nullable=False, default="BO", server_default="BO")
+    currency = Column(String(3), nullable=False, default="BOB", server_default="BOB")
+    locale = Column(String(10), nullable=False, default="es-BO", server_default="es-BO")
     first_business_date = Column(Date)
     trial_expires_at = Column(DateTime(timezone=True), nullable=True)
     access_status = Column(String(20), nullable=False, default="active")

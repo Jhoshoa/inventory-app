@@ -1,6 +1,6 @@
 # Plan: país, moneda y zona horaria por negocio ("Internacional")
 
-Estado: **planificado, no empezado.** Se hace **después** de terminar las fases de
+Estado: **en curso** — I1 hecha (2026-12-25, §12). Se empezó al terminar la Fase 6 de
 `docs/negocio-sucursales/PLAN.md`. Escrito el 2026-12-24.
 
 ## 1. Objetivo
@@ -152,7 +152,7 @@ Países con varias zonas (BR, MX, AR, CL) eligen la zona en un desplegable.
 
 | Fase | Qué | Migración |
 |---|---|---|
-| **I1** | Columnas en `stores`, catálogo de países, sesión y catálogo público devuelven moneda/locale, `PATCH` con bloqueo por ventas, Configuración → "País y moneda", zona horaria editable. Nada se formatea distinto todavía. | Sí |
+| **I1** ✅ | Columnas en `stores`, catálogo de países, sesión y catálogo público devuelven moneda/locale, `PATCH` con bloqueo por ventas, Configuración → "País y moneda", zona horaria editable. Nada se formatea distinto todavía. | Sí |
 | **I2** | Web: `formatCurrency` con contexto, `currencyParts`, reemplazo de los "Bs" y `es-BO` fijos, entrada de montos y decimales, catálogo público. | No |
 | **I3** | Backend (textos con monto, validación de decimales, tipo de cambio solo BOB), registro con país, prefijo de teléfono y documento fiscal, móvil. | No |
 
@@ -194,3 +194,47 @@ producción todo sigue en Bolivia mientras se avanza.
   catálogo muestra pesos y +56; una tienda boliviana no cambia en nada.
 - Producción (solo lectura): `select country, currency, locale, timezone, count(*) from
   stores group by 1,2,3,4;` → `BO|BOB|es-BO|America/La_Paz|2`.
+
+## 12. Hecho
+
+### 12.1 I1 (2026-12-25): país, moneda y zona de cada negocio
+
+**Nada se ve distinto en una tienda boliviana**: las existentes quedan `BO` / `BOB` /
+`es-BO` / `America/La_Paz` y los montos se siguen formateando como siempre (eso es I2).
+
+- **Migración 070** (`stores.country`, `currency`, `locale`, con default boliviano; `CHECK`
+  de formato en Postgres; sin reescribir la tabla; se repite y se baja). Ensayada con el
+  backup de producción: 068 → 070 en ~0.8 s y la vuelta atrás a 069, todo cuadra.
+- **Catálogo** `domain/entities/countries.py`: BO, PE, CL, AR, PY, CO, EC, MX, BR con su
+  moneda, formato, zonas, prefijo y documento fiscal. La moneda es la del país o el dólar.
+- **`GET/PATCH /store/locale`** (solo el dueño, `store.manage`), aparte de `PATCH /store`:
+  - valida país, moneda y zona juntos (y la zona con `zoneinfo`);
+  - **la moneda queda fija al abrir la primera caja** (o si hay ventas). Cambió respecto al
+    plan ("primera venta"): toda venta, también la sin conexión, necesita una caja abierta,
+    así que las ventas guardadas en un celular sin internet también quedan cubiertas;
+  - **la zona no se cambia con la caja abierta** (el día de esa caja se calculó con la zona
+    anterior); con la caja cerrada sí;
+  - bloquea la fila de la tienda mientras revisa: abrir la primera caja escribe esa misma
+    fila, así un cambio de moneda y la primera caja no se cruzan;
+  - escribe solo esas 4 columnas (no pisa otro guardado de Configuración) y deja
+    `store.locale_changed` en el log con quién y qué. No hay tabla de auditoría de la
+    tienda; si hace falta, va aparte.
+- **Sesión** (login, renovar, Google, cambiar de tienda, aceptar invitación): `country`,
+  `currency`, `locale`, `timezone`, `currency_decimals`, `phone_prefix`, `tax_id_label`.
+  El móvil los guarda con la sesión: no hizo falta tocar la sincronización (§5 decía que
+  el pull los traería).
+- **Catálogo público**: `currency`, `locale`, `phone_prefix` de la tienda.
+- **Web**: Configuración → **País y moneda** (vista previa de un monto y de la hora del
+  negocio, moneda y zona bloqueadas con el motivo). Al guardar se actualiza la cookie de
+  sesión. La sesión de la web lee estos campos con Bolivia por defecto campo por campo
+  (`lib/format/storeLocale.ts`), así una cookie vieja o un valor raro nunca rompe los
+  montos. "Datos de la tienda" muestra la zona y dice dónde cambiarla.
+- **Capacidad** "País y moneda" en `capabilities.py`.
+- **Probado**: SQLite y Postgres completos; la 070 contra Postgres real; la app local
+  (una tienda pasa a Chile, la vista previa dice `$1.250` y 11:34 en Santiago; al abrir
+  la caja, moneda y zona quedan bloqueadas); las tiendas locales existentes quedaron en
+  Bolivia.
+- **Producción, después del deploy (solo lectura):**
+  `select country, currency, locale, timezone, count(*) from stores group by 1,2,3,4;` →
+  `BO|BOB|es-BO|America/La_Paz|2`.
+

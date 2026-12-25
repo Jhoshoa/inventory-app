@@ -8,6 +8,7 @@ import {
   branchIdFromSession,
   storeIdFromSession,
 } from "./cookies";
+import { storeLocaleFrom, type StoreLocale } from "@/lib/format/storeLocale";
 import type { AuthUser, UserRole } from "./types";
 
 export { ACCESS_TOKEN_COOKIE, REFRESH_TOKEN_COOKIE, SESSION_COOKIE, serializeSession };
@@ -33,6 +34,8 @@ export interface Session {
   daysUntilTrialEnds: number | null;
   subscriptionStatus: string | null;
   accessStatus: string | null;
+  /** Plan Internacional: moneda y formato del negocio (Bolivia si la sesión es de antes). */
+  storeLocale?: StoreLocale;
 }
 
 export async function getAuthToken() {
@@ -88,5 +91,6 @@ function sessionFromUser(user: AuthUser): Session {
     daysUntilTrialEnds: user.days_until_trial_ends ?? null,
     subscriptionStatus: user.subscription_status ?? null,
     accessStatus: user.access_status ?? null,
+    storeLocale: storeLocaleFrom(user as unknown as Record<string, unknown>),
   };
 }

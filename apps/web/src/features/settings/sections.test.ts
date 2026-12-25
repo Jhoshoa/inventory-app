@@ -5,7 +5,7 @@ import { makeStore } from "./test/fixtures";
 describe("settings sections", () => {
   it("has the three groups of the index", () => {
     expect(filterSettingsGroups("").map((group) => [group.title, group.sections.map((section) => section.label)])).toEqual([
-      ["Tu negocio", ["Datos de la tienda", "Precios y descuentos"]],
+      ["Tu negocio", ["Datos de la tienda", "País y moneda", "Precios y descuentos"]],
       ["Ventas en línea", ["Catálogo público"]],
       ["Equipo y cuenta", ["Usuarios y permisos", "Plan y pagos", "Mi perfil"]],
     ]);
@@ -27,6 +27,9 @@ describe("settings sections", () => {
     expect(teamSummary(2, 1)).toBe("2 personas · 1 invitación pendiente");
     expect(teamSummary(1, 0)).toBe("1 persona");
     expect(timezoneText("America/La_Paz")).toBe("Bolivia (La Paz) · GMT−4");
+    expect(timezoneText("America/Lima")).toBe("Lima · GMT−5");
+    expect(timezoneText("America/Argentina/Buenos_Aires")).toBe("Buenos Aires · GMT−3");
+    expect(filterSettingsGroups("moneda").flatMap((group) => group.sections.map((section) => section.key))).toEqual(["pais"]);
   });
 });
 
