@@ -1,0 +1,282 @@
+# Plan: `packages/core` y app móvil (React Native + Expo)
+
+Fecha: 2026-12-25. Estado: **plan, nada implementado**.
+
+Este plan va a cambiar mientras se implementa. Cada fase empieza revisando sus supuestos
+(§11) y, si aparece un riesgo, se anota en §9 con su mitigación antes de seguir. Las
+decisiones que cambien se registran en §12 con fecha y motivo; no se borra lo anterior.
+
+## 1. Qué se pidió
+
+- Una app móvil en React Native, cuidada en todas sus pantallas: buen diseño, rápida,
+  que escale, segura.
+- Compartir con la web la lógica que no dibuja pantallas (`packages/core`), para que un
+  arreglo de lógica quede hecho en los dos lados.
+- Planear todas las fases, sabiendo que en el camino van a aparecer riesgos nuevos.
+
+## 2. Revisión del análisis previo (contra el código, en `main` 187802c)
+
+**Lo que está bien y se mantiene:**
+
+- La idea: `apps/web` y `apps/mobile` importan reglas de negocio de `packages/core` (TS
+  puro), enlazado con pnpm, sin publicar nada.
+- El sync se separa en reglas (core) + almacenamiento + transporte (cada app):
+  `createSyncEngine({ storage, transport })`.
+- El core no puede usar `window`, `document`, `next/*`, Dexie ni React; se hace cumplir
+  con ESLint.
+- El backend sigue siendo la autoridad (stock, permisos, precios, montos por moneda).
+- Se hace por partes y cada paso deja la web funcionando.
+
+**Lo que hay que corregir o agregar:**
+
+| # | Qué decía o faltaba | Qué hay en realidad | Consecuencia |
+|---|---|---|---|
+| 1 | "Configurar Metro" para que el móvil use el core | `apps/mobile` es un esqueleto de **141 líneas** (7 pantallas vacías y `lib/money.ts`). Expo 52, sin lockfile, sin `node_modules`. `@nozbe/watermelondb`, `axios`, `zustand` y `@react-navigation/bottom-tabs` están en `package.json` pero **nadie los usa**. Usa el plugin `expo-barcode-scanner`, que Expo ya retiró. | La app se rehace sobre el Expo actual; no se "configura" la que hay. |
+| 2 | `pos/order.ts` "solo importa un tipo de Dexie" | Importa `openOfflineDb` (código de Dexie), hace `fetch("/api/products/…")` y usa `sessionStorage`. `pos/catalog.ts` también abre Dexie. | Se parte: lo puro (`resolveOrderItems`, armado del carrito) al core; los "cargadores" quedan en cada app. |
+| 3 | No nombraba los formateadores de I2 | Lo más valioso para compartir es `lib/format/storeFormat.ts`, `storeLocale.ts`, `cash.ts`, `lib/countries.ts` y `lib/auth/permissions.ts` (montos por moneda, decimales, zona horaria, permisos). Son puros. | Van en la **primera** fase del core. |
+| 4 | "Tipos generados desde openapi.json" | Existe el script `openapi:types`, pero **no hay tipos generados** en el repo: los tipos de la API están escritos a mano en cada `features/*/types.ts`. | Generarlos es un paso aparte (C4), no bloquea. Mientras, los tipos a mano se mueven al core. |
+| 5 | El riesgo principal era "cuidar el core" | El riesgo mayor es el **deploy de la web**: `docker-compose.yml` construye la web con `context: apps/web` y su propio `pnpm-lock.yaml`. Con un workspace, `packages/core` queda **fuera del contexto** y el build de Dokploy se rompe. | Fase C0 solo para esto, ensayada con el build de Docker en local antes de mergear. |
+| 6 | El precio con descuento vivía "en el sync" | `computeEffectivePrice` e `isDiscountExpired` están dentro de `syncEngine.ts`, y `pos/catalog.ts` los importa de ahí. | Se mueven a `core/pos/pricing.ts` antes de partir el sync. |
+| 7 | No mencionaba al backend | El móvil necesita cambios del backend: Google OAuth vuelve siempre a `FRONTEND_URL/auth/callback` (no a la app); no hay forma de exigir una versión mínima de la app; no hay forma de pedir que se borre la cuenta (lo exigen las tiendas de apps). | Fase B1 (y B2 para borrar la cuenta). |
+| 8 | No mencionaba las tiendas de apps | Apple y Google tienen reglas propias: cobro de suscripciones dentro de la app, borrar la cuenta desde la app, política de privacidad, revisión de cada versión. | §8 y fase M7. |
+| 9 | ~2.000–3.000 líneas | Contado: ~2.500 líneas sin tests en los candidatos, más ~1.500 de tests que se mueven con ellos. | La estimación es correcta. |
+
+Otras diferencias a tener en cuenta: la web usa React 19 y el móvil usa la versión de React
+que trae su SDK de Expo. Por eso el core no puede tener hooks ni componentes; solo
+funciones y tipos.
+
+## 3. Decisiones de tecnología
+
+Cada una se revisa al empezar su fase (las versiones cambian rápido).
+
+| Tema | Decisión | Por qué / alternativa descartada |
+|---|---|---|
+| Base | **Expo** (SDK estable más nuevo al empezar M0), Expo Router, nueva arquitectura, Hermes | Lo recomendado por React Native hoy; builds en la nube sin Mac propia para Android. |
+| Builds y actualizaciones | **EAS Build** (perfiles `development`, `preview`, `production`) y **EAS Update** para arreglos de JS | Un arreglo de JS llega sin pasar por la tienda; lo nativo sí pasa por la tienda. Canal de update atado a la versión nativa (`runtimeVersion`) para no mandar JS a una app que no lo soporta. |
+| Base local | **expo-sqlite**, una base por negocio+sucursal (igual que Dexie en la web) | WatermelonDB trae su propio protocolo de sync y nosotros ya tenemos el nuestro (`/sync/push`, `/sync/pull`). Se quita la dependencia. |
+| Tokens | Refresh token en **expo-secure-store** (Keychain/Keystore); access token solo en memoria | Nunca en AsyncStorage (no está cifrado). |
+| HTTP | `fetch` con un cliente chico en el core (transporte inyectable) | Sin `axios`: una dependencia menos y el mismo código en web y móvil. |
+| Datos del servidor | **TanStack Query** para las pantallas que leen en línea (cache, reintentos, pausa sin red) | Evita reinventar cache y estados de carga. |
+| Estado de la interfaz | **Zustand** solo para carrito y sesión | Lo demás vive en SQLite o en TanStack Query. |
+| Estilos | **NativeWind** con los mismos tokens de color que la web (`brand-*`, `status-*`) | El equipo ya piensa en Tailwind. Si NativeWind no soporta bien el SDK elegido, plan B: `StyleSheet` con los tokens del core. |
+| Tokens de diseño | `packages/core/design-tokens` (colores, radios, espacios) → la web los vuelca a sus variables CSS, el móvil a su tema | Un solo lugar para la marca. |
+| Listas | **FlashList** | Listas de cientos de productos fluidas en Android de gama baja. |
+| Escáner | **expo-camera** (lector de códigos incluido) | `expo-barcode-scanner` fue retirado. |
+| Imágenes | **expo-image** (cache en disco) | Fotos de productos de Cloudinary sin volver a bajarlas. |
+| Conectividad | **@react-native-community/netinfo** | Para disparar el sync al volver la red. |
+| Errores | Lo que use la web en producción (hoy `lib/observability/client.ts`); si se agrega Sentry, en ambos | Sin datos personales en los reportes. |
+| Pruebas | Core: **vitest**. Móvil: **jest-expo** + Testing Library. Flujos: **Maestro** en emulador | Maestro maneja la app real (tocar, escribir, escanear con imagen de prueba). |
+| Monorepo | **pnpm workspaces** solamente | Turborepo se suma solo si los tiempos de CI lo piden. |
+
+El core se consume **como código TS sin compilar** (`exports` con subrutas en su
+`package.json`): Next lo transpila con `transpilePackages`, Metro lo entiende directo.
+Sin paso de build, sin versiones del core que se desincronicen.
+
+## 4. Arquitectura
+
+### 4.1 Repo
+
+```
+pnpm-workspace.yaml        packages: ["apps/web", "apps/mobile", "packages/*"]
+package.json               solo scripts de conveniencia y "packageManager"
+pnpm-lock.yaml             uno solo, en la raíz
+packages/core/
+  src/format/              storeFormat, storeLocale, datetime, phone, cash, currency
+  src/countries/           países del registro (espejo del backend, test ya existente)
+  src/auth/                permissions, roles
+  src/products/            tipos, schemas (validación), list (filtros/orden), form
+  src/pos/                 tipos, carrito, pricing (descuentos), order (resolver pedido)
+  src/sync/                createSyncEngine + puertos SyncStorage y SyncTransport
+  src/api/                 tipos de la API (a mano; luego generados), errores, cliente fetch
+  src/design-tokens/
+apps/web/                  pantallas, server actions, proxy, cookies, Dexie, PWA
+apps/mobile/               pantallas RN, SQLite, secure-store, cámara
+apps/backend/              sin cambios de estructura
+```
+
+Reglas del core (ESLint `no-restricted-imports` y `no-restricted-globals`): nada de
+`window`, `document`, `localStorage`, `sessionStorage`, `next/*`, `react`, `react-native`,
+`dexie`, `expo-*`. La hora "ahora" y los UUID entran por parámetro o puerto, para que las
+pruebas sean deterministas.
+
+### 4.2 El sync, partido
+
+```ts
+interface SyncStorage {          // Dexie en la web, SQLite en el móvil
+  getProducts / putProducts / getMeta / setMeta
+  queueSale / listPending / markSyncing / markResult / resetStuckSyncing
+}
+interface SyncTransport {        // proxy de Next en la web, Bearer en el móvil
+  push(body): Promise<SyncPushResponse>
+  pull(body): Promise<SyncPullResponse>
+}
+createSyncEngine({ storage, transport, scope, deviceId, now, uuid })
+```
+
+Lo que **no cambia**: el protocolo con el backend (mismo `device_id`, `X-Store-Id`,
+`X-Branch-Id`, venta con `user_id` del autor, estados `pending/syncing/synced/conflict/
+rejected/held`). El móvil es "otro equipo" para el backend, como un segundo navegador.
+
+### 4.3 App móvil
+
+```
+apps/mobile/
+  app/                       rutas de Expo Router
+    (auth)/                  entrar, crear tienda, recuperar clave, vuelta de Google
+    (app)/(tabs)/            Inicio · Vender · Productos · Ventas · Más
+    (app)/caja, productos/[id], ventas/[id], transferencias, pedidos, reportes, ajustes
+  src/
+    features/<área>/         pantallas y componentes por área (como la web)
+    ui/                      sistema de diseño: Button, Input, MoneyInput, Sheet, Toast,
+                             ListRow, EmptyState, Skeleton, Badge, Banner
+    db/                      SQLite: esquema, migraciones locales, SyncStorage
+    api/                     transporte Bearer, renovación de token, cabeceras
+    session/                 secure-store, tienda/sucursal elegida, bloqueo
+```
+
+Sesión: al abrir, se lee el refresh token del secure-store, se renueva con `X-Store-Id` y
+`X-Branch-Id` guardados, y recién entonces se muestran las pantallas (splash mientras
+tanto). Sin red, se entra con la última sesión válida guardada y se trabaja sin conexión,
+como en la web.
+
+## 5. Pantallas (todas las vistas)
+
+Criterio: el celular es para **operar** la tienda (vender, caja, stock, ventas). Lo
+administrativo pesado (planes, catálogo masivo, importar CSV, plataforma) se abre en la
+web con un enlace. Cada pantalla respeta el rol (`permissions` del core) igual que la web.
+
+| Área | Pantallas | Rol | Notas de diseño |
+|---|---|---|---|
+| Acceso | Entrar (correo o Google), Crear tienda (con país, como #69), Recuperar clave, Elegir negocio y sucursal | Todos | Teclado correcto por campo, "mostrar clave", errores en el campo. |
+| Inicio | Saludo, estado de caja, ventas del periodo, pedidos pendientes, transferencias por recibir, aviso "Tu negocio está en …" (#69) | Todos (montos solo dueño) | Tarjetas grandes, tirar para actualizar. |
+| Vender | Buscar, escanear, carrito, cobrar (efectivo con cambio, QR, transferencia, tarjeta), venta hecha, compartir recibo | Todos | Una mano, botones abajo, vibración al escanear, funciona sin red. Venta sin red marcada "pendiente". |
+| Caja | Abrir (con aviso de primera caja), movimientos, cerrar con conteo, historial | Dueño (cajero ve estado) | Teclado numérico, montos según la moneda del negocio. |
+| Productos | Lista con filtros, detalle, crear/editar, foto con cámara, ajustar stock, lotes y vencimientos, stock por sucursal | Según permiso | FlashList, búsqueda local en SQLite (instantánea). |
+| Transferencias | Lista, enviar, recibir | Según permiso | |
+| Ventas | Lista por día, detalle, anular (con motivo) | Según permiso | Ventas pendientes/en conflicto arriba, con reintentar/descartar. |
+| Pedidos | Pedidos de la vitrina, atender | Según permiso | Notificaciones push en una fase posterior (§10). |
+| Reportes | Resumen del periodo, más vendidos | Dueño | Lo detallado, en la web. |
+| Más / Ajustes | Perfil, cambiar negocio/sucursal, datos del equipo (envíos pendientes), cerrar sesión, "Abrir en la web" para el resto | Todos | Cerrar sesión avisa si quedan ventas sin enviar. |
+| Estados globales | Sin conexión, modo solo lectura (plan vencido/archivado), sesión vencida, actualización obligatoria | Todos | Banner fijo, nunca una pantalla rota. |
+
+Accesibilidad: tamaño de letra del sistema respetado, áreas táctiles de 44 px o más,
+etiquetas para lector de pantalla, contraste AA (mismos tokens que la web).
+
+## 6. Seguridad
+
+- Refresh token solo en secure-store; access token en memoria; renovación con la misma
+  tienda y sucursal del equipo (ya lo hace el backend con `X-Store-Id`/`X-Branch-Id`).
+- Google con **PKCE y `state`** por deep link (`tutiendamiga://auth/callback` o App Link
+  verificado). El backend acepta solo URIs de retorno de una lista permitida (B1).
+- El bundle no lleva secretos: solo variables `EXPO_PUBLIC_*` públicas (URL de la API).
+- Al cerrar sesión o cambiar de cuenta se borra la base local de ese negocio (antes se
+  intenta enviar lo pendiente y se avisa si queda algo), igual que la web.
+- Bloqueo opcional con biometría/PIN del teléfono al volver a la app (fase M7).
+- `device_id` generado una vez y guardado en secure-store.
+- Sin logs con tokens, correos o montos en producción.
+- Firma de la app con credenciales de EAS; la llave de subida de Play se guarda fuera del repo.
+- No se usa "certificate pinning" al inicio: un certificado renovado dejaría la app sin
+  conexión hasta publicar una versión nueva. Se revisa si el negocio lo pide.
+
+## 7. Rendimiento y escala
+
+- Catálogo y búsqueda desde SQLite con índices en `sku`, `barcode` y nombre normalizado;
+  FTS si la búsqueda con `LIKE` no alcanza en catálogos grandes (medir con 5.000 productos).
+- FlashList en toda lista larga; filas memorizadas; imágenes con tamaño fijo y cache.
+- Pull incremental (`last_pulled_at`) como la web; push en lotes.
+- Sync al abrir, al volver la red, al vender y cada N minutos con la app abierta; sin
+  tareas en segundo plano al inicio (las restricciones de Android/iOS lo hacen poco
+  confiable). Se revisa en M7.
+- Medir en un Android de gama baja real: arranque en frío < 3 s, escaneo→carrito < 300 ms,
+  lista de productos a 60 fps. Si no se cumple, no se sale a la tienda.
+- Paginación en todo lo que viene del servidor (ventas, movimientos).
+
+## 8. Tiendas de apps (reglas que afectan el diseño)
+
+- **Cobro de la suscripción:** Apple y Google exigen su propio sistema de pago para vender
+  servicios digitales dentro de la app. Decisión inicial: la app **no vende planes**; muestra
+  el estado del plan y el modo solo lectura. Revisar las reglas vigentes de ambas tiendas
+  antes de M7 (cambian con frecuencia y por país).
+- **Borrar la cuenta:** si la app permite crear cuentas, Apple exige poder pedir el borrado
+  desde la app, y Google Play exige un enlace para pedirlo. Hoy no existe (lo hablamos como
+  "hard delete"). Fase **B2**: un pedido de borrado que procesa el admin de plataforma, con
+  exportación previa. Alternativa si se quiere salir antes: la versión de iOS solo permite
+  entrar (crear la tienda en la web).
+- Política de privacidad y la sección de datos de Play/App Store, coherentes con lo que la
+  app guarda (catálogo y ventas sin conexión en el equipo).
+- **Android primero** (es lo que más se usa en Bolivia y es más barato de publicar); iOS
+  después, con el mismo código.
+
+## 9. Riesgos y mitigaciones
+
+Se agregan filas a medida que aparezcan.
+
+| Riesgo | Mitigación |
+|---|---|
+| El workspace rompe el build de la web en Dokploy (contexto `apps/web`) | C0 aislado: el compose pasa a contexto raíz con un Dockerfile que copia solo `apps/web` + `packages/core` y usa el lockfile de la raíz. Ensayo local con `docker compose build web` y la app levantada antes de mergear. Vuelta atrás: revertir el merge. |
+| Mover archivos rompe imports o tests de la web | Una carpeta por PR, typecheck + lint + vitest + build. Al principio se dejan reexportaciones en las rutas viejas (`@/lib/format/currency` → core) y se quitan después. |
+| Partir el sync pierde una venta sin conexión | Los 670 líneas de pruebas del sync pasan al core sin cambiar sus casos; se suma una prueba de contrato que corre la misma batería con el storage de Dexie (fake-indexeddb) y con el de SQLite. Prueba manual: vender sin red en la web antes/después del cambio. |
+| Las ventas pendientes de la web cambian de formato | El esquema de Dexie no se toca en C3; solo se envuelve. Si hiciera falta, migración local versionada como la de Fase 0. |
+| Un cambio en el core rompe la otra app | CI corre los tests de core, web y móvil en todo PR que toque `packages/core`. |
+| App vieja en un celular que nunca se actualiza manda datos que el backend ya no entiende | B1: cabecera `X-Client-Version` en todas las llamadas + versión mínima en el backend (respuesta 426 con mensaje "Actualiza la app"). EAS Update para arreglos de JS. |
+| Reloj del teléfono mal puesto (ventas con fecha rara) | El backend ya decide el día de negocio con la zona del negocio; la venta sin red guarda la hora del equipo y el servidor la registra con su hora de recepción también (revisar en M2). |
+| Dos equipos del mismo cajero venden el último producto sin red | Igual que hoy en la web: el servidor decide (conflicto) y la venta queda para reintentar o descartar. Se muestra claro en Ventas. |
+| Cambio de dependencias nativas obliga a pasar por la tienda | `runtimeVersion` por versión nativa; las dependencias nativas se agrupan en releases planificados. |
+| NativeWind incompatible con el SDK elegido | Probarlo en M0 antes de construir pantallas; plan B `StyleSheet` + tokens. |
+| El ID de la app (`com.inventory.app`) es genérico y **no se puede cambiar** después de publicar | Decidirlo en M0 (por ejemplo `digital.tutiendamiga.app`). |
+| Tu checkout principal tiene ~200 archivos modificados (fin de línea) | Mover archivos en un worktree limpio; avisarte antes de cada merge que mueva archivos para que no choque con tus cambios locales. |
+| Rechazo en la revisión de Apple/Google | Revisar §8 antes de enviar; primero pista interna de Play y TestFlight. |
+
+## 10. Fases (un PR cada una)
+
+Las fases C* (core) no cambian lo que ve nadie: son refactor con las mismas pruebas.
+
+| Fase | Qué | Depende de | Cómo se prueba | Tamaño |
+|---|---|---|---|---|
+| **C0** | Workspace pnpm en la raíz, lockfile único, Dockerfile y compose de la web con contexto raíz, CI ajustado. **Sin mover código.** | — | Build de Docker local + app local + CI | 1 día |
+| **C1** | `packages/core` con format, countries, permissions, design-tokens y sus tests; la web los importa del core (reexportaciones temporales) | C0 | vitest core y web, typecheck, lint, build, app local (montos BO/CL/PE) | 1–2 días |
+| **C2** | Core de productos y POS: tipos, schemas, list, form, pricing, carrito, `resolveOrderItems`; cargadores quedan en la web | C1 | Igual + flujo de venta en la app local | 2 días |
+| **C3** | Sync partido: `createSyncEngine` + puertos; adaptadores Dexie y proxy en la web | C2 | Batería del sync en el core + contrato con Dexie + venta sin red en la web local | 3 días |
+| **B1** | Backend para el móvil: retorno de Google a la app (lista permitida), `X-Client-Version` y versión mínima, revisión de CORS/rate limit para clientes nativos | — (en paralelo a C*) | pytest SQLite y Postgres | 1–2 días |
+| **M0** | Base de la app: Expo actual, quitar dependencias sin uso, Expo Router, sistema de diseño (`ui/`), tokens, perfiles EAS, ID definitivo, CI (typecheck, lint, jest) | C1 | Dev build en Android real; pantallas de muestra | 3 días |
+| **M1** | Sesión: entrar, crear tienda con país, Google, renovar, elegir negocio/sucursal, cerrar sesión, solo lectura | M0, B1 | jest + Maestro contra backend local | 3 días |
+| **M2** | Datos sin conexión: SQLite, adaptadores del sync, pull/push, pendientes y conflictos | M1, C3 | Contrato del sync con SQLite + modo avión en el teléfono | 3–4 días |
+| **M3** | Vender: buscar, escanear, carrito, cobrar, recibo, venta sin red | M2, C2 | Maestro + teléfono real con códigos impresos | 4 días |
+| **M4** | Caja e Inicio | M3 | Maestro + app local | 3 días |
+| **M5** | Productos (lista, detalle, crear/editar, foto, stock, lotes) y transferencias | M2 | Maestro + Cloudinary de prueba | 4–5 días |
+| **M6** | Ventas, pedidos, reportes, ajustes y "abrir en la web" | M4 | Maestro | 3–4 días |
+| **B2** | Pedir el borrado de la cuenta (app y web) + proceso del admin con exportación | — | pytest + prueba manual en local | 2–3 días |
+| **M7** | Salida: errores en producción, accesibilidad, rendimiento en gama baja, biometría, ficha de la tienda, privacidad, pista interna de Play, luego producción | M6, B2 | Checklist de §7 y §8, testers reales | 1 semana + revisión de la tienda |
+| **C4** (opcional) | Tipos de la API generados desde `openapi.json` dentro del core, con chequeo en CI de que no quedaron viejos | C2 | typecheck en las dos apps | 1–2 días |
+| **Después** | iOS (TestFlight), notificaciones push de pedidos, impresora Bluetooth de recibos, sync en segundo plano | M7 | — | — |
+
+Orden sugerido: C0 → C1 → (C2 y B1 en paralelo) → M0 → C3 → M1 → M2 → M3 → M4 → M5 → M6
+→ B2 → M7. Las fases del core se pueden mergear y desplegar solas: no cambian nada visible.
+
+## 11. Al empezar cada fase
+
+1. Releer esta sección del plan y §9.
+2. Verificar en el código que los supuestos siguen ciertos (archivos, endpoints, versiones).
+3. Revisar versiones actuales (Expo SDK, NativeWind, expo-sqlite) y sus notas de cambios.
+4. Si algo cambió o apareció un riesgo: anotarlo en §9 con su mitigación y, si cambia una
+   decisión, en §12. Recién entonces programar.
+5. Al terminar: §13 con lo hecho, lo probado y lo que **no** se pudo probar.
+
+## 12. Registro de decisiones
+
+| Fecha | Decisión | Motivo |
+|---|---|---|
+| 2026-12-25 | Expo + Expo Router; expo-sqlite en vez de WatermelonDB; sin axios | §3 |
+| 2026-12-25 | La app no vende planes; Android primero | §8 |
+| 2026-12-25 | Core como TS sin compilar, consumido por Next (`transpilePackages`) y Metro | §3 |
+
+### Decisiones pendientes (tuyas)
+
+- ID y nombre de la app en las tiendas (no se pueden cambiar después de publicar).
+- ¿Se puede crear la tienda desde la app, o solo entrar? (afecta B2 y la revisión de Apple).
+- Cuentas de desarrollador: Google Play (pago único) y, para iOS, Apple Developer (anual).
+- Versión mínima de Android a soportar (según los teléfonos de tus clientes).
+
+## 13. Hecho
+
+(vacío)
