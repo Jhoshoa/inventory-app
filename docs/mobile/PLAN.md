@@ -235,6 +235,8 @@ Se agregan filas a medida que aparezcan.
 | Las versiones de Expo se cuelan en la web por el workspace de pnpm | La web declara las suyas (`eslint-plugin-react-hooks`, tipos de React para `next`); el CI de la web corre lint y typecheck |
 | Una regla movida al core cae en "Bs" en una tienda de otro país (el móvil no pasa la moneda) | C2: en el core la moneda del negocio es **obligatoria** (recibo, billetes rápidos, descuentos, validar producto, ganancia); una prueba del core falla si aparece "Bs"/"BOB" fuera de `format/` |
 | Mover el carrito y los productos rompe la venta de la web | C2 con re-exportaciones en las rutas viejas (ningún import de la web cambia), las mismas pruebas movidas con su código, e2e de Vender y sin conexión en el CI y venta real en la web local, con y sin red |
+| Al partir el sync, una operación escribe en la base de otro negocio si la sesión cambia a mitad de un envío | C3: `storage.open()` devuelve la base del negocio al empezar y la operación entera usa esa (igual que antes con `openOfflineDb()`) |
+| Un adaptador de base (Dexie, SQLite) que no deshace la transacción deja ventas a medias | La batería de contrato (`@inventory/core/sync/testing`) incluye "una transacción que falla no deja ningún cambio"; se comprobó que falla si se quita la transacción de Dexie |
 | Rechazo en la revisión de Apple/Google | Revisar §8 antes de enviar; primero pista interna de Play y TestFlight. |
 
 ## 10. Fases (un PR cada una)
@@ -290,6 +292,8 @@ Orden sugerido: C0 → C1 → (C2 y B1 en paralelo) → M0 → C3 → M1 → M2 
 | 2026-12-25 | Fuentes con `@expo-google-fonts` (Inter, Archivo Black) | Las `woff2` de la web no sirven en Android/iOS |
 | 2026-12-25 | C2: al core van tipos, reglas y textos de Productos y Vender (`@inventory/core/products`, `@inventory/core/pos`); quedan en la web lo que lee `FormData`, Dexie, `fetch`, `sessionStorage` y las rutas de la web | El core no puede tocar el navegador (regla de ESLint); el móvil usa las mismas reglas con SQLite |
 | 2026-12-25 | La búsqueda de Vender sin conexión no distingue tildes (`matchesPosQuery`, también para el móvil) | Al probar C2, "cafe" no encontraba "Café" sin red. Con red busca el backend (`ilike`), que todavía sí las distingue: queda como mejora aparte |
+| 2026-12-25 | C3: el motor de sync es `createSyncEngine({ storage, transport, getScope, getDeviceId, newId })` en `@inventory/core/sync`. La base es un puerto de operaciones simples con `transaction`; la lógica (descuento de stock, grupos por sucursal, estados) queda en el core | El móvil solo escribe el adaptador SQLite y el transporte; la misma batería de contrato lo prueba |
+| 2026-12-25 | El esquema de Dexie y la prueba del sync de la web no cambian | La prueba vieja (fetch + Dexie) queda como guardia de que la web se comporta igual |
 | 2026-12-25 | La web fija `eslint-plugin-react-hooks` 5 y los tipos de React que usa Next | Con la app en el workspace, pnpm resolvía las versiones de Expo para la web (lint y typecheck rotos) |
 
 ### Decisiones pendientes (tuyas)
@@ -315,6 +319,7 @@ Orden sugerido: C0 → C1 → (C2 y B1 en paralelo) → M0 → C3 → M1 → M2 
 | Inicio | este | Caja, ventas de hoy, alertas de stock, últimas ventas | Emulador |
 
 | C2 | este | `packages/core/src/products` (tipos, validar formulario y stock, lista, detalle, lotes) y `src/pos` (tipos, carrito, cobro, recibo, armar el pedido, producto del catálogo guardado, búsqueda sin tildes). La web re-exporta | 138 tests del core, 891 de la web (los demás se movieron), typecheck y lint de las tres, imagen Docker de la web; en la web local: venta con red, venta sin red (API apagada) que se envía al volver, detalle del producto y recibo de WhatsApp |
+| C3 | este | `packages/core/src/sync`: tipos, puertos, motor, base en memoria, API de mentira y batería de contrato. La web: `dexieSyncStorage.ts`, `syncTransport.ts` y `syncEngine.ts` con los mismos exports | 171 tests del core (33 del contrato en memoria), 924 de la web (la prueba vieja del sync sin cambios + el contrato con Dexie), móvil 30. En la web local: descarga con el motor nuevo; venta sin red; "en línea" con el servidor caído (queda pendiente); "Enviar ahora" al volver (llega al servidor, stock 1 → 0) |
 
 Pendiente: entrar con Google en la app (M1) y probar el cambio de tienda/sucursal con una cuenta que tenga varias (hoy solo está escrito, no probado).
-Siguiente: C3 (motor de sync al core), C4 (tipos de la API) y M3 (Vender sin conexión).
+Siguiente: C4 (tipos de la API) y M3 (Vender sin conexión, con el adaptador SQLite del sync).

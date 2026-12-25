@@ -16,6 +16,8 @@
     "./pos/*": "./src/pos/*.ts",
     "./products": "./src/products/index.ts",
     "./products/*": "./src/products/*.ts",
+    "./sync": "./src/sync/index.ts",
+    "./sync/testing": "./src/sync/testing.ts",
     "./text": "./src/text/index.ts"
   },
   "scripts": {
