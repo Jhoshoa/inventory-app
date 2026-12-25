@@ -44,6 +44,7 @@ publicar una versión nueva en la tienda, así que **se agregan pocas y con moti
 | Bordes seguros | `react-native-safe-area-context` | Notch y barra de gestos de Android. |
 | Gestos y animaciones | `react-native-gesture-handler`, `react-native-reanimated` 4 | Deslizar para anular/descartar, animaciones a 60 fps en el hilo de UI. Vienen con Expo Router. |
 | Vibración | `expo-haptics` | Confirmación al escanear y al cobrar. |
+| Pantalla encendida al vender | `expo-keep-awake` | Opcional, solo en Vender: el teléfono no se apaga entre clientes. Se activa desde Ajustes. |
 | Teclado | `react-native-keyboard-controller` | Formularios largos (producto, cierre de caja) sin que el teclado tape el botón. Se suma en M4/M5 si `KeyboardAvoidingView` no alcanza. |
 
 ### 2.3 Diseño
@@ -54,7 +55,9 @@ publicar una versión nueva en la tienda, así que **se agregan pocas y con moti
 | Íconos | `lucide-react-native` + `react-native-svg` | **Los mismos íconos que la web** (`lucide-react`), con los mismos nombres. |
 | Fuentes | `expo-font` con Inter, Archivo y JetBrains Mono (los `.woff2` de la web pasados a `.ttf`) | Misma identidad visual. Licencias OFL ya en `apps/web/src/fonts`. |
 | Imágenes | `expo-image` | Cache en disco y memoria, placeholder, transiciones. Fotos de Cloudinary sin volver a bajarlas. |
-| Avisos (toasts) | `sonner-native` | Misma API que `sonner` de la web (`toast.success(...)`). Confirmar compatibilidad en M0; si no, un `Toast` propio en `ui/`. |
+| Avisos (toasts) | `sonner-native` | Misma API que `sonner` de la web (`toast.success("Venta registrada")`): los mensajes se escriben igual en los dos lados. Confirmar en M0 que soporte el SDK; si no, `burnt` (avisos nativos del sistema) o un `Toast` propio en `ui/`. |
+| Confirmar algo peligroso | `Alert.alert` de React Native | Anular una venta, descartar una pendiente, cerrar sesión con ventas sin enviar: diálogo nativo, nunca un toast. |
+| Fechas | `@react-native-community/datetimepicker` | Selector nativo para el rango de reportes y el vencimiento de lotes. |
 
 **Decisión de estilos (se toma en M0, con una prueba de medio día):**
 1. Si NativeWind v5 ya salió estable para el SDK elegido → v5 (usa Tailwind 4).
@@ -99,6 +102,18 @@ Realm (deprecado por MongoDB).
 | Foto de producto | `expo-image-picker` | Cámara o galería con el permiso correcto en cada sistema. |
 | Achicar la foto antes de subir | `expo-image-manipulator` | Ahorra datos móviles y respeta el límite del backend. |
 | Compartir recibo | `Share` de React Native; `expo-print` + `expo-sharing` para PDF | Mandar el recibo por WhatsApp. PDF en una fase posterior. |
+| Impresora térmica Bluetooth | Librería ESC/POS con config plugin de Expo (por elegir) | Común en tiendas de Bolivia. Es nativa: se elige solo si los clientes la usan (decisión pendiente en PLAN.md §12) y después de M7. |
+
+### 2.6.1 Notificaciones push
+
+| Para qué | Librería | Por qué |
+|---|---|---|
+| Recibir avisos ("llegó un pedido de la vitrina", "transferencia por recibir", "venta en conflicto") | `expo-notifications` + servicio de push de Expo | Un solo envío para Android (FCM) e iOS (APNs). El backend guarda el token de cada teléfono y manda el aviso (fase B3 de PLAN.md). |
+
+Reglas: se pide permiso **después** de que la persona ve para qué sirve (no al abrir la app
+por primera vez); el aviso no lleva montos ni datos de clientes, solo "Tienes un pedido
+nuevo"; tocarlo abre la pantalla correspondiente por deep link; al cerrar sesión se borra
+el token del teléfono en el backend.
 
 ### 2.7 Calidad
 
@@ -107,6 +122,8 @@ Realm (deprecado por MongoDB).
 | Pruebas unitarias/componentes | `jest-expo` + `@testing-library/react-native` | El preset oficial de Expo. El core sigue con vitest. |
 | Flujos de punta a punta | **Maestro** | Maneja la app real en el emulador o el teléfono con archivos YAML simples (entrar, vender, modo avión). Corre en CI con un emulador. |
 | Lint | `eslint-config-expo` + la regla de fronteras del core | Igual criterio que la web. |
+| Pantallas de error | `ErrorBoundary` de Expo Router (uno por ruta) | Si una pantalla falla se ve "Algo salió mal · Reintentar" y el resto de la app sigue andando; el error se reporta. |
+| Uso de la app (qué pantallas se usan) | Por decidir (PLAN.md §12) | Útil para priorizar, pero afecta la política de privacidad y la ficha de datos de las tiendas. Sin decisión, no se mide nada. |
 | Errores en producción | `@sentry/react-native` **o** lo que use la web | Decidir en M7 junto con la web; sin datos personales (correos, montos) en los eventos. |
 
 ### 2.8 Lo que se quita del `package.json` actual
@@ -235,6 +252,42 @@ hace falta hacerlo sin conexión, se agrega al protocolo del sync (decisión reg
 
 Solo `EXPO_PUBLIC_API_URL` y datos públicos en el bundle. Nada de claves.
 
+### 3.7 Estados de carga
+
+No hace falta una librería: se arma con React Native, Reanimated y TanStack Query.
+
+| Caso | Qué se ve | Con qué |
+|---|---|---|
+| Primera carga de una pantalla en línea (ventas, reportes) | **Skeleton** con la forma de la lista | `Skeleton` de `ui/`, animado con Reanimated |
+| Tirar hacia abajo para actualizar | Ruedita nativa arriba de la lista | `RefreshControl` conectado a `refetch` |
+| Botón que guarda (cobrar, abrir caja) | El botón se desactiva y muestra una ruedita | `Button` de `ui/` con `loading={mutation.isPending}` |
+| Siguiente página al bajar | Ruedita al final | `onEndReached` de FlashList + `useInfiniteQuery` |
+| Catálogo y escáner | Nada: es instantáneo | SQLite |
+| Sin red | Banner fijo "Sin conexión · las ventas se envían al volver" | NetInfo |
+
+Regla: **skeleton solo la primera vez**; después se muestra lo que hay en cache y se
+actualiza por detrás, sin parpadeos (como `PosSkeleton` en la web). Ninguna pantalla queda
+en blanco: siempre carga, contenido, vacío (`EmptyState`) o error con "Reintentar".
+
+### 3.8 Permisos
+
+- Antes de pedir la cámara (escanear, foto) o las notificaciones, una pantalla corta que
+  dice para qué es. Apple rechaza apps que piden permisos sin explicarlo.
+- Si la persona lo niega: la función sigue usable por otro camino (escribir el código a
+  mano) y un botón "Abrir Ajustes" (`Linking.openSettings()`).
+- Los textos del permiso se configuran en `app.config.ts` (en español).
+
+### 3.9 Decisiones de diseño iniciales
+
+| Tema | Propuesta | Motivo |
+|---|---|---|
+| Modo oscuro | Solo claro al inicio (`userInterfaceStyle: "light"`) | La web es solo clara; los tokens permiten sumarlo después sin tocar pantallas. |
+| Tablet | Solo celular vertical al inicio | Vender en tablet con el carrito al costado es otro diseño; se suma si los clientes lo piden. |
+| Idioma | Solo español, con los textos agrupados por área | Para poder traducir después (pt-BR, plan Internacional). |
+| Pantalla encendida al vender | Opcional, apagado por defecto | Ahorro de batería. |
+
+Están en PLAN.md §12 como decisiones pendientes de confirmar.
+
 ## 4. Riesgos propios de las librerías
 
 | Riesgo | Mitigación |
@@ -244,6 +297,8 @@ Solo `EXPO_PUBLIC_API_URL` y datos públicos en el bundle. Nada de claves.
 | Una librería nativa deja de mantenerse | Criterios de §2; preferir paquetes `expo-*`; revisar en cada cambio de SDK. |
 | Subir de SDK cada pocos meses rompe algo | Un PR por cambio de SDK, con Maestro y el build de Android; no saltar más de un SDK a la vez. |
 | `sonner-native` o `@gorhom/bottom-sheet` no soportan el SDK | Son reemplazables por componentes propios en `ui/`. |
+| Push: el token del teléfono cambia o la persona desinstala la app | El backend borra los tokens que el servicio de push marca como inválidos; se vuelve a registrar el token en cada inicio de sesión. |
+| La librería de impresora Bluetooth elegida no se mantiene | Elegirla solo con demanda real; aislada en `src/data/printer/` detrás de una interfaz, para cambiarla sin tocar pantallas. |
 
 ## Fuentes consultadas (2026-12-25)
 
@@ -251,3 +306,4 @@ Solo `EXPO_PUBLIC_API_URL` y datos públicos en el bundle. Nada de claves.
 - NativeWind: [plan de v5](https://github.com/nativewind/nativewind/discussions/1818), [5.0.0-rc.2](https://newreleases.io/project/npm/nativewind/release/5.0.0-rc.2), [migrar de v4](https://www.nativewind.dev/v5/guides/migrate-from-v4).
 - Drizzle: [Expo SQLite](https://orm.drizzle.team/docs/connect-react-native-sqlite), [blog de Expo](https://expo.dev/blog/modern-sqlite-for-react-native-apps).
 - FlashList: [v2](https://shopify.github.io/flash-list/docs/v2-migration).
+- Notificaciones: [expo-notifications](https://docs.expo.dev/versions/latest/sdk/notifications/) (confirmar la configuración de FCM al empezar B3).
