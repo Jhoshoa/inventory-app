@@ -47,7 +47,7 @@ funciones y tipos.
 
 ## 3. Decisiones de tecnología
 
-Cada una se revisa al empezar su fase (las versiones cambian rápido).
+Cada una se revisa al empezar su fase (las versiones cambian rápido). El detalle de cada librería, por qué se eligió, las descartadas y la arquitectura de la app están en [ARQUITECTURA.md](ARQUITECTURA.md).
 
 | Tema | Decisión | Por qué / alternativa descartada |
 |---|---|---|
@@ -225,6 +225,7 @@ Se agregan filas a medida que aparezcan.
 | NativeWind incompatible con el SDK elegido | Probarlo en M0 antes de construir pantallas; plan B `StyleSheet` + tokens. |
 | El ID de la app (`com.inventory.app`) es genérico y **no se puede cambiar** después de publicar | Decidirlo en M0 (por ejemplo `digital.tutiendamiga.app`). |
 | Tu checkout principal tiene ~200 archivos modificados (fin de línea) | Mover archivos en un worktree limpio; avisarte antes de cada merge que mueva archivos para que no choque con tus cambios locales. |
+| `Intl` de Hermes formatea fechas o montos distinto que el navegador | Correr las pruebas de formato del core en Hermes en M0; polyfill de `@formatjs` solo si falta algo |
 | Rechazo en la revisión de Apple/Google | Revisar §8 antes de enviar; primero pista interna de Play y TestFlight. |
 
 ## 10. Fases (un PR cada una)
@@ -269,6 +270,7 @@ Orden sugerido: C0 → C1 → (C2 y B1 en paralelo) → M0 → C3 → M1 → M2 
 | 2026-12-25 | Expo + Expo Router; expo-sqlite en vez de WatermelonDB; sin axios | §3 |
 | 2026-12-25 | La app no vende planes; Android primero | §8 |
 | 2026-12-25 | Core como TS sin compilar, consumido por Next (`transpilePackages`) y Metro | §3 |
+| 2026-12-25 | SDK de Expo: el estable más nuevo al empezar M0 (hoy SDK 58; SDK 59 sale en enero). Drizzle sobre expo-sqlite. Estilos: NativeWind v5, v4 o StyleSheet según la prueba de M0 | [ARQUITECTURA.md](ARQUITECTURA.md) §1–§2 |
 
 ### Decisiones pendientes (tuyas)
 
