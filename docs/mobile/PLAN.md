@@ -233,6 +233,8 @@ Se agregan filas a medida que aparezcan.
 | Expo Go de la Play Store pasa a SDK 59 y deja de abrir la app (SDK 58) | Subir a SDK 59 cuando salga estable; mientras, en el emulador y el teléfono de prueba se instala el Expo Go 58 (docs/mobile/LOCAL.md) |
 | El backend cuenta "poco stock" incluyendo los agotados | La app los muestra por separado (como su filtro); visto al probar en el emulador |
 | Las versiones de Expo se cuelan en la web por el workspace de pnpm | La web declara las suyas (`eslint-plugin-react-hooks`, tipos de React para `next`); el CI de la web corre lint y typecheck |
+| Una regla movida al core cae en "Bs" en una tienda de otro país (el móvil no pasa la moneda) | C2: en el core la moneda del negocio es **obligatoria** (recibo, billetes rápidos, descuentos, validar producto, ganancia); una prueba del core falla si aparece "Bs"/"BOB" fuera de `format/` |
+| Mover el carrito y los productos rompe la venta de la web | C2 con re-exportaciones en las rutas viejas (ningún import de la web cambia), las mismas pruebas movidas con su código, e2e de Vender y sin conexión en el CI y venta real en la web local, con y sin red |
 | Rechazo en la revisión de Apple/Google | Revisar §8 antes de enviar; primero pista interna de Play y TestFlight. |
 
 ## 10. Fases (un PR cada una)
@@ -286,6 +288,8 @@ Orden sugerido: C0 → C1 → (C2 y B1 en paralelo) → M0 → C3 → M1 → M2 
 | 2026-12-25 | Cliente HTTP en `apps/mobile/src/data/api` hasta C3 | Se probó primero en el teléfono; C3 lo mueve al core con el motor de sync |
 | 2026-12-25 | Precio con descuento y búsqueda sin tildes movidos al core antes de C2 | Los necesitaba el catálogo móvil; la web los re-exporta sin cambios |
 | 2026-12-25 | Fuentes con `@expo-google-fonts` (Inter, Archivo Black) | Las `woff2` de la web no sirven en Android/iOS |
+| 2026-12-25 | C2: al core van tipos, reglas y textos de Productos y Vender (`@inventory/core/products`, `@inventory/core/pos`); quedan en la web lo que lee `FormData`, Dexie, `fetch`, `sessionStorage` y las rutas de la web | El core no puede tocar el navegador (regla de ESLint); el móvil usa las mismas reglas con SQLite |
+| 2026-12-25 | La búsqueda de Vender sin conexión no distingue tildes (`matchesPosQuery`, también para el móvil) | Al probar C2, "cafe" no encontraba "Café" sin red. Con red busca el backend (`ilike`), que todavía sí las distingue: queda como mejora aparte |
 | 2026-12-25 | La web fija `eslint-plugin-react-hooks` 5 y los tipos de React que usa Next | Con la app en el workspace, pnpm resolvía las versiones de Expo para la web (lint y typecheck rotos) |
 
 ### Decisiones pendientes (tuyas)
@@ -310,5 +314,7 @@ Orden sugerido: C0 → C1 → (C2 y B1 en paralelo) → M0 → C3 → M1 → M2 
 | M2 (parte) | este | Catálogo en SQLite por tienda+sucursal, búsqueda instantánea sin tildes, filtros de stock, detalle, actualizar al entrar, al volver a la app, al volver la red y tirando hacia abajo | Emulador: sin red, búsqueda, producto creado en la API aparece al actualizar |
 | Inicio | este | Caja, ventas de hoy, alertas de stock, últimas ventas | Emulador |
 
+| C2 | este | `packages/core/src/products` (tipos, validar formulario y stock, lista, detalle, lotes) y `src/pos` (tipos, carrito, cobro, recibo, armar el pedido, producto del catálogo guardado, búsqueda sin tildes). La web re-exporta | 138 tests del core, 891 de la web (los demás se movieron), typecheck y lint de las tres, imagen Docker de la web; en la web local: venta con red, venta sin red (API apagada) que se envía al volver, detalle del producto y recibo de WhatsApp |
+
 Pendiente: entrar con Google en la app (M1) y probar el cambio de tienda/sucursal con una cuenta que tenga varias (hoy solo está escrito, no probado).
-Siguiente: C2/C3 (motor de sync al core) y M3 (Vender sin conexión).
+Siguiente: C3 (motor de sync al core), C4 (tipos de la API) y M3 (Vender sin conexión).

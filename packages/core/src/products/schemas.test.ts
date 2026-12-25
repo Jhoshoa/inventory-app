@@ -9,6 +9,9 @@ import {
   validateProductForm,
   validateStockAdjustment,
 } from "./schemas";
+import { storeFormat } from "../format/storeFormat";
+
+const BO = storeFormat();
 
 describe("parseProductSearchParams", () => {
   it("applies defaults for invalid values", () => {
@@ -89,7 +92,7 @@ describe("validateProductForm", () => {
           expires_on: "",
           alert_days: "",
         },
-        "create",
+        "create", null, BO
       ),
     ).toMatchObject({
       name: "Escribe el nombre del producto",
@@ -139,10 +142,10 @@ describe("expiry fields", () => {
 
   it("requires initial stock when creating a product with expiry", () => {
     const values = { ...productToFormValues(), name: "Yogur", price: "5", stock: "0", expires_on: "2026-12-31" };
-    expect(validateProductForm(values, "create").expires_on).toMatch(/stock inicial/);
-    expect(validateProductForm({ ...values, stock: "4" }, "create")).toEqual({});
+    expect(validateProductForm(values, "create", null, BO).expires_on).toMatch(/stock inicial/);
+    expect(validateProductForm({ ...values, stock: "4" }, "create", null, BO)).toEqual({});
     // Al editar no se usa: los lotes entran con "Ajustar stock".
-    expect(validateProductForm({ ...values, stock: "0" }, "edit")).toEqual({});
+    expect(validateProductForm({ ...values, stock: "0" }, "edit", null, BO)).toEqual({});
   });
 });
 
@@ -166,10 +169,10 @@ describe("expiry fields", () => {
 
   it("requires initial stock when creating a product with expiry", () => {
     const values = { ...productToFormValues(), name: "Yogur", price: "5", stock: "0", expires_on: "2026-12-31" };
-    expect(validateProductForm(values, "create").expires_on).toMatch(/stock inicial/);
-    expect(validateProductForm({ ...values, stock: "4" }, "create")).toEqual({});
+    expect(validateProductForm(values, "create", null, BO).expires_on).toMatch(/stock inicial/);
+    expect(validateProductForm({ ...values, stock: "4" }, "create", null, BO)).toEqual({});
     // Al editar no se usa: los lotes entran con "Ajustar stock".
-    expect(validateProductForm({ ...values, stock: "0" }, "edit")).toEqual({});
+    expect(validateProductForm({ ...values, stock: "0" }, "edit", null, BO)).toEqual({});
   });
 });
 

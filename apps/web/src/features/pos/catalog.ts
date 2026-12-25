@@ -1,23 +1,9 @@
 import { openOfflineDb, type OfflineProduct } from "@/lib/offline/db";
-import { isDiscountExpired } from "@/lib/offline/syncEngine";
+import { toPosProduct } from "@inventory/core/pos/catalog";
 import type { PosProduct } from "./types";
 
-/** Producto guardado en el equipo → producto de Vender. Sin conexión el descuento puede vencer después del último sync: se recalcula al leer. */
-export function toPosProduct(product: OfflineProduct): PosProduct {
-  const expired = isDiscountExpired(product.discount_ends_at);
-  return {
-    id: product.id,
-    name: product.name,
-    price: product.price,
-    stock: product.stock,
-    unit: product.unit,
-    qr_code: product.qr_code,
-    discount_type: expired ? null : product.discount_type,
-    discount_value: expired ? "0" : product.discount_value,
-    effective_price: expired ? product.price : product.effective_price,
-    locations: product.locations ?? [],
-  };
-}
+export { toPosProduct };
+
 
 const TOP_KEY = "pos.top-products.v1";
 export const TOP_PRODUCTS_SHOWN = 8;

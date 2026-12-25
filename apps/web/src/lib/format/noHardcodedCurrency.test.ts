@@ -18,7 +18,6 @@ const ALLOWED = [
   "src/features/settings/billing.ts",
   "src/features/settings/components/MyStoresCard.tsx",
   // Valores por defecto = Bolivia (mismo texto que antes de I2 si no se pasa la moneda).
-  "src/features/pos/schemas.ts",
   "src/features/products/label-export.ts",
   "src/features/settings/components/DiscountPolicyForm.tsx",
   // El catálogo de países del registro (espejo del backend; cada país con su moneda).

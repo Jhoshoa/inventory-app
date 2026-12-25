@@ -16,6 +16,7 @@ import {
   validateRange,
 } from "./list";
 import { makeSale } from "./test/fixtures";
+import { storeFormat } from "@/lib/format/storeFormat";
 
 describe("sales list helpers", () => {
   it("uses the Bolivia day, not the UTC one", () => {
@@ -77,7 +78,7 @@ describe("sales list helpers", () => {
   });
 
   it("writes the WhatsApp receipt with the discount", () => {
-    const text = saleReceiptText(makeSale(), "Tienda Local", "2026-11-10");
+    const text = saleReceiptText(makeSale(), "Tienda Local", "2026-11-10", storeFormat().formatCurrencyText);
     expect(text).toContain("Hoy 11:47 · venta b07038f2");
     expect(text).toContain("2 × Coca Cola 2l — Bs 28,00");
     expect(text).toContain("Descuento: − Bs 1,30");

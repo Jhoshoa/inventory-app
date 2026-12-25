@@ -13,6 +13,9 @@
     "./format": "./src/format/index.ts",
     "./format/*": "./src/format/*.ts",
     "./pos": "./src/pos/index.ts",
+    "./pos/*": "./src/pos/*.ts",
+    "./products": "./src/products/index.ts",
+    "./products/*": "./src/products/*.ts",
     "./text": "./src/text/index.ts"
   },
   "scripts": {
