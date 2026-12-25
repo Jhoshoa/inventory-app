@@ -38,6 +38,10 @@ class Settings(BaseSettings):
     # entrando, consulta y paga; solo se bloquean escrituras y lecturas costosas
     # (402). Con false, el comportamiento anterior: sin pago no entra (401).
     READ_ONLY_MODE_ENABLED: bool = False
+    # Versión mínima de la app móvil (plan móvil B1): con un valor ("1.2.0"), una app más
+    # vieja recibe 426 y muestra "Actualiza la app". Vacío: no se exige nada. La web nunca
+    # se bloquea (no manda X-Client-Platform).
+    MOBILE_MIN_VERSION: str = ""
     # MULTI_BRANCH_RELEASED se borró en la Fase 6b: Multi-sucursal la deciden el plan y
     # Plataforma > Funciones de cada tienda. Si sigue en Dokploy no pasa nada.
     # STOCK_READ_SOURCE se borró en la Fase 6a: el stock se lee siempre de product_stock.
