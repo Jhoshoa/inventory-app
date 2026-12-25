@@ -1,0 +1,18 @@
+# Build de la web desde la raíz del repo (docker-compose: context ".").
+# Solo entra lo que la web necesita; el resto del repo (backend, docs, .git, .env) no.
+*
+!package.json
+!pnpm-workspace.yaml
+!pnpm-lock.yaml
+!apps/web/
+!packages/
+**/node_modules
+**/.next
+**/*.tsbuildinfo
+**/.env
+**/.env.*
+apps/web/e2e/
+apps/web/tests/
+apps/web/playwright-report/
+apps/web/test-results/
+**/.DS_Store

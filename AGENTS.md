@@ -7,6 +7,7 @@ This repository is a monorepo for an offline-first inventory app.
 - `apps/backend/`: FastAPI backend using Clean Architecture. Source lives in `src/`, tests in `tests/`, migrations in `src/infrastructure/database/alembic/`, and request examples in `examples/requests/`.
 - `apps/web/`: Next.js web app.
 - `apps/mobile/`: Expo React Native mobile app.
+- `packages/`: TypeScript shared by web and mobile (`@inventory/core`). Web and mobile are a pnpm workspace with one `pnpm-lock.yaml` at the repo root; the backend is not part of it.
 - `docs/`: planning, architecture notes, and implementation analysis.
 - `scripts/`: standalone automation scripts, including the Supabase keepalive/rates script.
 - `.github/workflows/`: CI and optional automation workflows.

@@ -1,3 +1,4 @@
+import path from "node:path";
 import type { NextConfig } from "next";
 import withPWAInit from "@ducanh2912/next-pwa";
 import { authRewrites } from "./src/lib/auth/publicAuthRoutes";
@@ -24,6 +25,8 @@ const withPWA = withPWAInit({
 
 const nextConfig: NextConfig = {
   output: "standalone",
+  // Workspace de pnpm (plan móvil C0): el lockfile y packages/* están en la raíz.
+  outputFileTracingRoot: path.join(__dirname, "../.."),
   poweredByHeader: false,
   compress: true,
   generateEtags: true,
