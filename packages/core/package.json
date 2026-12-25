@@ -11,7 +11,9 @@
     "./countries": "./src/countries.ts",
     "./design-tokens": "./src/design-tokens/index.ts",
     "./format": "./src/format/index.ts",
-    "./format/*": "./src/format/*.ts"
+    "./format/*": "./src/format/*.ts",
+    "./pos": "./src/pos/index.ts",
+    "./text": "./src/text/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

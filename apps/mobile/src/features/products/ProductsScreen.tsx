@@ -1,0 +1,227 @@
+import { FlashList } from "@shopify/flash-list";
+import { useLocalSearchParams, useRouter } from "expo-router";
+import { Boxes, Search, WifiOff } from "lucide-react-native";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Pressable, RefreshControl, StyleSheet, TextInput, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import type { CatalogProduct, StockFilter } from "@/data/db/catalogRepository";
+import { pullCatalog, useCatalogSync } from "@/data/sync/catalogSync";
+import { SessionBanners } from "@/features/sync/SessionBanners";
+import { useIsOnline } from "@/features/sync/useConnection";
+import { productsCount, sinceText, useStoreFormat } from "@/lib/format";
+import { sessionScope, useSession } from "@/session/sessionStore";
+import { AppText, Badge, EmptyState, ListRow, Separator, SkeletonRows, theme } from "@/ui";
+import { stockBadge } from "./stock";
+import { useCatalogCounts, useCatalogSearch } from "./useCatalog";
+
+const FILTERS: { key: StockFilter; label: string }[] = [
+  { key: "all", label: "Todos" },
+  { key: "low", label: "Poco stock" },
+  { key: "out", label: "Agotados" },
+];
+
+function useDebounced<T>(value: T, ms: number): T {
+  const [debounced, setDebounced] = useState(value);
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(value), ms);
+    return () => clearTimeout(timer);
+  }, [value, ms]);
+  return debounced;
+}
+
+/** Productos desde el catálogo local: busca al instante y funciona sin conexión. */
+export function ProductsScreen() {
+  const params = useLocalSearchParams<{ stock?: string }>();
+  const router = useRouter();
+  const fmt = useStoreFormat();
+  const user = useSession((state) => state.user);
+  const online = useIsOnline();
+  const [query, setQuery] = useState("");
+  const asFilter = (value?: string): StockFilter => (value === "low" || value === "out" ? value : "all");
+  const [stock, setStock] = useState<StockFilter>(asFilter(params.stock));
+  // Desde el Inicio ("3 agotados") llega un filtro nuevo: se aplica al cambiar el parámetro.
+  const [lastParam, setLastParam] = useState(params.stock);
+  if (params.stock !== lastParam) {
+    setLastParam(params.stock);
+    if (params.stock) setStock(asFilter(params.stock));
+  }
+  const debouncedQuery = useDebounced(query, 150);
+  const sync = useCatalogSync();
+  const counts = useCatalogCounts();
+  const search = useCatalogSearch(debouncedQuery, stock);
+
+  const products = useMemo(() => search.data?.pages.flat() ?? [], [search.data]);
+  const scope = sessionScope(user);
+
+  const onRefresh = useCallback(() => {
+    if (scope) void pullCatalog(scope);
+  }, [scope]);
+
+  const renderItem = useCallback(
+    ({ item }: { item: CatalogProduct }) => {
+      const badge = stockBadge(item);
+      const discounted = item.effectivePrice !== item.price && Number(item.effectivePrice) < Number(item.price);
+      return (
+        <ListRow
+          testID={`product-${item.id}`}
+          title={item.name}
+          subtitle={[item.sku, item.category].filter(Boolean).join(" · ") || null}
+          accessibilityLabel={`${item.name}, ${fmt.formatCurrency(item.effectivePrice)}, ${badge.label}`}
+          onPress={() => router.push({ pathname: "/productos/[id]", params: { id: item.id } })}
+          right={
+            <>
+              <AppText variant="money">{fmt.formatCurrency(item.effectivePrice)}</AppText>
+              {discounted ? (
+                <AppText variant="caption" style={styles.strike}>
+                  {fmt.formatCurrency(item.price)}
+                </AppText>
+              ) : null}
+              <Badge label={badge.label} tone={badge.tone} />
+            </>
+          }
+        />
+      );
+    },
+    [fmt, router],
+  );
+
+  const neverSynced = !sync.lastSyncedAt && (counts.data?.total ?? 0) === 0;
+
+  return (
+    <SafeAreaView style={styles.safe} edges={["top"]}>
+      <View style={styles.header}>
+        <AppText variant="title" accessibilityRole="header">
+          Productos
+        </AppText>
+        <AppText variant="caption" accessibilityLiveRegion="polite">
+          {sync.status === "syncing"
+            ? "Actualizando catálogo…"
+            : `${productsCount(counts.data?.total ?? 0)} · actualizado ${sinceText(sync.lastSyncedAt)}`}
+        </AppText>
+        <SessionBanners />
+        <View style={styles.search}>
+          <Search size={18} color={theme.colors.text.muted} />
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder="Buscar por nombre o código"
+            placeholderTextColor={theme.colors.text.disabled}
+            accessibilityLabel="Buscar productos"
+            autoCorrect={false}
+            autoCapitalize="none"
+            returnKeyType="search"
+            clearButtonMode="while-editing"
+            style={styles.searchInput}
+            testID="products-search"
+          />
+        </View>
+        <View style={styles.filters} accessibilityRole="tablist">
+          {FILTERS.map((filter) => {
+            const active = stock === filter.key;
+            return (
+              <Pressable
+                key={filter.key}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+                onPress={() => setStock(filter.key)}
+                style={[styles.chip, active && styles.chipActive]}
+                hitSlop={6}
+              >
+                <AppText variant="label" tone={active ? "inverse" : "body"}>
+                  {filter.label}
+                  {filter.key === "low" && counts.data?.low ? ` (${counts.data.low})` : ""}
+                  {filter.key === "out" && counts.data?.out ? ` (${counts.data.out})` : ""}
+                </AppText>
+              </Pressable>
+            );
+          })}
+        </View>
+        {sync.status === "error" && online !== false ? (
+          <AppText variant="caption" tone="danger">
+            {sync.error} Tira hacia abajo para reintentar.
+          </AppText>
+        ) : null}
+      </View>
+
+      {search.isPending || (neverSynced && sync.status === "syncing") ? (
+        <SkeletonRows rows={7} />
+      ) : (
+        <FlashList
+          data={products}
+          keyExtractor={(item) => item.id}
+          renderItem={renderItem}
+          ItemSeparatorComponent={Separator}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode="on-drag"
+          onEndReachedThreshold={0.5}
+          onEndReached={() => {
+            if (search.hasNextPage && !search.isFetchingNextPage) void search.fetchNextPage();
+          }}
+          refreshControl={
+            <RefreshControl refreshing={sync.status === "syncing"} onRefresh={onRefresh} colors={[theme.colors.brand[600]]} tintColor={theme.colors.brand[600]} />
+          }
+          contentContainerStyle={styles.list}
+          ListEmptyComponent={
+            neverSynced && online === false ? (
+              <EmptyState
+                icon={<WifiOff size={26} color={theme.colors.brand[600]} />}
+                title="Todavía no hay catálogo en este teléfono"
+                body="Conéctate a internet una vez para bajar tus productos. Después funciona sin conexión."
+              />
+            ) : debouncedQuery || stock !== "all" ? (
+              <EmptyState
+                icon={<Search size={26} color={theme.colors.brand[600]} />}
+                title="No encontramos productos"
+                body={debouncedQuery ? `Nada coincide con "${debouncedQuery}".` : "No hay productos con este filtro."}
+                actionLabel="Ver todos"
+                onAction={() => {
+                  setQuery("");
+                  setStock("all");
+                }}
+              />
+            ) : (
+              <EmptyState
+                icon={<Boxes size={26} color={theme.colors.brand[600]} />}
+                title="Tu tienda todavía no tiene productos"
+                body="Agrégalos desde la web; aparecen acá al actualizar."
+                actionLabel="Actualizar"
+                onAction={onRefresh}
+                actionLoading={sync.status === "syncing"}
+              />
+            )
+          }
+        />
+      )}
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: theme.colors.app.background },
+  header: { paddingHorizontal: theme.space.lg, paddingTop: theme.space.lg, paddingBottom: theme.space.md, gap: theme.space.sm },
+  search: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.space.sm,
+    minHeight: theme.controlHeight,
+    paddingHorizontal: theme.space.md,
+    borderRadius: theme.radius.control,
+    borderWidth: 1,
+    borderColor: theme.colors.app.borderStrong,
+    backgroundColor: theme.colors.app.surface,
+  },
+  searchInput: { flex: 1, fontFamily: theme.fonts.regular, fontSize: 16, color: theme.colors.text.strong, paddingVertical: theme.space.sm },
+  filters: { flexDirection: "row", gap: theme.space.sm },
+  chip: {
+    minHeight: 36,
+    paddingHorizontal: theme.space.md,
+    justifyContent: "center",
+    borderRadius: theme.radius.pill,
+    borderWidth: 1,
+    borderColor: theme.colors.app.borderStrong,
+    backgroundColor: theme.colors.app.surface,
+  },
+  chipActive: { backgroundColor: theme.colors.brand[600], borderColor: theme.colors.brand[600] },
+  list: { paddingBottom: theme.space.xxl },
+  strike: { textDecorationLine: "line-through" },
+});

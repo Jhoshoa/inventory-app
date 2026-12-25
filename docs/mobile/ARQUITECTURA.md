@@ -4,6 +4,18 @@ Fecha: 2026-12-25. Complementa [PLAN.md](PLAN.md) §3 y §4. Como el plan, **cam
 se implementa**. Las versiones se confirman al empezar M0 con `npx expo install`, que elige
 la versión compatible con el SDK; los cambios se anotan en PLAN.md §12.
 
+> **Qué cambió al implementar M0–M2 (2026-12-25).** Detalle y motivo en PLAN.md §12.
+> - SDK **58** (el estable de hoy; SDK 59 sigue en beta). Se sube a 59 cuando salga estable.
+> - Estilos: **`StyleSheet` + tokens del core** (opción 3 de §2.3). NativeWind v4 no está
+>   confirmado para SDK 58 y v5 sigue en RC; como las pantallas solo usan `src/ui/`, se
+>   puede cambiar después sin tocarlas.
+> - Base local: **expo-sqlite directo** con un repositorio (`src/data/db/catalogRepository.ts`)
+>   y migraciones por `PRAGMA user_version`. Drizzle queda para cuando haya más tablas
+>   (ventas pendientes, M3); entra detrás del mismo repositorio.
+> - El cliente HTTP está en `apps/mobile/src/data/api/` hasta C3, que lo mueve al core.
+> - El cálculo de precio con descuento y la búsqueda sin tildes ya están en el core
+>   (`@inventory/core/pos`, `@inventory/core/text`).
+
 ## 1. Estado del ecosistema (revisado el 2026-12-25)
 
 - **Expo SDK 58** es la última estable (octubre de 2026): React Native 0.88 y React 19.

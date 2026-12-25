@@ -1,3 +1,4 @@
+import { computeEffectivePrice, isDiscountExpired } from "@inventory/core/pos";
 import type { ProductLocationSummary } from "@/features/store-locations/types";
 import { getDeviceId } from "./deviceId";
 import { getOfflineScope, LAST_PULLED_AT_KEY, openOfflineDb, type OfflineProduct, type PendingSale } from "./db";
@@ -160,28 +161,8 @@ export async function seedCatalogIfEmpty(): Promise<void> {
   await pullCatalog();
 }
 
-/** El descuento de producto deja de valer al llegar su fecha (igual que en la API). */
-export function isDiscountExpired(discountEndsAt: string | null | undefined, now: Date = new Date()): boolean {
-  if (!discountEndsAt) return false;
-  const endsAt = new Date(discountEndsAt).getTime();
-  return Number.isFinite(endsAt) && endsAt <= now.getTime();
-}
-
-export function computeEffectivePrice(
-  price: string,
-  discountType: "percentage" | "fixed" | null,
-  discountValue: string,
-  discountEndsAt: string | null = null,
-  now: Date = new Date(),
-): string {
-  const priceNum = Number(price);
-  const valueNum = Number(discountValue);
-  if (!discountType || Number.isNaN(priceNum) || Number.isNaN(valueNum)) return price;
-  if (isDiscountExpired(discountEndsAt, now)) return price;
-  const discount = discountType === "percentage" ? (priceNum * valueNum) / 100 : valueNum;
-  const effective = Math.max(0, priceNum - Math.min(discount, priceNum));
-  return effective.toFixed(2);
-}
+// Viven en packages/core (plan móvil): el catálogo del móvil calcula igual.
+export { computeEffectivePrice, isDiscountExpired };
 
 export interface QueueSaleInput {
   items: Array<{ product_id: string; product_name: string; quantity: number; unit_price: string }>;

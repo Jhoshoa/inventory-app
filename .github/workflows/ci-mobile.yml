@@ -1,0 +1,47 @@
+name: Mobile CI
+
+# App Expo (apps/mobile). No es un check obligatorio todavía: corre solo si cambia
+# la app, el core o las dependencias del workspace.
+on:
+  pull_request:
+    paths:
+      - "apps/mobile/**"
+      - "packages/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - ".github/workflows/ci-mobile.yml"
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      - name: Install dependencies
+        run: corepack pnpm install --frozen-lockfile --filter inventory-mobile...
+
+      - name: Typecheck
+        run: corepack pnpm typecheck
+
+      - name: Lint
+        run: corepack pnpm lint
+
+      - name: Unit tests
+        run: corepack pnpm test -- --ci
+
+      # Versiones de las librerías compatibles con el SDK de Expo.
+      - name: Expo doctor
+        run: npx --yes expo-doctor
