@@ -230,6 +230,9 @@ Se agregan filas a medida que aparezcan.
 | Permisos pedidos sin explicar (motivo de rechazo de Apple) o negados | Pantalla previa que explica y camino alternativo si se niega (ARQUITECTURA.md §3.8) |
 | Un teléfono con un bug satura la API (reintentos sin fin) | Límite de requests por equipo en el backend (M7) y reintentos con espera creciente en el cliente |
 | Notificaciones con datos sensibles en la pantalla bloqueada | Los avisos no llevan montos ni datos de clientes |
+| Expo Go de la Play Store pasa a SDK 59 y deja de abrir la app (SDK 58) | Subir a SDK 59 cuando salga estable; mientras, en el emulador y el teléfono de prueba se instala el Expo Go 58 (docs/mobile/LOCAL.md) |
+| El backend cuenta "poco stock" incluyendo los agotados | La app los muestra por separado (como su filtro); visto al probar en el emulador |
+| Las versiones de Expo se cuelan en la web por el workspace de pnpm | La web declara las suyas (`eslint-plugin-react-hooks`, tipos de React para `next`); el CI de la web corre lint y typecheck |
 | Rechazo en la revisión de Apple/Google | Revisar §8 antes de enviar; primero pista interna de Play y TestFlight. |
 
 ## 10. Fases (un PR cada una)
@@ -277,6 +280,13 @@ Orden sugerido: C0 → C1 → (C2 y B1 en paralelo) → M0 → C3 → M1 → M2 
 | 2026-12-25 | La app no vende planes; Android primero | §8 |
 | 2026-12-25 | Core como TS sin compilar, consumido por Next (`transpilePackages`) y Metro | §3 |
 | 2026-12-25 | SDK de Expo: el estable más nuevo al empezar M0 (hoy SDK 58; SDK 59 sale en enero). Drizzle sobre expo-sqlite. Estilos: NativeWind v5, v4 o StyleSheet según la prueba de M0 | [ARQUITECTURA.md](ARQUITECTURA.md) §1–§2 |
+| 2026-12-25 | M0 arranca en **SDK 58** (59 sigue en beta). Subir a 59 apenas salga estable: Expo Go de la Play Store solo abrirá SDK 59 | Regla de §1 de ARQUITECTURA.md |
+| 2026-12-25 | Estilos con **`StyleSheet` + tokens del core**, no NativeWind | v4 sin confirmar para SDK 58 y v5 en RC. Las pantallas solo usan `src/ui/`: cambiarlo después no las toca |
+| 2026-12-25 | **expo-sqlite directo** con repositorio y migraciones por `user_version`; Drizzle después | Solo 2 tablas por ahora; evita configurar Babel/Metro para importar SQL. Drizzle entra en M3 detrás del repositorio si suma |
+| 2026-12-25 | Cliente HTTP en `apps/mobile/src/data/api` hasta C3 | Se probó primero en el teléfono; C3 lo mueve al core con el motor de sync |
+| 2026-12-25 | Precio con descuento y búsqueda sin tildes movidos al core antes de C2 | Los necesitaba el catálogo móvil; la web los re-exporta sin cambios |
+| 2026-12-25 | Fuentes con `@expo-google-fonts` (Inter, Archivo Black) | Las `woff2` de la web no sirven en Android/iOS |
+| 2026-12-25 | La web fija `eslint-plugin-react-hooks` 5 y los tipos de React que usa Next | Con la app en el workspace, pnpm resolvía las versiones de Expo para la web (lint y typecheck rotos) |
 
 ### Decisiones pendientes (tuyas)
 
@@ -290,4 +300,15 @@ Orden sugerido: C0 → C1 → (C2 y B1 en paralelo) → M0 → C3 → M1 → M2 
 
 ## 13. Hecho
 
-(vacío)
+| Fase | PR | Qué quedó | Probado |
+|---|---|---|---|
+| C0 | #72 | Workspace pnpm en la raíz, un lockfile, Dockerfile de la web desde la raíz | Build Docker de la web, tests de la web |
+| C1 | #73 | `packages/core`: formatos, países, permisos, colores (la web los re-exporta) | 69 tests del core, 945 de la web, espejo de países del backend |
+| B1 | #74 | Versión mínima de la app (`MOBILE_MIN_VERSION`, 426) | pytest (SQLite y Postgres) |
+| M0 | este | App Expo (SDK 58), expo-router, kit de UI con los colores y fuentes de la web, cliente HTTP, pantalla de error | Jest (30), typecheck, lint, expo-doctor 20/20 |
+| M1 | este | Entrar con correo, sesión guardada (abre sin red con la última), renovar token, cerrar sesión borrando el catálogo de esa tienda, cambiar de tienda/sucursal en Más | Emulador Android con la API local |
+| M2 (parte) | este | Catálogo en SQLite por tienda+sucursal, búsqueda instantánea sin tildes, filtros de stock, detalle, actualizar al entrar, al volver a la app, al volver la red y tirando hacia abajo | Emulador: sin red, búsqueda, producto creado en la API aparece al actualizar |
+| Inicio | este | Caja, ventas de hoy, alertas de stock, últimas ventas | Emulador |
+
+Pendiente: entrar con Google en la app (M1) y probar el cambio de tienda/sucursal con una cuenta que tenga varias (hoy solo está escrito, no probado).
+Siguiente: C2/C3 (motor de sync al core) y M3 (Vender sin conexión).
