@@ -1,0 +1,196 @@
+import { canOpenCloseStore } from "@inventory/core/auth";
+import { useRouter } from "expo-router";
+import { AlertTriangle, PackageX, Receipt, Wallet } from "lucide-react-native";
+import { useCallback, useState } from "react";
+import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { useDashboardSummary, useStoreDay } from "@/data/queries/home";
+import { SessionBanners } from "@/features/sync/SessionBanners";
+import { greeting, PAYMENT_LABELS, useStoreFormat, zoneCity } from "@/lib/format";
+import { useSession } from "@/session/sessionStore";
+import { AppText, Badge, Banner, Card, Skeleton, theme } from "@/ui";
+
+/** Inicio (plan móvil, primera tanda): caja, ventas de hoy, alertas de stock y últimas ventas. */
+export function HomeScreen() {
+  const user = useSession((state) => state.user);
+  const fmt = useStoreFormat();
+  const router = useRouter();
+  const summary = useDashboardSummary();
+  const storeDay = useStoreDay();
+  const [refreshing, setRefreshing] = useState(false);
+  const owner = canOpenCloseStore(user?.role);
+  const firstName = (user?.full_name || "").split(" ")[0];
+  const today = new Date().toISOString();
+
+  const onRefresh = useCallback(async () => {
+    setRefreshing(true);
+    await Promise.allSettled([summary.refetch(), storeDay.refetch()]);
+    setRefreshing(false);
+  }, [summary, storeDay]);
+
+  const data = summary.data;
+  // El backend cuenta "poco stock" como stock <= mínimo (incluye los agotados): acá van aparte, como en el filtro.
+  const outCount = data?.out_of_stock_count ?? 0;
+  const lowCount = Math.max(0, (data?.low_stock_count ?? 0) - outCount);
+  const day = storeDay.data;
+  const error = summary.error ?? storeDay.error;
+
+  return (
+    <SafeAreaView style={styles.safe} edges={["top"]}>
+      <ScrollView
+        contentContainerStyle={styles.content}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[theme.colors.brand[600]]} tintColor={theme.colors.brand[600]} />}
+      >
+        <View>
+          <AppText variant="caption">{fmt.formatDateLong(today)}</AppText>
+          <AppText variant="title" accessibilityRole="header">
+            Inicio
+          </AppText>
+          <AppText variant="body" tone="muted">
+            {greeting(new Date(), fmt.timeZone)}
+            {firstName ? `, ${firstName}` : ""}. {user?.store_name ?? ""}
+            {user?.branch_name && (user?.branches_count ?? 0) > 1 ? ` · ${user.branch_name}` : ""}
+          </AppText>
+        </View>
+
+        <SessionBanners />
+
+        {error && !data ? (
+          <Banner variant="danger" title="No se pudo cargar el Inicio" actionLabel="Reintentar" onAction={onRefresh}>
+            {error.message}
+          </Banner>
+        ) : null}
+
+        <Card style={styles.row}>
+          <View style={[styles.icon, { backgroundColor: day?.status === "open" ? theme.colors.status.successBg : theme.colors.app.surfaceMuted }]}>
+            <Wallet size={22} color={day?.status === "open" ? theme.colors.status.success : theme.colors.text.muted} />
+          </View>
+          <View style={styles.flex}>
+            {storeDay.isPending ? (
+              <>
+                <Skeleton width="50%" height={18} />
+                <Skeleton width="70%" height={13} style={styles.gapTop} />
+              </>
+            ) : (
+              <>
+                <AppText variant="heading">{day?.status === "open" ? "Caja abierta" : "Caja cerrada"}</AppText>
+                <AppText variant="caption">
+                  {day?.status === "open" && day.opened_at
+                    ? `Desde ${fmt.formatTimeShort(day.opened_at)} · ${zoneCity(fmt.timeZone)}`
+                    : owner
+                      ? "Ábrela desde la web para empezar a vender (en la app llega pronto)."
+                      : "Pídele al dueño o encargado que la abra."}
+                </AppText>
+              </>
+            )}
+          </View>
+        </Card>
+
+        <Card>
+          <AppText variant="label">Ventas de hoy</AppText>
+          {summary.isPending ? (
+            <>
+              <Skeleton width="60%" height={30} style={styles.gapTop} />
+              <Skeleton width="30%" height={14} style={styles.gapTop} />
+            </>
+          ) : (
+            <>
+              <AppText variant="display" style={[styles.gapTop, styles.money]} accessibilityLabel={`Ventas de hoy: ${fmt.formatCurrency(data?.sales_today_total ?? 0)}`}>
+                {fmt.formatCurrency(data?.sales_today_total ?? 0)}
+              </AppText>
+              <AppText variant="caption">
+                {data?.sales_today_count === 1 ? "1 venta" : `${data?.sales_today_count ?? 0} ventas`}
+              </AppText>
+            </>
+          )}
+        </Card>
+
+        {data && (lowCount > 0 || outCount > 0) ? (
+          <View style={styles.alerts}>
+            {outCount > 0 ? (
+              <Pressable
+                style={styles.flex}
+                accessibilityRole="button"
+                accessibilityHint="Abre Productos con este filtro"
+                onPress={() => router.push({ pathname: "/(app)/(tabs)/productos", params: { stock: "out" } })}
+              >
+                <Card style={styles.alert}>
+                  <PackageX size={20} color={theme.colors.status.danger} />
+                  <AppText variant="bodyStrong">
+                    {outCount === 1 ? "1 agotado" : `${outCount} agotados`}
+                  </AppText>
+                </Card>
+              </Pressable>
+            ) : null}
+            {lowCount > 0 ? (
+              <Pressable
+                style={styles.flex}
+                accessibilityRole="button"
+                accessibilityHint="Abre Productos con este filtro"
+                onPress={() => router.push({ pathname: "/(app)/(tabs)/productos", params: { stock: "low" } })}
+              >
+                <Card style={styles.alert}>
+                  <AlertTriangle size={20} color={theme.colors.status.warning} />
+                  <AppText variant="bodyStrong">
+                    {lowCount} con poco stock
+                  </AppText>
+                </Card>
+              </Pressable>
+            ) : null}
+          </View>
+        ) : null}
+
+        <Card padded={false}>
+          <View style={styles.sectionHeader}>
+            <Receipt size={18} color={theme.colors.text.muted} />
+            <AppText variant="heading">Últimas ventas</AppText>
+          </View>
+          {summary.isPending ? (
+            <View style={styles.listPad}>
+              <Skeleton height={16} />
+              <Skeleton height={16} width="80%" />
+            </View>
+          ) : data?.latest_sales.length ? (
+            data.latest_sales.slice(0, 5).map((sale) => (
+              <View key={sale.id} style={styles.saleRow} accessible accessibilityLabel={`Venta de ${fmt.formatCurrency(sale.total)} a las ${fmt.formatTimeShort(sale.created_at)}`}>
+                <View style={styles.flex}>
+                  <AppText variant="bodyStrong">{fmt.formatTimeShort(sale.created_at)}</AppText>
+                  <AppText variant="caption">{PAYMENT_LABELS[sale.payment_method] ?? sale.payment_method}</AppText>
+                </View>
+                {sale.status === "voided" ? <Badge label="Anulada" tone="danger" /> : null}
+                <AppText variant="money">{fmt.formatCurrency(sale.total)}</AppText>
+              </View>
+            ))
+          ) : (
+            <AppText variant="body" tone="muted" style={styles.listPad}>
+              Todavía no hay ventas hoy.
+            </AppText>
+          )}
+        </Card>
+      </ScrollView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: theme.colors.app.background },
+  content: { padding: theme.space.lg, gap: theme.space.lg, paddingBottom: theme.space.xxl },
+  row: { flexDirection: "row", alignItems: "center", gap: theme.space.md },
+  icon: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
+  flex: { flex: 1 },
+  gapTop: { marginTop: theme.space.xs },
+  money: { fontVariant: ["tabular-nums"] },
+  alerts: { flexDirection: "row", gap: theme.space.md },
+  alert: { flexDirection: "row", alignItems: "center", gap: theme.space.sm },
+  sectionHeader: { flexDirection: "row", alignItems: "center", gap: theme.space.sm, padding: theme.space.lg, paddingBottom: theme.space.sm },
+  listPad: { padding: theme.space.lg, gap: theme.space.sm },
+  saleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.space.md,
+    paddingHorizontal: theme.space.lg,
+    paddingVertical: theme.space.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: theme.colors.app.border,
+  },
+});

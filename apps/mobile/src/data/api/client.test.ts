@@ -1,0 +1,113 @@
+import { createApiClient, type SessionContext } from "./client";
+import { ApiError } from "./errors";
+
+const json = (status: number, body: unknown) =>
+  new Response(body === null ? null : JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
+function setup(fetchImpl: jest.Mock, overrides: Partial<Parameters<typeof createApiClient>[0]> = {}) {
+  const session: SessionContext = { accessToken: "old", storeId: "store-1", branchId: "branch-1" };
+  const callbacks = { refreshSession: jest.fn(async () => true), onSessionExpired: jest.fn(), onUpdateRequired: jest.fn() };
+  const client = createApiClient({
+    baseUrl: "http://api.test",
+    clientPlatform: "android",
+    clientVersion: "0.1.0",
+    getSession: () => session,
+    fetchImpl: fetchImpl as unknown as typeof fetch,
+    ...callbacks,
+    ...overrides,
+  });
+  return { client, session, ...callbacks, ...overrides };
+}
+
+describe("cliente de la API", () => {
+  it("manda la sesión, la tienda, la sucursal y la versión de la app", async () => {
+    const fetchImpl = jest.fn().mockResolvedValue(json(200, { ok: true }));
+    const { client } = setup(fetchImpl);
+
+    await client.request("/products", { query: { q: "arroz", empty: "", none: null } });
+
+    const [url, init] = fetchImpl.mock.calls[0];
+    expect(url).toBe("http://api.test/api/v1/products?q=arroz");
+    expect(init.headers).toMatchObject({
+      Authorization: "Bearer old",
+      "X-Store-Id": "store-1",
+      "X-Branch-Id": "branch-1",
+      "X-Client-Platform": "android",
+      "X-Client-Version": "0.1.0",
+    });
+  });
+
+  it("login y refresh van sin Bearer", async () => {
+    const fetchImpl = jest.fn().mockResolvedValue(json(200, {}));
+    const { client } = setup(fetchImpl);
+    await client.request("/auth/login", { method: "POST", body: { email: "a@b.c" }, auth: false });
+    expect(fetchImpl.mock.calls[0][1].headers.Authorization).toBeUndefined();
+  });
+
+  it("con 401 renueva UNA vez para todas las llamadas que esperan y reintenta", async () => {
+    let token = "old";
+    const fetchImpl = jest.fn(async (_url: string, init: RequestInit) =>
+      (init.headers as Record<string, string>).Authorization === "Bearer new" ? json(200, { ok: true }) : json(401, { detail: "vencido" }),
+    );
+    const refreshSession = jest.fn(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      token = "new";
+      return true;
+    });
+    const { client } = setup(fetchImpl, { refreshSession, getSession: () => ({ accessToken: token, storeId: null, branchId: null }) });
+
+    const results = await Promise.all([client.request("/a"), client.request("/b"), client.request("/c")]);
+
+    expect(results).toEqual([{ ok: true }, { ok: true }, { ok: true }]);
+    expect(refreshSession).toHaveBeenCalledTimes(1);
+  });
+
+  it("si la renovación falla, la sesión venció", async () => {
+    const fetchImpl = jest.fn().mockResolvedValue(json(401, { detail: "no" }));
+    const { client, onSessionExpired } = setup(fetchImpl, { refreshSession: jest.fn(async () => false) });
+
+    await expect(client.request("/a")).rejects.toMatchObject({ status: 401, code: "unauthorized" });
+    expect(onSessionExpired).toHaveBeenCalled();
+  });
+
+  it("426 pide actualizar la app", async () => {
+    const fetchImpl = jest.fn().mockResolvedValue(json(426, { error: "app_update_required", detail: "Hay una versión nueva" }));
+    const { client, onUpdateRequired } = setup(fetchImpl);
+
+    await expect(client.request("/a")).rejects.toMatchObject({ status: 426, code: "update_required", message: "Hay una versión nueva" });
+    expect(onUpdateRequired).toHaveBeenCalled();
+  });
+
+  it("sin red da un error claro (y no cierra la sesión)", async () => {
+    const fetchImpl = jest.fn().mockRejectedValue(new TypeError("Network request failed"));
+    const { client, onSessionExpired } = setup(fetchImpl);
+
+    const error = await client.request("/a").catch((e: unknown) => e);
+    expect(error).toBeInstanceOf(ApiError);
+    expect((error as ApiError).isOffline).toBe(true);
+    expect(onSessionExpired).not.toHaveBeenCalled();
+  });
+
+  it("corta las llamadas que tardan demasiado", async () => {
+    const fetchImpl = jest.fn(
+      (_url: string, init: RequestInit) =>
+        new Promise((_resolve, reject) => init.signal?.addEventListener("abort", () => reject(new Error("aborted")))),
+    );
+    const { client } = setup(fetchImpl, { timeoutMs: 20 });
+
+    await expect(client.request("/lento")).rejects.toMatchObject({ code: "timeout" });
+  });
+
+  it("muestra el mensaje del backend (detail en texto o en lista)", async () => {
+    const fetchImpl = jest
+      .fn()
+      .mockResolvedValueOnce(json(409, { detail: "La moneda no se puede cambiar" }))
+      .mockResolvedValueOnce(json(422, { detail: [{ msg: "Value error, Email inválido" }] }))
+      .mockResolvedValueOnce(json(500, "<html>"));
+    const { client } = setup(fetchImpl);
+
+    await expect(client.request("/a")).rejects.toThrow("La moneda no se puede cambiar");
+    await expect(client.request("/a")).rejects.toThrow("Email inválido");
+    await expect(client.request("/a")).rejects.toThrow("El servidor tuvo un problema");
+  });
+});

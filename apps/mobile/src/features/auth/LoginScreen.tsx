@@ -1,0 +1,139 @@
+import * as WebBrowser from "expo-web-browser";
+import { Store } from "lucide-react-native";
+import { useRef, useState, type ComponentRef } from "react";
+import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View, type TextInput } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
+import { WEB_URL } from "@/config/env";
+import { ApiError } from "@/data/api";
+import { useIsOnline } from "@/features/sync/useConnection";
+import { login } from "@/session/auth";
+import { AppText, Banner, Button, TextField, theme } from "@/ui";
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function validateLogin(email: string, password: string): { email?: string; password?: string } {
+  const errors: { email?: string; password?: string } = {};
+  if (!email.trim()) errors.email = "Escribe tu correo.";
+  else if (!EMAIL_RE.test(email.trim())) errors.email = "Ese correo no parece válido.";
+  if (!password) errors.password = "Escribe tu contraseña.";
+  else if (password.length < 6) errors.password = "La contraseña tiene al menos 6 caracteres.";
+  return errors;
+}
+
+/** Entrar (M1). Crear tienda y recuperar la contraseña se abren en la web por ahora. */
+export function LoginScreen() {
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
+  const [formError, setFormError] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const passwordRef = useRef<ComponentRef<typeof TextInput>>(null);
+  const online = useIsOnline();
+
+  async function submit() {
+    if (pending) return;
+    const found = validateLogin(email, password);
+    setErrors(found);
+    setFormError(null);
+    if (found.email || found.password) return;
+    setPending(true);
+    try {
+      await login(email, password);
+    } catch (error) {
+      setFormError(
+        error instanceof ApiError && error.status === 401
+          ? "Correo o contraseña incorrectos."
+          : error instanceof Error
+            ? error.message
+            : "No se pudo entrar. Intenta de nuevo.",
+      );
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <SafeAreaView style={styles.safe} edges={["top", "bottom"]}>
+      <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
+        <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+          <View style={styles.brand}>
+            <View style={styles.logo}>
+              <Store size={28} color={theme.colors.text.inverse} />
+            </View>
+            <AppText variant="display">Tu Tiendamiga</AppText>
+            <AppText variant="body" tone="muted">
+              Entra para vender y ver tu tienda.
+            </AppText>
+          </View>
+
+          {online === false ? <Banner variant="offline">Sin conexión. Para entrar la primera vez necesitas internet.</Banner> : null}
+          {formError ? (
+            <Banner variant="danger" title="No pudimos entrar">
+              {formError}
+            </Banner>
+          ) : null}
+
+          <View style={styles.form}>
+            <TextField
+              label="Correo electrónico"
+              value={email}
+              onChangeText={setEmail}
+              error={errors.email}
+              autoCapitalize="none"
+              autoCorrect={false}
+              autoComplete="email"
+              textContentType="emailAddress"
+              keyboardType="email-address"
+              returnKeyType="next"
+              onSubmitEditing={() => passwordRef.current?.focus()}
+              testID="login-email"
+            />
+            <TextField
+              ref={passwordRef}
+              label="Contraseña"
+              value={password}
+              onChangeText={setPassword}
+              error={errors.password}
+              secret
+              autoCapitalize="none"
+              autoComplete="current-password"
+              textContentType="password"
+              returnKeyType="go"
+              onSubmitEditing={submit}
+              testID="login-password"
+            />
+            <Button title="Entrar" onPress={submit} loading={pending} testID="login-submit" />
+            <Button
+              title="¿Olvidaste tu contraseña?"
+              variant="ghost"
+              onPress={() => void WebBrowser.openBrowserAsync(`${WEB_URL}/forgot-password`)}
+            />
+          </View>
+
+          <View style={styles.footer}>
+            <AppText variant="caption">¿Todavía no tienes tienda?</AppText>
+            <Button title="Crear tienda en la web" variant="secondary" onPress={() => void WebBrowser.openBrowserAsync(`${WEB_URL}/register`)} />
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+
+const styles = StyleSheet.create({
+  safe: { flex: 1, backgroundColor: theme.colors.app.background },
+  flex: { flex: 1 },
+  content: { flexGrow: 1, padding: theme.space.xl, gap: theme.space.lg, justifyContent: "center" },
+  brand: { alignItems: "center", gap: theme.space.sm, marginBottom: theme.space.md },
+  logo: {
+    width: 56,
+    height: 56,
+    borderRadius: theme.radius.card,
+    backgroundColor: theme.colors.brand[600],
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: theme.space.sm,
+  },
+  form: { gap: theme.space.lg },
+  footer: { gap: theme.space.sm, alignItems: "stretch", marginTop: theme.space.lg },
+});

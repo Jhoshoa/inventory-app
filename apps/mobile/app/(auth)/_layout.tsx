@@ -1,10 +1,9 @@
-import { Stack } from "expo-router";
+import { Redirect, Stack } from "expo-router";
+import { useSession } from "@/session/sessionStore";
+import { theme } from "@/ui";
 
 export default function AuthLayout() {
-  return (
-    <Stack>
-      <Stack.Screen name="login" options={{ title: "Iniciar Sesión" }} />
-      <Stack.Screen name="register" options={{ title: "Registrarse" }} />
-    </Stack>
-  );
+  const status = useSession((state) => state.status);
+  if (status === "signedIn") return <Redirect href="/(app)/(tabs)" />;
+  return <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.app.background } }} />;
 }

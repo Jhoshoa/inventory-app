@@ -1,5 +1,6 @@
 # Workspace de pnpm (plan móvil, fase C0): un solo lockfile en la raíz.
-# El backend es Python y queda fuera. La app móvil se suma en la fase M0.
+# El backend es Python y queda fuera.
 packages:
   - apps/web
+  - apps/mobile
   - packages/*
