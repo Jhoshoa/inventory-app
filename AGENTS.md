@@ -35,6 +35,15 @@ pnpm build
 pnpm typecheck
 ```
 
+API types (after changing a backend request or response):
+
+```bash
+cd apps/backend && py -m scripts.export_openapi   # apps/backend/openapi.json
+cd ../.. && pnpm --filter @inventory/core api:types  # packages/core/src/api/schema.ts
+```
+
+CI fails if either file is stale. `packages/core/src/api/drift.ts` and `apps/mobile/src/data/api/drift.ts` fail the typecheck when a hand-written type no longer matches the API.
+
 Mobile:
 
 ```bash
