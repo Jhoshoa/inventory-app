@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { LOCALE_SETTINGS_HREF, type LocaleNotice } from "@/features/settings/localeNotice";
 import { useId, useState } from "react";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
@@ -21,6 +23,7 @@ export function OpenCashDialog({
   businessDate,
   timezone,
   lastOpeningAmount,
+  firstOpening = null,
   onOpened,
 }: {
   open: boolean;
@@ -28,6 +31,8 @@ export function OpenCashDialog({
   businessDate: string;
   timezone: string;
   lastOpeningAmount: string | null;
+  /** La primera caja de la tienda: se avisa que la moneda queda fija. */
+  firstOpening?: LocaleNotice | null;
   onOpened: () => void;
 }) {
   const fmt = useStoreFormat();
@@ -64,6 +69,15 @@ export function OpenCashDialog({
         }}
       >
         <DialogBody className="flex flex-col gap-4">
+          {firstOpening ? (
+            <Alert variant="warning">
+              Es la primera caja: al abrirla, la moneda queda fija en {fmt.currencySymbol} ({firstOpening.currency}) para{" "}
+              {firstOpening.countryName}.{" "}
+              <Link href={LOCALE_SETTINGS_HREF} className="font-bold underline underline-offset-2">
+                Cambiar país y moneda
+              </Link>
+            </Alert>
+          ) : null}
           {state.message && !state.ok ? <Alert variant="error">{state.message}</Alert> : null}
           <div className="flex flex-col gap-1.5">
             <label htmlFor={amountId} className="text-sm font-semibold text-text-strong">

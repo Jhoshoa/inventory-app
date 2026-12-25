@@ -97,6 +97,12 @@ Lo que cambia desde I3:
 
 Vuelta atrás: revertir el merge (no hay datos que deshacer).
 
+## Después de I3: Google con país y aviso (sin migración)
+
+Merge y logs como arriba. Para revisar en producción: en "Crear tienda", elegir un país y
+tocar "Crear con Google" con una cuenta nueva; la tienda tiene que quedar en ese país.
+Las 2 tiendas de siempre no ven el aviso (ya abrieron caja). Vuelta atrás: revertir el merge.
+
 ## Pendiente de antes (Fase 6)
 
 Si todavía no se hizo, la verificación después de #64 (`alembic current` → 069 antes de I1;

@@ -161,7 +161,7 @@ export function RegisterForm() {
         {submitting ? "Creando tu tienda…" : "Crear mi tienda"}
       </Button>
       <AuthDivider />
-      <GoogleButton label="Crear con Google" onError={(message) => toast.error(message)} />
+      <GoogleButton label="Crear con Google" country={values.country} onError={(message) => toast.error(message)} />
     </form>
   );
 }

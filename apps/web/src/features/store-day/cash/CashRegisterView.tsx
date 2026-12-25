@@ -26,6 +26,7 @@ import {
 import { CashMovementDialog } from "./CashMovementDialog";
 import { CloseCashDialog } from "./CloseCashDialog";
 import { OpenCashDialog } from "./OpenCashDialog";
+import type { LocaleNotice } from "@/features/settings/localeNotice";
 import { ReopenDayDialog } from "./ReopenDayDialog";
 import { VoidMovementDialog } from "./VoidMovementDialog";
 import { WriteAction } from "@/features/subscription/components/WriteAction";
@@ -39,6 +40,8 @@ export interface CashRegisterData {
   lastClose: StoreDayCloseReport | null;
   /** id → nombre, para "por Rosa". Vacío si no se pudo cargar la lista de personas. */
   names: Record<string, string>;
+  /** Antes de la primera caja: país y moneda que quedarán fijos al abrirla. */
+  localeNotice?: LocaleNotice | null;
 }
 
 /** Página Caja y jornada (tablero P09 y "A · Caja"). */
@@ -124,6 +127,7 @@ export function CashRegisterView({ role, data }: { role: UserRole; data: CashReg
             businessDate={storeDay.business_date}
             timezone={storeDay.timezone}
             lastOpeningAmount={data.lastClose?.opening_cash_amount ?? null}
+            firstOpening={data.localeNotice ?? null}
             onOpened={refresh}
           />
           {dialog === "in" || dialog === "out" ? (

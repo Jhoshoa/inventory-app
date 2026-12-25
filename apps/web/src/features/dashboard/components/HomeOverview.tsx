@@ -17,6 +17,8 @@ import {
   type HomePeriod,
 } from "../home";
 import { HomeSearch } from "./HomeSearch";
+import { LocaleNoticeBanner } from "@/features/settings/components/LocaleNoticeBanner";
+import type { LocaleNotice } from "@/features/settings/localeNotice";
 
 export interface HomeData {
   period: HomePeriod;
@@ -30,6 +32,8 @@ export interface HomeData {
   cash: ShellStatus["cash"];
   /** Transferencias por recibir en esta sucursal (Fase 4b); 0 o null = no se avisa. */
   incomingTransfers?: number | null;
+  /** País y moneda todavía sin fijar (antes de la primera caja): se avisa al dueño. */
+  localeNotice?: LocaleNotice | null;
 }
 
 const SALES_LABEL: Record<HomePeriod, string> = {
@@ -63,6 +67,8 @@ export function HomeOverview({ session, data }: { session: Session; data: HomeDa
           <PeriodTabs period={data.period} />
         </div>
       </header>
+
+      {data.localeNotice ? <LocaleNoticeBanner notice={data.localeNotice} currencySymbol={fmt.currencySymbol} /> : null}
 
       {data.incomingTransfers ? <IncomingTransfers count={data.incomingTransfers} /> : null}
 

@@ -10,6 +10,8 @@ import {
 } from "@/features/store-day/api";
 import { listUsers } from "@/features/users/api";
 import { canOpenCloseStore } from "@/lib/auth/permissions";
+import { getStoreLocale } from "@/features/settings/api";
+import { localeNotice } from "@/features/settings/localeNotice";
 import { requireSession } from "@/lib/auth/session";
 
 export const metadata: Metadata = { title: "Caja" };
@@ -35,12 +37,13 @@ export default async function CashRegisterPage() {
 
   const isOpen = storeDay.data.status === "open";
   const dayId = storeDay.data.id;
-  const [preview, movements, events, lastClose, users] = await Promise.all([
+  const [preview, movements, events, lastClose, users, locale] = await Promise.all([
     isOpen ? getCurrentClosingPreview() : Promise.resolve(null),
     dayId ? listCashMovements({ business_day_id: dayId, include_voided: true, limit: 100, offset: 0 }) : Promise.resolve(null),
     dayId ? getCurrentStoreDayEvents() : Promise.resolve(null),
     listCloseReports({ limit: 1, offset: 0 }),
     listUsers(100, 0),
+    session.role === "owner" && !isOpen ? getStoreLocale().catch(() => null) : Promise.resolve(null),
   ]);
 
   const names = users.ok
@@ -57,6 +60,7 @@ export default async function CashRegisterPage() {
         events: events === null ? [] : events.ok ? events.data : null,
         lastClose: lastClose.ok ? (lastClose.data.items[0] ?? null) : null,
         names,
+        localeNotice: localeNotice(locale),
       }}
     />
   );

@@ -93,6 +93,20 @@ class RefreshTokenDTO(BaseModel):
 class OAuthCallbackDTO(BaseModel):
     code: str
     state: str | None = None
+    # País elegido en la página de registro antes de tocar "Crear con Google". Solo se usa
+    # si esta cuenta crea una tienda nueva. Uno desconocido se ignora (Bolivia): el ingreso
+    # con Google nunca falla por esto.
+    country: str | None = Field(default=None, max_length=8)
+
+    @field_validator("country")
+    @classmethod
+    def known_country_or_none(cls, v: str | None) -> str | None:
+        if not v or not v.strip():
+            return None
+        try:
+            return resolve_store_locale(v).country
+        except ValueError:
+            return None
 
 
 class RegisterSuccessDTO(BaseModel):
