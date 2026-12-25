@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Dialog, DialogTitle } from "@/components/ui/Dialog";
-import { formatCurrency } from "@/lib/format/currency";
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 import { useBoleta } from "../boleta";
 import { BoletaReceipt, BoletaSent, type BoletaStore, type SentOrder } from "./BoletaPanel";
 
@@ -39,6 +39,7 @@ export function BoletaBar({
   themeVars: Record<string, string>;
   fontClassName: string;
 }) {
+  const { formatCurrency } = useStoreFormat();
   const { lines, itemCount, total } = useBoleta();
   const [open, setOpen] = useState(false);
   const [sent, setSent] = useState<SentOrder | null>(null);

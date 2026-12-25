@@ -1,4 +1,5 @@
 import { initials, storefrontTheme, type StorefrontTemplate } from "@/features/storefront/settings";
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 
 const HEX_RE = /^#[0-9A-Fa-f]{6}$/;
 const TILES = ["#FFE9A3", "#C4D7FF", "#F1EDE3", "#BDEFD9"];
@@ -19,6 +20,11 @@ export function StorefrontPreview({
   colorSticker: string;
   announcement: string | null;
 }) {
+  // Precios de ejemplo en la moneda del negocio ("18,00" en Bolivia; sin centavos, "1.800").
+  const { formatCurrency, formatAmount, locale } = useStoreFormat();
+  const scale = locale.currencyDecimals === 0 ? 100 : 1;
+  const sampleTotal = formatCurrency(34 * scale);
+  const sample = (value: number) => formatAmount(value * scale);
   const theme = storefrontTheme({
     color_primary: HEX_RE.test(colorPrimary) ? colorPrimary : null,
     color_secondary: HEX_RE.test(colorSticker) ? colorSticker : null,
@@ -72,7 +78,7 @@ export function StorefrontPreview({
                     className="absolute -bottom-3 right-1 flex h-8 w-8 rotate-[8deg] items-center justify-center rounded-full border-[1.5px] border-[#111111] text-[8px] font-black"
                     style={{ backgroundColor: theme.sticker, color: theme.onSticker }}
                   >
-                    {[18, 7, 8, 14][index]},00
+                    {sample([18, 7, 8, 14][index])}
                   </span>
                 </div>
                 <div className="mt-auto p-1.5">
@@ -82,7 +88,7 @@ export function StorefrontPreview({
             ))}
           </div>
           <div className="mx-2.5 rounded-lg bg-[#111111] px-2.5 py-2 text-[10px] font-bold" style={{ color: theme.stickerOnDark }}>
-            TU PEDIDO · Bs 34,00
+            TU PEDIDO · {sampleTotal}
           </div>
         </>
       ) : (
@@ -99,7 +105,7 @@ export function StorefrontPreview({
               <div key={name} className="flex items-center gap-1 py-[3px] text-[8px]">
                 <span className="truncate">{name}</span>
                 <span className="flex-1 border-b border-dotted border-[#94A3B8]" />
-                <span className="font-bold">{[18, 12, 8, 8, 55, 1][index]},00</span>
+                <span className="font-bold">{sample([18, 12, 8, 8, 55, 1][index])}</span>
                 <span
                   className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded-full border border-[#111111] text-[8px] font-bold"
                   style={{ backgroundColor: theme.sticker, color: theme.onSticker }}
@@ -111,7 +117,7 @@ export function StorefrontPreview({
           </div>
           <div aria-hidden="true" className="receipt-edge mx-3 h-2 bg-white" />
           <div className="mx-3 mt-3 bg-[#1E293B] px-2.5 py-2 text-[9px] font-bold text-white">
-            TU PEDIDO · <span style={{ color: theme.stickerOnDark }}>Bs 34,00</span>
+            TU PEDIDO · <span style={{ color: theme.stickerOnDark }}>{sampleTotal}</span>
           </div>
         </>
       )}

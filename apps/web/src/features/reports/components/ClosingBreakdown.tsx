@@ -1,4 +1,6 @@
-import { formatCurrency } from "@/lib/format/currency";
+"use client";
+
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 import { VoidsByPersonList } from "@/features/store-day/components/VoidsByPersonList";
 import type { StoreDayCloseReport } from "@/features/store-day/types";
 import { closingDifference, nonCashSales } from "../closings";
@@ -10,6 +12,7 @@ import { DifferenceTag } from "./DifferenceTag";
  * ventas · anuladas · artículos, y la nota.
  */
 export function ClosingBreakdown({ report, closedBy }: { report: StoreDayCloseReport; closedBy?: string | null }) {
+  const { formatCurrency } = useStoreFormat();
   const difference = closingDifference(report);
   return (
     <div className="flex flex-col gap-3 text-sm">

@@ -6,6 +6,7 @@ import { ChevronLeft, MessageCircle, Printer, ReceiptText } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { canVoidThisSale } from "@/lib/auth/permissions";
 import type { UserRole } from "@/lib/auth/types";
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 import { saleReceiptText, shortSaleId, whatsappHref } from "../list";
 import type { Sale } from "../types";
 import { SaleReceiptDialog } from "./SaleReceiptDialog";
@@ -30,6 +31,7 @@ export function SaleDetail({
   store: ReceiptStoreInfo;
   today: string;
 }) {
+  const { formatCurrencyText } = useStoreFormat();
   const [sale, setSale] = useState(initialSale);
   const [receiptOpen, setReceiptOpen] = useState(false);
   const [voidOpen, setVoidOpen] = useState(false);
@@ -79,7 +81,7 @@ export function SaleDetail({
             Recibo
           </Button>
           <Button variant="secondary" asChild>
-            <a href={whatsappHref(saleReceiptText(sale, store.name, today))} target="_blank" rel="noopener noreferrer">
+            <a href={whatsappHref(saleReceiptText(sale, store.name, today, formatCurrencyText))} target="_blank" rel="noopener noreferrer">
               <MessageCircle className="h-4 w-4 shrink-0 max-[359px]:hidden" aria-hidden="true" />
               WhatsApp
             </a>

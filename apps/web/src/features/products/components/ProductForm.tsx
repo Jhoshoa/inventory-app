@@ -19,7 +19,7 @@ import { LocationList } from "@/features/store-locations/components/LocationList
 import { LocationPicker, type PickedLocation } from "@/features/store-locations/components/LocationPicker";
 import { ProductLocationsDialog } from "@/features/store-locations/components/ProductLocationsDialog";
 import type { StoreLocation } from "@/features/store-locations/types";
-import { formatCurrency } from "@/lib/format/currency";
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 import { createProductAction, updateProductAction } from "../actions";
 import { automaticCodeHint, discountedPrice, margin, shortDate, UNIT_SUGGESTIONS } from "../form";
 import { productInitials, thumbColor, unitShort } from "../list";
@@ -68,6 +68,9 @@ export function ProductForm({
   defaultAlertDays?: number;
   batches?: ProductBatchListResponse | null;
 }) {
+  const fmt = useStoreFormat();
+  const { formatCurrency } = fmt;
+  const decimals = fmt.locale.currencyDecimals;
   const action = mode === "create" ? createProductAction : updateProductAction;
   const [state, formAction, isPending] = useActionState(action, initialState);
   const initialValues = useMemo(() => {
@@ -113,8 +116,8 @@ export function ProductForm({
   const selectedCategory = categories.find((category) => category.id === values.category_id);
   const automaticSku = mode === "create" && selectedCategory && !manualSku ? nextSku(selectedCategory) : null;
   const skuForCode = automaticSku ?? (values.sku.trim() || null);
-  const profit = margin(values.price, values.cost_price);
-  const finalPrice = discountedPrice(values.price, values.discount_type, values.discount_value);
+  const profit = margin(values.price, values.cost_price, decimals);
+  const finalPrice = discountedPrice(values.price, values.discount_type, values.discount_value, decimals);
   const cancelHref = product ? `/dashboard/products/${product.id}` : "/dashboard/products";
 
   function set<K extends keyof ProductFormValues>(name: K, value: ProductFormValues[K]) {
@@ -124,7 +127,7 @@ export function ProductForm({
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     if (event.target !== event.currentTarget) return;
-    const found = validateProductForm(values, mode, policy);
+    const found = validateProductForm(values, mode, policy, fmt);
     if (Object.keys(found).length > 0) {
       event.preventDefault();
       setClientErrors(found);
@@ -323,12 +326,12 @@ export function ProductForm({
           <Section title="Precio">
             <div className="grid grid-cols-2 gap-3">
               <FormField id="price" label="Precio de venta" error={errors.price}>
-                <MoneyInput {...fieldProps("price")} placeholder="0,00" value={values.price} onChange={(event) => set("price", event.target.value)} />
+                <MoneyInput {...fieldProps("price")} placeholder={fmt.moneyPlaceholder} value={values.price} onChange={(event) => set("price", event.target.value)} />
               </FormField>
               <FormField id="cost_price" label="Costo" optional error={errors.cost_price}>
                 <MoneyInput
                   {...fieldProps("cost_price")}
-                  placeholder="0,00"
+                  placeholder={fmt.moneyPlaceholder}
                   value={values.cost_price}
                   onChange={(event) => set("cost_price", event.target.value)}
                 />
@@ -521,6 +524,7 @@ function DiscountFields({
   finalPrice: number | null;
   onChange: <K extends keyof ProductFormValues>(name: K, value: ProductFormValues[K]) => void;
 }) {
+  const { formatCurrency, currencySymbol, moneyPlaceholder } = useStoreFormat();
   const options: { value: ProductFormValues["discount_type"]; label: string; disabled: boolean }[] = [
     { value: "", label: "Sin descuento", disabled: false },
     {
@@ -528,7 +532,7 @@ function DiscountFields({
       label: "%",
       disabled: policy !== null && !policy.percentage.allowed && values.discount_type !== "percentage",
     },
-    { value: "fixed", label: "Bs", disabled: policy !== null && !policy.fixed.allowed && values.discount_type !== "fixed" },
+    { value: "fixed", label: currencySymbol, disabled: policy !== null && !policy.fixed.allowed && values.discount_type !== "fixed" },
   ];
   const rule = values.discount_type && policy ? policy[values.discount_type] : null;
 
@@ -575,7 +579,7 @@ function DiscountFields({
             ? "La tienda no permite descuentos en productos."
             : !policy.percentage.allowed
               ? "La tienda no permite descuentos por porcentaje."
-              : "La tienda no permite rebajas en Bs."}{" "}
+              : `La tienda no permite rebajas en ${currencySymbol}.`}{" "}
           Se cambia en Configuración › Precios y descuentos.
         </p>
       ) : null}
@@ -583,11 +587,11 @@ function DiscountFields({
       {values.discount_type ? (
         <>
           <div className="grid grid-cols-2 gap-3">
-            <FormField id="discount_value" label={values.discount_type === "percentage" ? "Porcentaje" : "Rebaja en Bs"} error={errors.discount_value}>
+            <FormField id="discount_value" label={values.discount_type === "percentage" ? "Porcentaje" : `Rebaja en ${currencySymbol}`} error={errors.discount_value}>
               <MoneyInput
                 id="discount_value"
                 name="discount_value"
-                placeholder={values.discount_type === "percentage" ? "10" : "0,00"}
+                placeholder={values.discount_type === "percentage" ? "10" : moneyPlaceholder}
                 value={values.discount_value}
                 onChange={(event) => onChange("discount_value", event.target.value)}
                 error={Boolean(errors.discount_value)}
@@ -662,11 +666,12 @@ function SalePreview({
   picked: PickedLocation[];
   storeLocations: StoreLocation[];
 }) {
+  const { formatCurrency, locale, currencySymbol } = useStoreFormat();
   const name = values.name.trim() || "Nombre del producto";
   const place = product
     ? product.locations?.[0]?.label
     : storeLocations.find((location) => location.id === picked[0]?.location_id)?.label;
-  const listPrice = moneyNumber(values.price);
+  const listPrice = moneyNumber(values.price, locale.currencyDecimals);
   const price = finalPrice ?? listPrice;
   const color = thumbColor(name);
   const detail = [place, `${values.stock || 0} ${unitShort(values.unit)}`].filter(Boolean).join(" · ");
@@ -693,7 +698,7 @@ function SalePreview({
           <span className="block truncate text-xs text-text-muted">{detail}</span>
         </span>
         <span className="shrink-0 text-right">
-          <span className="block text-sm font-bold text-text-strong">{price !== null ? formatCurrency(price) : "Bs —"}</span>
+          <span className="block text-sm font-bold text-text-strong">{price !== null ? formatCurrency(price) : `${currencySymbol} —`}</span>
           {finalPrice !== null && listPrice !== null ? (
             <span className="block text-xs text-text-muted line-through">
               <span className="sr-only">Antes </span>

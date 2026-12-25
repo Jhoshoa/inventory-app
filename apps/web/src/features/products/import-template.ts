@@ -47,11 +47,13 @@ export function countCsvRows(text: string) {
  * exportación de productos: esa trae `id` e `is_active` y, subida de nuevo, chocaría con
  * los SKU y códigos que ya existen.
  */
-export function importTemplateCsv(today = new Date()) {
+export function importTemplateCsv(today = new Date(), decimals = 2) {
   const expiry = new Date(today);
   expiry.setDate(expiry.getDate() + 60);
   const vence = `${String(expiry.getDate()).padStart(2, "0")}/${String(expiry.getMonth() + 1).padStart(2, "0")}/${expiry.getFullYear()}`;
-  const example = ["Leche Pil 1l", "7.50", "24", "Lácteos", "", "unidad", "5", "5.20", "", "", vence, ""];
+  // Precio y costo con punto, como los lee la API; sin centavos (CLP, PYG), enteros.
+  const [price, cost] = decimals === 0 ? ["1250", "900"] : ["7.50", "5.20"];
+  const example = ["Leche Pil 1l", price, "24", "Lácteos", "", "unidad", "5", cost, "", "", vence, ""];
   return `\uFEFF${IMPORT_COLUMNS.join(",")}\n${example.map(csvCell).join(",")}\n`;
 }
 

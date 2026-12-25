@@ -1,4 +1,6 @@
 import { moneyNumber } from "@/features/products/schemas";
+import { cashNotes } from "@/lib/format/cash";
+import { storeFormat, type StoreFormat } from "@/lib/format/storeFormat";
 import type { CartItem, PosCartAction, PosCartState, PosProduct } from "./types";
 
 export const initialCartState: PosCartState = { items: [] };
@@ -43,9 +45,9 @@ export function calculateCartTotal(items: CartItem[]) {
 export type DiscountType = "percentage" | "fixed" | "";
 export type DiscountSourceOverride = "auto" | "product" | "manual" | "none" | "";
 
-export function calculateDiscountAmount(subtotal: number, discountType: DiscountType, discountValueRaw: string) {
-  // Se escribe como en Bolivia ("2,50"); moneyNumber también acepta punto.
-  const value = moneyNumber(discountValueRaw) ?? NaN;
+export function calculateDiscountAmount(subtotal: number, discountType: DiscountType, discountValueRaw: string, decimals = 2) {
+  // Se escribe como en el país ("2,50"; sin centavos "1.000"). El porcentaje admite decimales.
+  const value = moneyNumber(discountValueRaw, discountType === "percentage" ? 2 : decimals) ?? NaN;
   if (!discountType || !Number.isFinite(value) || value <= 0) return 0;
   if (discountType === "percentage") {
     return Math.min(subtotal * (value / 100), subtotal);
@@ -152,10 +154,19 @@ export interface ManualDiscountPolicy {
 }
 
 /** Descuento manual escrito, contra la política de la tienda (la API lo vuelve a revisar). */
-export function validateManualDiscount(type: DiscountType, valueText: string, subtotal: number, policy: ManualDiscountPolicy) {
+export function validateManualDiscount(
+  type: DiscountType,
+  valueText: string,
+  subtotal: number,
+  policy: ManualDiscountPolicy,
+  fmt: StoreFormat = storeFormat(),
+) {
   if (!type) return null;
-  const value = moneyNumber(valueText);
-  if (valueText.trim() === "" || value === null) return type === "percentage" ? "Escribe el porcentaje, por ejemplo 10" : "Escribe la rebaja como 2,50";
+  const decimals = fmt.locale.currencyDecimals;
+  const value = moneyNumber(valueText, type === "percentage" ? 2 : decimals);
+  if (valueText.trim() === "" || value === null) {
+    return type === "percentage" ? "Escribe el porcentaje, por ejemplo 10" : `Escribe la rebaja como ${decimals === 0 ? "500" : "2,50"}`;
+  }
   if (value <= 0) return "Tiene que ser mayor a 0";
   if (type === "percentage") {
     const max = Number(policy.max_percentage_discount);
@@ -164,8 +175,8 @@ export function validateManualDiscount(type: DiscountType, valueText: string, su
     return null;
   }
   const max = Number(policy.max_manual_discount_amount);
-  if (!policy.allow_manual_discount) return "La tienda no permite rebajas en Bs";
-  if (value > max) return `El máximo es Bs ${max.toLocaleString("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  if (!policy.allow_manual_discount) return `La tienda no permite rebajas en ${fmt.currencySymbol}`;
+  if (value > max) return `El máximo es ${fmt.formatCurrency(max)}`;
   if (value > subtotal) return "La rebaja no puede ser mayor que el subtotal";
   return null;
 }
@@ -197,16 +208,16 @@ export function resolveDiscount({
 }
 
 /** Cambio a dar en efectivo; null si no se escribió lo recibido o no es un monto. */
-export function changeDue(receivedText: string, total: number): { change: number; missing: number } | null {
-  const received = moneyNumber(receivedText);
+export function changeDue(receivedText: string, total: number, decimals = 2): { change: number; missing: number } | null {
+  const received = moneyNumber(receivedText, decimals);
   if (received === null) return null;
   const difference = Math.round((received - total) * 100) / 100;
   return difference >= 0 ? { change: difference, missing: 0 } : { change: 0, missing: -difference };
 }
 
 /** "Justo" y los dos billetes más cercanos por encima del total (tablero A · Cobro). */
-export function quickCashAmounts(total: number) {
-  const notes = [10, 20, 50, 100, 200];
+export function quickCashAmounts(total: number, currency = "BOB") {
+  const notes = cashNotes(currency);
   const above = notes.filter((note) => note > total).slice(0, 2);
   return { exact: Math.round(total * 100) / 100, notes: above };
 }
@@ -219,6 +230,7 @@ export function receiptText({
   paymentLabel,
   when,
   discount = 0,
+  formatMoney,
 }: {
   storeName: string;
   items: { name: string; quantity: number; amount: number }[];
@@ -227,8 +239,11 @@ export function receiptText({
   when: string;
   /** Descuento de la venta; si hay, va su línea antes del total. */
   discount?: number;
+  /** Montos en la moneda del negocio (storeFormat().formatCurrency); sin él, Bs como siempre. */
+  formatMoney?: (value: number) => string;
 }) {
-  const money = (value: number) => `Bs ${value.toLocaleString("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const money =
+    formatMoney ?? ((value: number) => `Bs ${value.toLocaleString("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`);
   const lines = items.map((item) => `${item.quantity} × ${item.name} — ${money(item.amount)}`);
   const discountLine = discount > 0 ? [`Descuento: − ${money(discount)}`] : [];
   return [`${storeName}`, when, "", ...lines, "", ...discountLine, `Total: ${money(total)} · ${paymentLabel}`, "¡Gracias por tu compra!"].join("\n");

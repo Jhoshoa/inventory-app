@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { Dialog, DialogBody, DialogFooter, DialogTitle } from "@/components/ui/Dialog";
 import { FieldError } from "@/components/ui/FieldError";
 import { Input } from "@/components/ui/Input";
-import { formatCurrency } from "@/lib/format/currency";
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 import { voidCashMovementAction } from "../actions";
 import { VOID_REASON_MAX_LENGTH } from "../schemas";
 import type { CashMovement } from "../types";
@@ -22,6 +22,7 @@ export function VoidMovementDialog({
   onOpenChange: (open: boolean) => void;
   onVoided: () => void;
 }) {
+  const { formatCurrency } = useStoreFormat();
   const { state, pending, submit, reset } = useStoreDayAction(voidCashMovementAction, () => {
     onOpenChange(false);
     onVoided();

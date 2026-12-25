@@ -1,4 +1,6 @@
-import { formatCurrency } from "@/lib/format/currency";
+"use client";
+
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 import { movementTypeLabel } from "@/features/store-day/cash/cashRegister";
 import type { CashMovement } from "@/features/store-day/types";
 import { saleWhen } from "@/features/sales/list";
@@ -19,6 +21,7 @@ export function CashMovementList({
   /** En la página de un cierre todos son del mismo día: solo la hora. */
   showDay?: boolean;
 }) {
+  const { formatCurrency } = useStoreFormat();
   return (
     <ul className="divide-y divide-app-border overflow-hidden rounded-card border border-app-border bg-app-surface">
       {movements.map((movement) => {

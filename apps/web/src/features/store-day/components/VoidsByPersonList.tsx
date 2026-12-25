@@ -1,4 +1,6 @@
-import { formatCurrency } from "@/lib/format/currency";
+"use client";
+
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 import type { VoidsByPerson } from "../types";
 
 /**
@@ -6,6 +8,7 @@ import type { VoidsByPerson } from "../types";
  * muestra en Caja antes de cerrar y en el detalle del cierre. Nada si no hubo anuladas.
  */
 export function VoidsByPersonList({ people }: { people?: VoidsByPerson[] }) {
+  const { formatCurrency } = useStoreFormat();
   if (!people || people.length === 0) return null;
   return (
     <div className="flex flex-col gap-1">

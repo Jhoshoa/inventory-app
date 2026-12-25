@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { apiRequest } from "@/lib/api/client";
-import { getAuthToken } from "@/lib/auth/session";
+import { getAuthToken, getSessionStoreFormat } from "@/lib/auth/session";
 import {
   moneyValue,
   noteValue,
@@ -19,7 +19,9 @@ export async function openStoreDayAction(
 ): Promise<StoreDayActionState> {
   const noteError = validateStoreDayNote(formData.get("note"));
   if (noteError) return { ok: false, fieldErrors: { note: noteError } };
-  const cashError = validateMoneyAmount(formData.get("opening_cash_amount"), "Caja inicial", { allowZero: true });
+  // Montos con los decimales de la moneda del negocio (sin centavos en CLP/PYG).
+  const decimals = (await getSessionStoreFormat()).locale.currencyDecimals;
+  const cashError = validateMoneyAmount(formData.get("opening_cash_amount"), "Caja inicial", { allowZero: true, decimals });
   if (cashError) return { ok: false, fieldErrors: { opening_cash_amount: cashError } };
 
   const token = await getAuthToken();
@@ -28,7 +30,7 @@ export async function openStoreDayAction(
     token: token ?? undefined,
     body: {
       opening_note: noteValue(formData),
-      opening_cash_amount: moneyValue(formData, "opening_cash_amount"),
+      opening_cash_amount: moneyValue(formData, "opening_cash_amount", decimals),
     },
   });
 
@@ -45,9 +47,11 @@ export async function closeStoreDayAction(
   const noteError = validateStoreDayNote(formData.get("note"));
   if (noteError) return { ok: false, fieldErrors: { note: noteError } };
   const skipCashCount = formData.get("skip_cash_count") === "on";
+  const decimals = (await getSessionStoreFormat()).locale.currencyDecimals;
   const cashError = validateMoneyAmount(formData.get("counted_cash_amount"), "Efectivo contado", {
     required: !skipCashCount,
     allowZero: true,
+    decimals,
   });
   if (cashError) return { ok: false, fieldErrors: { counted_cash_amount: cashError } };
 
@@ -57,7 +61,7 @@ export async function closeStoreDayAction(
     token: token ?? undefined,
     body: {
       closing_note: noteValue(formData),
-      counted_cash_amount: skipCashCount ? null : moneyValue(formData, "counted_cash_amount"),
+      counted_cash_amount: skipCashCount ? null : moneyValue(formData, "counted_cash_amount", decimals),
       skip_cash_count: skipCashCount,
     },
   });
@@ -94,7 +98,8 @@ export async function createCashMovementAction(
 ): Promise<StoreDayActionState> {
   const typeError = validateCashMovementType(formData.get("movement_type"));
   if (typeError) return { ok: false, fieldErrors: { movement_type: typeError } };
-  const amountError = validateMoneyAmount(formData.get("amount"), "Monto", { required: true });
+  const decimals = (await getSessionStoreFormat()).locale.currencyDecimals;
+  const amountError = validateMoneyAmount(formData.get("amount"), "Monto", { required: true, decimals });
   if (amountError) return { ok: false, fieldErrors: { amount: amountError } };
   const noteError = validateStoreDayNote(formData.get("note"));
   if (noteError) return { ok: false, fieldErrors: { note: noteError } };
@@ -105,7 +110,7 @@ export async function createCashMovementAction(
     token: token ?? undefined,
     body: {
       movement_type: formData.get("movement_type"),
-      amount: moneyValue(formData, "amount"),
+      amount: moneyValue(formData, "amount", decimals),
       note: noteValue(formData),
     },
   });

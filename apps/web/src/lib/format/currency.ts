@@ -1,3 +1,7 @@
+// Formato boliviano fijo: lo usa Plataforma (lo que cobramos es en Bs) y es el que da
+// storeFormat(BOLIVIA). Lo que ve un negocio va por storeFormat / useStoreFormat.
+import { parseStoreMoney, type ParsedMoney } from "./storeFormat";
+
 const currencyFormatter = new Intl.NumberFormat("es-BO", {
   style: "currency",
   currency: "BOB",
@@ -9,23 +13,10 @@ export function formatCurrency(value: string | number) {
   return currencyFormatter.format(Number.isFinite(amount) ? amount : 0);
 }
 
-// Montos como los escribe la gente: "30", "30,5", "30,50" o "30.50".
-// Sin separador de miles, hasta 2 decimales (igual que Numeric(12, 2) en la API).
-const MONEY_INPUT = /^(\d+)(?:[.,](\d{1,2}))?$/;
-export const MAX_MONEY_INTEGER_DIGITS = 10;
+export { MAX_MONEY_INTEGER_DIGITS, type ParsedMoney } from "./storeFormat";
 
-export type ParsedMoney =
-  | { ok: true; value: string }
-  | { ok: false; reason: "empty" | "format" | "too_long" };
-
-/** Normaliza un monto escrito con coma o punto a "1234.50" para enviarlo a la API. */
-export function parseMoney(input: string | null | undefined): ParsedMoney {
-  const text = (input ?? "").trim();
-  if (!text) return { ok: false, reason: "empty" };
-  const match = MONEY_INPUT.exec(text);
-  if (!match) return { ok: false, reason: "format" };
-  const integer = match[1].replace(/^0+(?=\d)/, "");
-  if (integer.length > MAX_MONEY_INTEGER_DIGITS) return { ok: false, reason: "too_long" };
-  const decimals = match[2];
-  return { ok: true, value: decimals ? `${integer}.${decimals}` : integer };
+/** Normaliza un monto escrito a "1234.50" para la API. `decimals` son los de la moneda del
+ * negocio (2 = Bolivia, "30,50"; 0 = CLP/PYG, "1.250" es mil doscientos cincuenta). */
+export function parseMoney(input: string | null | undefined, decimals = 2): ParsedMoney {
+  return parseStoreMoney(input, decimals);
 }

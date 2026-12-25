@@ -1,4 +1,4 @@
-import { formatCurrency } from "@/lib/format/currency";
+import { formatCurrency as bolivianCurrency } from "@/lib/format/currency";
 import { formatTimeShort } from "@/lib/format/datetime";
 import { businessDateKey, shiftDate } from "@/features/sales/list";
 import type { PosOrder } from "@/features/pos/order";
@@ -82,7 +82,11 @@ export function receivedAt(createdAt: string, now: number) {
 }
 
 /** Mensaje armado con el pedido para escribirle al cliente. */
-export function customerWhatsappMessage(request: StorefrontRequestResponse, storeName: string) {
+export function customerWhatsappMessage(
+  request: StorefrontRequestResponse,
+  storeName: string,
+  formatCurrency: (value: string | number) => string = bolivianCurrency,
+) {
   const from = storeName ? ` de ${storeName}` : "";
   if (request.items.length === 0) {
     return `Hola ${request.customer_name}, te escribo${from} por tu consulta de "${request.product_name}".`;

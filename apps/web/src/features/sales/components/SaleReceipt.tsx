@@ -1,4 +1,7 @@
+"use client";
+
 import { formatPhone } from "@/lib/format/phone";
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 import { paymentLabel, saleDateTime, shortSaleId } from "../list";
 import { discountLabel } from "../schemas";
 import type { Sale } from "../types";
@@ -12,17 +15,14 @@ export interface ReceiptStoreInfo {
   logoUrl?: string | null;
 }
 
-const amountFormatter = new Intl.NumberFormat("es-BO", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-function amount(value: string | number) {
-  return amountFormatter.format(Number(value) || 0);
-}
 
 /**
  * Ticket de 80 mm (tablero P06 · Recibo): el mismo en la ventana y en la página de
  * impresión. Montos sin "Bs" salvo el total, como un ticket de caja.
  */
 export function SaleReceipt({ sale, store }: { sale: Sale; store: ReceiptStoreInfo }) {
+  // Montos sin símbolo con los decimales de la moneda; el símbolo va en "TOTAL".
+  const { formatAmount: amount, currencySymbol } = useStoreFormat();
   const contact = [store.address, store.phone ? `Tel ${formatPhone(store.phone)}` : null].filter(Boolean).join(" · ");
   const discount = Number(sale.discount_amount);
 
@@ -63,7 +63,7 @@ export function SaleReceipt({ sale, store }: { sale: Sale; store: ReceiptStoreIn
         </>
       ) : null}
       <div className="flex justify-between text-sm font-bold">
-        <span>TOTAL Bs</span>
+        <span>TOTAL {currencySymbol}</span>
         <span className="tabular-nums">{amount(sale.total)}</span>
       </div>
       {sale.status === "voided" ? <p className="mt-2 border border-[#101828] py-0.5 text-center font-bold">VENTA ANULADA</p> : null}

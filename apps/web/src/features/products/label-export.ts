@@ -2,15 +2,25 @@ import type { LabelDimensions, ProductLabelSettings } from "./label-settings";
 import { generateQrSvg } from "./qr";
 import type { Product } from "./types";
 import type { SelectedLabelProduct } from "./components/ProductLabelPreview";
+import type { StoreFormat } from "@/lib/format/storeFormat";
+
+/** Precio de la etiqueta: "Bs. 14.00" como siempre en Bolivia; otra moneda, con su formato
+ * ("$1.250", "S/ 14.00"). */
+export function labelPrice(price: string, fmt?: StoreFormat) {
+  if (!fmt || fmt.locale.currency === "BOB") return `Bs. ${price}`;
+  return fmt.formatCurrencyText(price);
+}
 
 export async function exportLabelSheetSvg({
   selectedProducts,
   settings,
   dimensions,
+  fmt,
 }: {
   selectedProducts: SelectedLabelProduct[];
   settings: ProductLabelSettings;
   dimensions: LabelDimensions;
+  fmt?: StoreFormat;
 }) {
   const items = selectedProducts.flatMap((item) =>
     Array.from({ length: item.quantity }, (_, index) => ({
@@ -50,6 +60,7 @@ export async function exportLabelSheetSvg({
         dimensions,
         x,
         y,
+        fmt,
       });
     })
     .join("");
@@ -65,6 +76,7 @@ function renderLabelSvg({
   dimensions,
   x,
   y,
+  fmt,
 }: {
   product: Product;
   qrSvg: string;
@@ -72,6 +84,7 @@ function renderLabelSvg({
   dimensions: LabelDimensions;
   x: number;
   y: number;
+  fmt?: StoreFormat;
 }) {
   const code = product.qr_code?.trim() ?? "";
   const isCompact = dimensions.labelHeightMm <= 10;
@@ -94,7 +107,7 @@ function renderLabelSvg({
   if (settings.showCode) addLine(`Cod: ${code}`);
   if (settings.showSku && product.sku) addLine(`SKU: ${product.sku}`);
   if (settings.showCategory && product.category) addLine(product.category);
-  if (settings.showPrice) addLine(`Bs. ${product.price}`, fontSize, "700");
+  if (settings.showPrice) addLine(labelPrice(product.price, fmt), fontSize, "700");
 
   return `<g><rect x="${x}" y="${y}" width="${dimensions.labelWidthMm}" height="${dimensions.labelHeightMm}" fill="#fff" stroke="#cbd5e1" stroke-width="0.15"/>${positionQrSvg(qrSvg, qrX, qrY, dimensions.qrSizeMm)}${lines.join("")}</g>`;
 }

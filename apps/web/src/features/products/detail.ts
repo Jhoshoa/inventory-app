@@ -1,4 +1,4 @@
-import { formatCurrency } from "@/lib/format/currency";
+import { formatCurrency as bolivianCurrency } from "@/lib/format/currency";
 import { formatExpiryDate } from "./batches";
 import { shortDate } from "./form";
 import type { Product, ProductBatch, StockMovement } from "./types";
@@ -10,7 +10,12 @@ export function hasLiveDiscount(product: Pick<Product, "discount_type" | "discou
 }
 
 /** "−10% hasta 14/11", "−Bs 0,80", o null sin descuento vigente. */
-export function discountSummary(product: Pick<Product, "discount_type" | "discount_value" | "discount_ends_at">, now = Date.now()) {
+export function discountSummary(
+  product: Pick<Product, "discount_type" | "discount_value" | "discount_ends_at">,
+  now = Date.now(),
+  /** Moneda del negocio (useStoreFormat().formatCurrency); Bs si no se pasa. */
+  formatCurrency: (value: string | number) => string = bolivianCurrency,
+) {
   if (!hasLiveDiscount(product, now)) return null;
   const value =
     product.discount_type === "percentage"
@@ -20,7 +25,10 @@ export function discountSummary(product: Pick<Product, "discount_type" | "discou
 }
 
 /** "Ganas Bs 1,65 con descuento" (precio efectivo − costo); null sin costo. */
-export function profitLine(product: Pick<Product, "cost_price" | "price" | "effective_price" | "discount_type" | "discount_ends_at">) {
+export function profitLine(
+  product: Pick<Product, "cost_price" | "price" | "effective_price" | "discount_type" | "discount_ends_at">,
+  formatCurrency: (value: string | number) => string = bolivianCurrency,
+) {
   if (product.cost_price === null || product.cost_price === "") return null;
   const discounted = hasLiveDiscount(product);
   const price = Number(discounted ? product.effective_price : product.price);

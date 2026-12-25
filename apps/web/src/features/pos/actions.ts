@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { revalidateStorefrontCatalog } from "@/features/storefront/revalidate";
 import { apiRequest } from "@/lib/api/client";
-import { getAuthToken } from "@/lib/auth/session";
+import { getAuthToken, getSessionStoreFormat } from "@/lib/auth/session";
 import { parseMoney } from "@/lib/format/currency";
 import { isPaymentMethod, validateCheckout } from "./schemas";
 import type { CartItem, CheckoutActionState, PosProduct, StockConflict } from "./types";
@@ -28,7 +28,9 @@ export async function createSaleAction(
   const discountType = discountTypeRaw === "percentage" || discountTypeRaw === "fixed" ? discountTypeRaw : null;
   let discountValue = "0";
   if (discountType) {
-    const parsed = parseMoney(discountValueRaw);
+    // La rebaja en la moneda del negocio (sin centavos en CLP/PYG); el porcentaje admite decimales.
+    const decimals = discountType === "percentage" ? 2 : (await getSessionStoreFormat()).locale.currencyDecimals;
+    const parsed = parseMoney(discountValueRaw, decimals);
     if (!parsed.ok || Number(parsed.value) <= 0) {
       fieldErrors.discount_value = "Escribe un descuento válido";
     } else if (discountType === "percentage" && Number(parsed.value) > 100) {

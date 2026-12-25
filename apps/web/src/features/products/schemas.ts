@@ -1,4 +1,5 @@
-import { formatCurrency, parseMoney } from "@/lib/format/currency";
+import { parseMoney } from "@/lib/format/currency";
+import { storeFormat, type StoreFormat } from "@/lib/format/storeFormat";
 import type {
   ProductDiscountType,
   ProductFormValues,
@@ -77,8 +78,8 @@ export function productCodeError(value: string, max: number) {
 }
 
 /** Número de un monto escrito con coma o punto ("18,50"); null si no es un monto válido. */
-export function moneyNumber(text: string) {
-  const parsed = parseMoney(text);
+export function moneyNumber(text: string, decimals = 2) {
+  const parsed = parseMoney(text, decimals);
   return parsed.ok ? Number(parsed.value) : null;
 }
 
@@ -86,19 +87,23 @@ export function validateProductForm(
   values: ProductFormValues,
   mode: "create" | "edit",
   policy?: DiscountPolicy | null,
+  /** Moneda del negocio: decimales al leer montos y el texto de los errores (Bolivia si no se pasa). */
+  fmt: StoreFormat = storeFormat(),
 ) {
   const errors: Partial<Record<keyof ProductFormValues, string>> = {};
+  const decimals = fmt.locale.currencyDecimals;
+  const example = (cents: string, whole: string) => (decimals === 0 ? whole : cents);
 
   if (!values.name.trim()) errors.name = "Escribe el nombre del producto";
   else if (values.name.trim().length > PRODUCT_LIMITS.name) errors.name = `Máximo ${PRODUCT_LIMITS.name} caracteres`;
 
-  const price = moneyNumber(values.price);
+  const price = moneyNumber(values.price, decimals);
   if (!values.price.trim()) errors.price = "Escribe el precio de venta";
-  else if (price === null) errors.price = "Escribe el precio como 18,50";
+  else if (price === null) errors.price = `Escribe el precio como ${example("18,50", "1.850")}`;
   else if (price <= 0) errors.price = "El precio tiene que ser mayor a 0";
 
-  if (values.cost_price.trim() && moneyNumber(values.cost_price) === null) {
-    errors.cost_price = "Escribe el costo como 12,00";
+  if (values.cost_price.trim() && moneyNumber(values.cost_price, decimals) === null) {
+    errors.cost_price = `Escribe el costo como ${example("12,00", "1.200")}`;
   }
 
   if (mode === "create") {
@@ -124,18 +129,19 @@ export function validateProductForm(
   }
 
   if (values.discount_type) {
-    const discount = moneyNumber(values.discount_value);
+    // El porcentaje puede tener decimales ("12,5") en cualquier moneda; la rebaja, los de la moneda.
+    const discount = moneyNumber(values.discount_value, values.discount_type === "percentage" ? 2 : decimals);
     const rule = policy?.[values.discount_type];
     if (discount === null) {
       errors.discount_value =
-        values.discount_type === "percentage" ? "Escribe el porcentaje, por ejemplo 10" : "Escribe la rebaja como 2,50";
+        values.discount_type === "percentage" ? "Escribe el porcentaje, por ejemplo 10" : `Escribe la rebaja como ${example("2,50", "500")}`;
     } else if (discount <= 0) {
       errors.discount_value = "Tiene que ser mayor a 0";
     } else if (rule && !rule.allowed) {
       errors.discount_value =
         values.discount_type === "percentage"
           ? "La tienda no permite descuentos por porcentaje"
-          : "La tienda no permite rebajas en Bs";
+          : `La tienda no permite rebajas en ${fmt.currencySymbol}`;
     } else if (values.discount_type === "percentage" && discount > 100) {
       errors.discount_value = "El porcentaje no puede superar 100";
     } else if (values.discount_type === "percentage" && rule && discount > rule.max) {
@@ -143,7 +149,7 @@ export function validateProductForm(
     } else if (values.discount_type === "fixed" && price !== null && price > 0 && discount >= price) {
       errors.discount_value = "La rebaja tiene que ser menor al precio de venta";
     } else if (values.discount_type === "fixed" && rule && discount > rule.max) {
-      errors.discount_value = `El máximo de la tienda es ${formatCurrency(rule.max)}`;
+      errors.discount_value = `El máximo de la tienda es ${fmt.formatCurrency(rule.max)}`;
     }
 
     if (values.discount_ends_at) {

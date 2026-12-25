@@ -1,4 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { storeFormat as realStoreFormat } from "@/lib/format/storeFormat";
+import { BOLIVIA, type StoreLocale } from "@/lib/format/storeLocale";
+
+const CHILE: StoreLocale = { ...BOLIVIA, country: "CL", currency: "CLP", locale: "es-CL", timezone: "America/Santiago", currencyDecimals: 0, phonePrefix: "56", taxIdLabel: "RUT" };
+let sessionLocale: StoreLocale = BOLIVIA;
 
 const apiRequest = vi.fn();
 const getAuthToken = vi.fn();
@@ -11,6 +16,7 @@ vi.mock("@/lib/api/client", () => ({
 
 vi.mock("@/lib/auth/session", () => ({
   getAuthToken: () => getAuthToken(),
+  getSessionStoreFormat: async () => realStoreFormat(sessionLocale),
 }));
 
 vi.mock("next/cache", () => ({
@@ -39,6 +45,7 @@ function buildFormData(values: Partial<Record<string, string>>) {
 
 describe("createProductAction", () => {
   beforeEach(() => {
+  sessionLocale = BOLIVIA;
     apiRequest.mockReset();
     getAuthToken.mockReset();
     revalidatePath.mockReset();
@@ -82,10 +89,39 @@ describe("createProductAction", () => {
 
 describe("createProductAction · P02", () => {
   beforeEach(() => {
+  sessionLocale = BOLIVIA;
     apiRequest.mockReset();
     getAuthToken.mockReset();
     redirect.mockReset();
     getAuthToken.mockResolvedValue("token");
+  });
+
+  it("en Chile (sin centavos) lee 1.250 como mil doscientos cincuenta y rechaza centavos", async () => {
+    sessionLocale = CHILE;
+    apiRequest.mockResolvedValue({ ok: false, error: { status: 500, message: "boom" } });
+    await createProductAction(
+      initialState,
+      buildFormData({ name: "Leche", price: "1.250", cost_price: "900", stock: "3", discount_type: "fixed", discount_value: "100" }),
+    );
+    const body = apiRequest.mock.calls[0][1].body as Record<string, unknown>;
+    expect(body.price).toBe("1250");
+    expect(body.cost_price).toBe("900");
+    expect(body.discount_value).toBe("100");
+
+    apiRequest.mockClear();
+    const state = await createProductAction(initialState, buildFormData({ name: "Leche", price: "1250,50", stock: "3" }));
+    expect(state.fieldErrors.price).toMatch(/1\.850/);
+    expect(apiRequest).not.toHaveBeenCalled();
+  });
+
+  it("en Chile el porcentaje de descuento puede tener decimales", async () => {
+    sessionLocale = CHILE;
+    apiRequest.mockResolvedValue({ ok: false, error: { status: 500, message: "boom" } });
+    await createProductAction(
+      initialState,
+      buildFormData({ name: "Leche", price: "1250", stock: "3", discount_type: "percentage", discount_value: "12,5" }),
+    );
+    expect((apiRequest.mock.calls[0][1].body as Record<string, unknown>).discount_value).toBe("12.5");
   });
 
   it("sends amounts written with comma as dot", async () => {
@@ -140,6 +176,7 @@ describe("createProductAction · P02", () => {
 
 describe("updateProductAction", () => {
   beforeEach(() => {
+  sessionLocale = BOLIVIA;
     apiRequest.mockReset();
     getAuthToken.mockReset();
     revalidatePath.mockReset();

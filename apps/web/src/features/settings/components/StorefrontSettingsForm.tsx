@@ -31,6 +31,7 @@ import { FeaturedProductsPicker, type FeaturedProductOption } from "./FeaturedPr
 import { STORE_IMAGE_KINDS, StoreImageUploader, StorePaymentQrUploader } from "./StoreImageUploader";
 import type { StorefrontState } from "../types";
 import { CATALOG_PARTS, partForError, type CatalogPart } from "../catalogParts";
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 
 const initialState: StorefrontState = { ok: false, message: "", fieldErrors: {} };
 
@@ -57,6 +58,7 @@ export function StorefrontSettingsForm({
   /** Los productos ya elegidos como destacados, con nombre y precio para mostrarlos. */
   featuredProducts?: FeaturedProductOption[];
 }) {
+  const storeCountry = useStoreFormat().locale.country;
   const settings = withStorefrontDefaults(storeData.storefront_settings);
   const [state, setState] = useState<StorefrontState>(initialState);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -521,6 +523,7 @@ export function StorefrontSettingsForm({
                 <PhoneCountryInput
                   id="storefront-whatsapp"
                   name="storefront_whatsapp"
+                  defaultCountry={storeCountry}
                   defaultValue={storeData.storefront_whatsapp ?? storeData.phone}
                   error={Boolean(fieldErrors.whatsapp)}
                   errorId="storefront-whatsapp-error"

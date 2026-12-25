@@ -2,6 +2,8 @@
 
 import type { Product } from "../types";
 import type { LabelDimensions, ProductLabelSettings } from "../label-settings";
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
+import { labelPrice } from "../label-export";
 
 export function ProductLabelCard({
   product,
@@ -14,6 +16,7 @@ export function ProductLabelCard({
   dimensions: LabelDimensions;
   settings: ProductLabelSettings;
 }) {
+  const fmt = useStoreFormat();
   const code = product.qr_code?.trim() ?? "";
   const isCompact = dimensions.labelHeightMm <= 10;
   const nameClass = isCompact ? "line-clamp-1 text-[5px] font-semibold" : "line-clamp-2 text-[9px] font-semibold";
@@ -51,7 +54,7 @@ export function ProductLabelCard({
         {settings.showCategory && product.category ? (
           <p className={`${isCompact ? "text-[4px]" : "text-[7px]"} truncate text-slate-700`}>{product.category}</p>
         ) : null}
-        {settings.showPrice ? <p className={priceClass}>Bs. {product.price}</p> : null}
+        {settings.showPrice ? <p className={priceClass}>{labelPrice(product.price, fmt)}</p> : null}
       </div>
     </article>
   );

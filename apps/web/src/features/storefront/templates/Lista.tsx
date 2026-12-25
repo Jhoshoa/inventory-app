@@ -1,5 +1,5 @@
 import { Pagination } from "@/components/ui/Pagination";
-import { formatCurrency } from "@/lib/format/currency";
+import { Money } from "./Price";
 import { formatPhone } from "@/lib/format/phone";
 import { publicFontVariables } from "@/lib/fonts";
 import { StorefrontOpenStatus } from "../components/StorefrontOpenStatus";
@@ -199,9 +199,9 @@ function ListaRow({ slug, product }: { slug: string; product: PublicStorefrontPr
       ) : null}
       <span aria-hidden="true" className="min-w-4 flex-1 translate-y-1 border-b-2 border-dotted border-[#94A3B8]" />
       <span className={`shrink-0 text-right font-bold ${out ? "text-[#64748B]" : ""}`}>
-        {formatCurrency(product.effective_price)}
+        <Money value={product.effective_price} />
         {percent ? (
-          <span className="block text-[11px] font-normal text-[#64748B] line-through decoration-[#FF4A1C]">{formatCurrency(product.price)}</span>
+          <span className="block text-[11px] font-normal text-[#64748B] line-through decoration-[#FF4A1C]"><Money value={product.price} /></span>
         ) : null}
       </span>
       <RowBoletaButton product={product} />

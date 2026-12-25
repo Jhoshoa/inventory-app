@@ -5,7 +5,7 @@ import { useEffect, useState } from "react";
 import { Check, CheckCircle2, CloudOff, MessageCircle, Printer } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
-import { formatCurrency } from "@/lib/format/currency";
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 import { formatTimeShort } from "@/lib/format/datetime";
 import { updateStorefrontRequestStatusAction } from "@/features/storefront-requests/actions";
 import { PAYMENT_METHOD_LABEL, isPaymentMethod, receiptText } from "../schemas";
@@ -30,6 +30,7 @@ export function PosDone({
   order?: { id: string; customerName: string } | null;
   onNewSale: () => void;
 }) {
+  const { formatCurrency, formatCurrencyText, parseMoney } = useStoreFormat();
   const [orderState, setOrderState] = useState<"open" | "closing" | "closed">("open");
   const online = finished.kind === "online";
   const total = online ? Number(finished.sale.total) : finished.total;
@@ -39,7 +40,9 @@ export function PosDone({
   const saleId = online ? finished.sale.id : finished.id;
   const seller = (online ? finished.sale.created_by_name : null) ?? sellerName;
   const time = formatTimeShort(createdAt);
-  const receivedAmount = finished.received.trim() ? Number(finished.received.replace(",", ".")) : null;
+  // Lo recibido se escribió como en el país ("5.000" en Chile son cinco mil).
+  const parsedReceived = parseMoney(finished.received);
+  const receivedAmount = parsedReceived.ok ? Number(parsedReceived.value) : null;
 
   async function closeOrder() {
     if (!order || orderState !== "open") return;
@@ -72,6 +75,7 @@ export function PosDone({
     })),
     total,
     paymentLabel: methodLabel,
+    formatMoney: formatCurrencyText,
   });
 
   return (

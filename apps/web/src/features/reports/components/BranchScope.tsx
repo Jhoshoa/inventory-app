@@ -1,5 +1,7 @@
+"use client";
+
 import Link from "next/link";
-import { formatCurrency } from "@/lib/format/currency";
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 import { buildReportQueryString } from "../schemas";
 import type { ReportSearchParams, SalesByBranch } from "../types";
 
@@ -47,6 +49,7 @@ export function BranchScopeSwitch({
 
 /** Cuánto vendió cada sucursal en el rango (reporte de todas juntas). */
 export function SalesByBranchCard({ branches, total }: { branches: SalesByBranch[]; total: number }) {
+  const { formatCurrency } = useStoreFormat();
   return (
     <section aria-labelledby="report-branches" className="rounded-card border border-app-border bg-app-surface p-4">
       <h2 id="report-branches" className="mb-3 text-[15px] font-bold text-text-strong">

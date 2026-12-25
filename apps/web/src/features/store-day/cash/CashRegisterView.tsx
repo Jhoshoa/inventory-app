@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/Button";
 import { DataFetchError } from "@/components/ui/DataFetchError";
 import { canOpenCloseStore } from "@/lib/auth/permissions";
 import type { UserRole } from "@/lib/auth/types";
-import { formatCurrency } from "@/lib/format/currency";
+import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 import { formatBusinessDateShort, formatTimeShort } from "@/lib/format/datetime";
 import { VoidsByPersonList } from "../components/VoidsByPersonList";
 import type { CashMovement, StoreDay, StoreDayCloseReport, StoreDayClosingPreview, StoreDayEvent } from "../types";
@@ -214,6 +214,7 @@ function ClosedCard({
 }
 
 function LastCloseCard({ report }: { report: StoreDayCloseReport }) {
+  const { formatCurrency } = useStoreFormat();
   const difference =
     report.counted_cash_amount !== null ? cashDifference(report.counted_cash_amount, report.expected_cash_amount) : null;
   return (
@@ -255,6 +256,7 @@ function LastCloseCard({ report }: { report: StoreDayCloseReport }) {
 }
 
 function CashSummary({ preview }: { preview: StoreDayClosingPreview | null }) {
+  const { formatCurrency } = useStoreFormat();
   if (!preview) {
     return <DataFetchError resource="el efectivo de la caja" error="No se pudo calcular el efectivo esperado." />;
   }
@@ -303,6 +305,7 @@ function MovementsSection({
   names: Record<string, string>;
   onVoid: (movement: CashMovement) => void;
 }) {
+  const { formatCurrency } = useStoreFormat();
   return (
     <section aria-labelledby="movimientos-hoy" className="flex flex-col gap-3">
       <h2 id="movimientos-hoy" className="text-base font-bold text-text-strong">
@@ -364,6 +367,7 @@ function HistorySection({
   names: Record<string, string>;
   openingCash: string | null;
 }) {
+  const { formatCurrency } = useStoreFormat();
   if (events === null) return null;
   return (
     <section aria-labelledby="historial-jornada" className="flex flex-col gap-3">

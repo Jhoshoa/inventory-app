@@ -11,7 +11,8 @@ import {
 import { cookies } from "next/headers";
 import { apiRequest } from "@/lib/api/client";
 import { AUTH_COOKIE_MAX_AGE_SECONDS, authCookieOptions } from "@/lib/auth/cookies";
-import { getAuthToken, SESSION_COOKIE, serializeSession } from "@/lib/auth/session";
+import { getAuthToken, getSessionStoreFormat, SESSION_COOKIE, serializeSession } from "@/lib/auth/session";
+import { parseMoney } from "@/lib/format/currency";
 import { validateDiscountPolicyForm, validateStoreForm, validateStorefrontForm } from "./schemas";
 import type {
   CheckoutState,
@@ -101,10 +102,12 @@ export async function updateDiscountPolicyAction(
     allowCashierDiscountOverride: formData.get("allow_cashier_discount_override") === "on",
   };
 
-  const fieldErrors = validateDiscountPolicyForm(values);
+  const decimals = (await getSessionStoreFormat()).locale.currencyDecimals;
+  const fieldErrors = validateDiscountPolicyForm(values, decimals);
   if (Object.keys(fieldErrors).length > 0) {
     return { ok: false, message: "Corrige los errores del formulario", fieldErrors };
   }
+  const maxAmount = parseMoney(values.maxManualDiscountAmount, decimals);
 
   const token = await getAuthToken();
   if (!token) return { ok: false, message: "Tu sesión terminó. Vuelve a entrar.", fieldErrors: {} };
@@ -116,7 +119,7 @@ export async function updateDiscountPolicyAction(
       allow_percentage_discount: values.allowPercentageDiscount,
       max_percentage_discount: values.maxPercentageDiscount.replace(",", ".") || "0",
       allow_manual_discount: values.allowManualDiscount,
-      max_manual_discount_amount: values.maxManualDiscountAmount.replace(",", ".") || "0",
+      max_manual_discount_amount: maxAmount.ok ? maxAmount.value : "0",
       allow_cashier_discount_override: values.allowCashierDiscountOverride,
     },
   });
