@@ -28,6 +28,7 @@ ENV SENTRY_DSN=$SENTRY_DSN
 WORKDIR /app
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml ./
 COPY apps/web/package.json apps/web/
+COPY packages packages
 RUN corepack enable && pnpm install --frozen-lockfile --filter inventory-web...
 COPY apps/web apps/web
 RUN pnpm --filter inventory-web build
