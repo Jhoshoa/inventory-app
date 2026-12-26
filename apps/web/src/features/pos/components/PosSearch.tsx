@@ -1,5 +1,6 @@
 "use client";
 
+import { matchesPosQuery } from "@inventory/core/pos/search";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { Camera, MapPin, Search } from "lucide-react";
 import { MIN_PRODUCT_SEARCH_LENGTH } from "@/features/products/schemas";
@@ -315,12 +316,8 @@ async function searchOnline(query: string): Promise<PosProduct[]> {
 }
 
 async function searchOffline(query: string): Promise<PosProduct[]> {
-  const lower = query.toLowerCase();
   const matches = await (await openOfflineDb())
-    .products.filter(
-      (product) =>
-        !product.deleted && (product.name.toLowerCase().includes(lower) || (product.qr_code ?? "").toLowerCase() === lower),
-    )
+    .products.filter((product) => !product.deleted && matchesPosQuery(product, query))
     .limit(20)
     .toArray();
   return matches.map(toPosProduct);

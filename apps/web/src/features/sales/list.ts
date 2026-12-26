@@ -172,7 +172,7 @@ export function saleReceiptText(
   sale: Sale,
   storeName: string,
   today: string,
-  formatMoney?: (value: number) => string,
+  formatMoney: (value: number) => string,
   timeZone?: string,
 ) {
   return receiptText({

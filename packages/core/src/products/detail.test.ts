@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { daysLeftText, discountSummary, liveBatches, movementLabel, movementWhen, profitLine, stockState } from "./detail";
 import type { ProductBatch } from "./types";
+import { storeFormat } from "../format/storeFormat";
+
+const BO = storeFormat();
 
 const base = {
   price: "6.50",
@@ -14,18 +17,18 @@ const base = {
 describe("product detail helpers", () => {
   it("summarizes a live discount", () => {
     const now = Date.parse("2026-11-12T12:00:00Z");
-    expect(discountSummary(base, now)).toBe("−10% hasta 14/11");
-    expect(discountSummary({ ...base, discount_ends_at: null }, now)).toBe("−10%");
-    expect(discountSummary({ ...base, discount_type: "fixed", discount_value: "0.80", discount_ends_at: null }, now)).toMatch(/−Bs\s?0,80/);
-    expect(discountSummary({ ...base, discount_ends_at: "2026-11-01T23:59:59Z" }, now)).toBeNull();
-    expect(discountSummary({ ...base, discount_type: null }, now)).toBeNull();
+    expect(discountSummary(base, now, BO.formatCurrency)).toBe("−10% hasta 14/11");
+    expect(discountSummary({ ...base, discount_ends_at: null }, now, BO.formatCurrency)).toBe("−10%");
+    expect(discountSummary({ ...base, discount_type: "fixed", discount_value: "0.80", discount_ends_at: null }, now, BO.formatCurrency)).toMatch(/−Bs\s?0,80/);
+    expect(discountSummary({ ...base, discount_ends_at: "2026-11-01T23:59:59Z" }, now, BO.formatCurrency)).toBeNull();
+    expect(discountSummary({ ...base, discount_type: null }, now, BO.formatCurrency)).toBeNull();
   });
 
   it("shows the profit with the discount when there is one", () => {
-    expect(profitLine({ ...base, discount_ends_at: null })).toMatch(/^Ganas Bs\s?1,65 con descuento$/);
-    expect(profitLine({ ...base, discount_type: null })).toMatch(/^Ganas Bs\s?2,30 por unidad$/);
-    expect(profitLine({ ...base, discount_type: null, cost_price: "7" })).toMatch(/^Pierdes Bs\s?0,50/);
-    expect(profitLine({ ...base, cost_price: null })).toBeNull();
+    expect(profitLine({ ...base, discount_ends_at: null }, BO.formatCurrency)).toMatch(/^Ganas Bs\s?1,65 con descuento$/);
+    expect(profitLine({ ...base, discount_type: null }, BO.formatCurrency)).toMatch(/^Ganas Bs\s?2,30 por unidad$/);
+    expect(profitLine({ ...base, discount_type: null, cost_price: "7" }, BO.formatCurrency)).toMatch(/^Pierdes Bs\s?0,50/);
+    expect(profitLine({ ...base, cost_price: null }, BO.formatCurrency)).toBeNull();
   });
 
   it("names the stock state", () => {

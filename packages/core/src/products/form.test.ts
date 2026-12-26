@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { automaticCodeHint, discountPolicyFromStore, discountedPrice, margin, productApiFieldErrors, shortDate } from "./form";
 import { productToFormValues, validateProductForm } from "./schemas";
+import { storeFormat } from "../format/storeFormat";
+
+const BO = storeFormat();
 
 describe("product form helpers", () => {
   it("shows the profit over the sale price", () => {
@@ -52,25 +55,25 @@ describe("product form validation", () => {
   const policy = { percentage: { allowed: true, max: 15 }, fixed: { allowed: false, max: 0 } };
 
   it("accepts amounts with comma and asks for the right format", () => {
-    expect(validateProductForm(base, "create")).toEqual({});
-    expect(validateProductForm({ ...base, price: "1.234,50" }, "create").price).toBe("Escribe el precio como 18,50");
-    expect(validateProductForm({ ...base, price: "" }, "create").price).toBe("Escribe el precio de venta");
-    expect(validateProductForm({ ...base, cost_price: "abc" }, "create").cost_price).toMatch(/12,00/);
-    expect(validateProductForm({ ...base, stock: "" }, "create").stock).toMatch(/puede ser 0/);
-    expect(validateProductForm({ ...base, stock: "2.5" }, "create").stock).toMatch(/entero/);
+    expect(validateProductForm(base, "create", null, BO)).toEqual({});
+    expect(validateProductForm({ ...base, price: "1.234,50" }, "create", null, BO).price).toBe("Escribe el precio como 18,50");
+    expect(validateProductForm({ ...base, price: "" }, "create", null, BO).price).toBe("Escribe el precio de venta");
+    expect(validateProductForm({ ...base, cost_price: "abc" }, "create", null, BO).cost_price).toMatch(/12,00/);
+    expect(validateProductForm({ ...base, stock: "" }, "create", null, BO).stock).toMatch(/puede ser 0/);
+    expect(validateProductForm({ ...base, stock: "2.5" }, "create", null, BO).stock).toMatch(/entero/);
   });
 
   it("checks discounts against the store policy", () => {
-    expect(validateProductForm({ ...base, discount_type: "percentage", discount_value: "20" }, "edit", policy).discount_value).toBe(
+    expect(validateProductForm({ ...base, discount_type: "percentage", discount_value: "20" }, "edit", policy, BO).discount_value).toBe(
       "El máximo de la tienda es 15%",
     );
-    expect(validateProductForm({ ...base, discount_type: "percentage", discount_value: "10" }, "edit", policy)).toEqual({});
-    expect(validateProductForm({ ...base, discount_type: "fixed", discount_value: "1" }, "edit", policy).discount_value).toBe(
+    expect(validateProductForm({ ...base, discount_type: "percentage", discount_value: "10" }, "edit", policy, BO)).toEqual({});
+    expect(validateProductForm({ ...base, discount_type: "fixed", discount_value: "1" }, "edit", policy, BO).discount_value).toBe(
       "La tienda no permite rebajas en Bs",
     );
-    expect(validateProductForm({ ...base, discount_type: "fixed", discount_value: "7,50" }, "edit").discount_value).toMatch(/menor al precio/);
-    expect(validateProductForm({ ...base, discount_type: "percentage", discount_value: "120" }, "edit").discount_value).toMatch(/100/);
-    expect(validateProductForm({ ...base, discount_ends_at: "2030-01-01" }, "edit").discount_ends_at).toMatch(/solo va con un descuento/);
+    expect(validateProductForm({ ...base, discount_type: "fixed", discount_value: "7,50" }, "edit", null, BO).discount_value).toMatch(/menor al precio/);
+    expect(validateProductForm({ ...base, discount_type: "percentage", discount_value: "120" }, "edit", null, BO).discount_value).toMatch(/100/);
+    expect(validateProductForm({ ...base, discount_ends_at: "2030-01-01" }, "edit", null, BO).discount_ends_at).toMatch(/solo va con un descuento/);
   });
 });
 
@@ -78,19 +81,19 @@ describe("scan code and SKU format", () => {
   const values = { ...productToFormValues(), name: "Pan", price: "1", stock: "1" };
 
   it("accepts A-Z, digits and hyphen, also typed in lowercase", () => {
-    expect(validateProductForm({ ...values, qr_code: "7751234000123", sku: "pan-01" }, "create")).toEqual({});
-    expect(validateProductForm({ ...values, qr_code: " qr-lac000001 " }, "create")).toEqual({});
+    expect(validateProductForm({ ...values, qr_code: "7751234000123", sku: "pan-01" }, "create", null, BO)).toEqual({});
+    expect(validateProductForm({ ...values, qr_code: " qr-lac000001 " }, "create", null, BO)).toEqual({});
   });
 
   it("rejects spaces and other characters when creating, with the max of 50", () => {
-    const errors = validateProductForm({ ...values, qr_code: "PAN 01", sku: "SKU#1" }, "create");
+    const errors = validateProductForm({ ...values, qr_code: "PAN 01", sku: "SKU#1" }, "create", null, BO);
     expect(errors.qr_code).toBe("Usa solo letras A-Z, números y guion");
     expect(errors.sku).toBe("Usa solo letras A-Z, números y guion");
-    expect(validateProductForm({ ...values, qr_code: "A".repeat(51) }, "create").qr_code).toBe("Máximo 50 caracteres");
+    expect(validateProductForm({ ...values, qr_code: "A".repeat(51) }, "create", null, BO).qr_code).toBe("Máximo 50 caracteres");
   });
 
   it("lets an old code stay when editing (the API checks changes)", () => {
-    expect(validateProductForm({ ...values, qr_code: "viejo codigo" }, "edit")).toEqual({});
+    expect(validateProductForm({ ...values, qr_code: "viejo codigo" }, "edit", null, BO)).toEqual({});
   });
 
   it("puts the API's format error under its field", () => {

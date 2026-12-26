@@ -10,8 +10,12 @@ import {
   resolveDiscount,
   validateCheckout,
   validateManualDiscount,
-} from "./schemas";
+} from "./cart";
 import type { CartItem, PosProduct } from "./types";
+import { storeFormat } from "../format/storeFormat";
+import { BOLIVIA } from "../format/storeLocale";
+
+const BO = storeFormat();
 
 const product: PosProduct = {
   id: "product-1",
@@ -132,19 +136,19 @@ describe("cobro", () => {
   });
 
   it("offers exact and the next notes", () => {
-    expect(quickCashAmounts(46.2)).toEqual({ exact: 46.2, notes: [50, 100] });
-    expect(quickCashAmounts(150)).toEqual({ exact: 150, notes: [200] });
-    expect(quickCashAmounts(8)).toEqual({ exact: 8, notes: [10, 20] });
+    expect(quickCashAmounts(46.2, "BOB")).toEqual({ exact: 46.2, notes: [50, 100] });
+    expect(quickCashAmounts(150, "BOB")).toEqual({ exact: 150, notes: [200] });
+    expect(quickCashAmounts(8, "BOB")).toEqual({ exact: 8, notes: [10, 20] });
   });
 
   it("checks the manual discount against the store limits", () => {
-    expect(validateManualDiscount("", "", 100, policy)).toBeNull();
-    expect(validateManualDiscount("percentage", "20", 100, policy)).toBe("El máximo es 15%");
-    expect(validateManualDiscount("percentage", "12,5", 100, policy)).toBeNull();
-    expect(validateManualDiscount("fixed", "12", 100, policy)).toMatch(/El máximo es Bs/);
-    expect(validateManualDiscount("fixed", "8", 5, policy)).toBe("La rebaja no puede ser mayor que el subtotal");
-    expect(validateManualDiscount("fixed", "", 100, policy)).toMatch(/2,50/);
-    expect(validateManualDiscount("percentage", "5", 100, { ...policy, allow_percentage_discount: false })).toMatch(/no permite/);
+    expect(validateManualDiscount("", "", 100, policy, BO)).toBeNull();
+    expect(validateManualDiscount("percentage", "20", 100, policy, BO)).toBe("El máximo es 15%");
+    expect(validateManualDiscount("percentage", "12,5", 100, policy, BO)).toBeNull();
+    expect(validateManualDiscount("fixed", "12", 100, policy, BO)).toMatch(/El máximo es Bs/);
+    expect(validateManualDiscount("fixed", "8", 5, policy, BO)).toBe("La rebaja no puede ser mayor que el subtotal");
+    expect(validateManualDiscount("fixed", "", 100, policy, BO)).toMatch(/2,50/);
+    expect(validateManualDiscount("percentage", "5", 100, { ...policy, allow_percentage_discount: false }, BO)).toMatch(/no permite/);
     expect(calculateDiscountAmount(47.5, "fixed", "2,50")).toBe(2.5);
   });
 
@@ -164,10 +168,27 @@ describe("cobro", () => {
       items: [{ name: "Coca Cola 2l", quantity: 2, amount: 28 }],
       total: 28,
       paymentLabel: "Efectivo",
+      formatMoney: BO.formatCurrencyText,
     });
     expect(text).toContain("Tienda Local");
     expect(text).toMatch(/2 × Coca Cola 2l — Bs 28,00/);
     expect(text).toMatch(/Total: Bs 28,00 · Efectivo/);
+  });
+
+  it("uses the store's currency, not Bs, in a store from another country", () => {
+    const chile = storeFormat({ ...BOLIVIA, country: "CL", currency: "CLP", locale: "es-CL", timezone: "America/Santiago", currencyDecimals: 0 });
+    const text = receiptText({
+      storeName: "Almacén",
+      when: "09:00",
+      items: [{ name: "Pan", quantity: 1, amount: 1500 }],
+      total: 1500,
+      paymentLabel: "Efectivo",
+      formatMoney: chile.formatCurrencyText,
+    });
+    expect(text).not.toMatch(/Bs/);
+    expect(text).toMatch(/1\.500/);
+    expect(validateManualDiscount("fixed", "99999", 100000, { ...policy, allow_manual_discount: true, max_manual_discount_amount: "5000" }, chile)).not.toMatch(/Bs/);
+    expect(quickCashAmounts(1500, "CLP").notes.every((note) => note > 1500)).toBe(true);
   });
 
   it("undo restores the previous sale", () => {
