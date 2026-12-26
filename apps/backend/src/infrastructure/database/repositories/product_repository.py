@@ -19,6 +19,7 @@ from src.infrastructure.database.models.sale_model import SaleItemModel, SaleMod
 from src.infrastructure.database.models.stock_movement_model import StockMovementModel
 from src.infrastructure.database.models.stock_transfer_model import StockTransferItemModel, StockTransferModel
 from src.infrastructure.database.repositories import batch_ledger
+from src.infrastructure.database.text_search import contains_folded
 from src.infrastructure.database.stock_source import DEFAULT_MIN_STOCK, min_stock_column, stock_column
 
 # Ventana del orden "Mas pedidos" del catalogo publico.
@@ -216,12 +217,11 @@ class ProductRepository(IProductRepository):
     ) -> tuple[list[Product], int]:
         filters = [ProductModel.store_id == store_id, ProductModel.deleted_at.is_(None)]
         if q:
-            pattern = f"%{q}%"
             filters.append(
                 or_(
-                    ProductModel.name.ilike(pattern),
-                    ProductModel.sku.ilike(pattern),
-                    ProductModel.qr_code.ilike(pattern),
+                    contains_folded(ProductModel.name, q),
+                    contains_folded(ProductModel.sku, q),
+                    contains_folded(ProductModel.qr_code, q),
                 )
             )
         if category:
@@ -286,7 +286,7 @@ class ProductRepository(IProductRepository):
             ProductModel.is_active.is_(True),
         ]
         if q:
-            filters.append(ProductModel.name.ilike(f"%{q}%"))
+            filters.append(contains_folded(ProductModel.name, q))
         if category_id:
             filters.append(ProductModel.category_id == category_id)
         if in_stock_only:
