@@ -1,57 +1,14 @@
-import type { ProductLocationSummary } from "@/features/store-locations/types";
+import type { CatalogProduct as OfflineProduct, PendingSale } from "@inventory/core/sync";
 import Dexie, { type Table } from "dexie";
 
-export interface OfflineProduct {
-  id: string;
-  name: string;
-  price: string;
-  stock: number;
-  unit: string;
-  qr_code: string | null;
-  discount_type: "percentage" | "fixed" | null;
-  discount_value: string;
-  /** Hasta cuando vale el descuento (ISO). Los guardados antes no lo traen. */
-  discount_ends_at?: string | null;
-  effective_price: string;
-  /** Llega con el sync; sin indice, asi que no cambia la version de Dexie. */
-  locations?: ProductLocationSummary[];
-  deleted: boolean;
-  serverUpdatedAt: string;
-}
-
-/**
- * held: la tienda está en modo consulta y el servidor guardó la venta sin
- * aplicarla; se registra al renovar el plan. No se puede descartar.
- */
-export type PendingSaleStatus = "pending" | "syncing" | "synced" | "conflict" | "rejected" | "held";
-
-export interface PendingSaleItem {
-  product_id: string;
-  product_name: string;
-  quantity: number;
-  unit_price: string;
-}
-
-export interface PendingSale {
-  id: string;
-  items: PendingSaleItem[];
-  payment_method: string;
-  customer_name: string | null;
-  discount_type: "percentage" | "fixed" | null;
-  discount_value: string;
-  discount_source_override: string | null;
-  totalEstimate: string;
-  createdAt: string;
-  status: PendingSaleStatus;
-  errorMessage: string | null;
-  /** Negocio y persona de la venta (plan de sucursales §7). Las guardadas antes de la
-   * Fase 0 los reciben al pasar a la base por negocio. */
-  storeId?: string;
-  userId?: string;
-  /** Sucursal de la venta (Fase 1d): se envía a esa sucursal aunque después se entre con
-   * otra. Sin ella (guardadas antes), la API usa la de siempre (la Principal). */
-  branchId?: string;
-}
+// Los tipos del catálogo y de las ventas sin enviar viven en @inventory/core (plan móvil C3):
+// el móvil los guarda igual en SQLite.
+export type {
+  CatalogProduct as OfflineProduct,
+  PendingSale,
+  PendingSaleItem,
+  PendingSaleStatus,
+} from "@inventory/core/sync";
 
 export interface SyncMetaRow {
   key: string;
@@ -73,7 +30,7 @@ class OfflineDatabase extends Dexie {
   }
 }
 
-export const LAST_PULLED_AT_KEY = "lastPulledAt";
+export { LAST_PULLED_AT_KEY } from "@inventory/core/sync";
 
 /** La base de antes de la Fase 0: una sola por equipo, sin negocio ni persona. */
 export const LEGACY_DB_NAME = "tiendastock-offline";
