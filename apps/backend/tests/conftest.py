@@ -82,6 +82,8 @@ async def _prepare_schema(conn) -> None:
         # se haya cortado a mitad.
         await conn.run_sync(Base.metadata.drop_all)
         await conn.run_sync(Base.metadata.create_all)
+        # La busqueda sin acentos usa unaccent (migracion 071; create_all no la crea).
+        await conn.execute(text("CREATE EXTENSION IF NOT EXISTS unaccent"))
         _pg_schema_ready = True
         return
     # Entre tests: vaciar las tablas (hijas primero). Con tablas casi vacias,
