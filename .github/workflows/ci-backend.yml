@@ -97,6 +97,14 @@ jobs:
         run: python -m alembic current
       - name: Export OpenAPI
         run: python -m scripts.export_openapi
+      # Plan móvil C4: los tipos de la web y del móvil salen de este archivo.
+      - name: OpenAPI up to date
+        run: |
+          if ! git diff --quiet -- openapi.json; then
+            echo "::error file=apps/backend/openapi.json::openapi.json quedó viejo. En apps/backend corre 'python -m scripts.export_openapi', después 'pnpm --filter @inventory/core api:types' en la raíz, y commitea los dos."
+            git diff --stat -- openapi.json
+            exit 1
+          fi
 
   # Unico check que se exige en la proteccion de `main`.
   backend-ok:

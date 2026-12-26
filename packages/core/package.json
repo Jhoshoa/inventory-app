@@ -6,6 +6,7 @@
   "type": "module",
   "sideEffects": false,
   "exports": {
+    "./api": "./src/api/index.ts",
     "./auth": "./src/auth/index.ts",
     "./auth/*": "./src/auth/*.ts",
     "./countries": "./src/countries.ts",
@@ -23,10 +24,13 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "vitest run"
+    "test": "vitest run",
+    "api:types": "openapi-typescript ../../apps/backend/openapi.json -o src/api/schema.ts",
+    "api:check": "node ./scripts/check-api-types.mjs"
   },
   "devDependencies": {
     "eslint": "^9.17.0",
+    "openapi-typescript": "^7.4.0",
     "typescript": "^5.3.0",
     "typescript-eslint": "^8.18.0",
     "vitest": "^2.1.0"

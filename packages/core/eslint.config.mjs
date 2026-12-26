@@ -6,7 +6,8 @@ const PLATFORM_MODULES = ["react", "react-*", "next", "next/*", "dexie", "expo",
 const BROWSER_GLOBALS = ["window", "document", "localStorage", "sessionStorage", "navigator", "indexedDB", "location"];
 
 export default tseslint.config(
-  { ignores: ["node_modules/**"] },
+  // src/api/schema.ts lo genera openapi-typescript (`pnpm api:types`).
+  { ignores: ["node_modules/**", "src/api/schema.ts"] },
   ...tseslint.configs.recommended,
   {
     files: ["src/**/*.ts"],

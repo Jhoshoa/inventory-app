@@ -33,7 +33,7 @@ jobs:
           fi
           changed=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
           echo "$changed"
-          if echo "$changed" | grep -qE '^(apps/web/|packages/|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.github/workflows/ci-web\.yml$)'; then
+          if echo "$changed" | grep -qE '^(apps/web/|packages/|apps/backend/openapi\.json$|package\.json$|pnpm-lock\.yaml$|pnpm-workspace\.yaml$|\.github/workflows/ci-web\.yml$)'; then
             echo "web=true" >> "$GITHUB_OUTPUT"
           else
             echo "web=false" >> "$GITHUB_OUTPUT"
@@ -80,6 +80,9 @@ jobs:
           corepack pnpm --filter @inventory/core typecheck
           corepack pnpm --filter @inventory/core lint
           corepack pnpm --filter @inventory/core test
+      # Plan móvil C4: src/api/schema.ts tiene que ser lo que sale de apps/backend/openapi.json.
+      - name: API types up to date
+        run: corepack pnpm --filter @inventory/core api:check
 
   e2e:
     needs: changes

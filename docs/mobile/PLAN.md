@@ -237,6 +237,9 @@ Se agregan filas a medida que aparezcan.
 | Mover el carrito y los productos rompe la venta de la web | C2 con re-exportaciones en las rutas viejas (ningún import de la web cambia), las mismas pruebas movidas con su código, e2e de Vender y sin conexión en el CI y venta real en la web local, con y sin red |
 | Al partir el sync, una operación escribe en la base de otro negocio si la sesión cambia a mitad de un envío | C3: `storage.open()` devuelve la base del negocio al empezar y la operación entera usa esa (igual que antes con `openOfflineDb()`) |
 | Un adaptador de base (Dexie, SQLite) que no deshace la transacción deja ventas a medias | La batería de contrato (`@inventory/core/sync/testing`) incluye "una transacción que falla no deja ningún cambio"; se comprobó que falla si se quita la transacción de Dexie |
+| Los tipos escritos a mano dejan de coincidir con la API sin que nadie se entere | C4: `openapi.json` y `src/api/schema.ts` se comparan en el CI, y `drift.ts` (core y móvil) hace fallar el typecheck si un tipo a mano ya no coincide |
+| La API responde `discount_type` como `str` libre (sin restricción en la base) | Excepción anotada en `packages/core/src/api/drift.ts`. Antes de tiparla en el backend, revisar en producción que solo haya "percentage"/"fixed" (si no, la respuesta fallaría) |
+| El `user` de login/refresh está declarado como `dict` libre en la API | El móvil revisa el resto de la respuesta; tiparlo en el backend es una mejora aparte |
 | Rechazo en la revisión de Apple/Google | Revisar §8 antes de enviar; primero pista interna de Play y TestFlight. |
 
 ## 10. Fases (un PR cada una)
@@ -294,6 +297,8 @@ Orden sugerido: C0 → C1 → (C2 y B1 en paralelo) → M0 → C3 → M1 → M2 
 | 2026-12-25 | La búsqueda de Vender sin conexión no distingue tildes (`matchesPosQuery`, también para el móvil) | Al probar C2, "cafe" no encontraba "Café" sin red. Con red busca el backend (`ilike`), que todavía sí las distingue: queda como mejora aparte |
 | 2026-12-25 | C3: el motor de sync es `createSyncEngine({ storage, transport, getScope, getDeviceId, newId })` en `@inventory/core/sync`. La base es un puerto de operaciones simples con `transaction`; la lógica (descuento de stock, grupos por sucursal, estados) queda en el core | El móvil solo escribe el adaptador SQLite y el transporte; la misma batería de contrato lo prueba |
 | 2026-12-25 | El esquema de Dexie y la prueba del sync de la web no cambian | La prueba vieja (fetch + Dexie) queda como guardia de que la web se comporta igual |
+| 2026-12-25 | C4: los tipos generados viven en `@inventory/core/api` (`ApiSchema<"…">`); los tipos a mano se quedan, pero se comprueban contra los generados (`drift.ts`) | Cambiar todos los imports a los generados era mucho movimiento sin beneficio; así cualquier diferencia rompe el typecheck |
+| 2026-12-25 | `openapi.json` vuelve a estar al día y el CI del backend lo exige | Estaba desde noviembre sin regenerar |
 | 2026-12-25 | La web fija `eslint-plugin-react-hooks` 5 y los tipos de React que usa Next | Con la app en el workspace, pnpm resolvía las versiones de Expo para la web (lint y typecheck rotos) |
 
 ### Decisiones pendientes (tuyas)
@@ -320,6 +325,7 @@ Orden sugerido: C0 → C1 → (C2 y B1 en paralelo) → M0 → C3 → M1 → M2 
 
 | C2 | este | `packages/core/src/products` (tipos, validar formulario y stock, lista, detalle, lotes) y `src/pos` (tipos, carrito, cobro, recibo, armar el pedido, producto del catálogo guardado, búsqueda sin tildes). La web re-exporta | 138 tests del core, 891 de la web (los demás se movieron), typecheck y lint de las tres, imagen Docker de la web; en la web local: venta con red, venta sin red (API apagada) que se envía al volver, detalle del producto y recibo de WhatsApp |
 | C3 | este | `packages/core/src/sync`: tipos, puertos, motor, base en memoria, API de mentira y batería de contrato. La web: `dexieSyncStorage.ts`, `syncTransport.ts` y `syncEngine.ts` con los mismos exports | 171 tests del core (33 del contrato en memoria), 924 de la web (la prueba vieja del sync sin cambios + el contrato con Dexie), móvil 30. En la web local: descarga con el motor nuevo; venta sin red; "en línea" con el servidor caído (queda pendiente); "Enviar ahora" al volver (llega al servidor, stock 1 → 0) |
+| C4 | este | `packages/core/src/api/schema.ts` generado (openapi-typescript, ahora solo en el core), `api:types`/`api:check`, `drift.ts` en el core y en el móvil, chequeos en el CI del backend y de la web, LF fijo para los dos archivos | typecheck de core, web y móvil; se rompió un tipo a propósito y `tsc` lo marcó; `api:check` pasa; mismas versiones de FastAPI/Pydantic que el CI |
 
 Pendiente: entrar con Google en la app (M1) y probar el cambio de tienda/sucursal con una cuenta que tenga varias (hoy solo está escrito, no probado).
-Siguiente: C4 (tipos de la API) y M3 (Vender sin conexión, con el adaptador SQLite del sync).
+Siguiente: M3 (Vender sin conexión, con el adaptador SQLite del sync y la batería de contrato).
