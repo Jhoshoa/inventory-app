@@ -28,6 +28,7 @@ export default function AppLayout() {
       <Stack.Screen name="vender/cobrar" options={{ title: "Cobrar" }} />
       <Stack.Screen name="vender/escanear" options={{ headerShown: false, presentation: "fullScreenModal", animation: "slide_from_bottom" }} />
       <Stack.Screen name="ventas-por-revisar" options={{ title: "Ventas por revisar" }} />
+      <Stack.Screen name="caja" options={{ title: "Caja" }} />
     </Stack>
   );
 }

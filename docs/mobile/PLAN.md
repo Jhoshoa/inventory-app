@@ -247,6 +247,10 @@ Se agregan filas a medida que aparezcan.
 | Una descarga del catálogo pisa el stock con el del servidor y "devuelve" lo de las ventas sin registrar; al descartar una venta rechazada el stock se sumaba dos veces (también en la web) | M3, en el core: la descarga sigue descontando las ventas por enviar, por revisar y en espera, y cada producto guarda el stock del servidor (`server_stock`) para no devolver de más al descartar. Probado en el emulador: venta sin red, el servidor queda en 0, se rechaza, se descarta → "Agotado" (antes mostraba 2) |
 | Sin conexión no se sabe si la caja está abierta | Se deja vender (el servidor decide); si estaba cerrada la venta queda por revisar con el motivo |
 | La cámara del emulador no tiene imagen | El escáner se probó hasta abrir la cámara; leer un código real queda para el teléfono (pendiente) |
+| Las reglas de la caja (diferencia al contar, validar montos) se escriben dos veces y se separan | M4: pasan a `@inventory/core/cash`; la web las re-exporta sin cambiar sus pruebas y el móvil usa las mismas |
+| Abrir o cerrar la caja sin red dejaría la caja del teléfono distinta de la del servidor | M4: la caja no funciona sin red (aviso y botones apagados); Vender sí. Cada acción vuelve a leer la caja, así Vender se bloquea o se desbloquea solo |
+| La fecha de la jornada ("2026-12-25") leída como medianoche UTC cae el día anterior en La Paz | Se muestra tomándola a mediodía UTC (`businessDateText`, con prueba) |
+| Cerrar la caja por error | Confirmación con lo contado y la diferencia; la jornada de hoy se puede reabrir (queda en el historial) |
 | Rechazo en la revisión de Apple/Google | Revisar §8 antes de enviar; primero pista interna de Play y TestFlight. |
 
 ## 10. Fases (un PR cada una)
@@ -311,6 +315,8 @@ Orden sugerido: C0 → C1 → (C2 y B1 en paralelo) → M0 → C3 → M1 → M2 
 | 2026-12-25 | M3: todas las ventas pasan por la cola, aunque haya red | Evita ventas dobles si un envío se corta; el resultado se muestra como "registrada", "guardada en el teléfono", "guardada" (tienda en consulta) o el motivo del rechazo |
 | 2026-12-25 | M3: el escáner usa `expo-camera` (viene en Expo Go 58; sin micrófono) | Lee EAN, UPC, Code 128/39 y QR sin otra dependencia nativa |
 | 2026-12-25 | M3: el descuento manual de la venta todavía no está en el móvil | La web lo tiene; se suma cuando se pida (el core ya lo soporta) |
+| 2026-12-25 | M4: Caja en el móvil igual que la web (abrir con montos rápidos de la moneda y "igual que la última", aviso de la primera caja, entradas/salidas, anular con razón, cerrar contando o sin contar, reabrir, últimos cierres). El cajero solo ve el estado | Dueño y encargado manejan la caja desde el teléfono; el botón de Vender ya no manda a la web |
+| 2026-12-25 | M4: los pedidos de la vitrina y las transferencias en Inicio quedan para M6 (con su pantalla) | Mostrarlos sin poder abrirlos confunde; M4 se limita a la caja |
 
 ### Decisiones pendientes (tuyas)
 
@@ -341,4 +347,6 @@ Orden sugerido: C0 → C1 → (C2 y B1 en paralelo) → M0 → C3 → M1 → M2 
 | M3 | este | Vender (buscar, escanear, carrito con deshacer, cobrar con cambio y billetes rápidos, cliente, recibo para compartir), ventas sin red con el motor del core sobre SQLite, Ventas por revisar (reintentar/descartar), "Ventas en este teléfono" en Más, aviso al cerrar sesión o cambiar de tienda. Core: campos del catálogo para buscar (código, categoría, mínimo, foto) y stock reservado por las ventas sin registrar | Core 175, web 928, móvil 88 (contrato SQLite 37); typecheck y lint de las tres. Emulador con la API local: venta con red (llega a la base), venta sin red que se envía sola al volver la red, rechazo por stock con red (motivo y el carrito se queda), rechazo de una venta sin red → por revisar → descartar, escáner hasta abrir la cámara |
 
 Pendiente: entrar con Google en la app (M1), cambio de tienda/sucursal con una cuenta que tenga varias, y leer un código de barras real con el teléfono (M3).
-Siguiente: M4 (Caja e Inicio).
+| M4 | este | Caja (`/caja`, desde Inicio, Más y el bloqueo de Vender): estado, abrir, reabrir, resumen con lo que debería haber, entradas y salidas, anular, cerrar contando o sin contar, últimos cierres; el cajero solo ve el estado. Core: `@inventory/core/cash` (la web re-exporta) | Core 183, web 928, móvil 100; typecheck y lint. Emulador con la API local: gasto registrado y anulado, cierre contando (en la base: debería 403,50, contado 400, −3,50), Vender bloqueado → "Abrir caja" lleva a la Caja → reabrir → Vender se desbloquea. **No probado en el emulador**: abrir una jornada nueva (hoy ya estaba abierta; cubierto en jest), el aviso de la primera caja y la vista del cajero (jest) |
+
+Siguiente: M5 (Productos: crear/editar, foto, stock) o M6 (Ventas, pedidos, reportes).

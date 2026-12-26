@@ -2,7 +2,7 @@ import { roleText } from "@inventory/core/auth";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { ExternalLink, LogOut, RefreshCw, Store } from "lucide-react-native";
+import { ExternalLink, LogOut, RefreshCw, Store, Wallet } from "lucide-react-native";
 import { useState } from "react";
 import { Alert, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -164,6 +164,10 @@ export function MoreScreen() {
                   </View>
                 ))
             : null}
+        </Card>
+
+        <Card padded={false}>
+          <ListRow left={<Wallet size={20} color={theme.colors.brand[600]} />} title="Caja" subtitle="Abrir, movimientos y cierre" onPress={() => router.push("/caja")} />
         </Card>
 
         {sync.pending > 0 || sync.conflicts > 0 ? (
