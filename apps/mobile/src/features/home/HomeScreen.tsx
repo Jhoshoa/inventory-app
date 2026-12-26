@@ -1,6 +1,6 @@
 import { canOpenCloseStore } from "@inventory/core/auth";
 import { useRouter } from "expo-router";
-import { AlertTriangle, PackageX, Receipt, Wallet } from "lucide-react-native";
+import { AlertTriangle, ChevronRight, PackageX, Receipt, Wallet } from "lucide-react-native";
 import { useCallback, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -61,6 +61,13 @@ export function HomeScreen() {
           </Banner>
         ) : null}
 
+        <Pressable
+          accessibilityRole="button"
+          accessibilityHint={owner ? "Abre la caja: abrir, movimientos y cierre" : "Abre la caja"}
+          onPress={() => router.push("/caja")}
+          style={({ pressed }) => pressed && styles.pressed}
+          testID="home-cash"
+        >
         <Card style={styles.row}>
           <View style={[styles.icon, { backgroundColor: day?.status === "open" ? theme.colors.status.successBg : theme.colors.app.surfaceMuted }]}>
             <Wallet size={22} color={day?.status === "open" ? theme.colors.status.success : theme.colors.text.muted} />
@@ -78,13 +85,15 @@ export function HomeScreen() {
                   {day?.status === "open" && day.opened_at
                     ? `Desde ${fmt.formatTimeShort(day.opened_at)} · ${zoneCity(fmt.timeZone)}`
                     : owner
-                      ? "Ábrela desde la web para empezar a vender (en la app llega pronto)."
+                      ? "Tócala para abrirla y empezar a vender."
                       : "Pídele al dueño o encargado que la abra."}
                 </AppText>
               </>
             )}
           </View>
+          <ChevronRight size={20} color={theme.colors.text.muted} />
         </Card>
+        </Pressable>
 
         <Card>
           <AppText variant="label">Ventas de hoy</AppText>
@@ -178,6 +187,7 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "center", gap: theme.space.md },
   icon: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   flex: { flex: 1 },
+  pressed: { opacity: 0.7 },
   gapTop: { marginTop: theme.space.xs },
   money: { fontVariant: ["tabular-nums"] },
   alerts: { flexDirection: "row", gap: theme.space.md },

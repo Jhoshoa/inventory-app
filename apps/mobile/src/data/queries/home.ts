@@ -21,16 +21,23 @@ export interface DashboardSummary {
   timezone?: string | null;
 }
 
-/** GET /store-day/current. El cajero recibe solo si está abierta (sin montos). */
+/** GET /store-day/current (la caja de hoy). */
 export interface StoreDay {
+  /** null si hoy todavía no se abrió. */
+  id?: string | null;
   status: "open" | "closed" | string;
   business_date: string;
   opened_at: string | null;
+  closed_at?: string | null;
   timezone?: string | null;
   opening_cash_amount?: string | null;
+  counted_cash_amount?: string | null;
+  cash_difference_amount?: string | null;
+  /** Primer día con caja del negocio; null si nunca se abrió. */
+  first_business_date?: string | null;
 }
 
-function useScopeKey() {
+export function useScopeKey() {
   const user = useSession((state) => state.user);
   return [user?.store_id ?? "", user?.branch_id ?? ""] as const;
 }

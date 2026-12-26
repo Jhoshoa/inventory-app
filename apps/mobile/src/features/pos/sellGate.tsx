@@ -1,9 +1,8 @@
 import { canOpenCloseStore } from "@inventory/core/auth";
-import * as WebBrowser from "expo-web-browser";
+import { useRouter } from "expo-router";
 import { LockKeyhole } from "lucide-react-native";
 import { StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { WEB_URL } from "@/config/env";
 import { useStoreDay } from "@/data/queries/home";
 import { SessionBanners } from "@/features/sync/SessionBanners";
 import { useSession } from "@/session/sessionStore";
@@ -28,6 +27,7 @@ export function useSellGate(): { blocked: SellBlockReason | null; owner: boolean
 
 export function SellBlocked({ reason, owner }: { reason: SellBlockReason; owner: boolean }) {
   const storeDay = useStoreDay();
+  const router = useRouter();
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
       <View style={styles.content}>
@@ -48,7 +48,7 @@ export function SellBlocked({ reason, owner }: { reason: SellBlockReason; owner:
                 ? "Para vender, primero abre la caja con el efectivo con el que empiezas el día."
                 : "Para vender, el dueño tiene que abrir la caja. Avísale y vuelve aquí."}
             </AppText>
-            {owner ? <Button title="Abrir caja en la web" onPress={() => void WebBrowser.openBrowserAsync(`${WEB_URL}/dashboard/caja`)} testID="pos-open-cash" /> : null}
+            {owner ? <Button title="Abrir caja" onPress={() => router.push("/caja")} testID="pos-open-cash" /> : null}
             <Button title="Ya está abierta: actualizar" variant="secondary" loading={storeDay.isFetching} onPress={() => void storeDay.refetch()} />
           </View>
         ) : (
