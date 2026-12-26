@@ -5,6 +5,8 @@ import type { ApiSchema, Fits, Served } from "@inventory/core/api";
 import type { SyncPullChange, SyncPushResponse } from "@inventory/core/sync";
 import type { CashMovement, CloseReport, ClosingPreview, StoreLocale } from "@/data/queries/cash";
 import type { DashboardSummary, StoreDay } from "@/data/queries/home";
+import type { ProductCategoryList, StoreDiscountSettings } from "@/data/queries/products";
+import type { Product, ProductBatchListResponse, StockMovementListResponse } from "@inventory/core/products";
 import type { AuthResponse } from "@/session/types";
 
 export type MobileApiResponsesFit = [
@@ -17,6 +19,13 @@ export type MobileApiResponsesFit = [
   Fits<Served<ApiSchema<"StoreDayCloseReportDTO">>, CloseReport>,
   Fits<Served<ApiSchema<"CashMovementResponseDTO">>, CashMovement>,
   Fits<Served<ApiSchema<"StoreLocaleResponseDTO">>, StoreLocale>,
+  // Productos (M5): el detalle, sus lotes, su historial y las categorías.
+  // `discount_type` la API lo declara como texto libre; el core lo acota a percentage | fixed.
+  Fits<Served<ApiSchema<"ProductResponseDTO">>, Omit<Product, "next_expiry" | "discount_type">>,
+  Fits<Served<ApiSchema<"ProductBatchListResponseDTO">>, ProductBatchListResponse>,
+  Fits<Served<ApiSchema<"StockMovementListResponseDTO">>, StockMovementListResponse>,
+  Fits<Served<ApiSchema<"ProductCategoryListResponseDTO">>, ProductCategoryList>,
+  Fits<Served<ApiSchema<"StoreResponseDTO">>, StoreDiscountSettings>,
   // El motor de sync del core, con el que el teléfono envía y baja (M3).
   Fits<Served<ApiSchema<"SyncPullChangeDTO">>, SyncPullChange>,
   Fits<Served<ApiSchema<"SyncPushResponseDTO">>, SyncPushResponse>,

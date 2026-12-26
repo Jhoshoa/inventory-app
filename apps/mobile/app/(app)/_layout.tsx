@@ -25,6 +25,9 @@ export default function AppLayout() {
     >
       <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
       <Stack.Screen name="productos/[id]" options={{ title: "Producto" }} />
+      <Stack.Screen name="productos/nuevo" options={{ title: "Nuevo producto" }} />
+      <Stack.Screen name="productos/editar/[id]" options={{ title: "Editar producto" }} />
+      <Stack.Screen name="productos/stock/[id]" options={{ title: "Stock", presentation: "modal" }} />
       <Stack.Screen name="vender/cobrar" options={{ title: "Cobrar" }} />
       <Stack.Screen name="vender/escanear" options={{ headerShown: false, presentation: "fullScreenModal", animation: "slide_from_bottom" }} />
       <Stack.Screen name="ventas-por-revisar" options={{ title: "Ventas por revisar" }} />
