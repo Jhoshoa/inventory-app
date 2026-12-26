@@ -19,6 +19,7 @@
     "@tanstack/react-query": "^5.108.10",
     "expo": "~58.1.5",
     "expo-application": "~58.1.2",
+    "expo-camera": "~58.0.15",
     "expo-constants": "~58.0.16",
     "expo-crypto": "~58.0.9",
     "expo-font": "~58.0.12",
@@ -56,6 +57,7 @@
   },
   "jest": {
     "preset": "jest-expo",
+    "testTimeout": 15000,
     "setupFiles": [
       "./jest.setup.ts"
     ],

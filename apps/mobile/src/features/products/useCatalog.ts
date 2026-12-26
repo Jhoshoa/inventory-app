@@ -1,7 +1,7 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { databaseName, openCatalog } from "@/data/db/database";
 import type { StockFilter } from "@/data/db/catalogRepository";
-import { useCatalogSync } from "@/data/sync/catalogSync";
+import { useSyncStatus } from "@/data/sync/syncEngine";
 import { sessionScope, useSession } from "@/session/sessionStore";
 
 const PAGE = 50;
@@ -14,7 +14,7 @@ function useScope() {
 /** Búsqueda en el catálogo local (sin red, instantánea). Se vuelve a leer cuando el sync cambia algo. */
 export function useCatalogSearch(query: string, stock: StockFilter) {
   const scope = useScope();
-  const version = useCatalogSync((state) => state.version);
+  const version = useSyncStatus((state) => state.version);
   return useInfiniteQuery({
     queryKey: ["catalog", scope ? databaseName(scope) : "", query, stock, version],
     enabled: !!scope,
@@ -29,7 +29,7 @@ export function useCatalogSearch(query: string, stock: StockFilter) {
 
 export function useCatalogCounts() {
   const scope = useScope();
-  const version = useCatalogSync((state) => state.version);
+  const version = useSyncStatus((state) => state.version);
   return useQuery({
     queryKey: ["catalog-counts", scope ? databaseName(scope) : "", version],
     enabled: !!scope,
@@ -41,7 +41,7 @@ export function useCatalogCounts() {
 
 export function useCatalogProduct(id: string) {
   const scope = useScope();
-  const version = useCatalogSync((state) => state.version);
+  const version = useSyncStatus((state) => state.version);
   return useQuery({
     queryKey: ["catalog-product", scope ? databaseName(scope) : "", id, version],
     enabled: !!scope && !!id,

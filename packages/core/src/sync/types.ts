@@ -15,6 +15,16 @@ export interface CatalogProduct {
   effective_price: string;
   /** Llega con el sync. */
   locations?: ProductLocationSummary[];
+  /** Para buscar y filtrar en el equipo (el móvil los usa; los guardados antes no los traen). */
+  sku?: string | null;
+  category?: string | null;
+  min_stock?: number;
+  photo_url?: string | null;
+  /**
+   * Stock que informó el servidor en la última descarga (sin descontar las ventas de este
+   * equipo que aún no registró). Sirve para no devolver de más al descartar una venta.
+   */
+  server_stock?: number;
   deleted: boolean;
   serverUpdatedAt: string;
 }

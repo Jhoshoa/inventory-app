@@ -5,6 +5,7 @@ import type {
   CatalogProduct,
   FlushResult,
   PendingSale,
+  PendingSaleStatus,
   QueueSaleInput,
   SyncChangePayload,
   UnsentSales,
@@ -21,6 +22,9 @@ export const BRANCH_GONE_MESSAGE =
   "Esta venta es de una sucursal donde ya no puedes vender. Pídele al dueño que la revise.";
 
 /** Lo que ve quien vende mientras la venta espera en el servidor. */
+/** Ventas guardadas cuyo stock el servidor todavía no descontó (ver `reservedUnits`). */
+const UNREGISTERED: PendingSaleStatus[] = ["pending", "conflict", "rejected", "held"];
+
 export const HELD_SALE_MESSAGE = "Se registrará cuando se renueve el plan";
 
 export interface SyncEngine {
@@ -73,6 +77,7 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
     const { changes, server_time } = outcome.data;
     let updated = 0;
     await store.transaction(async (tx) => {
+      const reserved = reservedUnits(await tx.salesWithStatus(UNREGISTERED));
       for (const change of changes) {
         if (change.entity !== "product") continue;
         updated += 1;
@@ -80,7 +85,12 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
           await tx.deleteProducts([change.entity_id]);
           continue;
         }
-        await tx.putProduct(catalogProductFrom(change.payload, change.server_updated_at));
+        const product = catalogProductFrom(change.payload, change.server_updated_at);
+        // El servidor no conoce las ventas que este equipo aún no le registró: su stock
+        // se sigue descontando acá (si no, se vendería de más y al descartar una venta
+        // rechazada su stock se sumaría dos veces).
+        const held = reserved.get(product.id) ?? 0;
+        await tx.putProduct({ ...product, server_stock: product.stock, stock: Math.max(0, product.stock - held) });
       }
       if (since === EPOCH) {
         // La descarga completa trae todo el catálogo del negocio: lo que no vino no es de
@@ -92,6 +102,23 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
       await tx.setMeta(LAST_PULLED_AT_KEY, server_time);
     });
     return { ok: true, updated };
+  }
+
+  /**
+   * Unidades por producto de las ventas guardadas que el servidor todavía no descontó:
+   * por enviar, rechazadas o en conflicto (aún se pueden reintentar o descartar) y en
+   * espera. Las que se están enviando no cuentan: el servidor puede haberlas aplicado ya
+   * y descontarlas otra vez dejaría stock de menos sin forma de corregirse.
+   * Síncrona a propósito: dentro de una transacción de Dexie solo se esperan sus promesas.
+   */
+  function reservedUnits(sales: PendingSale[]) {
+    const storeId = deps.getScope()?.storeId;
+    const reserved = new Map<string, number>();
+    for (const sale of sales) {
+      if (sale.storeId && storeId && sale.storeId !== storeId) continue;
+      for (const item of sale.items) reserved.set(item.product_id, (reserved.get(item.product_id) ?? 0) + item.quantity);
+    }
+    return reserved;
   }
 
   async function seedCatalogIfEmpty() {
@@ -254,12 +281,20 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
       // Una venta en espera ya está guardada en el servidor y se registrará al renovar:
       // descartarla acá solo desordenaría el stock local.
       if (!sale || sale.status === "held") return;
-      // Nunca se creó en el servidor: se devuelve el stock que se descontó al guardarla.
+      // Nunca se creó en el servidor: se devuelve el stock que se descontó al guardarla,
+      // sin pasar de lo que informó el servidor menos las otras ventas sin registrar (si
+      // el servidor quedó por debajo de lo reservado, el piso en 0 perdió la diferencia).
+      await tx.deleteSale(saleId);
+      const reserved = reservedUnits(await tx.salesWithStatus(UNREGISTERED));
       for (const item of sale.items) {
         const product = await tx.getProduct(item.product_id);
-        if (product) await tx.setProductStock(item.product_id, product.stock + item.quantity);
+        if (!product) continue;
+        let stock = product.stock + item.quantity;
+        if (typeof product.server_stock === "number") {
+          stock = Math.min(stock, Math.max(0, product.server_stock - (reserved.get(item.product_id) ?? 0)));
+        }
+        await tx.setProductStock(item.product_id, stock);
       }
-      await tx.deleteSale(saleId);
     });
   }
 
@@ -312,6 +347,10 @@ export function catalogProductFrom(payload: Record<string, unknown>, serverUpdat
     discount_value?: string;
     discount_ends_at?: string | null;
     locations?: unknown;
+    sku?: string | null;
+    category?: string | null;
+    min_stock?: number | null;
+    photo_url?: string | null;
   };
   return {
     id: product.id,
@@ -330,6 +369,10 @@ export function catalogProductFrom(payload: Record<string, unknown>, serverUpdat
       product.discount_ends_at ?? null,
     ),
     locations: parseLocations(product.locations),
+    sku: product.sku || null,
+    category: product.category || null,
+    min_stock: Number.isFinite(Number(product.min_stock)) ? Math.trunc(Number(product.min_stock)) : 0,
+    photo_url: product.photo_url || null,
     deleted: false,
     serverUpdatedAt,
   };

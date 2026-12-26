@@ -28,6 +28,15 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     "expo-sqlite",
     "expo-font",
     "expo-web-browser",
+    // Escanear códigos en Vender (M3). Solo cámara: ni micrófono ni grabación.
+    [
+      "expo-camera",
+      {
+        cameraPermission: "La cámara se usa para escanear el código de barras de tus productos al vender.",
+        microphonePermission: false,
+        recordAudioAndroid: false,
+      },
+    ],
     ["expo-splash-screen", { backgroundColor: "#f7f8fa" }],
   ],
   experiments: { typedRoutes: true },

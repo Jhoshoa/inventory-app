@@ -37,6 +37,16 @@ describe("cliente de la API", () => {
     });
   });
 
+  it("una llamada puede cambiar o quitar la sucursal de la sesión (envío de ventas por sucursal)", async () => {
+    const fetchImpl = jest.fn().mockImplementation(async () => json(200, {}));
+    const { client } = setup(fetchImpl);
+    await client.request("/sync/push", { method: "POST", body: {}, headers: { "X-Branch-Id": "branch-2" } });
+    await client.request("/sync/push", { method: "POST", body: {}, headers: { "X-Branch-Id": null } });
+    expect(fetchImpl.mock.calls[0][1].headers["X-Branch-Id"]).toBe("branch-2");
+    expect(fetchImpl.mock.calls[1][1].headers).not.toHaveProperty("X-Branch-Id");
+    expect(fetchImpl.mock.calls[1][1].headers["X-Store-Id"]).toBe("store-1");
+  });
+
   it("login y refresh van sin Bearer", async () => {
     const fetchImpl = jest.fn().mockResolvedValue(json(200, {}));
     const { client } = setup(fetchImpl);
