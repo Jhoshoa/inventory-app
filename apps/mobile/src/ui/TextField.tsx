@@ -1,6 +1,6 @@
 import { Eye, EyeOff } from "lucide-react-native";
 import { forwardRef, useId, useState, type ComponentRef } from "react";
-import { Pressable, StyleSheet, TextInput, View, type TextInputProps } from "react-native";
+import { Pressable, StyleSheet, TextInput, View, type StyleProp, type TextInputProps, type ViewStyle } from "react-native";
 import { AppText } from "./AppText";
 import { theme } from "./theme";
 
@@ -10,11 +10,13 @@ type Props = TextInputProps & {
   hint?: string;
   /** Campo de contraseña con botón para mostrarla. */
   secret?: boolean;
+  /** Estilo del bloque entero (etiqueta + campo + ayuda), p. ej. `flex: 1` en una fila. */
+  containerStyle?: StyleProp<ViewStyle>;
 };
 
 /** Campo con etiqueta visible, error debajo y foco marcado (no solo por color: borde más grueso). */
 export const TextField = forwardRef<ComponentRef<typeof TextInput>, Props>(function TextField(
-  { label, error, hint, secret = false, style, onFocus, onBlur, ...props },
+  { label, error, hint, secret = false, style, containerStyle, onFocus, onBlur, ...props },
   ref,
 ) {
   const [focused, setFocused] = useState(false);
@@ -22,7 +24,7 @@ export const TextField = forwardRef<ComponentRef<typeof TextInput>, Props>(funct
   const id = useId();
   const borderColor = error ? theme.colors.status.danger : focused ? theme.colors.focus.ring : theme.colors.app.borderStrong;
   return (
-    <View style={styles.wrapper}>
+    <View style={[styles.wrapper, containerStyle]}>
       <AppText variant="label" tone="strong" nativeID={`${id}-label`}>
         {label}
       </AppText>

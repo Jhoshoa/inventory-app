@@ -3,6 +3,8 @@ export { Badge } from "./Badge";
 export { Banner } from "./Banner";
 export { Button } from "./Button";
 export { Card } from "./Card";
+export { Chip, ChipRow } from "./Chip";
+export { DateField } from "./DateField";
 export { EmptyState } from "./EmptyState";
 export { ListRow, Separator } from "./ListRow";
 export { Skeleton, SkeletonRows } from "./Skeleton";
