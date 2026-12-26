@@ -2,7 +2,7 @@
 // la app tienen que coincidir con apps/backend/openapi.json (vía @inventory/core/api).
 // Si el backend cambia un campo que la app lee, `pnpm typecheck` falla acá.
 import type { ApiSchema, Fits, Served } from "@inventory/core/api";
-import type { PullProductChange } from "@/data/db/catalogRepository";
+import type { SyncPullChange, SyncPushResponse } from "@inventory/core/sync";
 import type { DashboardSummary, StoreDay } from "@/data/queries/home";
 import type { AuthResponse } from "@/session/types";
 
@@ -11,5 +11,7 @@ export type MobileApiResponsesFit = [
   Fits<Omit<Served<ApiSchema<"AuthResponseDTO">>, "user">, Omit<AuthResponse, "user">>,
   Fits<Served<ApiSchema<"DashboardSummaryDTO">>, DashboardSummary>,
   Fits<Served<ApiSchema<"StoreDayResponseDTO">>, StoreDay>,
-  Fits<Served<ApiSchema<"SyncPullChangeDTO">>, PullProductChange>,
+  // El motor de sync del core, con el que el teléfono envía y baja (M3).
+  Fits<Served<ApiSchema<"SyncPullChangeDTO">>, SyncPullChange>,
+  Fits<Served<ApiSchema<"SyncPushResponseDTO">>, SyncPushResponse>,
 ];

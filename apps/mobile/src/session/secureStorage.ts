@@ -39,6 +39,11 @@ export async function clearSession(): Promise<void> {
 
 let deviceIdCache: string | null = null;
 
+/** El id ya cargado (o null si todavía no se leyó del secure-store). */
+export function peekDeviceId(): string | null {
+  return deviceIdCache;
+}
+
 /** Id de este equipo para el sync (igual que la web): se crea una vez y no cambia. */
 export async function getDeviceId(): Promise<string> {
   if (deviceIdCache) return deviceIdCache;

@@ -1,23 +1,47 @@
+import { createSyncEngine, LAST_PULLED_AT_KEY, type SyncPullChange } from "@inventory/core/sync";
+import { createFakeTransport } from "@inventory/core/sync/testing";
 import { createTestDatabase } from "@/test/sqlJsDatabase";
-import { createCatalogRepository, type PullProductChange } from "./catalogRepository";
+import { createCatalogRepository } from "./catalogRepository";
 import { migrate, MIGRATIONS } from "./migrations";
+import { createSqliteSyncStore } from "./sqliteSyncStorage";
 
 const NOW = new Date("2026-12-25T15:00:00Z");
 
-function product(id: string, payload: Record<string, unknown> = {}): PullProductChange {
+function product(id: string, payload: Record<string, unknown> = {}): SyncPullChange {
   return {
     entity: "product",
     operation: "upsert",
     entity_id: id,
+    server_version: 1,
     server_updated_at: "2026-12-25T14:00:00Z",
-    payload: { id, name: `Producto ${id}`, price: "10.00", stock: 5, min_stock: 2, unit: "unidad", ...payload },
+    payload: { id, name: `Producto ${id}`, price: "10.00", stock: 5, min_stock: 2, unit: "unidad", qr_code: null, ...payload },
   };
 }
 
+/** El catálogo se llena como en el teléfono: el motor del core baja y guarda en SQLite. */
 async function setup() {
   const db = await createTestDatabase();
   await migrate(db);
-  return { db, repo: createCatalogRepository(db, () => NOW) };
+  const store = createSqliteSyncStore(db);
+  const api = createFakeTransport();
+  const engine = createSyncEngine({
+    storage: { open: async () => store },
+    transport: api.transport,
+    getScope: () => ({ storeId: "store-a", userId: "user-1" }),
+    getDeviceId: () => "device-1",
+    newId: () => "sale-1",
+    now: () => NOW,
+  });
+  const repo = createCatalogRepository(db, () => NOW);
+  /** Una respuesta de /sync/pull; `full` = primera descarga (trae todo). */
+  async function applyPull(changes: SyncPullChange[], serverTime: string, full: boolean) {
+    // El motor hace la descarga completa cuando no hay marca.
+    if (full) await db.runAsync("DELETE FROM meta WHERE key = ?", [LAST_PULLED_AT_KEY]);
+    else if ((await store.getMeta(LAST_PULLED_AT_KEY)) === null) await store.setMeta(LAST_PULLED_AT_KEY, "2026-01-01T00:00:00Z");
+    api.respondToPull(() => ({ ok: true, data: { changes, server_time: serverTime } }));
+    return engine.pullCatalog();
+  }
+  return { db, store, repo, applyPull, lastPulledAt: () => store.getMeta(LAST_PULLED_AT_KEY) };
 }
 
 describe("migraciones", () => {
@@ -31,8 +55,8 @@ describe("migraciones", () => {
 
 describe("catálogo local", () => {
   it("guarda lo que baja el sync y lo encuentra sin importar tildes ni mayúsculas", async () => {
-    const { repo } = await setup();
-    await repo.applyPull(
+    const { repo, applyPull, lastPulledAt } = await setup();
+    await applyPull(
       [product("a", { name: "Azúcar Rubia 1kg", sku: "AZ-1" }), product("b", { name: "Arroz", qr_code: "7790001" })],
       "2026-12-25T14:30:00Z",
       true,
@@ -41,32 +65,31 @@ describe("catálogo local", () => {
     expect((await repo.search({ query: "azucar" })).map((p) => p.name)).toEqual(["Azúcar Rubia 1kg"]);
     expect((await repo.search({ query: "AZ-1" })).map((p) => p.id)).toEqual(["a"]);
     expect((await repo.findByCode("7790001"))?.id).toBe("b");
-    expect(await repo.lastPulledAt()).toBe("2026-12-25T14:30:00Z");
-    expect(await repo.lastSyncedAt()).toBe(NOW.toISOString());
+    expect(await lastPulledAt()).toBe("2026-12-25T14:30:00Z");
   });
 
   it("% y _ se buscan como texto, no como comodines", async () => {
-    const { repo } = await setup();
-    await repo.applyPull([product("a", { name: "Descuento 10%" }), product("b", { name: "Descuento 100" })], "t", true);
+    const { repo, applyPull } = await setup();
+    await applyPull([product("a", { name: "Descuento 10%" }), product("b", { name: "Descuento 100" })], "t", true);
     expect((await repo.search({ query: "10%" })).map((p) => p.id)).toEqual(["a"]);
   });
 
   it("actualiza, borra y en la descarga completa quita lo que ya no es de la sucursal", async () => {
-    const { repo } = await setup();
-    await repo.applyPull([product("a"), product("b"), product("c")], "t1", true);
+    const { repo, applyPull } = await setup();
+    await applyPull([product("a"), product("b"), product("c")], "t1", true);
 
-    await repo.applyPull([product("a", { price: "12.50" }), { ...product("b"), operation: "delete" }], "t2", false);
+    await applyPull([product("a", { price: "12.50" }), { ...product("b"), operation: "delete" }], "t2", false);
     expect((await repo.getById("a"))?.price).toBe("12.50");
     expect(await repo.getById("b")).toBeNull();
     expect(await repo.getById("c")).not.toBeNull(); // incremental: lo que no vino se queda
 
-    await repo.applyPull([product("a")], "t3", true);
+    await applyPull([product("a")], "t3", true);
     expect(await repo.getById("c")).toBeNull(); // completa: lo que no vino se va
   });
 
   it("calcula el precio con descuento y lo vuelve a calcular al leer si venció", async () => {
-    const { repo } = await setup();
-    await repo.applyPull(
+    const { repo, applyPull } = await setup();
+    await applyPull(
       [
         product("vigente", { discount_type: "percentage", discount_value: "10", discount_ends_at: "2026-12-31T00:00:00Z" }),
         product("vencido", { discount_type: "fixed", discount_value: "3", discount_ends_at: "2026-12-01T00:00:00Z" }),
@@ -79,8 +102,8 @@ describe("catálogo local", () => {
   });
 
   it("filtra agotados y con poco stock, y los cuenta", async () => {
-    const { repo } = await setup();
-    await repo.applyPull(
+    const { repo, applyPull } = await setup();
+    await applyPull(
       [product("ok", { stock: 10 }), product("poco", { stock: 2, min_stock: 2 }), product("cero", { stock: 0 }), product("negativo", { stock: -1 })],
       "t",
       true,
@@ -91,8 +114,8 @@ describe("catálogo local", () => {
   });
 
   it("pagina de a pedazos", async () => {
-    const { repo } = await setup();
-    await repo.applyPull(
+    const { repo, applyPull } = await setup();
+    await applyPull(
       Array.from({ length: 7 }, (_, i) => product(`p${i}`, { name: `Item ${i}` })),
       "t",
       true,
@@ -104,17 +127,18 @@ describe("catálogo local", () => {
   });
 
   it("si algo falla a la mitad no queda nada guardado ni se adelanta la fecha del sync", async () => {
-    const { db, repo } = await setup();
-    await repo.applyPull([product("a")], "t1", true);
-    const failing = { ...db, runAsync: async (sql: string, params: (string | number | null)[]) => {
+    const { db, repo, applyPull, lastPulledAt } = await setup();
+    await applyPull([product("a")], "t1", true);
+    const original = db.runAsync.bind(db);
+    db.runAsync = async (sql, params) => {
       if (params[0] === "boom") throw new Error("disco lleno");
-      return db.runAsync(sql, params);
-    } };
-    const brokenRepo = createCatalogRepository(failing, () => NOW);
+      return original(sql, params);
+    };
 
-    await expect(brokenRepo.applyPull([product("b"), product("boom")], "t2", false)).rejects.toThrow("disco lleno");
+    await expect(applyPull([product("b"), product("boom")], "t2", false)).rejects.toThrow("disco lleno");
 
+    db.runAsync = original;
     expect(await repo.getById("b")).toBeNull();
-    expect(await repo.lastPulledAt()).toBe("t1");
+    expect(await lastPulledAt()).toBe("t1");
   });
 });

@@ -1,5 +1,6 @@
 import { roleText } from "@inventory/core/auth";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { ExternalLink, LogOut, RefreshCw, Store } from "lucide-react-native";
 import { useState } from "react";
@@ -7,12 +8,12 @@ import { Alert, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { APP_VERSION, WEB_URL } from "@/config/env";
 import { api } from "@/data/api";
-import { pullCatalog, useCatalogSync } from "@/data/sync/catalogSync";
+import { flushNow, syncNow, useSyncStatus } from "@/data/sync/syncEngine";
 import { useCatalogCounts } from "@/features/products/useCatalog";
 import { SessionBanners } from "@/features/sync/SessionBanners";
 import { productsCount, sinceText } from "@/lib/format";
 import { logout, switchContext } from "@/session/auth";
-import { sessionScope, useSession } from "@/session/sessionStore";
+import { useSession } from "@/session/sessionStore";
 import { AppText, Button, Card, ListRow, Separator, theme } from "@/ui";
 
 interface StoreOption {
@@ -32,12 +33,12 @@ interface BranchOption {
 export function MoreScreen() {
   const user = useSession((state) => state.user);
   const offline = useSession((state) => state.offline);
-  const sync = useCatalogSync();
+  const sync = useSyncStatus();
   const counts = useCatalogCounts();
   const queryClient = useQueryClient();
   const [leaving, setLeaving] = useState(false);
   const [switching, setSwitching] = useState(false);
-  const scope = sessionScope(user);
+  const router = useRouter();
   const manyStores = (user?.stores_count ?? 0) > 1;
   const manyBranches = (user?.branches_count ?? 0) > 1;
 
@@ -52,9 +53,37 @@ export function MoreScreen() {
     enabled: manyBranches,
   });
 
+  /**
+   * Antes de cambiar de tienda o cerrar sesión se intenta enviar lo pendiente. Devuelve
+   * cuántas ventas quedarían sin enviar (sin red o rechazadas).
+   */
+  async function unsentAfterTrying(): Promise<number> {
+    await flushNow().catch(() => undefined);
+    const state = useSyncStatus.getState();
+    return state.pending + state.conflicts;
+  }
+
   async function change(storeId: string, branchId: string | null) {
     if (switching) return;
     setSwitching(true);
+    const unsent = await unsentAfterTrying();
+    if (unsent > 0) {
+      // Las ventas quedan guardadas en la base de esta tienda: se envían al volver a ella.
+      const go = await new Promise<boolean>((resolve) =>
+        Alert.alert(
+          unsent === 1 ? "Hay 1 venta sin enviar" : `Hay ${unsent} ventas sin enviar`,
+          "Quedan guardadas en este teléfono y se envían cuando vuelvas a esta tienda o sucursal.",
+          [
+            { text: "Quedarme", style: "cancel", onPress: () => resolve(false) },
+            { text: "Cambiar igual", onPress: () => resolve(true) },
+          ],
+        ),
+      );
+      if (!go) {
+        setSwitching(false);
+        return;
+      }
+    }
     try {
       await switchContext(storeId, branchId);
       // Lo del servidor era de la tienda anterior.
@@ -66,14 +95,19 @@ export function MoreScreen() {
     }
   }
 
-  function confirmLogout() {
+  async function confirmLogout() {
+    setLeaving(true);
+    const unsent = await unsentAfterTrying();
+    setLeaving(false);
     Alert.alert(
-      "¿Cerrar sesión?",
-      "Se borra de este teléfono el catálogo de la tienda. Vuelve a bajarse al entrar.",
+      unsent > 0 ? (unsent === 1 ? "Hay 1 venta sin enviar" : `Hay ${unsent} ventas sin enviar`) : "¿Cerrar sesión?",
+      unsent > 0
+        ? "Si cierras sesión ahora se borran de este teléfono y NO se registran. Conéctate a internet y espera a que se envíen, o revísalas en Ventas por revisar."
+        : "Se borra de este teléfono el catálogo de la tienda. Vuelve a bajarse al entrar.",
       [
         { text: "Cancelar", style: "cancel" },
         {
-          text: "Cerrar sesión",
+          text: unsent > 0 ? "Cerrar y borrarlas" : "Cerrar sesión",
           style: "destructive",
           onPress: async () => {
             setLeaving(true);
@@ -132,6 +166,19 @@ export function MoreScreen() {
             : null}
         </Card>
 
+        {sync.pending > 0 || sync.conflicts > 0 ? (
+          <Card style={styles.gap}>
+            <AppText variant="heading">Ventas en este teléfono</AppText>
+            <AppText variant="caption">
+              {sync.pending > 0 ? `${sync.pending} por enviar` : ""}
+              {sync.pending > 0 && sync.conflicts > 0 ? " · " : ""}
+              {sync.conflicts > 0 ? `${sync.conflicts} por revisar` : ""}
+            </AppText>
+            {sync.pending > 0 ? <Button title="Enviar ahora" variant="secondary" loading={sync.status === "syncing"} onPress={() => void syncNow()} /> : null}
+            {sync.conflicts > 0 ? <Button title="Revisar ventas" variant="secondary" onPress={() => router.push("/ventas-por-revisar")} /> : null}
+          </Card>
+        ) : null}
+
         <Card style={styles.gap}>
           <AppText variant="heading">Catálogo en este teléfono</AppText>
           <AppText variant="caption">
@@ -143,7 +190,7 @@ export function MoreScreen() {
             variant="secondary"
             icon={<RefreshCw size={18} color={theme.colors.text.strong} />}
             loading={sync.status === "syncing"}
-            onPress={() => scope && void pullCatalog(scope)}
+            onPress={() => void syncNow()}
           />
         </Card>
 
@@ -159,7 +206,7 @@ export function MoreScreen() {
           variant="danger"
           icon={<LogOut size={18} color={theme.colors.status.danger} />}
           loading={leaving}
-          onPress={confirmLogout}
+          onPress={() => void confirmLogout()}
           testID="logout"
         />
         <AppText variant="caption" style={styles.center}>

@@ -47,6 +47,10 @@ export function product(id: string, overrides: Partial<CatalogProduct> = {}): Ca
     discount_ends_at: null,
     effective_price: "10.00",
     locations: [],
+    sku: null,
+    category: null,
+    min_stock: 0,
+    photo_url: null,
     deleted: false,
     serverUpdatedAt: "2026-12-24T00:00:00.000Z",
     ...overrides,
@@ -413,6 +417,23 @@ export function defineSyncContract(t: ContractTestApi, name: string, makeHarness
         expect(await (await store()).getMeta(LAST_PULLED_AT_KEY)).toBe("2026-12-25T12:00:00.000Z");
       });
 
+      it("guarda código, categoría, stock mínimo y foto (el móvil busca y filtra con ellos)", async () => {
+        api.respondToPull(() => ({
+          ok: true,
+          data: {
+            server_time: "t",
+            changes: [
+              productChange("p1", { sku: "AZ-1", category: "Abarrotes", min_stock: 3, photo_url: "https://img/p1.jpg" }),
+              productChange("p2", { sku: "", category: null }),
+            ],
+          },
+        }));
+        await engine.pullCatalog();
+        const db = await store();
+        expect(await db.getProduct("p1")).toMatchObject({ sku: "AZ-1", category: "Abarrotes", min_stock: 3, photo_url: "https://img/p1.jpg" });
+        expect(await db.getProduct("p2")).toMatchObject({ sku: null, category: null, min_stock: 0, photo_url: null });
+      });
+
       it("después pide desde la marca y borra lo eliminado en el servidor", async () => {
         const db = await store();
         await db.putProduct(product("p1"));
@@ -430,6 +451,55 @@ export function defineSyncContract(t: ContractTestApi, name: string, makeHarness
         api.respondToPull(() => ({ ok: true, data: { server_time: "t", changes: [productChange("p1")] } }));
         await engine.pullCatalog();
         expect(await db.productIds()).toEqual(["p1"]);
+      });
+
+      it("sigue descontando lo que el servidor aún no registró (por enviar, por revisar, en espera)", async () => {
+        const db = await store();
+        await db.addSale({ ...queued("a"), status: "pending", items: [item("p1", 1)] });
+        await db.addSale({ ...queued("b"), status: "rejected", items: [item("p1", 2)] });
+        await db.addSale({ ...queued("c"), status: "held", items: [item("p2", 1)] });
+        // Ya registradas o enviándose: el servidor pudo descontarlas, no se descuentan otra vez.
+        await db.addSale({ ...queued("d"), status: "synced", items: [item("p1", 4)] });
+        await db.addSale({ ...queued("e"), status: "syncing", items: [item("p3", 1)] });
+        // De otro negocio (no debería estar en esta base): no cuenta.
+        await db.addSale({ ...queued("f"), status: "pending", storeId: "store-b", items: [item("p1", 1)] });
+        api.respondToPull(() => ({
+          ok: true,
+          data: { server_time: "t", changes: [productChange("p1", { stock: 10 }), productChange("p2", { stock: 0 }), productChange("p3", { stock: 4 })] },
+        }));
+        await engine.pullCatalog();
+        expect((await db.getProduct("p1"))?.stock).toBe(7);
+        expect((await db.getProduct("p2"))?.stock).toBe(0);
+        expect((await db.getProduct("p3"))?.stock).toBe(4);
+      });
+
+      it("descartar una venta rechazada tras descargar deja el stock del servidor (no lo suma dos veces)", async () => {
+        const db = await store();
+        await db.putProduct(product("p1", { stock: 3 }));
+        await engine.queueSale(saleInput([["p1", 2]]));
+        api.respondToPush(() => ({
+          kind: "ok",
+          data: { server_time: "t", results: [result("sale-001", "rejected", { code: "insufficient_stock", detail: "Sin stock" })] },
+        }));
+        // Entretanto alguien vendió en otro lado: el servidor quedó en 0.
+        api.respondToPull(() => ({ ok: true, data: { server_time: "t", changes: [productChange("p1", { stock: 0 })] } }));
+        await engine.runFullSync();
+        expect((await db.getProduct("p1"))?.stock).toBe(0);
+        await engine.discardPendingSale("sale-001");
+        expect((await db.getProduct("p1"))?.stock).toBe(0);
+      });
+
+      it("descartar tras una venta ya registrada devuelve solo lo de esa venta", async () => {
+        const db = await store();
+        api.respondToPull(() => ({ ok: true, data: { server_time: "t", changes: [productChange("p1", { stock: 5 })] } }));
+        await engine.pullCatalog();
+        await engine.queueSale(saleInput([["p1", 1]]));
+        await engine.flushPendingSales(); // aceptada: el servidor queda en 4
+        await engine.queueSale(saleInput([["p1", 2]]));
+        await (await store()).updateSales(["sale-002"], { status: "rejected", errorMessage: "x" });
+        expect((await db.getProduct("p1"))?.stock).toBe(2);
+        await engine.discardPendingSale("sale-002");
+        expect((await db.getProduct("p1"))?.stock).toBe(4);
       });
 
       it("sin red no cambia nada", async () => {
@@ -469,6 +539,10 @@ export function defineSyncContract(t: ContractTestApi, name: string, makeHarness
       });
     });
   });
+}
+
+function item(productId: string, quantity: number) {
+  return { product_id: productId, product_name: `Producto ${productId}`, quantity, unit_price: "10.00" };
 }
 
 function queued(id: string): PendingSale {

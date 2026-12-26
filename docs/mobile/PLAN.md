@@ -240,6 +240,13 @@ Se agregan filas a medida que aparezcan.
 | Los tipos escritos a mano dejan de coincidir con la API sin que nadie se entere | C4: `openapi.json` y `src/api/schema.ts` se comparan en el CI, y `drift.ts` (core y móvil) hace fallar el typecheck si un tipo a mano ya no coincide |
 | La API responde `discount_type` como `str` libre (sin restricción en la base) | Excepción anotada en `packages/core/src/api/drift.ts`. Antes de tiparla en el backend, revisar en producción que solo haya "percentage"/"fixed" (si no, la respuesta fallaría) |
 | El `user` de login/refresh está declarado como `dict` libre en la API | El móvil revisa el resto de la respuesta; tiparlo en el backend es una mejora aparte |
+| Una venta enviada con POST /sales que se corta por tiempo se registra dos veces al reintentar | M3: toda venta del móvil va por la cola del sync (guardar → enviar → leer el estado), con o sin red. El servidor la reconoce por su id ("duplicate") |
+| expo-sqlite no encola las escrituras: una escritura que llega durante una transacción entra en ella y se pierde si se deshace | M3: el adaptador SQLite tiene una cola propia (una escritura a la vez). Prueba que intercala una escritura con una transacción que falla; falla si se quita la cola |
+| La app se cierra con ventas "enviando" y quedan trabadas | Al abrir la base pasan a "por enviar" (el servidor las reconoce si ya llegaron) |
+| Cerrar sesión o cambiar de tienda con ventas sin enviar | Cerrar sesión avisa que se borran y NO se registran (botón "Cerrar y borrarlas"); cambiar de tienda primero intenta enviarlas y avisa que quedan guardadas para cuando vuelvas |
+| Una descarga del catálogo pisa el stock con el del servidor y "devuelve" lo de las ventas sin registrar; al descartar una venta rechazada el stock se sumaba dos veces (también en la web) | M3, en el core: la descarga sigue descontando las ventas por enviar, por revisar y en espera, y cada producto guarda el stock del servidor (`server_stock`) para no devolver de más al descartar. Probado en el emulador: venta sin red, el servidor queda en 0, se rechaza, se descarta → "Agotado" (antes mostraba 2) |
+| Sin conexión no se sabe si la caja está abierta | Se deja vender (el servidor decide); si estaba cerrada la venta queda por revisar con el motivo |
+| La cámara del emulador no tiene imagen | El escáner se probó hasta abrir la cámara; leer un código real queda para el teléfono (pendiente) |
 | Rechazo en la revisión de Apple/Google | Revisar §8 antes de enviar; primero pista interna de Play y TestFlight. |
 
 ## 10. Fases (un PR cada una)
@@ -300,6 +307,10 @@ Orden sugerido: C0 → C1 → (C2 y B1 en paralelo) → M0 → C3 → M1 → M2 
 | 2026-12-25 | C4: los tipos generados viven en `@inventory/core/api` (`ApiSchema<"…">`); los tipos a mano se quedan, pero se comprueban contra los generados (`drift.ts`) | Cambiar todos los imports a los generados era mucho movimiento sin beneficio; así cualquier diferencia rompe el typecheck |
 | 2026-12-25 | `openapi.json` vuelve a estar al día y el CI del backend lo exige | Estaba desde noviembre sin regenerar |
 | 2026-12-25 | La web fija `eslint-plugin-react-hooks` 5 y los tipos de React que usa Next | Con la app en el workspace, pnpm resolvía las versiones de Expo para la web (lint y typecheck rotos) |
+| 2026-12-25 | M3: el móvil usa el motor de sync del core con un adaptador SQLite (misma batería de contrato que memoria y Dexie, en jest con sql.js); `catalogSync.ts` se borró | Una sola lógica de ventas sin red para las dos apps |
+| 2026-12-25 | M3: todas las ventas pasan por la cola, aunque haya red | Evita ventas dobles si un envío se corta; el resultado se muestra como "registrada", "guardada en el teléfono", "guardada" (tienda en consulta) o el motivo del rechazo |
+| 2026-12-25 | M3: el escáner usa `expo-camera` (viene en Expo Go 58; sin micrófono) | Lee EAN, UPC, Code 128/39 y QR sin otra dependencia nativa |
+| 2026-12-25 | M3: el descuento manual de la venta todavía no está en el móvil | La web lo tiene; se suma cuando se pida (el core ya lo soporta) |
 
 ### Decisiones pendientes (tuyas)
 
@@ -327,5 +338,7 @@ Orden sugerido: C0 → C1 → (C2 y B1 en paralelo) → M0 → C3 → M1 → M2 
 | C3 | este | `packages/core/src/sync`: tipos, puertos, motor, base en memoria, API de mentira y batería de contrato. La web: `dexieSyncStorage.ts`, `syncTransport.ts` y `syncEngine.ts` con los mismos exports | 171 tests del core (33 del contrato en memoria), 924 de la web (la prueba vieja del sync sin cambios + el contrato con Dexie), móvil 30. En la web local: descarga con el motor nuevo; venta sin red; "en línea" con el servidor caído (queda pendiente); "Enviar ahora" al volver (llega al servidor, stock 1 → 0) |
 | C4 | este | `packages/core/src/api/schema.ts` generado (openapi-typescript, ahora solo en el core), `api:types`/`api:check`, `drift.ts` en el core y en el móvil, chequeos en el CI del backend y de la web, LF fijo para los dos archivos | typecheck de core, web y móvil; se rompió un tipo a propósito y `tsc` lo marcó; `api:check` pasa; mismas versiones de FastAPI/Pydantic que el CI |
 
-Pendiente: entrar con Google en la app (M1) y probar el cambio de tienda/sucursal con una cuenta que tenga varias (hoy solo está escrito, no probado).
-Siguiente: M3 (Vender sin conexión, con el adaptador SQLite del sync y la batería de contrato).
+| M3 | este | Vender (buscar, escanear, carrito con deshacer, cobrar con cambio y billetes rápidos, cliente, recibo para compartir), ventas sin red con el motor del core sobre SQLite, Ventas por revisar (reintentar/descartar), "Ventas en este teléfono" en Más, aviso al cerrar sesión o cambiar de tienda. Core: campos del catálogo para buscar (código, categoría, mínimo, foto) y stock reservado por las ventas sin registrar | Core 175, web 928, móvil 88 (contrato SQLite 37); typecheck y lint de las tres. Emulador con la API local: venta con red (llega a la base), venta sin red que se envía sola al volver la red, rechazo por stock con red (motivo y el carrito se queda), rechazo de una venta sin red → por revisar → descartar, escáner hasta abrir la cámara |
+
+Pendiente: entrar con Google en la app (M1), cambio de tienda/sucursal con una cuenta que tenga varias, y leer un código de barras real con el teléfono (M3).
+Siguiente: M4 (Caja e Inicio).

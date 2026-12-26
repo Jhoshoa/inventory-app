@@ -34,6 +34,8 @@ export interface RequestOptions {
   auth?: boolean;
   signal?: AbortSignal;
   timeoutMs?: number;
+  /** Cabeceras de esta llamada; `null` quita una de la sesión (p. ej. la sucursal de una venta vieja). */
+  headers?: Record<string, string | null>;
 }
 
 export function createApiClient(options: ApiClientOptions) {
@@ -70,6 +72,10 @@ export function createApiClient(options: ApiClientOptions) {
     if (request.auth !== false && session.accessToken) headers.Authorization = `Bearer ${session.accessToken}`;
     if (session.storeId) headers["X-Store-Id"] = session.storeId;
     if (session.branchId) headers["X-Branch-Id"] = session.branchId;
+    for (const [name, value] of Object.entries(request.headers ?? {})) {
+      if (value === null) delete headers[name];
+      else headers[name] = value;
+    }
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), request.timeoutMs ?? options.timeoutMs ?? 15000);

@@ -31,6 +31,25 @@ export const MIGRATIONS: string[] = [
   CREATE INDEX IF NOT EXISTS idx_products_qr ON products (qr_code);
   CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL);
   `,
+  // 2 · Ventas sin conexión y motor de sync del core (plan móvil M3).
+  // La venta se guarda entera en `data` (JSON); `status` e `id` van aparte para buscarlas.
+  // La marca de la descarga pasa a la clave del core (`lastPulledAt`): no se baja todo de nuevo.
+  `
+  CREATE TABLE IF NOT EXISTS pending_sales (
+    id TEXT PRIMARY KEY NOT NULL,
+    status TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    data TEXT NOT NULL
+  );
+  CREATE INDEX IF NOT EXISTS idx_pending_sales_status ON pending_sales (status);
+  ALTER TABLE products ADD COLUMN deleted INTEGER NOT NULL DEFAULT 0;
+  INSERT OR IGNORE INTO meta (key, value) SELECT 'lastPulledAt', value FROM meta WHERE key = 'last_pulled_at';
+  DELETE FROM meta WHERE key = 'last_pulled_at';
+  `,
+  // 3 · Stock que informó el servidor (para no devolver de más al descartar una venta).
+  `
+  ALTER TABLE products ADD COLUMN server_stock INTEGER;
+  `,
 ];
 
 export async function migrate(db: SqlDatabase): Promise<number> {

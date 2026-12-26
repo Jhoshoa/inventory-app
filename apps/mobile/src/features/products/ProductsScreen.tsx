@@ -5,11 +5,10 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, RefreshControl, StyleSheet, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import type { CatalogProduct, StockFilter } from "@/data/db/catalogRepository";
-import { pullCatalog, useCatalogSync } from "@/data/sync/catalogSync";
+import { syncNow, useSyncStatus } from "@/data/sync/syncEngine";
 import { SessionBanners } from "@/features/sync/SessionBanners";
 import { useIsOnline } from "@/features/sync/useConnection";
 import { productsCount, sinceText, useStoreFormat } from "@/lib/format";
-import { sessionScope, useSession } from "@/session/sessionStore";
 import { AppText, Badge, EmptyState, ListRow, Separator, SkeletonRows, theme } from "@/ui";
 import { stockBadge } from "./stock";
 import { useCatalogCounts, useCatalogSearch } from "./useCatalog";
@@ -34,7 +33,6 @@ export function ProductsScreen() {
   const params = useLocalSearchParams<{ stock?: string }>();
   const router = useRouter();
   const fmt = useStoreFormat();
-  const user = useSession((state) => state.user);
   const online = useIsOnline();
   const [query, setQuery] = useState("");
   const asFilter = (value?: string): StockFilter => (value === "low" || value === "out" ? value : "all");
@@ -46,16 +44,15 @@ export function ProductsScreen() {
     if (params.stock) setStock(asFilter(params.stock));
   }
   const debouncedQuery = useDebounced(query, 150);
-  const sync = useCatalogSync();
+  const sync = useSyncStatus();
   const counts = useCatalogCounts();
   const search = useCatalogSearch(debouncedQuery, stock);
 
   const products = useMemo(() => search.data?.pages.flat() ?? [], [search.data]);
-  const scope = sessionScope(user);
 
   const onRefresh = useCallback(() => {
-    if (scope) void pullCatalog(scope);
-  }, [scope]);
+    void syncNow();
+  }, []);
 
   const renderItem = useCallback(
     ({ item }: { item: CatalogProduct }) => {

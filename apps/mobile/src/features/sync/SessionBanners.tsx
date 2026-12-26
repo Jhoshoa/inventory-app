@@ -12,7 +12,7 @@ export function SessionBanners() {
   if (online !== false && level === "full") return null;
   return (
     <View style={{ gap: theme.space.sm }}>
-      {online === false ? <Banner variant="offline">Sin conexión. Productos funciona igual; lo demás se actualiza al volver la red.</Banner> : null}
+      {online === false ? <Banner variant="offline">Sin conexión. Vender y Productos funcionan igual; las ventas se envían solas al volver la red.</Banner> : null}
       {level === "read_only" ? (
         <Banner variant="warning" title="Tu tienda está en modo consulta">
           Puedes ver todo, pero no hacer cambios hasta renovar el plan.
