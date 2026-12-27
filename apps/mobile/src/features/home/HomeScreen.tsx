@@ -118,6 +118,17 @@ export function HomeScreen() {
               </AppText>
             </>
           )}
+          <Pressable
+            accessibilityRole="link"
+            onPress={() => router.push("/reportes")}
+            style={styles.reportLink}
+            hitSlop={8}
+            testID="home-report"
+          >
+            <AppText variant="bodyStrong" tone="brand">
+              Ver reporte
+            </AppText>
+          </Pressable>
         </Card>
 
         {pendingOrders > 0 ? (
@@ -244,6 +255,7 @@ export function HomeScreen() {
 }
 
 const styles = StyleSheet.create({
+  reportLink: { alignSelf: "flex-start", marginTop: theme.space.sm, minHeight: 44, justifyContent: "center" },
   safe: { flex: 1, backgroundColor: theme.colors.app.background },
   seeAll: { minHeight: 48, alignItems: "center", justifyContent: "center", borderTopWidth: 1, borderTopColor: theme.colors.app.border },
   content: { padding: theme.space.lg, gap: theme.space.lg, paddingBottom: theme.space.xxl },

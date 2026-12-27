@@ -1,4 +1,4 @@
-import { businessDateKey, shiftDate } from "@/features/sales/list";
+import { datesForReportRange, MAX_REPORT_RANGE_DAYS } from "@inventory/core/reports/summary";
 import type {
   ReportRangePreset,
   ReportSearchParams,
@@ -7,8 +7,18 @@ import type {
 } from "./types";
 
 export const DEFAULT_REPORT_LIMIT = 50;
-/** La API no acepta rangos de más de 90 días. */
-export const MAX_REPORT_RANGE_DAYS = 90;
+// Rangos, comparación, ticket promedio y la consulta del reporte viven en el core (las
+// comparte el celular); acá queda lo que lee y escribe la dirección de la web.
+export {
+  averageTicket,
+  buildSalesReportApiQuery,
+  comparisonLabel,
+  datesForReportRange,
+  MAX_REPORT_RANGE_DAYS,
+  percentChange,
+  previousRange,
+  RANGE_CHIPS,
+} from "@inventory/core/reports/summary";
 /** La tienda opera en Bolivia (UTC−4, sin horario de verano). */
 const BOLIVIA_OFFSET = "-04:00";
 
@@ -21,13 +31,6 @@ const stockMovementTypes = new Set<StockMovementType>([
   "import",
   "stock_movement",
 ]);
-
-/** Chips del rango (tablero P08): Hoy · 7 días · Mes; "Fechas" abre Desde / Hasta. */
-export const RANGE_CHIPS: { value: Exclude<ReportRangePreset, "custom" | "30d">; label: string }[] = [
-  { value: "today", label: "Hoy" },
-  { value: "7d", label: "7 días" },
-  { value: "month", label: "Mes" },
-];
 
 /**
  * Rango de la dirección (?range, ?from, ?to), con el día de hoy en Bolivia. Fechas que no
@@ -49,16 +52,16 @@ export function parseReportSearchParams(
   const to = normalizeDateInput(firstValue(searchParams.to));
 
   if (from && to) {
-    if (validateReportRange(from, to)) return { range: "today", ...rangeToDates("today", now, timeZone), ...all };
+    if (validateReportRange(from, to)) return { range: "today", ...datesForReportRange("today", now, timeZone), ...all };
     return { range, from, to, ...all };
   }
   if (range === "custom") {
-    const fallback = rangeToDates("month", now, timeZone);
+    const fallback = datesForReportRange("month", now, timeZone);
     const resolved = { from: from ?? fallback.from, to: to ?? fallback.to };
-    if (validateReportRange(resolved.from, resolved.to)) return { range: "today", ...rangeToDates("today", now, timeZone), ...all };
+    if (validateReportRange(resolved.from, resolved.to)) return { range: "today", ...datesForReportRange("today", now, timeZone), ...all };
     return { range, ...resolved, ...all };
   }
-  return { range, ...rangeToDates(range, now, timeZone), ...all };
+  return { range, ...datesForReportRange(range, now, timeZone), ...all };
 }
 
 /** null si el rango sirve; si no, el mensaje para mostrar. */
@@ -86,29 +89,6 @@ export function parseStockMovementSearchParams(
   };
 }
 
-export function datesForReportRange(range: ReportRangePreset, now = new Date(), timeZone?: string) {
-  return rangeToDates(range === "custom" ? "month" : range, now, timeZone);
-}
-
-/** El mismo largo justo antes: 04–10/11 → 28/10–03/11 (para "↑ 6% vs. semana anterior"). */
-export function previousRange(from: string, to: string) {
-  const days = daysBetween(from, to) + 1;
-  return { from: shiftDate(from, -days), to: shiftDate(from, -1) };
-}
-
-export function comparisonLabel(from: string, to: string) {
-  const days = daysBetween(from, to) + 1;
-  if (days === 1) return "vs. el día anterior";
-  if (days === 7) return "vs. semana anterior";
-  return `vs. los ${days} días anteriores`;
-}
-
-/** Cambio en %, redondeado; null si antes no hubo ventas (no se puede comparar). */
-export function percentChange(current: number, previous: number) {
-  if (!(previous > 0)) return null;
-  return Math.round(((current - previous) / previous) * 100);
-}
-
 export function buildReportQueryString(params: ReportSearchParams) {
   const query = new URLSearchParams();
   query.set("range", params.range);
@@ -124,14 +104,6 @@ export function buildStockMovementQueryString(params: StockMovementSearchParams)
   query.set("type", params.type);
   query.set("limit", params.limit.toString());
   query.set("offset", params.offset.toString());
-  return query.toString();
-}
-
-export function buildSalesReportApiQuery(params: Pick<ReportSearchParams, "from" | "to" | "all">) {
-  const query = new URLSearchParams();
-  query.set("from_date", params.from);
-  query.set("to_date", params.to);
-  if (params.all) query.set("branch", "all");
   return query.toString();
 }
 
@@ -154,18 +126,6 @@ export function buildExportDateTimeQuery(params: Pick<ReportSearchParams, "from"
     // Fase 3d: el CSV de todas las sucursales trae la columna `branch`.
     ...(params.all ? { branch: "all" } : {}),
   }).toString();
-}
-
-export function averageTicket(totalSales: string, salesCount: number) {
-  if (salesCount <= 0) return "0";
-  return (Number(totalSales) / salesCount).toFixed(2);
-}
-
-function rangeToDates(range: Exclude<ReportRangePreset, "custom">, now: Date, timeZone?: string) {
-  const to = businessDateKey(now, timeZone);
-  if (range === "today") return { from: to, to };
-  if (range === "month") return { from: `${to.slice(0, 8)}01`, to };
-  return { from: shiftDate(to, range === "7d" ? -6 : -29), to };
 }
 
 function daysBetween(from: string, to: string) {

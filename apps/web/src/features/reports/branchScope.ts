@@ -1,5 +1,6 @@
 import { listBranches } from "@/features/branches/api";
 import type { Session } from "@/lib/auth/session";
+import { canSeeAllBranches } from "@inventory/core/reports/summary";
 import type { ReportSearchParams } from "./types";
 
 export interface ReportBranchScope {
@@ -17,6 +18,6 @@ export async function reportBranchScope(session: Session, params: ReportSearchPa
   if (session.role !== "owner" || session.branchesCount < 2) return { canSeeAll: false, params: { ...params, all: false } };
   const list = await listBranches().catch(() => null);
   const data = list?.ok ? list.data : null;
-  const canSeeAll = Boolean(data?.consolidated_reports) && (data?.items.filter((branch) => branch.is_active).length ?? 0) > 1;
+  const canSeeAll = canSeeAllBranches(session.role, data);
   return { canSeeAll, params: { ...params, all: canSeeAll && Boolean(params.all) } };
 }

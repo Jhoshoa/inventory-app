@@ -20,6 +20,8 @@
     "./pos/*": "./src/pos/*.ts",
     "./products": "./src/products/index.ts",
     "./products/*": "./src/products/*.ts",
+    "./reports": "./src/reports/index.ts",
+    "./reports/*": "./src/reports/*.ts",
     "./sales": "./src/sales/index.ts",
     "./sales/*": "./src/sales/*.ts",
     "./sync": "./src/sync/index.ts",

@@ -1,15 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  averageTicket,
   buildReportQueryString,
-  buildSalesReportApiQuery,
   buildStockMovementApiQuery,
-  comparisonLabel,
-  datesForReportRange,
   parseReportSearchParams,
   parseStockMovementSearchParams,
-  percentChange,
-  previousRange,
   validateReportRange,
 } from "./schemas";
 
@@ -51,25 +45,6 @@ describe("parseReportSearchParams", () => {
     expect(validateReportRange("2026-02-10", "2026-05-10")).toBeNull();
   });
 
-  it("dates for a chip", () => {
-    expect(datesForReportRange("today", now)).toEqual({ from: "2026-05-20", to: "2026-05-20" });
-  });
-});
-
-describe("comparison with the previous period", () => {
-  it("uses the same length right before", () => {
-    expect(previousRange("2026-11-04", "2026-11-10")).toEqual({ from: "2026-10-28", to: "2026-11-03" });
-    expect(previousRange("2026-11-10", "2026-11-10")).toEqual({ from: "2026-11-09", to: "2026-11-09" });
-    expect(comparisonLabel("2026-11-04", "2026-11-10")).toBe("vs. semana anterior");
-    expect(comparisonLabel("2026-11-10", "2026-11-10")).toBe("vs. el día anterior");
-    expect(comparisonLabel("2026-11-01", "2026-11-12")).toBe("vs. los 12 días anteriores");
-  });
-
-  it("rounds the change and skips it without previous sales", () => {
-    expect(percentChange(8412, 7936)).toBe(6);
-    expect(percentChange(50, 100)).toBe(-50);
-    expect(percentChange(50, 0)).toBeNull();
-  });
 });
 
 describe("parseStockMovementSearchParams", () => {
@@ -89,10 +64,6 @@ describe("query builders", () => {
     );
   });
 
-  it("sends report dates as days", () => {
-    expect(buildSalesReportApiQuery({ from: "2026-05-01", to: "2026-05-20" })).toBe("from_date=2026-05-01&to_date=2026-05-20");
-  });
-
   it("sends stock movement days in Bolivia time, not UTC", () => {
     expect(
       buildStockMovementApiQuery({ range: "30d", from: "2026-04-21", to: "2026-05-20", type: "all", limit: 50, offset: 0 }),
@@ -100,12 +71,3 @@ describe("query builders", () => {
   });
 });
 
-describe("averageTicket", () => {
-  it("returns zero when there are no sales", () => {
-    expect(averageTicket("100", 0)).toBe("0");
-  });
-
-  it("calculates the average ticket", () => {
-    expect(averageTicket("120", 3)).toBe("40.00");
-  });
-});
