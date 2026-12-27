@@ -1,5 +1,6 @@
 """Planes y precios (PLAN de plataforma §6.6) y pagos del periodo con CSV."""
 
+import re
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID, uuid4
@@ -180,8 +181,10 @@ async def test_owner_history_says_plan_updated_without_the_price(client, world):
     item = response.json()["items"][0]
     assert item["kind"] == "plan_updated"
     assert item["details"] == {}
-    # Un monto que no puede aparecer en una fecha (antes "33" chocaba con los segundos).
-    assert "4321" not in response.text and "Secreto" not in response.text
+    # Las fechas se quitan antes de buscar: sus segundos y microsegundos pueden
+    # contener cualquier número (antes "33" y luego "4321" chocaron con ellas).
+    text = re.sub(r'"\d{4}-\d{2}-\d{2}T[^"]*"', '""', response.text)
+    assert "4321" not in text and "Secreto" not in text
 
 
 async def test_support_cannot_change_a_store_plan(client, world):
