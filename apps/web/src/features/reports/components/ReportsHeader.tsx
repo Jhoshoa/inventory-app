@@ -83,9 +83,4 @@ export function ReportsHeader({
   );
 }
 
-/** "Tu tienda abrió el 05/11/2026; el reporte empieza ese día." si la API recortó el rango. */
-export function firstDayNote(requestedFrom: string, actualFrom: string | null | undefined) {
-  if (!actualFrom || actualFrom <= requestedFrom) return null;
-  const [year, month, day] = actualFrom.slice(0, 10).split("-");
-  return `Tu tienda abrió el ${day}/${month}/${year}; el reporte empieza ese día.`;
-}
+export { firstDayNote } from "@inventory/core/reports/summary";

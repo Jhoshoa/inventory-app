@@ -1,8 +1,8 @@
-import { roleText } from "@inventory/core/auth";
+import { canViewSettings, roleText } from "@inventory/core/auth";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { ArrowRightLeft, ExternalLink, LogOut, RefreshCw, ShoppingBag, Store, Wallet } from "lucide-react-native";
+import { ArrowRightLeft, BarChart3, ExternalLink, LogOut, RefreshCw, Settings, ShoppingBag, Store, Wallet } from "lucide-react-native";
 import { useState } from "react";
 import { Alert, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -179,6 +179,14 @@ export function MoreScreen() {
           <ListRow left={<Wallet size={20} color={theme.colors.brand[600]} />} title="Caja" subtitle="Abrir, movimientos y cierre" onPress={() => router.push("/caja")} />
           <Separator />
           <ListRow
+            left={<BarChart3 size={20} color={theme.colors.brand[600]} />}
+            title="Reportes"
+            subtitle="Ventas, pagos y más vendidos"
+            onPress={() => router.push("/reportes")}
+            testID="more-reports"
+          />
+          <Separator />
+          <ListRow
             left={<ShoppingBag size={20} color={theme.colors.brand[600]} />}
             title="Pedidos"
             subtitle={orders.data ? (orders.data === 1 ? "1 pendiente" : `${orders.data} pendientes`) : "De tu vitrina en línea"}
@@ -226,6 +234,19 @@ export function MoreScreen() {
             onPress={() => void syncNow()}
           />
         </Card>
+
+        {canViewSettings(user?.role) ? (
+          <Card padded={false}>
+            <ListRow
+              left={<Settings size={20} color={theme.colors.brand[600]} />}
+              title="Ajustes de la tienda"
+              subtitle="Datos, vitrina, equipo y plan: en la web"
+              right={<ExternalLink size={18} color={theme.colors.text.muted} />}
+              onPress={() => void WebBrowser.openBrowserAsync(`${WEB_URL}/dashboard/settings`)}
+              testID="more-settings"
+            />
+          </Card>
+        ) : null}
 
         <Button
           title="Abrir en la web"

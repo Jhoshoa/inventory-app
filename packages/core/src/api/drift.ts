@@ -5,6 +5,7 @@ import type { Product, ProductBatch, StockMovement } from "../products/types";
 import type { ProductLocation } from "../products/locations";
 import type { StorefrontRequestListResponse, StorefrontRequestResponse } from "../orders/types";
 import type { PosProduct } from "../pos/types";
+import type { SalesReport } from "../reports/types";
 import type { Sale, SaleListResponse, SalesReportTotals } from "../sales/types";
 import type { SyncChangePayload, SyncPullResponse, SyncPushResponse } from "../sync/types";
 import type { ApiSchema, Fits, Served } from "./index";
@@ -33,6 +34,7 @@ export type ApiResponsesFit = [
   Fits<Omit<Served<ApiSchema<"SaleResponseDTO">>, "discount_type">, Omit<Sale, "discount_type">>,
   Fits<Omit<Served<ApiSchema<"SaleListResponseDTO">>, "items">, Omit<SaleListResponse, "items">>,
   Fits<Served<ApiSchema<"SalesReportDTO">>, SalesReportTotals>,
+  Fits<Served<ApiSchema<"SalesReportDTO">>, SalesReport>,
   Fits<Omit<Served<ApiSchema<"StorefrontRequestResponseDTO">>, OrderEnums>, Omit<StorefrontRequestResponse, OrderEnums>>,
   Fits<Omit<Served<ApiSchema<"StorefrontRequestListResponseDTO">>, "items">, Omit<StorefrontRequestListResponse, "items">>,
 ];

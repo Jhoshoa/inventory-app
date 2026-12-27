@@ -6,28 +6,15 @@ import { Button } from "@/components/ui/Button";
 import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 import type { UserRole } from "@/lib/auth/types";
 import { paymentLabel } from "@/features/sales/list";
-import { averageTicket } from "../schemas";
+import { averageTicket, soldLabel } from "@inventory/core/reports/summary";
+import type { SalesComparison } from "@inventory/core/reports/types";
 import { sectionHref, visibleSections } from "../sections";
 import type { ReportSearchParams, SalesReport } from "../types";
 
-export interface SalesComparison {
-  percent: number;
-  label: string;
-}
+export { soldLabel };
+export type { SalesComparison };
 
 const quantityFormatter = new Intl.NumberFormat("es-BO");
-
-function dayMonth(date: string) {
-  const [, month, day] = date.slice(0, 10).split("-");
-  return `${day}/${month}`;
-}
-
-/** "Vendiste hoy", "Vendiste el 05/11", "Vendiste del 04 al 10/11". */
-export function soldLabel(from: string, to: string, today: string) {
-  if (from === to) return from === today ? "Vendiste hoy" : `Vendiste el ${dayMonth(from)}`;
-  const sameMonth = from.slice(0, 7) === to.slice(0, 7);
-  return `Vendiste del ${sameMonth ? from.slice(8, 10) : dayMonth(from)} al ${dayMonth(to)}`;
-}
 
 /**
  * Reportes › Ventas (tablero P08): vendido con la comparación, ventas y anuladas,
