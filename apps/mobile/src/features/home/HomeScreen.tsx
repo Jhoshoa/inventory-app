@@ -1,17 +1,18 @@
 import { canOpenCloseStore } from "@inventory/core/auth";
 import { useRouter } from "expo-router";
-import { AlertTriangle, ArrowRightLeft, ChevronRight, PackageX, Receipt, Wallet } from "lucide-react-native";
+import { AlertTriangle, ArrowRightLeft, ChevronRight, PackageX, Receipt, ShoppingBag, Wallet } from "lucide-react-native";
 import { useCallback, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useDashboardSummary, useStoreDay } from "@/data/queries/home";
+import { usePendingOrders } from "@/data/queries/orders";
 import { useTransferSummary } from "@/data/queries/transfers";
 import { SessionBanners } from "@/features/sync/SessionBanners";
 import { greeting, PAYMENT_LABELS, useStoreFormat, zoneCity } from "@/lib/format";
 import { useSession } from "@/session/sessionStore";
 import { AppText, Badge, Banner, Card, Skeleton, theme } from "@/ui";
 
-/** Inicio (plan móvil, primera tanda): caja, ventas de hoy, alertas de stock y últimas ventas. */
+/** Inicio: caja, ventas de hoy, lo que espera (pedidos, transferencias), alertas de stock y últimas ventas. */
 export function HomeScreen() {
   const user = useSession((state) => state.user);
   const fmt = useStoreFormat();
@@ -20,15 +21,16 @@ export function HomeScreen() {
   const storeDay = useStoreDay();
   const [refreshing, setRefreshing] = useState(false);
   const transfers = useTransferSummary();
+  const orders = usePendingOrders();
   const owner = canOpenCloseStore(user?.role);
   const firstName = (user?.full_name || "").split(" ")[0];
   const today = new Date().toISOString();
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await Promise.allSettled([summary.refetch(), storeDay.refetch(), transfers.refetch()]);
+    await Promise.allSettled([summary.refetch(), storeDay.refetch(), transfers.refetch(), orders.refetch()]);
     setRefreshing(false);
-  }, [summary, storeDay, transfers]);
+  }, [summary, storeDay, transfers, orders]);
 
   const data = summary.data;
   // El backend cuenta "poco stock" como stock <= mínimo (incluye los agotados): acá van aparte, como en el filtro.
@@ -37,6 +39,7 @@ export function HomeScreen() {
   const day = storeDay.data;
   const error = summary.error ?? storeDay.error;
   const incoming = transfers.data?.incoming ?? 0;
+  const pendingOrders = orders.data ?? 0;
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
@@ -117,6 +120,27 @@ export function HomeScreen() {
           )}
         </Card>
 
+        {pendingOrders > 0 ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityHint="Abre los pedidos pendientes"
+            onPress={() => router.push("/pedidos")}
+            style={({ pressed }) => pressed && styles.pressed}
+            testID="home-orders"
+          >
+            <Card style={styles.row}>
+              <View style={[styles.icon, { backgroundColor: theme.colors.status.warningBg }]}>
+                <ShoppingBag size={22} color={theme.colors.status.warning} />
+              </View>
+              <View style={styles.flex}>
+                <AppText variant="heading">{pendingOrders === 1 ? "1 pedido pendiente" : `${pendingOrders} pedidos pendientes`}</AppText>
+                <AppText variant="caption">De tu vitrina en línea: escríbele al cliente.</AppText>
+              </View>
+              <ChevronRight size={20} color={theme.colors.text.muted} />
+            </Card>
+          </Pressable>
+        ) : null}
+
         {incoming > 0 ? (
           <Pressable
             accessibilityRole="button"
@@ -185,20 +209,34 @@ export function HomeScreen() {
             </View>
           ) : data?.latest_sales.length ? (
             data.latest_sales.slice(0, 5).map((sale) => (
-              <View key={sale.id} style={styles.saleRow} accessible accessibilityLabel={`Venta de ${fmt.formatCurrency(sale.total)} a las ${fmt.formatTimeShort(sale.created_at)}`}>
+              <Pressable
+                key={sale.id}
+                style={({ pressed }) => [styles.saleRow, pressed && styles.pressed]}
+                accessibilityRole="button"
+                accessibilityLabel={`Venta de ${fmt.formatCurrency(sale.total)} a las ${fmt.formatTimeShort(sale.created_at)}`}
+                onPress={() => router.push(`/ventas/${sale.id}`)}
+                testID={`home-sale-${sale.id}`}
+              >
                 <View style={styles.flex}>
                   <AppText variant="bodyStrong">{fmt.formatTimeShort(sale.created_at)}</AppText>
                   <AppText variant="caption">{PAYMENT_LABELS[sale.payment_method] ?? sale.payment_method}</AppText>
                 </View>
                 {sale.status === "voided" ? <Badge label="Anulada" tone="danger" /> : null}
                 <AppText variant="money">{fmt.formatCurrency(sale.total)}</AppText>
-              </View>
+              </Pressable>
             ))
           ) : (
             <AppText variant="body" tone="muted" style={styles.listPad}>
               Todavía no hay ventas hoy.
             </AppText>
           )}
+          {data?.latest_sales.length ? (
+            <Pressable accessibilityRole="button" onPress={() => router.navigate("/ventas")} style={({ pressed }) => [styles.seeAll, pressed && styles.pressed]} testID="home-all-sales">
+              <AppText variant="bodyStrong" tone="brand">
+                Ver todas las ventas
+              </AppText>
+            </Pressable>
+          ) : null}
         </Card>
       </ScrollView>
     </SafeAreaView>
@@ -207,6 +245,7 @@ export function HomeScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.colors.app.background },
+  seeAll: { minHeight: 48, alignItems: "center", justifyContent: "center", borderTopWidth: 1, borderTopColor: theme.colors.app.border },
   content: { padding: theme.space.lg, gap: theme.space.lg, paddingBottom: theme.space.xxl },
   row: { flexDirection: "row", alignItems: "center", gap: theme.space.md },
   icon: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },

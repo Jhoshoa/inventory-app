@@ -2,7 +2,7 @@ import { roleText } from "@inventory/core/auth";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { ArrowRightLeft, ExternalLink, LogOut, RefreshCw, Store, Wallet } from "lucide-react-native";
+import { ArrowRightLeft, ExternalLink, LogOut, RefreshCw, ShoppingBag, Store, Wallet } from "lucide-react-native";
 import { useState } from "react";
 import { Alert, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -10,6 +10,7 @@ import { APP_VERSION, WEB_URL } from "@/config/env";
 import { api } from "@/data/api";
 import { flushNow, syncNow, useSyncStatus } from "@/data/sync/syncEngine";
 import { showsTransfers } from "@inventory/core/transfers/visibility";
+import { usePendingOrders } from "@/data/queries/orders";
 import { useTransferSummary } from "@/data/queries/transfers";
 import { useCatalogCounts } from "@/features/products/useCatalog";
 import { summaryText } from "@/features/transfers/transferView";
@@ -39,6 +40,7 @@ export function MoreScreen() {
   const sync = useSyncStatus();
   const counts = useCatalogCounts();
   const transfers = useTransferSummary();
+  const orders = usePendingOrders();
   const queryClient = useQueryClient();
   const [leaving, setLeaving] = useState(false);
   const [switching, setSwitching] = useState(false);
@@ -175,6 +177,14 @@ export function MoreScreen() {
 
         <Card padded={false}>
           <ListRow left={<Wallet size={20} color={theme.colors.brand[600]} />} title="Caja" subtitle="Abrir, movimientos y cierre" onPress={() => router.push("/caja")} />
+          <Separator />
+          <ListRow
+            left={<ShoppingBag size={20} color={theme.colors.brand[600]} />}
+            title="Pedidos"
+            subtitle={orders.data ? (orders.data === 1 ? "1 pendiente" : `${orders.data} pendientes`) : "De tu vitrina en línea"}
+            onPress={() => router.push("/pedidos")}
+            testID="more-orders"
+          />
           {transfers.data && showsTransfers({ transfers: transfers.data }) ? (
             <>
               <Separator />

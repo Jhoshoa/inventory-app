@@ -14,12 +14,14 @@ import { useState, type ReactNode } from "react";
 import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Share, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { openCatalog } from "@/data/db/database";
+import { useUpdateOrder } from "@/data/queries/orders";
 import * as sync from "@/data/sync/syncEngine";
 import { useStoreFormat } from "@/lib/format";
 import { sessionScope, useSession } from "@/session/sessionStore";
 import { AppText, Banner, Button, Card, TextField, theme } from "@/ui";
 import { cartSummary, toPosProduct, usePosCart } from "./cartStore";
 import { completeSale, type CheckoutResult } from "./checkout";
+import { usePosOrder, type ChargingOrder } from "./orderStore";
 
 interface Finished {
   result: Exclude<CheckoutResult, { kind: "rejected" }>;
@@ -27,6 +29,8 @@ interface Finished {
   total: number;
   received: string;
   change: number;
+  /** El pedido de la vitrina que se cobró (Cobrar en Vender), para ofrecer cerrarlo. */
+  order: ChargingOrder | null;
 }
 
 /** Vuelve a leer del catálogo del teléfono el stock y precio de lo que está en la venta. */
@@ -47,7 +51,8 @@ export function CheckoutScreen() {
   const dispatch = usePosCart((state) => state.dispatch);
   const [payment, setPayment] = useState<PaymentMethod>("efectivo");
   const [received, setReceived] = useState("");
-  const [customer, setCustomer] = useState("");
+  // Cobrar en Vender: el cliente del pedido ya escrito (se puede cambiar).
+  const [customer, setCustomer] = useState(() => usePosOrder.getState().order?.customerName ?? "");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [finished, setFinished] = useState<Finished | null>(null);
@@ -91,8 +96,11 @@ export function CheckoutScreen() {
         await refreshCartStock();
         return;
       }
-      setFinished({ result, items: current, total: totals.total, received, change: due?.change ?? 0 });
+      // Antes de vaciar la venta: al quedar vacía, Vender deja de mostrar el pedido.
+      const order = usePosOrder.getState().order;
+      setFinished({ result, items: current, total: totals.total, received, change: due?.change ?? 0, order });
       dispatch({ type: "clear" });
+      usePosOrder.getState().set(null);
     } catch {
       Alert.alert("No se pudo guardar la venta", "Intenta de nuevo. Si sigue pasando, reinicia la app.");
     } finally {
@@ -279,10 +287,36 @@ function SaleDone({ finished, onNewSale }: { finished: Finished; onNewSale: () =
             </>
           ) : null}
         </Card>
+        {finished.order ? <CloseOrder order={finished.order} /> : null}
         <Button title="Compartir recibo" variant="secondary" icon={<Share2 size={18} color={theme.colors.text.strong} />} onPress={() => void share()} />
         <Button title="Nueva venta" onPress={onNewSale} testID="sale-new" />
       </ScrollView>
     </SafeAreaView>
+  );
+}
+
+/** Después de cobrar un pedido de la vitrina: cerrarlo acá (necesita conexión) o luego en Pedidos. */
+function CloseOrder({ order }: { order: ChargingOrder }) {
+  const update = useUpdateOrder();
+  if (update.isSuccess) {
+    return (
+      <Banner variant="success" title="Pedido cerrado">
+        {`El pedido de ${order.customerName} quedó cerrado.`}
+      </Banner>
+    );
+  }
+  return (
+    <Card style={styles.gap}>
+      <AppText variant="bodyStrong">Pedido de {order.customerName}</AppText>
+      <AppText variant="caption">{update.isError ? `${update.error.message} Ciérralo después desde Pedidos.` : "¿Ya lo entregaste? Ciérralo para que no quede pendiente."}</AppText>
+      <Button
+        title="Cerrar pedido"
+        variant="secondary"
+        loading={update.isPending}
+        onPress={() => update.mutate({ id: order.id, status: "closed" })}
+        testID="sale-close-order"
+      />
+    </Card>
   );
 }
 
