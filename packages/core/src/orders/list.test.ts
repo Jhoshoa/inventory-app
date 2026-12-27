@@ -10,7 +10,8 @@ import {
   statusCounts,
   toPosOrder,
 } from "./list";
-import { makeRequest } from "./test/fixtures";
+import { storeFormat } from "../format/storeFormat";
+import { makeRequest } from "./fixtures";
 
 const NOW = Date.parse("2026-11-12T15:47:00Z");
 
@@ -47,7 +48,7 @@ describe("orders list helpers", () => {
   });
 
   it("writes the WhatsApp message with the order", () => {
-    const text = customerWhatsappMessage(makeRequest(), "Tienda Local");
+    const text = customerWhatsappMessage(makeRequest(), "Tienda Local", storeFormat().formatCurrency);
     expect(text).toContain("Hola María Choque, te escribo de Tienda Local por tu pedido:");
     expect(text).toMatch(/• 20 × Pan de batalla — Bs\s?10,00/);
     expect(text).toMatch(/Total: Bs\s?56,00/);

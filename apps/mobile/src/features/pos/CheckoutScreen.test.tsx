@@ -1,8 +1,10 @@
 import type { PosProduct } from "@inventory/core/pos";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import { useSession } from "@/session/sessionStore";
 import { usePosCart } from "./cartStore";
 import { CheckoutScreen } from "./CheckoutScreen";
+import { usePosOrder } from "./orderStore";
 
 jest.mock("expo-router", () => ({ useRouter: () => ({ back: jest.fn(), push: jest.fn() }) }));
 jest.mock("expo-crypto", () => ({ randomUUID: () => "uuid" }));
@@ -16,7 +18,12 @@ jest.mock("@/data/sync/syncEngine", () => ({
   discardSale: jest.fn(),
   syncNow: jest.fn(),
 }));
+jest.mock("@/data/api", () => {
+  const { ApiError } = jest.requireActual("@/data/api/errors");
+  return { api: { request: jest.fn() }, ApiError };
+});
 const sync = jest.requireMock("@/data/sync/syncEngine") as Record<string, jest.Mock>;
+const { api } = jest.requireMock("@/data/api") as { api: { request: jest.Mock } };
 
 const arroz: PosProduct = {
   id: "p1",
@@ -51,6 +58,30 @@ describe("Cobrar", () => {
     Object.values(sync).forEach((mock) => mock.mockReset());
     useSession.setState({ user: { id: "u1", email: "ana@tienda.test", store_id: "store-a", store_name: "Tienda Ana", currency: "BOB", locale: "es-BO", country: "BO" } });
     usePosCart.setState({ items: [{ product: arroz, quantity: 2 }] });
+    usePosOrder.setState({ order: null });
+    api.request.mockReset();
+  });
+
+  it("cobrando un pedido: escribe el cliente y al final ofrece cerrarlo", async () => {
+    usePosOrder.setState({ order: { id: "req-1", customerName: "María Choque" } });
+    sync.queueSale.mockResolvedValue(sale("pending"));
+    sync.getSale.mockResolvedValue(sale("synced"));
+    api.request.mockResolvedValue({ id: "req-1", status: "closed" });
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false, gcTime: Infinity } } });
+    await render(
+      <QueryClientProvider client={client}>
+        <CheckoutScreen />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByDisplayValue("María Choque")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("checkout-confirm"));
+    await waitFor(() => expect(screen.getByTestId("sale-done-title")).toHaveTextContent("Venta registrada"));
+    expect(sync.queueSale).toHaveBeenCalledWith(expect.objectContaining({ customerName: "María Choque" }));
+    // Ya cobrado: el pedido deja de estar en Vender, pero se puede cerrar desde acá.
+    expect(usePosOrder.getState().order).toBeNull();
+    await fireEvent.press(screen.getByTestId("sale-close-order"));
+    expect(await screen.findByText("El pedido de María Choque quedó cerrado.")).toBeTruthy();
+    expect(api.request).toHaveBeenCalledWith("/storefront-requests/req-1/status", { method: "PATCH", body: { status: "closed" } });
   });
 
   it("calcula el cambio con lo recibido y ofrece billetes de la moneda", async () => {

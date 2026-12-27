@@ -15,6 +15,7 @@ import { useStoreFormat } from "@/lib/format";
 import { sessionScope, useSession } from "@/session/sessionStore";
 import { AppText, Badge, Banner, Button, EmptyState, Separator, SkeletonRows, theme } from "@/ui";
 import { cartSummary, toPosProduct, usePosCart } from "./cartStore";
+import { usePosOrder } from "./orderStore";
 import { SellBlocked, useSellGate } from "./sellGate";
 
 /** Cuánto se ve "Agregado: X · Deshacer". */
@@ -42,6 +43,8 @@ export function VenderScreen() {
   const sync = useSyncStatus();
   const items = usePosCart((state) => state.items);
   const dispatch = usePosCart((state) => state.dispatch);
+  const order = usePosOrder((state) => state.order);
+  const setOrder = usePosOrder((state) => state.set);
   const [query, setQuery] = useState("");
   const [notFound, setNotFound] = useState<string | null>(null);
   const [lastAdded, setLastAdded] = useState<{ name: string; previous: typeof items } | null>(null);
@@ -50,6 +53,11 @@ export function VenderScreen() {
   const search = useCatalogSearch(debouncedQuery, "all");
   const products = useMemo(() => search.data?.pages.flat() ?? [], [search.data]);
   const summary = cartSummary(items);
+
+  // Se vació la venta (a mano o al cobrar): ya no se está cobrando el pedido.
+  useEffect(() => {
+    if (order && items.length === 0) setOrder(null);
+  }, [order, items.length, setOrder]);
 
   useEffect(() => {
     if (!lastAdded) return;
@@ -153,6 +161,11 @@ export function VenderScreen() {
           </View>
         </View>
         <SessionBanners />
+        {order ? (
+          <Banner variant="info" title={`Cobrando el pedido de ${order.customerName}`} actionLabel="Ya no es del pedido" onAction={() => setOrder(null)}>
+            Revisa los productos y cobra. Al terminar puedes cerrar el pedido.
+          </Banner>
+        ) : null}
         {sync.conflicts > 0 ? (
           <Banner variant="warning" title={sync.conflicts === 1 ? "1 venta por revisar" : `${sync.conflicts} ventas por revisar`} actionLabel="Revisar" onAction={() => router.push("/ventas-por-revisar")}>
             {sync.conflicts === 1 ? "El servidor no la aceptó. Reintenta o descártala." : "El servidor no las aceptó. Reintenta o descártalas."}

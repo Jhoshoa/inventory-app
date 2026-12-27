@@ -1,7 +1,6 @@
-export function storefrontWhatsappHref(phone: string, message: string): string {
-  const digits = phone.replace(/\D/g, "");
-  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
-}
+import { whatsappToHref } from "@inventory/core/orders/list";
+
+export const storefrontWhatsappHref = whatsappToHref;
 
 const DELIVERY_LABELS = { pickup: "Recojo en tienda", delivery: "Envío a domicilio" } as const;
 

@@ -2,8 +2,22 @@ import type { ReactNode } from "react";
 import { StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import { theme } from "./theme";
 
-export function Card({ children, style, padded = true }: { children: ReactNode; style?: StyleProp<ViewStyle>; padded?: boolean }) {
-  return <View style={[styles.card, padded ? styles.padded : styles.clip, style]}>{children}</View>;
+export function Card({
+  children,
+  style,
+  padded = true,
+  testID,
+}: {
+  children: ReactNode;
+  style?: StyleProp<ViewStyle>;
+  padded?: boolean;
+  testID?: string;
+}) {
+  return (
+    <View style={[styles.card, padded ? styles.padded : styles.clip, style]} testID={testID}>
+      {children}
+    </View>
+  );
 }
 
 const styles = StyleSheet.create({
