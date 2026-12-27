@@ -4,7 +4,7 @@ import { useState } from "react";
 import { Alert, Pressable, StyleSheet, View } from "react-native";
 import type { CashAction } from "@/data/queries/cash";
 import { useStoreFormat } from "@/lib/format";
-import { AppText, Button, Card, TextField, theme } from "@/ui";
+import { AppText, Button, Card, Chip, TextField, theme } from "@/ui";
 import { differenceText } from "./cashView";
 
 type Submit = (action: CashAction) => Promise<boolean>;
@@ -300,36 +300,10 @@ export function CloseCashForm({
   );
 }
 
-function Chip({ label, active, onPress, radio = false }: { label: string; active: boolean; onPress: () => void; radio?: boolean }) {
-  return (
-    <Pressable
-      accessibilityRole={radio ? "radio" : "button"}
-      accessibilityState={radio ? { checked: active } : { selected: active }}
-      onPress={onPress}
-      style={({ pressed }) => [styles.chip, active && styles.chipActive, pressed && styles.pressed]}
-    >
-      <AppText variant="bodyStrong" tone={active ? "inverse" : "strong"}>
-        {label}
-      </AppText>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   form: { gap: theme.space.md },
   flex: { flex: 1 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: theme.space.sm },
-  chip: {
-    minHeight: 44,
-    paddingHorizontal: theme.space.lg,
-    justifyContent: "center",
-    borderRadius: 999,
-    borderWidth: 1,
-    borderColor: theme.colors.app.borderStrong,
-    backgroundColor: theme.colors.app.surface,
-  },
-  chipActive: { backgroundColor: theme.colors.brand[600], borderColor: theme.colors.brand[600] },
-  pressed: { opacity: 0.7 },
   actions: { flexDirection: "row", gap: theme.space.sm },
   voidForm: { gap: theme.space.sm, paddingTop: theme.space.sm },
   segment: { flexDirection: "row", gap: 4, padding: 4, borderRadius: theme.radius.control, backgroundColor: theme.colors.app.surfaceMuted },

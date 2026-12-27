@@ -251,6 +251,13 @@ Se agregan filas a medida que aparezcan.
 | Abrir o cerrar la caja sin red dejaría la caja del teléfono distinta de la del servidor | M4: la caja no funciona sin red (aviso y botones apagados); Vender sí. Cada acción vuelve a leer la caja, así Vender se bloquea o se desbloquea solo |
 | La fecha de la jornada ("2026-12-25") leída como medianoche UTC cae el día anterior en La Paz | Se muestra tomándola a mediodía UTC (`businessDateText`, con prueba) |
 | Cerrar la caja por error | Confirmación con lo contado y la diferencia; la jornada de hoy se puede reabrir (queda en el historial) |
+| Crear o editar un producto sin red dejaría el catálogo del teléfono distinto del servidor | M5: crear, editar, foto y stock necesitan red (aviso y botón apagado). Al guardar se baja el catálogo, así Vender lo ve enseguida |
+| El formulario ofrece un descuento que la tienda no permite y la API lo rechaza recién al guardar | M5: lee `GET /store` y muestra solo los tipos permitidos, o una nota de que se activan en la web; valida con los mismos topes que la web. Visto en el emulador (antes salía el 403 al guardar) |
+| La foto del celular (varios MB) tarda o falla por datos móviles | M5: se achica a 1200 px en JPEG antes de subirla (unos cientos de KB) y la subida tiene 60 s de espera |
+| El `fetch` de Expo (el global en SDK 58) no acepta el archivo `{ uri, type, name }` de React Native ("Unsupported FormDataPart implementation") | M5: la foto va como `File` de `expo-file-system`. Visto en el emulador; la prueba de jest comprueba que se usa `File` |
+| En Android, sacar la foto con la cámara y recortarla en el selector dejaba la promesa sin volver | M5: sin el recorte del selector; la foto se sube como se sacó, achicada. Visto en el emulador con Expo Go |
+| Cambiar el stock desde Editar se saltaría el historial | Editar no tiene stock (la API tampoco lo acepta en PATCH); solo Agregar/Descontar, que dejan movimiento y lote |
+| La subida de la foto a Cloudinary no se puede probar en local (la API local tiene la clave `local-not-configured`) | En el emulador la foto llega a la API y pasa sus chequeos (tamaño, tipo); falta verla subida contra un Cloudinary de prueba o en staging |
 | Rechazo en la revisión de Apple/Google | Revisar §8 antes de enviar; primero pista interna de Play y TestFlight. |
 
 ## 10. Fases (un PR cada una)
@@ -317,6 +324,11 @@ Orden sugerido: C0 → C1 → (C2 y B1 en paralelo) → M0 → C3 → M1 → M2 
 | 2026-12-25 | M3: el descuento manual de la venta todavía no está en el móvil | La web lo tiene; se suma cuando se pida (el core ya lo soporta) |
 | 2026-12-25 | M4: Caja en el móvil igual que la web (abrir con montos rápidos de la moneda y "igual que la última", aviso de la primera caja, entradas/salidas, anular con razón, cerrar contando o sin contar, reabrir, últimos cierres). El cajero solo ve el estado | Dueño y encargado manejan la caja desde el teléfono; el botón de Vender ya no manda a la web |
 | 2026-12-25 | M4: los pedidos de la vitrina y las transferencias en Inicio quedan para M6 (con su pantalla) | Mostrarlos sin poder abrirlos confunde; M4 se limita a la caja |
+| 2026-12-25 | M5: los pedidos de crear, editar y ajustar stock se arman en el core (`@inventory/core/products/payload`); la web los usa desde ahí | Las dos apps mandan exactamente lo mismo a la API |
+| 2026-12-25 | M5: crear y editar productos solo el dueño (como la web); Agregar/Descontar stock dueño y encargado; el cajero solo ve | Mismos permisos que la web (`canManageProducts`, `canAdjustStock`) |
+| 2026-12-25 | M5: las transferencias entre sucursales van en un PR aparte (M5b) | M5 ya es grande; las transferencias tienen su propio flujo (enviar, recibir) y conviene revisarlas solas |
+| 2026-12-25 | M5: borrar productos y crear categorías siguen solo en la web | Son poco frecuentes y borrar es delicado; en el teléfono se elige una categoría existente |
+| 2026-12-25 | M5: dependencias nuevas `expo-image-picker`, `expo-image-manipulator`, `expo-file-system` y `@react-native-community/datetimepicker` (todas vienen en Expo Go 58) | Foto (cámara/galería, achicar, subir) y elegir fechas de vencimiento con el selector del sistema |
 
 ### Decisiones pendientes (tuyas)
 
@@ -349,4 +361,6 @@ Orden sugerido: C0 → C1 → (C2 y B1 en paralelo) → M0 → C3 → M1 → M2 
 Pendiente: entrar con Google en la app (M1), cambio de tienda/sucursal con una cuenta que tenga varias, y leer un código de barras real con el teléfono (M3).
 | M4 | este | Caja (`/caja`, desde Inicio, Más y el bloqueo de Vender): estado, abrir, reabrir, resumen con lo que debería haber, entradas y salidas, anular, cerrar contando o sin contar, últimos cierres; el cajero solo ve el estado. Core: `@inventory/core/cash` (la web re-exporta) | Core 183, web 928, móvil 100; typecheck y lint. Emulador con la API local: gasto registrado y anulado, cierre contando (en la base: debería 403,50, contado 400, −3,50), Vender bloqueado → "Abrir caja" lleva a la Caja → reabrir → Vender se desbloquea. **No probado en el emulador**: abrir una jornada nueva (hoy ya estaba abierta; cubierto en jest), el aviso de la primera caja y la vista del cajero (jest) |
 
-Siguiente: M5 (Productos: crear/editar, foto, stock) o M6 (Ventas, pedidos, reportes).
+| M5 | este | Productos en el celular: crear (precio, costo con ganancia en vivo, stock inicial con vencimiento, unidad, código con escáner, SKU, categoría, descuento según la tienda), editar, detalle con foto (sacar, elegir, quitar), lotes y últimos movimientos, Agregar stock (con vencimiento = lote nuevo) y Descontar (razón y lote). Core: `products/payload` (la web lo usa). Catálogo de funcionalidades actualizado | Core 189, web 928, móvil 114; typecheck y lint de las tres; pytest de capabilities. Emulador con la API local: crear "Empanada de pollo" (en la base: precio, costo, SKU, código generado, lote 30/12 ×20), aparece en Productos, descontar 2 "Roto o dañado" del lote, agregar 12 con vencimiento 15/01/2027 (lote nuevo), editar el precio a 8,50, la foto sale de la cámara y llega a la API, el escáner abre, la tienda sin descuentos muestra la nota. **No probado**: la foto subida de verdad a Cloudinary (falta la clave local), elegir de la galería, leer un código real, el selector de fecha de iOS |
+
+Siguiente: M5b (transferencias) o M6 (Ventas, pedidos, reportes).

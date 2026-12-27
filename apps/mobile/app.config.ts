@@ -32,11 +32,22 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     [
       "expo-camera",
       {
-        cameraPermission: "La cámara se usa para escanear el código de barras de tus productos al vender.",
+        cameraPermission: "La cámara se usa para escanear el código de barras de tus productos y sacarles foto.",
         microphonePermission: false,
         recordAudioAndroid: false,
       },
     ],
+    // Foto del producto (M5): sacarla o elegirla de la galería. Sin micrófono.
+    [
+      "expo-image-picker",
+      {
+        photosPermission: "Se usa para elegir la foto de un producto de tu galería.",
+        cameraPermission: "La cámara se usa para escanear el código de barras de tus productos y sacarles foto.",
+        microphonePermission: false,
+      },
+    ],
+    // Elegir la fecha de vencimiento de un lote y el fin de un descuento (M5).
+    "@react-native-community/datetimepicker",
     ["expo-splash-screen", { backgroundColor: "#f7f8fa" }],
   ],
   experiments: { typedRoutes: true },

@@ -1,6 +1,7 @@
 import { FlashList } from "@shopify/flash-list";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import { Boxes, Search, WifiOff } from "lucide-react-native";
+import { canManageProducts } from "@inventory/core/auth";
+import { Boxes, Plus, Search, WifiOff } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, RefreshControl, StyleSheet, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -9,6 +10,8 @@ import { syncNow, useSyncStatus } from "@/data/sync/syncEngine";
 import { SessionBanners } from "@/features/sync/SessionBanners";
 import { useIsOnline } from "@/features/sync/useConnection";
 import { productsCount, sinceText, useStoreFormat } from "@/lib/format";
+import { useSession } from "@/session/sessionStore";
+import { accessLevel } from "@/session/types";
 import { AppText, Badge, EmptyState, ListRow, Separator, SkeletonRows, theme } from "@/ui";
 import { stockBadge } from "./stock";
 import { useCatalogCounts, useCatalogSearch } from "./useCatalog";
@@ -34,6 +37,10 @@ export function ProductsScreen() {
   const router = useRouter();
   const fmt = useStoreFormat();
   const online = useIsOnline();
+  const user = useSession((state) => state.user);
+  // Crear productos: el dueño, con internet y el plan al día (lo guarda el servidor).
+  const canCreate = canManageProducts(user?.role) && accessLevel(user) === "full";
+  const createProduct = useCallback(() => router.push("/productos/nuevo"), [router]);
   const [query, setQuery] = useState("");
   const asFilter = (value?: string): StockFilter => (value === "low" || value === "out" ? value : "all");
   const [stock, setStock] = useState<StockFilter>(asFilter(params.stock));
@@ -87,9 +94,28 @@ export function ProductsScreen() {
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
       <View style={styles.header}>
-        <AppText variant="title" accessibilityRole="header">
-          Productos
-        </AppText>
+        <View style={styles.titleRow}>
+          <AppText variant="title" accessibilityRole="header">
+            Productos
+          </AppText>
+          {canCreate ? (
+            <Pressable
+              onPress={createProduct}
+              disabled={online === false}
+              accessibilityRole="button"
+              accessibilityLabel="Nuevo producto"
+              accessibilityHint={online === false ? "Necesitas internet para crear un producto" : undefined}
+              accessibilityState={{ disabled: online === false }}
+              style={({ pressed }) => [styles.newButton, online === false && styles.newDisabled, pressed && styles.pressed]}
+              testID="products-new"
+            >
+              <Plus size={18} color={theme.colors.text.inverse} />
+              <AppText variant="bodyStrong" tone="inverse">
+                Nuevo
+              </AppText>
+            </Pressable>
+          ) : null}
+        </View>
         <AppText variant="caption" accessibilityLiveRegion="polite">
           {sync.status === "syncing"
             ? "Actualizando catálogo…"
@@ -180,10 +206,10 @@ export function ProductsScreen() {
               <EmptyState
                 icon={<Boxes size={26} color={theme.colors.brand[600]} />}
                 title="Tu tienda todavía no tiene productos"
-                body="Agrégalos desde la web; aparecen acá al actualizar."
-                actionLabel="Actualizar"
-                onAction={onRefresh}
-                actionLoading={sync.status === "syncing"}
+                body={canCreate ? "Crea el primero desde acá o cárgalos todos juntos desde la web." : "Los agrega el dueño; aparecen acá al actualizar."}
+                actionLabel={canCreate && online !== false ? "Crear producto" : "Actualizar"}
+                onAction={canCreate && online !== false ? createProduct : onRefresh}
+                actionLoading={!canCreate && sync.status === "syncing"}
               />
             )
           }
@@ -196,6 +222,18 @@ export function ProductsScreen() {
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: theme.colors.app.background },
   header: { paddingHorizontal: theme.space.lg, paddingTop: theme.space.lg, paddingBottom: theme.space.md, gap: theme.space.sm },
+  titleRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: theme.space.md },
+  newButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    minHeight: 44,
+    paddingHorizontal: theme.space.lg,
+    borderRadius: theme.radius.pill,
+    backgroundColor: theme.colors.brand[600],
+  },
+  newDisabled: { opacity: 0.45 },
+  pressed: { opacity: 0.7 },
   search: {
     flexDirection: "row",
     alignItems: "center",

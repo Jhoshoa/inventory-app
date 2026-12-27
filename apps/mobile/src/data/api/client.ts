@@ -68,7 +68,9 @@ export function createApiClient(options: ApiClientOptions) {
       "X-Client-Platform": options.clientPlatform,
       "X-Client-Version": options.clientVersion,
     };
-    if (request.body !== undefined) headers["Content-Type"] = "application/json";
+    // Con FormData (subir una foto) el Content-Type con su "boundary" lo pone fetch.
+    const isForm = typeof FormData !== "undefined" && request.body instanceof FormData;
+    if (request.body !== undefined && !isForm) headers["Content-Type"] = "application/json";
     if (request.auth !== false && session.accessToken) headers.Authorization = `Bearer ${session.accessToken}`;
     if (session.storeId) headers["X-Store-Id"] = session.storeId;
     if (session.branchId) headers["X-Branch-Id"] = session.branchId;
@@ -85,7 +87,7 @@ export function createApiClient(options: ApiClientOptions) {
       return await fetchImpl(url(path, request.query), {
         method: request.method ?? "GET",
         headers,
-        body: request.body === undefined ? undefined : JSON.stringify(request.body),
+        body: request.body === undefined ? undefined : isForm ? (request.body as FormData) : JSON.stringify(request.body),
         signal: controller.signal,
       });
     } catch {

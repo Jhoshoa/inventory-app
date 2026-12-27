@@ -94,7 +94,8 @@ CAPABILITIES: tuple[Capability, ...] = (
     Capability("billing", "Configuración", "Plan y pagos",
                "El dueño ve su plan, su historial y toca \"Pagar ahora\"."),
     Capability("mobile_app", "Celular", "App del celular",
-               "Inicio, productos y vender desde el celular, también sin conexión.", (OWNER, CASHIER)),
+               "Inicio, vender y caja desde el celular, también sin conexión; el dueño crea y edita productos "
+               "con foto, y suma o descuenta stock por lote.", (OWNER, CASHIER)),
     Capability("multi_branch", "Sucursales", "Multi-sucursal",
                CATALOG_BY_KEY["multi_branch"].description, kind=OPTIONAL, feature="multi_branch"),
     Capability("transfers", "Sucursales", "Transferencias",

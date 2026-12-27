@@ -14,6 +14,7 @@
     "@expo-google-fonts/archivo-black": "^0.4.1",
     "@expo-google-fonts/inter": "^0.4.3",
     "@inventory/core": "workspace:*",
+    "@react-native-community/datetimepicker": "9.2.1",
     "@react-native-community/netinfo": "12.0.1",
     "@shopify/flash-list": "~2.3.2",
     "@tanstack/react-query": "^5.108.10",
@@ -22,8 +23,11 @@
     "expo-camera": "~58.0.15",
     "expo-constants": "~58.0.16",
     "expo-crypto": "~58.0.9",
+    "expo-file-system": "~58.0.18",
     "expo-font": "~58.0.12",
     "expo-image": "~58.0.19",
+    "expo-image-manipulator": "~58.0.16",
+    "expo-image-picker": "~58.0.10",
     "expo-linking": "~58.0.18",
     "expo-router": "~58.1.2",
     "expo-secure-store": "~58.0.4",
@@ -60,6 +64,9 @@
     "testTimeout": 15000,
     "setupFiles": [
       "./jest.setup.ts"
+    ],
+    "setupFilesAfterEnv": [
+      "./jest.after-env.ts"
     ],
     "transformIgnorePatterns": [
       "node_modules/(?!(?:\\.pnpm/)?((jest-)?react-native|@react-native(-community)?|expo(nent)?|@expo(nent)?/.*|@expo-google-fonts/.*|react-navigation|@react-navigation/.*|lucide-react-native|@shopify/flash-list|react-native-svg|@inventory))"
