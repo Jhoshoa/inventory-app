@@ -13,9 +13,12 @@ export const ListRow = memo(function ListRow({
   onPress,
   accessibilityLabel,
   testID,
+  subtitleLines = 1,
 }: {
   title: string;
   subtitle?: string | null;
+  /** Líneas del subtítulo antes de cortarlo con "…" (1 por defecto). */
+  subtitleLines?: number;
   right?: ReactNode;
   left?: ReactNode;
   onPress?: () => void;
@@ -30,7 +33,7 @@ export const ListRow = memo(function ListRow({
           {title}
         </AppText>
         {subtitle ? (
-          <AppText variant="caption" numberOfLines={1}>
+          <AppText variant="caption" numberOfLines={subtitleLines}>
             {subtitle}
           </AppText>
         ) : null}

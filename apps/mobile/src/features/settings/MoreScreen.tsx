@@ -2,14 +2,17 @@ import { roleText } from "@inventory/core/auth";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { ExternalLink, LogOut, RefreshCw, Store, Wallet } from "lucide-react-native";
+import { ArrowRightLeft, ExternalLink, LogOut, RefreshCw, Store, Wallet } from "lucide-react-native";
 import { useState } from "react";
 import { Alert, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { APP_VERSION, WEB_URL } from "@/config/env";
 import { api } from "@/data/api";
 import { flushNow, syncNow, useSyncStatus } from "@/data/sync/syncEngine";
+import { showsTransfers } from "@inventory/core/transfers/visibility";
+import { useTransferSummary } from "@/data/queries/transfers";
 import { useCatalogCounts } from "@/features/products/useCatalog";
+import { summaryText } from "@/features/transfers/transferView";
 import { SessionBanners } from "@/features/sync/SessionBanners";
 import { productsCount, sinceText } from "@/lib/format";
 import { logout, switchContext } from "@/session/auth";
@@ -35,6 +38,7 @@ export function MoreScreen() {
   const offline = useSession((state) => state.offline);
   const sync = useSyncStatus();
   const counts = useCatalogCounts();
+  const transfers = useTransferSummary();
   const queryClient = useQueryClient();
   const [leaving, setLeaving] = useState(false);
   const [switching, setSwitching] = useState(false);
@@ -86,8 +90,11 @@ export function MoreScreen() {
     }
     try {
       await switchContext(storeId, branchId);
-      // Lo del servidor era de la tienda anterior.
-      queryClient.removeQueries({ predicate: (query) => query.queryKey[0] !== "catalog" });
+      // Lo del servidor era de la tienda anterior. Solo se borra lo que nadie mira: las
+      // pantallas abiertas (Inicio queda montado en su pestaña) ya piden lo de la sucursal
+      // nueva, y borrarles esa consulta las dejaba cargando para siempre. Las claves llevan
+      // tienda y sucursal, así que lo anterior nunca se muestra.
+      queryClient.removeQueries({ type: "inactive", predicate: (query) => query.queryKey[0] !== "catalog" });
     } catch (error) {
       Alert.alert("No se pudo cambiar", error instanceof Error ? error.message : "Intenta de nuevo.");
     } finally {
@@ -168,6 +175,18 @@ export function MoreScreen() {
 
         <Card padded={false}>
           <ListRow left={<Wallet size={20} color={theme.colors.brand[600]} />} title="Caja" subtitle="Abrir, movimientos y cierre" onPress={() => router.push("/caja")} />
+          {transfers.data && showsTransfers({ transfers: transfers.data }) ? (
+            <>
+              <Separator />
+              <ListRow
+                left={<ArrowRightLeft size={20} color={theme.colors.brand[600]} />}
+                title="Transferencias"
+                subtitle={summaryText(transfers.data)}
+                onPress={() => router.push("/transferencias")}
+                testID="more-transfers"
+              />
+            </>
+          ) : null}
         </Card>
 
         {sync.pending > 0 || sync.conflicts > 0 ? (

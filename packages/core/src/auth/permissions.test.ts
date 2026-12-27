@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   canAdjustStock,
+  canCancelTransfer,
   canDeleteProduct,
   canExport,
   canManageProducts,
@@ -23,6 +24,8 @@ describe("permissions", () => {
     expect(canViewSettings("owner")).toBe(true);
     expect(canManageProducts("owner")).toBe(true);
     expect(canAdjustStock("owner")).toBe(true);
+    expect(canCancelTransfer("owner")).toBe(true);
+    expect(canCancelTransfer("manager")).toBe(true);
     expect(canDeleteProduct("owner")).toBe(true);
     expect(canOpenCloseStore("owner")).toBe(true);
     expect(canViewStoreDayReports("owner")).toBe(true);
@@ -37,6 +40,7 @@ describe("permissions", () => {
     expect(canViewSettings("cashier")).toBe(false);
     expect(canManageProducts("cashier")).toBe(false);
     expect(canAdjustStock("cashier")).toBe(false);
+    expect(canCancelTransfer("cashier")).toBe(false);
     expect(canDeleteProduct("cashier")).toBe(false);
     expect(canOpenCloseStore("cashier")).toBe(false);
     expect(canViewStoreDayReports("cashier")).toBe(false);

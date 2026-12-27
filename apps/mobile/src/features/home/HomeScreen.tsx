@@ -1,10 +1,11 @@
 import { canOpenCloseStore } from "@inventory/core/auth";
 import { useRouter } from "expo-router";
-import { AlertTriangle, ChevronRight, PackageX, Receipt, Wallet } from "lucide-react-native";
+import { AlertTriangle, ArrowRightLeft, ChevronRight, PackageX, Receipt, Wallet } from "lucide-react-native";
 import { useCallback, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useDashboardSummary, useStoreDay } from "@/data/queries/home";
+import { useTransferSummary } from "@/data/queries/transfers";
 import { SessionBanners } from "@/features/sync/SessionBanners";
 import { greeting, PAYMENT_LABELS, useStoreFormat, zoneCity } from "@/lib/format";
 import { useSession } from "@/session/sessionStore";
@@ -18,15 +19,16 @@ export function HomeScreen() {
   const summary = useDashboardSummary();
   const storeDay = useStoreDay();
   const [refreshing, setRefreshing] = useState(false);
+  const transfers = useTransferSummary();
   const owner = canOpenCloseStore(user?.role);
   const firstName = (user?.full_name || "").split(" ")[0];
   const today = new Date().toISOString();
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await Promise.allSettled([summary.refetch(), storeDay.refetch()]);
+    await Promise.allSettled([summary.refetch(), storeDay.refetch(), transfers.refetch()]);
     setRefreshing(false);
-  }, [summary, storeDay]);
+  }, [summary, storeDay, transfers]);
 
   const data = summary.data;
   // El backend cuenta "poco stock" como stock <= mínimo (incluye los agotados): acá van aparte, como en el filtro.
@@ -34,6 +36,7 @@ export function HomeScreen() {
   const lowCount = Math.max(0, (data?.low_stock_count ?? 0) - outCount);
   const day = storeDay.data;
   const error = summary.error ?? storeDay.error;
+  const incoming = transfers.data?.incoming ?? 0;
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
@@ -113,6 +116,27 @@ export function HomeScreen() {
             </>
           )}
         </Card>
+
+        {incoming > 0 ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityHint="Abre las transferencias por recibir"
+            onPress={() => router.push("/transferencias")}
+            style={({ pressed }) => pressed && styles.pressed}
+            testID="home-transfers"
+          >
+            <Card style={styles.row}>
+              <View style={[styles.icon, { backgroundColor: theme.colors.status.warningBg }]}>
+                <ArrowRightLeft size={22} color={theme.colors.status.warning} />
+              </View>
+              <View style={styles.flex}>
+                <AppText variant="heading">{incoming === 1 ? "1 transferencia por recibir" : `${incoming} transferencias por recibir`}</AppText>
+                <AppText variant="caption">Revisa lo que llegó y confírmalo.</AppText>
+              </View>
+              <ChevronRight size={20} color={theme.colors.text.muted} />
+            </Card>
+          </Pressable>
+        ) : null}
 
         {data && (lowCount > 0 || outCount > 0) ? (
           <View style={styles.alerts}>

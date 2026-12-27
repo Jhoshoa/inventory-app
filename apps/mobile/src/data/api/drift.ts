@@ -7,6 +7,7 @@ import type { CashMovement, CloseReport, ClosingPreview, StoreLocale } from "@/d
 import type { DashboardSummary, StoreDay } from "@/data/queries/home";
 import type { ProductCategoryList, StoreDiscountSettings } from "@/data/queries/products";
 import type { Product, ProductBatchListResponse, StockMovementListResponse } from "@inventory/core/products";
+import type { Transfer, TransferDestination, TransferSummary } from "@inventory/core/transfers/types";
 import type { AuthResponse } from "@/session/types";
 
 export type MobileApiResponsesFit = [
@@ -26,6 +27,12 @@ export type MobileApiResponsesFit = [
   Fits<Served<ApiSchema<"StockMovementListResponseDTO">>, StockMovementListResponse>,
   Fits<Served<ApiSchema<"ProductCategoryListResponseDTO">>, ProductCategoryList>,
   Fits<Served<ApiSchema<"StoreResponseDTO">>, StoreDiscountSettings>,
+  // Transferencias (M5b). `status` y `difference_reason` la API los declara como texto libre;
+  // el core los acota a sus valores (draft | sent | …, missing | damaged | other).
+  Fits<Omit<Served<ApiSchema<"TransferDTO">>, "status" | "items">, Omit<Transfer, "status" | "items">>,
+  Fits<Omit<NonNullable<Served<ApiSchema<"TransferDTO">>["items"]>[number], "difference_reason">, Omit<NonNullable<Transfer["items"]>[number], "difference_reason">>,
+  Fits<Served<ApiSchema<"TransferSummaryDTO">>, TransferSummary>,
+  Fits<Served<ApiSchema<"DestinationListDTO">>["items"][number], TransferDestination>,
   // El motor de sync del core, con el que el teléfono envía y baja (M3).
   Fits<Served<ApiSchema<"SyncPullChangeDTO">>, SyncPullChange>,
   Fits<Served<ApiSchema<"SyncPushResponseDTO">>, SyncPushResponse>,
