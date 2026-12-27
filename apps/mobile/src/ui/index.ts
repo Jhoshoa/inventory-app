@@ -10,3 +10,4 @@ export { ListRow, Separator } from "./ListRow";
 export { Skeleton, SkeletonRows } from "./Skeleton";
 export { TextField } from "./TextField";
 export { theme } from "./theme";
+export { QuantityStepper } from "./QuantityStepper";

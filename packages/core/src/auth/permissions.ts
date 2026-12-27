@@ -61,6 +61,11 @@ export function canAdjustStock(role: UserRole | undefined): boolean {
   return runsBranch(role);
 }
 
+/** Cancelar una transferencia (Dueño o Encargado de la sucursal que envía; la API lo revisa). */
+export function canCancelTransfer(role: UserRole | undefined): boolean {
+  return runsBranch(role);
+}
+
 export function canDeleteProduct(role: UserRole | undefined): boolean {
   return isOwner(role);
 }

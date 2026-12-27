@@ -258,6 +258,12 @@ Se agregan filas a medida que aparezcan.
 | En Android, sacar la foto con la cámara y recortarla en el selector dejaba la promesa sin volver | M5: sin el recorte del selector; la foto se sube como se sacó, achicada. Visto en el emulador con Expo Go |
 | Cambiar el stock desde Editar se saltaría el historial | Editar no tiene stock (la API tampoco lo acepta en PATCH); solo Agregar/Descontar, que dejan movimiento y lote |
 | La subida de la foto a Cloudinary no se puede probar en local (la API local tiene la clave `local-not-configured`) | En el emulador la foto llega a la API y pasa sus chequeos (tamaño, tipo); falta verla subida contra un Cloudinary de prueba o en staging |
+| Enviar o recibir una transferencia sin red dejaría el stock del teléfono distinto del de las sucursales | M5b: las transferencias necesitan red (la lista dice "Sin conexión", los botones se apagan). Después de enviar, recibir o cancelar se baja el catálogo, así Vender ve el stock nuevo |
+| El stock del catálogo del teléfono puede estar viejo y dejar pedir más de lo que hay | M5b: el formulario avisa con el stock del catálogo ("Hay 15 en Principal: pides 20") y la API vuelve a validar al enviar; su mensaje se muestra tal cual |
+| Tocar "Enviar" dos veces o reintentar tras un corte crea dos transferencias | M5b: cada formulario lleva su `client_key` (la API devuelve la misma); si ya se guardó, el reintento edita ese borrador (PUT) en vez de crear otro. Con prueba de jest |
+| Se guarda el borrador pero el envío falla (no alcanza el stock) | M5b: se avisa "El borrador T-000N quedó guardado" y el formulario sigue abierto para corregir y reenviar el mismo |
+| Al cambiar de sucursal en Más, Inicio se quedaba cargando hasta tirar hacia abajo (también antes de M5b) | M5b: el cambio borra solo las consultas que no están en pantalla y las de pantalla se vuelven a pedir con la sucursal nueva. Visto en el emulador antes y después |
+| Recibir de menos sin decir por qué | M5b: si llegó menos, el botón pide elegir una razón (faltó, llegó dañado, otro); la diferencia queda en la transferencia y en el historial |
 | Rechazo en la revisión de Apple/Google | Revisar §8 antes de enviar; primero pista interna de Play y TestFlight. |
 
 ## 10. Fases (un PR cada una)
@@ -329,6 +335,11 @@ Orden sugerido: C0 → C1 → (C2 y B1 en paralelo) → M0 → C3 → M1 → M2 
 | 2026-12-25 | M5: las transferencias entre sucursales van en un PR aparte (M5b) | M5 ya es grande; las transferencias tienen su propio flujo (enviar, recibir) y conviene revisarlas solas |
 | 2026-12-25 | M5: borrar productos y crear categorías siguen solo en la web | Son poco frecuentes y borrar es delicado; en el teléfono se elige una categoría existente |
 | 2026-12-25 | M5: dependencias nuevas `expo-image-picker`, `expo-image-manipulator`, `expo-file-system` y `@react-native-community/datetimepicker` (todas vienen en Expo Go 58) | Foto (cámara/galería, achicar, subir) y elegir fechas de vencimiento con el selector del sistema |
+| 2026-12-27 | M5b: los tipos, textos, visibilidad y pedidos de transferencias pasan a `@inventory/core/transfers`; la web los re-exporta | Las dos apps muestran y mandan lo mismo |
+| 2026-12-27 | M5b: cancelar una transferencia solo dueño y encargado (`canCancelTransfer`), igual en la web | Es lo que pide la API (permiso de enviar); la web lo tenía escrito en la página y ahora usan la misma regla |
+| 2026-12-27 | M5b: cargar stock desde una planilla sigue solo en la web | Es trabajo de escritorio (archivo CSV) |
+| 2026-12-27 | M5b: Inicio muestra "N transferencias por recibir" y lleva a la lista (lo que M4 dejó para M6) | Ya existe la pantalla para abrirlas |
+| 2026-12-27 | M5b: al guardar un borrador editado se vuelve al detalle; una nueva reemplaza el formulario por su detalle | "Atrás" no vuelve a un formulario ya guardado. Visto en el emulador |
 
 ### Decisiones pendientes (tuyas)
 
@@ -363,4 +374,6 @@ Pendiente: entrar con Google en la app (M1), cambio de tienda/sucursal con una c
 
 | M5 | este | Productos en el celular: crear (precio, costo con ganancia en vivo, stock inicial con vencimiento, unidad, código con escáner, SKU, categoría, descuento según la tienda), editar, detalle con foto (sacar, elegir, quitar), lotes y últimos movimientos, Agregar stock (con vencimiento = lote nuevo) y Descontar (razón y lote). Core: `products/payload` (la web lo usa). Catálogo de funcionalidades actualizado | Core 189, web 928, móvil 114; typecheck y lint de las tres; pytest de capabilities. Emulador con la API local: crear "Empanada de pollo" (en la base: precio, costo, SKU, código generado, lote 30/12 ×20), aparece en Productos, descontar 2 "Roto o dañado" del lote, agregar 12 con vencimiento 15/01/2027 (lote nuevo), editar el precio a 8,50, la foto sale de la cámara y llega a la API, el escáner abre, la tienda sin descuentos muestra la nota. **No probado**: la foto subida de verdad a Cloudinary (falta la clave local), elegir de la galería, leer un código real, el selector de fecha de iOS |
 
-Siguiente: M5b (transferencias) o M6 (Ventas, pedidos, reportes).
+| M5b | este | Transferencias en el celular (Más e Inicio): lista Por recibir / Enviadas / Todas, nueva (destino, buscar o escanear, cantidad con aviso de stock, nota), guardar borrador, editar, enviar, recibir (cantidad por producto y razón si llegó menos), cancelar con confirmación, historial. Core: `@inventory/core/transfers` y `canCancelTransfer` (la web los usa). Arreglo: Inicio ya no se queda cargando al cambiar de sucursal | Core 202, web 923, móvil 129; typecheck y lint de las tres; pytest de capabilities. Emulador con la API local (dueño con 2 sucursales): enviar 6 Arroz de Principal a Centro (en la base 15 → 9), cambiar a Centro, Inicio muestra "1 transferencia por recibir", recibir 5 de 6 "Llegó dañado" (Centro 4 → 9, en la base `received`, 5, `damaged`), borrador de 2 → editar a 3 → enviar (Principal 9 → 6) → cancelar (vuelve a 9), aviso de "pides más de lo que hay". **No probado**: escanear un código real, un encargado o cajero de verdad (cubierto en jest), muchas transferencias (páginas de 20), iOS |
+
+Siguiente: M6 (Ventas, pedidos, reportes).

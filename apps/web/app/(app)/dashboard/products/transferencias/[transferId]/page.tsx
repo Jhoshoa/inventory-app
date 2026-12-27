@@ -4,6 +4,7 @@ import { DataFetchError } from "@/components/ui/DataFetchError";
 import { ForbiddenState } from "@/components/ui/ForbiddenState";
 import { getTransfer, getTransferSummary } from "@/features/transfers/api";
 import { TransferDetail } from "@/features/transfers/components/TransferDetail";
+import { canCancelTransfer } from "@/lib/auth/permissions";
 import { requireSession } from "@/lib/auth/session";
 
 export const metadata: Metadata = { title: "Transferencia" };
@@ -31,7 +32,7 @@ export default async function TransferPage({ params }: { params: Promise<{ trans
       transfer={result.data}
       branchId={session.branchId}
       canSend={summary?.can_send ?? false}
-      canCancel={session.role === "owner" || session.role === "manager"}
+      canCancel={canCancelTransfer(session.role)}
     />
   );
 }

@@ -11,13 +11,18 @@ import { QuantityStepper } from "@/components/ui/QuantityStepper";
 import { Select } from "@/components/ui/Select";
 import { Textarea } from "@/components/ui/Textarea";
 import { PRODUCT_SEARCH_DEBOUNCE_MS } from "@/lib/constants/ui";
+import {
+  MAX_TRANSFER_QUANTITY,
+  TRANSFER_NOTE_MAX,
+  addTransferLine,
+  clampTransferQuantity,
+  shortLines,
+  type TransferFormLine,
+} from "@inventory/core/transfers/payload";
 import { createTransferAction, sendTransferAction, updateTransferAction } from "../actions";
 import type { Transfer, TransferDestination } from "../types";
 
 const MIN_QUERY_LENGTH = 3;
-export const MAX_LINES = 300;
-const MAX_QUANTITY = 100_000;
-const NOTE_MAX = 200;
 
 interface ProductOption {
   id: string;
@@ -26,19 +31,8 @@ interface ProductOption {
   unit: string | null;
 }
 
-export interface FormLine {
-  productId: string;
-  name: string;
-  unit: string | null;
-  /** Lo que hay en la sucursal que envía; null si no se sabe (borrador guardado antes). */
-  stock: number | null;
-  quantity: number;
-}
-
-/** Los productos que piden más de lo que hay en la sucursal que envía. */
-export function shortLines(lines: FormLine[]) {
-  return lines.filter((line) => line.stock !== null && line.quantity > line.stock);
-}
+export type FormLine = TransferFormLine;
+export { shortLines };
 
 function newKey() {
   return typeof crypto !== "undefined" && "randomUUID" in crypto
@@ -120,24 +114,13 @@ export function TransferForm({
   }, [trimmed]);
 
   function add(product: ProductOption) {
-    setLines((current) => {
-      const existing = current.find((line) => line.productId === product.id);
-      if (existing) {
-        return current.map((line) =>
-          line.productId === product.id ? { ...line, stock: product.stock, quantity: Math.min(MAX_QUANTITY, line.quantity + 1) } : line,
-        );
-      }
-      if (current.length >= MAX_LINES) return current;
-      return [...current, { productId: product.id, name: product.name, unit: product.unit, stock: product.stock, quantity: 1 }];
-    });
+    setLines((current) => addTransferLine(current, { productId: product.id, name: product.name, unit: product.unit, stock: product.stock }));
     setQuery("");
     setResults([]);
   }
 
   function setQuantity(productId: string, quantity: number) {
-    setLines((current) =>
-      current.map((line) => (line.productId === productId ? { ...line, quantity: Math.max(1, Math.min(MAX_QUANTITY, quantity)) } : line)),
-    );
+    setLines((current) => current.map((line) => (line.productId === productId ? { ...line, quantity: clampTransferQuantity(quantity) } : line)));
   }
 
   function remove(productId: string) {
@@ -270,7 +253,7 @@ export function TransferForm({
                     <QuantityStepper
                       value={line.quantity}
                       min={1}
-                      max={MAX_QUANTITY}
+                      max={MAX_TRANSFER_QUANTITY}
                       onIncrement={() => setQuantity(line.productId, line.quantity + 1)}
                       onDecrement={() => setQuantity(line.productId, line.quantity - 1)}
                       onValueChange={(value) => setQuantity(line.productId, value)}
@@ -293,7 +276,7 @@ export function TransferForm({
         <Textarea
           id="transfer-note"
           value={note}
-          maxLength={NOTE_MAX}
+          maxLength={TRANSFER_NOTE_MAX}
           rows={2}
           placeholder="Ej. va en la camioneta de la tarde"
           onChange={(event) => setNote(event.target.value)}

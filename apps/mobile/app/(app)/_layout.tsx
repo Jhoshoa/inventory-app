@@ -32,6 +32,10 @@ export default function AppLayout() {
       <Stack.Screen name="vender/escanear" options={{ headerShown: false, presentation: "fullScreenModal", animation: "slide_from_bottom" }} />
       <Stack.Screen name="ventas-por-revisar" options={{ title: "Ventas por revisar" }} />
       <Stack.Screen name="caja" options={{ title: "Caja" }} />
+      <Stack.Screen name="transferencias/index" options={{ title: "Transferencias" }} />
+      <Stack.Screen name="transferencias/[id]" options={{ title: "Transferencia" }} />
+      <Stack.Screen name="transferencias/nueva" options={{ title: "Nueva transferencia" }} />
+      <Stack.Screen name="transferencias/editar/[id]" options={{ title: "Editar transferencia" }} />
     </Stack>
   );
 }

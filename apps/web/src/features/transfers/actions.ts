@@ -3,20 +3,18 @@
 import { revalidatePath } from "next/cache";
 import { apiRequest } from "@/lib/api/client";
 import { getAuthToken } from "@/lib/auth/session";
-import type { DifferenceReason, Transfer } from "./types";
+import {
+  createTransferPayload,
+  receiveTransferPayload,
+  updateTransferPayload,
+  type ReceivedLine,
+  type TransferLine,
+} from "@inventory/core/transfers/payload";
+import type { Transfer } from "./types";
 
 export type TransferActionResult = { ok: true; transfer: Transfer } | { ok: false; message: string };
 
-export interface TransferLine {
-  productId: string;
-  quantity: number;
-}
-
-export interface ReceivedLine {
-  productId: string;
-  quantityReceived: number;
-  reason: DifferenceReason | null;
-}
+export type { ReceivedLine, TransferLine } from "@inventory/core/transfers/payload";
 
 const SESSION_ENDED = { ok: false as const, message: "Tu sesión terminó. Vuelve a entrar." };
 
@@ -30,15 +28,6 @@ async function send(path: string, method: "POST" | "PUT", body?: unknown): Promi
   return { ok: true, transfer: result.data };
 }
 
-function lines(items: TransferLine[]) {
-  return items.map((item) => ({ product_id: item.productId, quantity: item.quantity }));
-}
-
-function note(value: string) {
-  const text = value.trim();
-  return text ? text : null;
-}
-
 /** Crea el borrador. `clientKey` evita uno repetido si se toca dos veces o se reintenta. */
 export async function createTransferAction(input: {
   toBranchId: string;
@@ -46,16 +35,11 @@ export async function createTransferAction(input: {
   note: string;
   clientKey: string;
 }) {
-  return send("/stock-transfers", "POST", {
-    to_branch_id: input.toBranchId,
-    items: lines(input.items),
-    note: note(input.note),
-    client_key: input.clientKey,
-  });
+  return send("/stock-transfers", "POST", createTransferPayload(input));
 }
 
 export async function updateTransferAction(id: string, input: { items: TransferLine[]; note: string }) {
-  return send(`/stock-transfers/${encodeURIComponent(id)}`, "PUT", { items: lines(input.items), note: note(input.note) });
+  return send(`/stock-transfers/${encodeURIComponent(id)}`, "PUT", updateTransferPayload(input));
 }
 
 export async function sendTransferAction(id: string) {
@@ -64,13 +48,7 @@ export async function sendTransferAction(id: string) {
 
 /** Sin líneas: llegó todo. Con líneas: lo que llegó de cada producto y por qué faltó. */
 export async function receiveTransferAction(id: string, items: ReceivedLine[]) {
-  return send(`/stock-transfers/${encodeURIComponent(id)}/receive`, "POST", {
-    items: items.map((item) => ({
-      product_id: item.productId,
-      quantity_received: item.quantityReceived,
-      reason: item.reason,
-    })),
-  });
+  return send(`/stock-transfers/${encodeURIComponent(id)}/receive`, "POST", receiveTransferPayload(items));
 }
 
 export async function cancelTransferAction(id: string) {
