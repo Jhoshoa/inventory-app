@@ -166,6 +166,7 @@ export function AccountDeletionScreen() {
               title="Descargar mis datos"
               variant="ghost"
               onPress={() => router.push("/reportes/descargas")}
+              testID="deletion-download"
             />
           ) : null}
           <TextField
