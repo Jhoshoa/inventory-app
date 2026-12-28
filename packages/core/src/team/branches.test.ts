@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { branchTodayText, branchUsageText, canAddBranch } from "./list";
-import { showsBranches, type Branch, type BranchList } from "./types";
+import { branchTodayText, branchUsageText, canAddBranch } from "./branches";
+import { showsBranches, type Branch, type BranchList } from "./branches";
 
 const branch = (over: Partial<Branch> = {}): Branch => ({
   id: "b1",

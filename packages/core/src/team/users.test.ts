@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { friendlyUserError, initials, invitationText, lastLoginText } from "./list";
+import { friendlyUserError, initials, invitationText, lastLoginText } from "./users";
 
 const NOW = Date.parse("2026-11-12T15:30:00Z");
 
