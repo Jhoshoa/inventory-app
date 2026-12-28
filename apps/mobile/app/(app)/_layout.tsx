@@ -46,6 +46,13 @@ export default function AppLayout() {
       <Stack.Screen name="ajustes/sucursales/index" options={{ title: "Sucursales" }} />
       <Stack.Screen name="ajustes/sucursales/nueva" options={{ title: "Nueva sucursal" }} />
       <Stack.Screen name="ajustes/sucursales/[id]" options={{ title: "Editar sucursal" }} />
+      <Stack.Screen name="ajustes/categorias/index" options={{ title: "Categorías" }} />
+      <Stack.Screen name="ajustes/categorias/nueva" options={{ title: "Nueva categoría" }} />
+      <Stack.Screen name="ajustes/categorias/[id]" options={{ title: "Editar categoría" }} />
+      <Stack.Screen name="ajustes/lugares/index" options={{ title: "Lugares" }} />
+      <Stack.Screen name="ajustes/lugares/nuevo" options={{ title: "Nuevo lugar" }} />
+      <Stack.Screen name="ajustes/lugares/[id]" options={{ title: "Editar lugar" }} />
+      <Stack.Screen name="ajustes/etiquetas" options={{ title: "Etiquetas" }} />
       <Stack.Screen name="pedidos/index" options={{ title: "Pedidos" }} />
       <Stack.Screen name="pedidos/[id]" options={{ title: "Pedido" }} />
       <Stack.Screen name="transferencias/index" options={{ title: "Transferencias" }} />

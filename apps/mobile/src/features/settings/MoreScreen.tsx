@@ -241,7 +241,7 @@ export function MoreScreen() {
             <ListRow
               left={<Settings size={20} color={theme.colors.brand[600]} />}
               title="Ajustes de la tienda"
-              subtitle="Tienda, vitrina, equipo y sucursales"
+              subtitle="Tienda, catálogo, etiquetas y equipo"
               onPress={() => router.push("/ajustes")}
               testID="more-settings"
             />

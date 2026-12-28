@@ -2,7 +2,7 @@ import { canAdjustStock, canManageProducts } from "@inventory/core/auth";
 import { daysLeftText, liveBatches, movementLabel, profitLine, shortDate } from "@inventory/core/products";
 import { Image } from "expo-image";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { Camera, Minus, Package, Pencil, Plus } from "lucide-react-native";
+import { Camera, Minus, Package, Pencil, Plus, Tag } from "lucide-react-native";
 import { useCallback, useState } from "react";
 import { Alert, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { ApiError } from "@/data/api/errors";
@@ -221,6 +221,16 @@ export function ProductDetailScreen() {
             />
           ) : null}
         </View>
+      ) : null}
+
+      {canManageProducts(user?.role) && product.qrCode ? (
+        <Button
+          title="Imprimir etiqueta"
+          variant="ghost"
+          icon={<Tag size={18} color={theme.colors.brand[600]} />}
+          onPress={() => openAction({ pathname: "/ajustes/etiquetas", params: { producto: id } })}
+          testID="product-label"
+        />
       ) : null}
 
       <Card padded={false}>
