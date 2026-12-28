@@ -6,9 +6,8 @@ import { useState, type ChangeEvent } from "react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import { loadBranchStockAction, type StockLoadCheck } from "../actions";
+import { MAX_LOAD_FILE_BYTES as MAX_FILE_BYTES } from "@inventory/core/transfers/stockLoad";
 import { parseStockCsv, type ParsedRow } from "../stock-load";
-
-const MAX_FILE_BYTES = 1_000_000;
 
 /** `File.text()` no está en navegadores viejos: FileReader sirve en todos. */
 function readText(file: File): Promise<string> {

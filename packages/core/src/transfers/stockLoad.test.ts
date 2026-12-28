@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseStockCsv } from "./stock-load";
+import { parseStockCsv } from "./stockLoad";
 
 describe("parseStockCsv", () => {
   it("reads codigo,cantidad with a header, BOM and Windows lines", () => {
