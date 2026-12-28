@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { groupHours, isOpenNow, readableTextColor, type StorefrontDayHours } from "./settings";
+import { groupHours, isOpenNow, readableTextColor, type StorefrontDayHours } from "./storefront";
 
 const open = (opens_at: string, closes_at: string): StorefrontDayHours => ({ is_open: true, opens_at, closes_at });
 const closed: StorefrontDayHours = { is_open: false, opens_at: null, closes_at: null };
@@ -45,7 +45,7 @@ describe("readableTextColor", () => {
 
 describe("storefrontTheme", () => {
   it("uses the template colors when the store has none", async () => {
-    const { storefrontTheme } = await import("./settings");
+    const { storefrontTheme } = await import("./storefront");
     const vitrina = storefrontTheme({ color_primary: null, color_secondary: null, settings: { template: "vitrina" } });
     const lista = storefrontTheme({ color_primary: null, color_secondary: null, settings: { template: "lista" } });
 
@@ -54,7 +54,7 @@ describe("storefrontTheme", () => {
   });
 
   it("keeps a dark sticker readable on dark backgrounds", async () => {
-    const { storefrontTheme } = await import("./settings");
+    const { storefrontTheme } = await import("./storefront");
     const light = storefrontTheme({ color_primary: "#0F766E", color_secondary: "#FFE14D", settings: { template: "vitrina" } });
     const dark = storefrontTheme({ color_primary: "#0F766E", color_secondary: "#1E293B", settings: { template: "vitrina" } });
 
@@ -64,7 +64,7 @@ describe("storefrontTheme", () => {
   });
 
   it("summarizes the open days for the header", async () => {
-    const { hoursSummary } = await import("./settings");
+    const { hoursSummary } = await import("./storefront");
     expect(hoursSummary(WEEK)).toBe("Lun – Sab 08:00 – 21:00");
   });
 });
