@@ -20,7 +20,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push: vi.fn(), 
 const toastMock = vi.hoisted(() => ({ success: vi.fn(), error: vi.fn(), warning: vi.fn() }));
 vi.mock("sonner", () => ({ toast: toastMock }));
 
-const READ_ONLY: AccessState = { level: "read_only", canPay: true, readOnlySince: "2026-12-16T15:00:00Z" };
+const READ_ONLY: AccessState = { level: "read_only", canPay: true, readOnlySince: "2026-12-16T15:00:00Z", reason: "grace_period_expired" };
 const CASHIER: AccessState = { ...READ_ONLY, canPay: false };
 
 function renderWith(access: AccessState, ui: React.ReactNode, userId = "u-1") {
@@ -213,5 +213,48 @@ describe("AccessProvider: cambios de estado", () => {
       requestAccessRecheck();
     });
     expect(screen.getByTestId("subscription-banner")).toBeInTheDocument();
+  });
+});
+
+describe("pedido de borrar la cuenta (B2)", () => {
+  const ASKED: AccessState = { level: "read_only", canPay: true, readOnlySince: null, reason: "deletion_requested" };
+
+  it("reads the reason from /me", () => {
+    expect(accessFromMe({ access_level: "read_only", access_reason: "deletion_requested" }).reason).toBe("deletion_requested");
+    expect(accessFromMe({ access_level: "full" }).reason).toBe("ok");
+  });
+
+  it("the owner is told how to cancel, not to pay", () => {
+    renderWith(ASKED, <><SubscriptionBanner /><RequireWriteAccess verb="vender">venta</RequireWriteAccess></>);
+
+    expect(screen.getByTestId("subscription-banner")).toHaveTextContent("Pediste borrar tu cuenta");
+    expect(screen.queryByText("Pagar ahora")).toBeNull();
+    const links = screen.getAllByRole("link", { name: "Cancelar el borrado" });
+    expect(links.length).toBe(2);
+    for (const link of links) expect(link).toHaveAttribute("href", "/dashboard/settings/perfil#borrar-cuenta");
+  });
+
+  it("a cashier only learns that the owner asked", () => {
+    renderWith({ ...ASKED, canPay: false }, <SubscriptionBanner />);
+
+    expect(screen.getByTestId("subscription-banner")).toHaveTextContent("pidió borrar esta tienda");
+    expect(screen.queryByRole("link", { name: "Cancelar el borrado" })).toBeNull();
+  });
+
+  it("the locked sheet offers to cancel the request", () => {
+    renderWith(ASKED, <WriteAction action="Editar"><button>Editar</button></WriteAction>);
+
+    fireEvent.click(screen.getByRole("button", { name: /Editar/ }));
+
+    expect(screen.getByRole("dialog")).toHaveTextContent("Pediste borrar tu cuenta");
+    expect(screen.getByRole("link", { name: "Cancelar el borrado" })).toBeInTheDocument();
+  });
+});
+
+describe("aviso al pasar a solo lectura (B2)", () => {
+  it("does not say 'modo consulta' when the owner just asked to delete the account", () => {
+    window.localStorage.setItem("tiendastock:access-level:u-9", "full");
+    renderWith({ level: "read_only", canPay: true, readOnlySince: null, reason: "deletion_requested" }, null, "u-9");
+    expect(toastMock.warning).not.toHaveBeenCalled();
   });
 });

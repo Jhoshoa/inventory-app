@@ -208,3 +208,79 @@ class AccountMailer:
             except Exception:
                 logger.exception("No se pudo enviar el aviso de cuenta '%s'", mail.notice.subject)
         return sent
+
+
+# Fase B2: borrar la cuenta.
+PROFILE_PATH = "/dashboard/settings/perfil"
+DELETIONS_PATH = "/plataforma/borrados"
+
+
+def deletion_requested_mail(email: str, scheduled_for: datetime, stores_deleted: list[str]) -> AccountMail:
+    """A la persona: la fecha, qué se borra y cómo cancelar (si no lo pidió ella, lo ve aquí)."""
+    if stores_deleted:
+        what = "Se borrarán también estos negocios, con sus productos, ventas y caja: " + ", ".join(stores_deleted) + "."
+    else:
+        what = "Ningún negocio se borra: solo sales de los negocios donde trabajas."
+    return AccountMail(
+        _clean([email]),
+        AccountNotice(
+            subject="Pediste borrar tu cuenta",
+            title="Pediste borrar tu cuenta",
+            paragraphs=(
+                f"Tu cuenta se borrará desde el {day(scheduled_for)}. Hasta entonces puedes cancelar el pedido.",
+                what,
+                "Si no lo pediste tú, entra y cancélalo, y cambia tu clave.",
+            ),
+            button_label="Ver o cancelar el pedido",
+            button_path=PROFILE_PATH,
+        ),
+    )
+
+
+def deletion_staff_mail(recipients, email: str, scheduled_for: datetime, stores_deleted: int) -> AccountMail:
+    return AccountMail(
+        tuple(recipients),
+        AccountNotice(
+            subject="Pedido de borrado de cuenta",
+            title="Pedido de borrado de cuenta",
+            paragraphs=(
+                f"{email} pidió borrar su cuenta ({stores_deleted} negocio(s) se borrarían).",
+                f"Se puede ejecutar desde el {day(scheduled_for)}, después de descargar la exportación.",
+            ),
+            button_label="Abrir Borrados",
+            button_path=DELETIONS_PATH,
+        ),
+    )
+
+
+def deletion_rejected_mail(email: str, note: str) -> AccountMail:
+    return AccountMail(
+        _clean([email]),
+        AccountNotice(
+            subject="Respuesta a tu pedido de borrado",
+            title="No borramos tu cuenta",
+            paragraphs=(
+                "Revisamos tu pedido de borrar la cuenta y por ahora no lo hicimos. Tu cuenta sigue como antes.",
+                "Si quieres, escríbenos o vuelve a pedirlo desde Mi perfil.",
+            ),
+            button_label="Ir a Mi perfil",
+            button_path=PROFILE_PATH,
+            details=(f"Motivo: {note}",),
+        ),
+    )
+
+
+def deletion_completed_mail(email: str) -> AccountMail:
+    return AccountMail(
+        _clean([email]),
+        AccountNotice(
+            subject="Tu cuenta fue borrada",
+            title="Tu cuenta fue borrada",
+            paragraphs=(
+                "Borramos tu cuenta como pediste. Ya no puedes entrar con este correo.",
+                "Guardamos solo lo que la ley pide sobre los cobros. Gracias por haber usado la app.",
+            ),
+            button_label="Ir al sitio",
+            button_path="/",
+        ),
+    )

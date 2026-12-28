@@ -196,7 +196,7 @@ describe("AppShell", () => {
   });
 
   describe("modo consulta", () => {
-    const readOnly = { level: "read_only" as const, canPay: true, readOnlySince: "2026-12-16T12:00:00Z" };
+    const readOnly = { level: "read_only" as const, canPay: true, readOnlySince: "2026-12-16T12:00:00Z", reason: "payment_overdue" };
 
     it("shows the fixed banner with Pagar ahora for the owner and hides the trial banner", () => {
       renderShell(ownerSession, { ...status, access: readOnly });

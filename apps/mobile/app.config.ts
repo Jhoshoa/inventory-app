@@ -14,12 +14,12 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   backgroundColor: "#f7f8fa",
   ios: {
     supportsTablet: false,
-    // Pendiente de decidir (PLAN.md §12): no se puede cambiar después de publicar.
-    bundleIdentifier: "com.inventory.app",
+    // Decidido el 2026-12-28 (PLAN.md §12): no se puede cambiar después de publicar.
+    bundleIdentifier: "digital.tutiendamiga.app",
   },
   android: {
-    // Pendiente de decidir (PLAN.md §12): no se puede cambiar después de publicar.
-    package: "com.inventory.app",
+    // Decidido el 2026-12-28 (PLAN.md §12): no se puede cambiar después de publicar.
+    package: "digital.tutiendamiga.app",
     adaptiveIcon: { backgroundColor: "#2a59de" },
   },
   plugins: [

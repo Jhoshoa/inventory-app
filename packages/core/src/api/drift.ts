@@ -1,6 +1,7 @@
 // Chequeo en tiempo de compilación (plan móvil C4): los tipos escritos a mano en el core
 // tienen que coincidir con lo que dice la API. Si el backend cambia un campo, `tsc` falla
 // acá y dice cuál. No exporta nada que se use en tiempo de ejecución.
+import type { MyDeletion } from "../account/deletion";
 import type { Product, ProductBatch, StockMovement } from "../products/types";
 import type { ProductLocation } from "../products/locations";
 import type { StorefrontRequestListResponse, StorefrontRequestResponse } from "../orders/types";
@@ -37,6 +38,8 @@ export type ApiResponsesFit = [
   Fits<Served<ApiSchema<"SalesReportDTO">>, SalesReport>,
   Fits<Omit<Served<ApiSchema<"StorefrontRequestResponseDTO">>, OrderEnums>, Omit<StorefrontRequestResponse, OrderEnums>>,
   Fits<Omit<Served<ApiSchema<"StorefrontRequestListResponseDTO">>, "items">, Omit<StorefrontRequestListResponse, "items">>,
+  // Pedir el borrado de la cuenta (B2).
+  Fits<Served<ApiSchema<"MyDeletionDTO">>, MyDeletion>,
 ];
 
 /** Lo que mandan las apps entra en lo que acepta la API. */

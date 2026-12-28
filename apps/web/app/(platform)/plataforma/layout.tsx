@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { listAccountDeletions } from "@/features/account-deletion/api";
 import { PlatformShell } from "@/features/platform/components/PlatformShell";
 import { getPlatformMe, listPaymentRequests, listStoreRequests } from "@/features/platform/api";
 import { requireSession } from "@/lib/auth/session";
@@ -21,9 +22,10 @@ export default async function PlatformLayout({ children }: { children: React.Rea
   const session = await requireSession();
   const me = await getPlatformMe();
   if (!me.ok) notFound();
-  const [requests, storeRequests] = await Promise.all([
+  const [requests, storeRequests, deletions] = await Promise.all([
     listPaymentRequests("open").catch(() => null),
     listStoreRequests("open").catch(() => null),
+    listAccountDeletions("pending").catch(() => null),
   ]);
 
   return (
@@ -34,6 +36,7 @@ export default async function PlatformLayout({ children }: { children: React.Rea
         storeRoleText={roleText(session.role)}
         openRequests={requests?.ok ? requests.data.items.length : null}
         openStoreRequests={storeRequests?.ok ? storeRequests.data.open_count : null}
+        pendingDeletions={deletions?.ok ? deletions.data.pending_count : null}
       >
         {children}
       </PlatformShell>

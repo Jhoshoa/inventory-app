@@ -53,6 +53,8 @@ def _auth_response(
             "subscription_status": subscription_status,
             "access_status": access_status,
             "access_level": access_level,
+            # Por qué (B2: "deletion_requested" muestra "Pediste borrar tu cuenta", no "paga").
+            "access_reason": store.access().reason.value if store else "ok",
             # Plan Internacional: con qué moneda, formato y zona se muestra este negocio.
             **store_locale_fields(store),
         },

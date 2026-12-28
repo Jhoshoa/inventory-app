@@ -551,6 +551,25 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/me/account-deletion": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** My Account Deletion */
+        get: operations["my_account_deletion_api_v1_me_account_deletion_get"];
+        put?: never;
+        /** Request Account Deletion */
+        post: operations["request_account_deletion_api_v1_me_account_deletion_post"];
+        /** Cancel Account Deletion */
+        delete: operations["cancel_account_deletion_api_v1_me_account_deletion_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me/memberships": {
         parameters: {
             query?: never;
@@ -565,6 +584,102 @@ export interface paths {
         get: operations["list_my_stores_api_v1_me_memberships_get"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/account-deletions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Account Deletions */
+        get: operations["list_account_deletions_api_v1_platform_account_deletions_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/account-deletions/{request_id}/execute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Execute Account Deletion
+         * @description Borra de verdad. Primero se guarda todo lo de la base (una transacción); recién después
+         *     se borra el acceso en Supabase, para no dejar a alguien sin poder entrar con sus datos aún
+         *     guardados si algo falla a mitad.
+         */
+        post: operations["execute_account_deletion_api_v1_platform_account_deletions__request_id__execute_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/account-deletions/{request_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Export Account
+         * @description El ZIP con lo de cada tienda que se borra. Queda registrado: sin él no se puede ejecutar.
+         */
+        post: operations["export_account_api_v1_platform_account_deletions__request_id__export_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/account-deletions/{request_id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Reject Account Deletion */
+        post: operations["reject_account_deletion_api_v1_platform_account_deletions__request_id__reject_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/platform/account-deletions/{request_id}/retry-auth": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Retry Auth Removal
+         * @description Si al ejecutar no se pudo borrar el acceso (Supabase caído), se reintenta solo eso.
+         */
+        post: operations["retry_auth_removal_api_v1_platform_account_deletions__request_id__retry_auth_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3432,6 +3547,11 @@ export interface components {
              */
             access_level: string;
             /**
+             * Access Reason
+             * @default ok
+             */
+            access_reason: string;
+            /**
              * Access Status
              * @default active
              */
@@ -3534,6 +3654,36 @@ export interface components {
             /** Note */
             note: string;
         };
+        /** DeletionRequestDTO */
+        DeletionRequestDTO: {
+            /** Cancelled At */
+            cancelled_at?: string | null;
+            /** Decided At */
+            decided_at?: string | null;
+            /** Decision Note */
+            decision_note?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Reason */
+            reason?: string | null;
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
+            /**
+             * Scheduled For
+             * Format: date-time
+             */
+            scheduled_for: string;
+            /** Source */
+            source: string;
+            /** Status */
+            status: string;
+        };
         /** DestinationDTO */
         DestinationDTO: {
             /**
@@ -3596,6 +3746,25 @@ export interface components {
             sell_price: number | string;
             /** Source */
             source: string;
+        };
+        /** ExecuteDTO */
+        ExecuteDTO: {
+            /** Confirm Email */
+            confirm_email: string;
+        };
+        /** ExecuteResultDTO */
+        ExecuteResultDTO: {
+            /** Auth Deleted */
+            auth_deleted: boolean;
+            /** Deleted Stores */
+            deleted_stores: number;
+            /** Left Stores */
+            left_stores: number;
+            request: components["schemas"]["PlatformDeletionDTO"];
+            /** Rows */
+            rows: {
+                [key: string]: number;
+            };
         };
         /** ExtendGraceRequest */
         ExtendGraceRequest: {
@@ -3833,6 +4002,13 @@ export interface components {
             active: boolean;
             /** Limit */
             limit?: number | null;
+        };
+        /** MyDeletionDTO */
+        MyDeletionDTO: {
+            last?: components["schemas"]["DeletionRequestDTO"] | null;
+            request?: components["schemas"]["DeletionRequestDTO"] | null;
+            /** Stores */
+            stores: components["schemas"]["StoreImpactDTO"][];
         };
         /** MyStore */
         MyStore: {
@@ -4251,6 +4427,66 @@ export interface components {
         PlatformAuditResponse: {
             /** Items */
             items: components["schemas"]["PlatformAuditEntryResponse"][];
+        };
+        /** PlatformDeletionDTO */
+        PlatformDeletionDTO: {
+            /** Auth Deleted At */
+            auth_deleted_at?: string | null;
+            /** Cancelled At */
+            cancelled_at?: string | null;
+            /** Completed At */
+            completed_at?: string | null;
+            /** Decided At */
+            decided_at?: string | null;
+            /** Decided By Email */
+            decided_by_email?: string | null;
+            /** Decision Note */
+            decision_note?: string | null;
+            /** Deleted Store Count */
+            deleted_store_count: number;
+            /** Due */
+            due: boolean;
+            /** Exported At */
+            exported_at?: string | null;
+            /** Exported By Email */
+            exported_by_email?: string | null;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Reason */
+            reason?: string | null;
+            /**
+             * Requested At
+             * Format: date-time
+             */
+            requested_at: string;
+            /**
+             * Scheduled For
+             * Format: date-time
+             */
+            scheduled_for: string;
+            /** Source */
+            source: string;
+            /** Status */
+            status: string;
+            /** Stores */
+            stores: components["schemas"]["StoreImpactDTO"][];
+            /** User Email */
+            user_email: string;
+            /**
+             * User Id
+             * Format: uuid
+             */
+            user_id: string;
+        };
+        /** PlatformDeletionListDTO */
+        PlatformDeletionListDTO: {
+            /** Items */
+            items: components["schemas"]["PlatformDeletionDTO"][];
+            /** Pending Count */
+            pending_count: number;
         };
         /** PlatformMeResponse */
         PlatformMeResponse: {
@@ -4874,6 +5110,11 @@ export interface components {
             /** Store Name */
             store_name: string;
         };
+        /** RejectDTO */
+        RejectDTO: {
+            /** Note */
+            note: string;
+        };
         /** RemoveTeamMemberRequest */
         RemoveTeamMemberRequest: {
             /** Reason */
@@ -4888,6 +5129,17 @@ export interface components {
             loaded_at: string;
             /** Units */
             units: number;
+        };
+        /** RequestDeletionDTO */
+        RequestDeletionDTO: {
+            /** Reason */
+            reason?: string | null;
+            /**
+             * Source
+             * @default web
+             * @enum {string}
+             */
+            source: "web" | "app";
         };
         /** ResetPasswordDTO */
         ResetPasswordDTO: {
@@ -5666,6 +5918,20 @@ export interface components {
         StoreHistoryResponse: {
             /** Items */
             items: components["schemas"]["StoreHistoryItemResponse"][];
+        };
+        /** StoreImpactDTO */
+        StoreImpactDTO: {
+            /** Deleted */
+            deleted: boolean;
+            /** Name */
+            name: string;
+            /** Role */
+            role: string;
+            /**
+             * Store Id
+             * Format: uuid
+             */
+            store_id: string;
         };
         /** StoreInvitationResponse */
         StoreInvitationResponse: {
@@ -8016,6 +8282,79 @@ export interface operations {
             };
         };
     };
+    my_account_deletion_api_v1_me_account_deletion_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyDeletionDTO"];
+                };
+            };
+        };
+    };
+    request_account_deletion_api_v1_me_account_deletion_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequestDeletionDTO"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyDeletionDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_account_deletion_api_v1_me_account_deletion_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MyDeletionDTO"];
+                };
+            };
+        };
+    };
     list_my_stores_api_v1_me_memberships_get: {
         parameters: {
             query?: never;
@@ -8032,6 +8371,169 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StoreOptionListDTO"];
+                };
+            };
+        };
+    };
+    list_account_deletions_api_v1_platform_account_deletions_get: {
+        parameters: {
+            query?: {
+                status?: "pending" | "cancelled" | "rejected" | "completed" | "all";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformDeletionListDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    execute_account_deletion_api_v1_platform_account_deletions__request_id__execute_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ExecuteDTO"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExecuteResultDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    export_account_api_v1_platform_account_deletions__request_id__export_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reject_account_deletion_api_v1_platform_account_deletions__request_id__reject_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RejectDTO"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformDeletionDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retry_auth_removal_api_v1_platform_account_deletions__request_id__retry_auth_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                request_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PlatformDeletionDTO"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

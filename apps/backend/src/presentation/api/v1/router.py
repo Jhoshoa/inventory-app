@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 
 from src.presentation.api.v1 import (
+    account_deletion,
     auth,
     auth_recovery,
     billing,
@@ -46,6 +47,7 @@ api_v1_router.include_router(dashboard.router)
 api_v1_router.include_router(reports.router)
 api_v1_router.include_router(users.router)
 api_v1_router.include_router(me.router)
+api_v1_router.include_router(account_deletion.router)
 api_v1_router.include_router(user_invitations.router)
 api_v1_router.include_router(stock_movements.router)
 api_v1_router.include_router(cash_movements.router)

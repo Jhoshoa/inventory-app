@@ -26,6 +26,9 @@ class Store:
     access_status: str = "active"
     suspended_at: datetime | None = None
     archived_at: datetime | None = None
+    # Fase B2. Solo se leen aquí: los escribe StoreRepository.set_deletion_* (no `save`).
+    deletion_requested_at: datetime | None = None
+    deleted_at: datetime | None = None
     read_only_since: datetime | None = None
     subscription_status: str = "trial"
     next_billing_date: datetime | None = None

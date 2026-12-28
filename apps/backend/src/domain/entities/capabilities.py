@@ -81,6 +81,10 @@ CAPABILITIES: tuple[Capability, ...] = (
                "Lo que los clientes piden desde el catálogo, para atenderlo desde la tienda.", (OWNER, CASHIER)),
     Capability("team", "Equipo", "Cajeros",
                "Invitar personas por correo; el cajero vende sin ver lo que es solo del dueño."),
+    Capability("account_deletion", "Configuración", "Borrar mi cuenta",
+               "Pedir el borrado de la cuenta desde Mi perfil (web) o desde Más (celular). Hay 30 días para "
+               "cancelarlo; mientras tanto los negocios donde eres la única dueña quedan en solo lectura. "
+               "Después la plataforma exporta los datos y los borra.", (OWNER, CASHIER)),
     Capability("store_settings", "Configuración", "Datos de la tienda",
                "Nombre, teléfono y datos de facturación (NIT, razón social)."),
     Capability("store_locale", "Configuración", "País y moneda",

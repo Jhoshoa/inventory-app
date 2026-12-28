@@ -19,10 +19,9 @@ from uuid import UUID
 
 from src.application.exceptions import ForbiddenError, NotFoundError, UnauthorizedError
 from src.application.use_cases.auth.store_context import order_memberships
-from src.config.settings import settings
 from src.domain.entities.membership import Membership
 from src.domain.entities.store import Store
-from src.domain.entities.store_access import AccessLevel, access_denied_message
+from src.domain.entities.store_access import access_denied_message, enters_read_only
 from src.domain.repositories.membership_repository import IMembershipRepository
 from src.domain.repositories.store_repository import IStoreRepository
 
@@ -39,7 +38,7 @@ def store_entry_error(store: Store | None) -> str | None:
     access = store.access()
     if access.is_full:
         return None
-    if settings.READ_ONLY_MODE_ENABLED and access.level in (AccessLevel.READ_ONLY, AccessLevel.ARCHIVED):
+    if enters_read_only(access):
         return None
     return access_denied_message(access)
 

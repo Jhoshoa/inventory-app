@@ -10,11 +10,23 @@ export interface AccessState {
   canPay: boolean;
   /** Desde cuándo la tienda está en consulta (ISO), si se sabe. */
   readOnlySince: string | null;
+  /**
+   * Por qué (AccessReason del backend). "deletion_requested": alguien pidió borrar la cuenta
+   * (fase B2); el aviso no habla de pagar sino de cancelar el borrado.
+   */
+  reason: string;
 }
 
-export const FULL_ACCESS: AccessState = { level: "full", canPay: false, readOnlySince: null };
+export const FULL_ACCESS: AccessState = { level: "full", canPay: false, readOnlySince: null, reason: "ok" };
 
 export const BILLING_PATH = "/dashboard/settings/billing";
+/** Donde se cancela el pedido de borrar la cuenta (Mi perfil). */
+export const DELETION_PATH = "/dashboard/settings/perfil#borrar-cuenta";
+
+/** La tienda está en solo lectura porque alguien pidió borrar la cuenta, no por el pago. */
+export function isDeletionRequested(access: Pick<AccessState, "level" | "reason">): boolean {
+  return access.level !== "full" && access.reason === "deletion_requested";
+}
 
 export function canWrite(level: AccessLevel): boolean {
   return level === "full";
@@ -29,6 +41,7 @@ export interface MeAccessPayload {
   access_level?: string | null;
   can_pay?: boolean | null;
   read_only_since?: string | null;
+  access_reason?: string | null;
   platform_role?: string | null;
   subscription_status?: string | null;
   days_until_trial_ends?: number | null;
@@ -59,6 +72,7 @@ export function accessFromMe(payload: MeAccessPayload | null | undefined): Acces
     level: parseAccessLevel(payload.access_level),
     canPay: payload.can_pay === true,
     readOnlySince: payload.read_only_since ?? null,
+    reason: payload.access_reason ?? "ok",
   };
 }
 

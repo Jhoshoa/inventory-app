@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeft, BadgePercent, ChevronRight, LogOut, ScrollText, Tags, ToggleRight, Users } from "lucide-react";
+import { ArrowLeft, BadgePercent, ChevronRight, LogOut, ScrollText, Tags, ToggleRight, UserX, Users } from "lucide-react";
 import { LogoutButton } from "@/features/auth/components/LogoutButton";
 import { getPlatformMe } from "@/features/platform/api";
 import { PLATFORM_ROLE_TEXT } from "@/lib/platformRoles";
@@ -36,6 +36,18 @@ export default async function PlatformMorePage() {
             <span className="flex-1">
               <span className="block text-[15px] font-semibold text-text-strong">Promociones</span>
               <span className="block text-xs text-text-muted">Precios rebajados con fecha de fin</span>
+            </span>
+            <ChevronRight className="h-[18px] w-[18px] text-text-disabled" aria-hidden="true" />
+          </Link>
+        </li>
+        <li className="border-t border-[#F2F4F7]">
+          <Link href="/plataforma/borrados" className={row}>
+            <span className="flex h-[34px] w-[34px] items-center justify-center rounded-[10px] bg-brand-50 text-brand-700">
+              <UserX className="h-[18px] w-[18px]" aria-hidden="true" />
+            </span>
+            <span className="flex-1">
+              <span className="block text-[15px] font-semibold text-text-strong">Borrados</span>
+              <span className="block text-xs text-text-muted">Pedidos de borrar la cuenta</span>
             </span>
             <ChevronRight className="h-[18px] w-[18px] text-text-disabled" aria-hidden="true" />
           </Link>

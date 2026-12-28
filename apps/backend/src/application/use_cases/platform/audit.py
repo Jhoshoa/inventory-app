@@ -42,6 +42,9 @@ class PlatformAction(StrEnum):
     TEAM_MEMBER_ADDED = "team.member_added"
     TEAM_ROLE_CHANGED = "team.role_changed"
     TEAM_MEMBER_REMOVED = "team.member_removed"
+    ACCOUNT_DELETION_EXPORTED = "account_deletion.exported"
+    ACCOUNT_DELETION_REJECTED = "account_deletion.rejected"
+    ACCOUNT_DELETION_EXECUTED = "account_deletion.executed"
 
 
 def _json(value):

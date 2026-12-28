@@ -90,6 +90,11 @@ SESSION_ROUTES = {
     ("GET", "/api/v1/me/memberships"),
     ("POST", "/api/v1/session/context"),
     ("POST", "/api/v1/user-invitations/accept-existing"),
+    # Fase B2: pedir y cancelar el borrado de la cuenta, aunque la tienda esté bloqueada o
+    # en solo lectura (es de la persona, no de una tienda).
+    ("GET", "/api/v1/me/account-deletion"),
+    ("POST", "/api/v1/me/account-deletion"),
+    ("DELETE", "/api/v1/me/account-deletion"),
 }
 
 
