@@ -1,5 +1,6 @@
 import re
 from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel, Field, field_validator
@@ -90,9 +91,18 @@ class RefreshTokenDTO(BaseModel):
     refresh_token: str
 
 
+class OAuthStartDTO(BaseModel):
+    # Solo la app: a dónde vuelve Supabase después de Google (tutiendamiga://auth/callback).
+    # Sin esto se vuelve a la web. El backend acepta solo direcciones conocidas.
+    app_redirect: str | None = Field(default=None, max_length=300)
+
+
 class OAuthCallbackDTO(BaseModel):
     code: str
     state: str | None = None
+    # "app": la app solo deja entrar (v1). Una cuenta de Google sin tienda no crea una:
+    # recibe 403 no_store y la app la manda a crear la tienda en la web.
+    client: Literal["web", "app"] = "web"
     # País elegido en la página de registro antes de tocar "Crear con Google". Solo se usa
     # si esta cuenta crea una tienda nueva. Uno desconocido se ignora (Bolivia): el ingreso
     # con Google nunca falla por esto.

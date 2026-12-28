@@ -4049,12 +4049,23 @@ export interface components {
         };
         /** OAuthCallbackDTO */
         OAuthCallbackDTO: {
+            /**
+             * Client
+             * @default web
+             * @enum {string}
+             */
+            client: "web" | "app";
             /** Code */
             code: string;
             /** Country */
             country?: string | null;
             /** State */
             state?: string | null;
+        };
+        /** OAuthStartDTO */
+        OAuthStartDTO: {
+            /** App Redirect */
+            app_redirect?: string | null;
         };
         /** OverviewActivityResponse */
         OverviewActivityResponse: {
@@ -7487,7 +7498,11 @@ export interface operations {
             path?: never;
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["OAuthStartDTO"] | null;
+            };
+        };
         responses: {
             /** @description Successful Response */
             200: {
@@ -7496,6 +7511,15 @@ export interface operations {
                 };
                 content: {
                     "application/json": unknown;
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
