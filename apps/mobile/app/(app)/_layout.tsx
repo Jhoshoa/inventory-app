@@ -62,6 +62,7 @@ export default function AppLayout() {
       <Stack.Screen name="transferencias/index" options={{ title: "Transferencias" }} />
       <Stack.Screen name="transferencias/[id]" options={{ title: "Transferencia" }} />
       <Stack.Screen name="transferencias/nueva" options={{ title: "Nueva transferencia" }} />
+      <Stack.Screen name="transferencias/cargar" options={{ title: "Cargar por planilla" }} />
       <Stack.Screen name="transferencias/editar/[id]" options={{ title: "Editar transferencia" }} />
     </Stack>
   );

@@ -2,7 +2,7 @@ import { transferLastStep, transferSize, transferTag } from "@inventory/core/tra
 import type { Transfer, TransferBox } from "@inventory/core/transfers/types";
 import { FlashList } from "@shopify/flash-list";
 import { Stack, useRouter } from "expo-router";
-import { ArrowRightLeft, Plus } from "lucide-react-native";
+import { ArrowRightLeft, FileUp, Plus } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, RefreshControl, StyleSheet, View } from "react-native";
 import { useTransferList, useTransferSummary } from "@/data/queries/transfers";
@@ -81,6 +81,16 @@ export function TransfersScreen() {
             onPress={() => router.push("/transferencias/nueva")}
             disabled={offline}
             testID="transfer-new"
+          />
+        ) : null}
+        {canSend ? (
+          <Button
+            title="Cargar por planilla"
+            variant="secondary"
+            icon={<FileUp size={18} color={theme.colors.text.strong} />}
+            onPress={() => router.push("/transferencias/cargar")}
+            disabled={offline}
+            testID="transfer-stock-load"
           />
         ) : null}
       </View>

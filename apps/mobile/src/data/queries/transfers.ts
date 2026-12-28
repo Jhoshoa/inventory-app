@@ -6,6 +6,7 @@ import {
   type ReceivedLine,
   type TransferLine,
 } from "@inventory/core/transfers/payload";
+import { normalizeStockLoad, stockLoadBody, type ParsedRow, type StockLoadCheck } from "@inventory/core/transfers/stockLoad";
 import type { Transfer, TransferBox, TransferDestination, TransferList, TransferSummary } from "@inventory/core/transfers/types";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { api, ApiError } from "@/data/api";
@@ -133,5 +134,29 @@ export function useTransferStep() {
       return api.request<Transfer>(path, { method: "POST", body });
     },
     onSuccess: (transfer) => afterTransferChange(client, transfer, true),
+  });
+}
+
+/**
+ * POST /stock-loads (plan móvil F5): revisar la planilla (`apply=false`) o sumarla a esta
+ * sucursal con la clave de la revisión, así un reintento no suma dos veces. Al cargar se
+ * pone al día el stock del teléfono.
+ */
+export function useStockLoad() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ rows, apply, loadKey, confirmRepeat }: { rows: ParsedRow[]; apply: boolean; loadKey?: string | null; confirmRepeat?: boolean }) =>
+      normalizeStockLoad(
+        await api.request<StockLoadCheck>("/stock-loads", { method: "POST", body: stockLoadBody(rows, apply, { loadKey, confirmRepeat }), timeoutMs: 60_000 }),
+      ),
+    onSuccess: async (result) => {
+      if (!result.applied && !result.already_applied) return;
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ["dashboard-summary"] }),
+        client.invalidateQueries({ queryKey: ["product"] }),
+        client.invalidateQueries({ queryKey: ["product-batches"] }),
+      ]);
+      void syncNow();
+    },
   });
 }
