@@ -28,7 +28,7 @@ type DiscountChoice = ProductFormValues["discount_type"];
 const QUICK_UNITS = UNIT_SUGGESTIONS.slice(0, 6);
 
 /** Crear (sin `product`) o editar un producto. Necesita conexión: lo guarda el servidor. */
-export function ProductFormScreen({ product }: { product?: Product }) {
+export function ProductFormScreen({ product, initialCode }: { product?: Product; initialCode?: string }) {
   const mode = product ? "edit" : "create";
   const router = useRouter();
   const fmt = useStoreFormat();
@@ -38,7 +38,10 @@ export function ProductFormScreen({ product }: { product?: Product }) {
   const save = useSaveProduct();
   const categories = useProductCategories(!offline);
   const storeSettings = useStoreDiscountSettings(!offline);
-  const [values, setValues] = useState<ProductFormValues>(() => productToFormValues(product));
+  const [values, setValues] = useState<ProductFormValues>(() => {
+    const start = productToFormValues(product);
+    return !product && initialCode ? { ...start, qr_code: initialCode.trim() } : start;
+  });
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);

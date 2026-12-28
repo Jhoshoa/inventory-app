@@ -8,7 +8,7 @@ import { EmptyState, Skeleton, theme } from "@/ui";
 import { ProductFormScreen } from "./ProductFormScreen";
 
 /** Solo el dueño crea o edita productos (como en la web); editar trae el producto del servidor. */
-export function ProductFormGate({ productId }: { productId?: string }) {
+export function ProductFormGate({ productId, initialCode }: { productId?: string; initialCode?: string }) {
   const user = useSession((state) => state.user);
   const online = useIsOnline();
   const product = useProduct(productId, online !== false && !!productId);
@@ -19,7 +19,7 @@ export function ProductFormGate({ productId }: { productId?: string }) {
   if (accessLevel(user) !== "full") {
     return <EmptyState title="Solo lectura" body="Con el plan vencido puedes ver los productos, pero no cambiarlos." />;
   }
-  if (!productId) return <ProductFormScreen />;
+  if (!productId) return <ProductFormScreen initialCode={initialCode} />;
   if (online === false && !product.data) {
     return <EmptyState title="Sin conexión" body="Para editar el producto necesitas internet." />;
   }
