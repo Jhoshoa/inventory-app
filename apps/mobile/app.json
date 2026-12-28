@@ -8,5 +8,11 @@
     "expo-sqlite",
     "expo-image",
     "expo-web-browser"
-  ]
+  ],
+  "extra": {
+    "eas": {
+      "projectId": "65704694-8491-4fa0-858f-04cab20c6382"
+    }
+  },
+  "owner": "josoe"
 }
