@@ -1,0 +1,16 @@
+# Entra con EMAIL y PASSWORD (se pasan con -e; no se guardan en el repo).
+appId: ${APP_ID || "host.exp.exponent"}
+---
+- tapOn:
+    id: login-email
+- eraseText: 60
+- inputText: ${EMAIL}
+- tapOn:
+    id: login-password
+- inputText: ${PASSWORD}
+- hideKeyboard
+- tapOn:
+    id: login-submit
+- extendedWaitUntil:
+    visible: "Inicio"
+    timeout: 30000

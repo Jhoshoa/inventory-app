@@ -1,0 +1,30 @@
+# Vende una unidad de PRODUCT (un producto con stock). Necesita la caja abierta (02-caja).
+appId: ${APP_ID || "host.exp.exponent"}
+---
+- runFlow: _abrir.yaml
+- runFlow: _salir.yaml
+- runFlow: _entrar.yaml
+- tapOn: "Vender"
+- tapOn:
+    id: pos-search
+- inputText: ${PRODUCT}
+- hideKeyboard
+# La fila del producto (su etiqueta empieza con el nombre y el precio), no el buscador.
+- tapOn: "${PRODUCT}, .*"
+- assertVisible: "Cobrar .*"
+- tapOn:
+    id: pos-charge
+- extendedWaitUntil:
+    visible:
+      id: checkout-confirm
+    timeout: 20000
+- tapOn:
+    id: checkout-confirm
+- extendedWaitUntil:
+    visible:
+      id: sale-done-title
+    timeout: 30000
+- tapOn:
+    id: sale-new
+- assertVisible:
+    id: pos-search

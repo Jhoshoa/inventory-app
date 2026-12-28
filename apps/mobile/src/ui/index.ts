@@ -11,3 +11,4 @@ export { Skeleton, SkeletonRows } from "./Skeleton";
 export { TextField } from "./TextField";
 export { theme } from "./theme";
 export { QuantityStepper } from "./QuantityStepper";
+export { BrandMark } from "./BrandMark";

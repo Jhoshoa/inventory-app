@@ -1,0 +1,36 @@
+appId: ${APP_ID || "host.exp.exponent"}
+tags: [smoke]
+---
+- runFlow: _abrir.yaml
+- runFlow: _salir.yaml
+# Errores en el campo antes de llamar a la API.
+- tapOn:
+    id: login-submit
+- assertVisible: "Escribe tu correo."
+# Credenciales equivocadas: mensaje claro.
+- tapOn:
+    id: login-email
+- inputText: ${EMAIL}
+- tapOn:
+    id: login-password
+- inputText: "no-es-la-clave"
+- hideKeyboard
+- tapOn:
+    id: login-submit
+- extendedWaitUntil:
+    visible: "Correo o contraseña incorrectos."
+    timeout: 20000
+- tapOn:
+    id: login-password
+- eraseText: 30
+- inputText: ${PASSWORD}
+- hideKeyboard
+- tapOn:
+    id: login-submit
+- extendedWaitUntil:
+    visible: "Inicio"
+    timeout: 30000
+- assertVisible: "Vender"
+- runFlow: _salir.yaml
+- assertVisible:
+    id: login-google
