@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { formatCurrency } from "../format/currency";
 import { branchTodayText, branchUsageText, canAddBranch } from "./branches";
 import { showsBranches, type Branch, type BranchList } from "./branches";
 
@@ -39,12 +40,12 @@ describe("sucursales en Configuración", () => {
   });
 
   it("dice cómo va hoy cada sucursal", () => {
-    expect(branchTodayText(branch({ today: { day_open: true, sales_total: "1240.5", sales_count: 8, people: 3 } }))).toMatch(
+    expect(branchTodayText(branch({ today: { day_open: true, sales_total: "1240.5", sales_count: 8, people: 3 } }), formatCurrency)).toMatch(
       /^Caja abierta · Bs\s?1\.?240,50 hoy · 3 personas$/,
     );
-    expect(branchTodayText(branch({ today: { day_open: false, sales_total: "0", sales_count: 0, people: 1 } }))).toBe(
+    expect(branchTodayText(branch({ today: { day_open: false, sales_total: "0", sales_count: 0, people: 1 } }), formatCurrency)).toBe(
       "Caja cerrada · 1 persona",
     );
-    expect(branchTodayText(branch({ is_active: false }))).toBe("Desactivada");
+    expect(branchTodayText(branch({ is_active: false }), formatCurrency)).toBe("Desactivada");
   });
 });

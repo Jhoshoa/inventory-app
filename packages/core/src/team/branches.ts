@@ -41,10 +41,9 @@ export interface BranchStock {
   in_transit?: number;
 }
 
-import { formatCurrency as bolivianCurrency } from "../format/currency";
 
 /** "Caja abierta · Bs 1.240 hoy · 3 personas" (mockup M3). */
-export function branchTodayText(branch: Branch, formatCurrency: (value: string | number) => string = bolivianCurrency): string {
+export function branchTodayText(branch: Branch, formatCurrency: (value: string | number) => string): string {
   if (!branch.is_active) return "Desactivada";
   const today = branch.today;
   if (!today) return branch.address ?? "";
