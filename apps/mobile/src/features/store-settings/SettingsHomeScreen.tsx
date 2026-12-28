@@ -1,5 +1,5 @@
 import { useRouter, type Href } from "expo-router";
-import { Building2, Globe2, MapPin, Percent, Store, Storefront, Tag, Tags, Users } from "@/features/store-settings/icons";
+import { BadgeCheck, Building2, Globe2, MapPin, Percent, Store, Storefront, Tag, Tags, Users } from "@/features/store-settings/icons";
 import { Card, ListRow, theme } from "@/ui";
 import { SettingsGate, SettingsScroll } from "./common";
 
@@ -17,6 +17,7 @@ export const STORE_SECTIONS: Section[] = [
   { href: "/ajustes/vitrina", title: "Vitrina", subtitle: "Link, horario y destacados", icon: (c) => <Storefront size={20} color={c} />, testID: "settings-storefront" },
   { href: "/ajustes/pais", title: "País y moneda", subtitle: "Moneda, formatos y zona horaria", icon: (c) => <Globe2 size={20} color={c} />, testID: "settings-locale" },
   { href: "/ajustes/precios", title: "Precios y descuentos", subtitle: "Tipos de descuento y topes", icon: (c) => <Percent size={20} color={c} />, testID: "settings-discounts" },
+  { href: "/ajustes/plan", title: "Plan", subtitle: "Estado, fechas e historial", icon: (c) => <BadgeCheck size={20} color={c} />, testID: "settings-plan" },
 ];
 
 export const TEAM_SECTIONS: Section[] = [

@@ -72,7 +72,7 @@ export function TransferFormScreen() {
     return <EmptyState title="No se pudieron cargar las sucursales" body={destinations.error?.message ?? "Intenta de nuevo."} actionLabel="Reintentar" onAction={() => void destinations.refetch()} />;
   }
   if (destinations.data.length === 0) {
-    return <EmptyState title="No hay otra sucursal" body="Para enviar stock necesitas otra sucursal activa. Se crean en la web." />;
+    return <EmptyState title="No hay otra sucursal" body="Para enviar stock necesitas otra sucursal activa. Se crean en Ajustes › Sucursales." />;
   }
   return <TransferForm originName={user?.branch_name ?? "esta sucursal"} destinations={destinations.data} transfer={null} />;
 }

@@ -102,8 +102,12 @@ CAPABILITIES: tuple[Capability, ...] = (
                "semana, compartir el recibo y anular con razón; atender los pedidos de la vitrina (WhatsApp, "
                "estado, pago y cobrarlos en Vender); ver el reporte de hoy, 7 días o el mes (cómo te pagaron, "
                "lo más vendido y, si el plan lo tiene, todas las sucursales juntas); el dueño crea y edita "
-               "productos con foto, y suma o descuenta stock por lote; con varias sucursales, envía y recibe "
-               "transferencias (con conexión).",
+               "productos con foto, y suma o descuenta stock por lote, y los busca por código de barras; con "
+               "varias sucursales, envía y recibe transferencias y carga stock desde una planilla CSV (con "
+               "conexión); cierres de caja, movimientos de caja y de stock, y descarga de los CSV para "
+               "compartir; el dueño ajusta la tienda (datos, vitrina, país, precios y descuentos), el equipo y "
+               "las sucursales, las categorías y los lugares, imprime etiquetas con QR y ve su plan (sin pagar "
+               "desde la app).",
                (OWNER, CASHIER)),
     Capability("multi_branch", "Sucursales", "Multi-sucursal",
                CATALOG_BY_KEY["multi_branch"].description, kind=OPTIONAL, feature="multi_branch"),
