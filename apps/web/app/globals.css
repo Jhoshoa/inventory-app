@@ -101,7 +101,9 @@ body {
   color: var(--color-text-strong);
 }
 
-:focus-visible {
+/* Sin especificidad (:where): un elemento con outline-none que marca el foco de otra
+   forma (anillo propio o el del contenedor, como los buscadores) no suma este borde. */
+:where(:focus-visible) {
   outline: 2px solid var(--color-focus-ring);
   outline-offset: 2px;
 }
