@@ -10,6 +10,11 @@ if ((profile === "preview" || profile === "production") && !apiUrl.startsWith("h
 
 // Configuración de la app (plan móvil M0). Los valores que cambian por ambiente llegan por
 // variables EXPO_PUBLIC_* (ver .env.example): nunca secretos, todo esto queda en el bundle.
+// EAS Update: arreglos de JS sin APK nuevo. "fingerprint" calcula la versión del lado nativo
+// (librerías, permisos, íconos): una actualización solo baja a los APK con el mismo lado
+// nativo, así nunca llega código que pida una librería que ese APK no tiene.
+const projectId = "65704694-8491-4fa0-858f-04cab20c6382";
+
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: "Tu Tiendamiga",
@@ -47,6 +52,9 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     "expo-sqlite",
     "expo-font",
     "expo-web-browser",
+    "expo-updates",
+    // Elegir un CSV para cargar stock (F5).
+    "expo-document-picker",
     // Escanear códigos en Vender (M3). Solo cámara: ni micrófono ni grabación.
     [
       "expo-camera",
@@ -69,5 +77,13 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     "@react-native-community/datetimepicker",
     ["expo-splash-screen", { image: "./assets/splash-icon.png", imageWidth: 160, resizeMode: "contain", backgroundColor: "#f7f8fa" }],
   ],
+  runtimeVersion: { policy: "fingerprint" },
+  updates: {
+    url: `https://u.expo.dev/${projectId}`,
+    // Revisa al abrir y la baja en segundo plano: se ve la próxima vez que se abre la app
+    // (no hace esperar a quien abre la app para vender).
+    checkAutomatically: "ON_LOAD",
+    fallbackToCacheTimeout: 0,
+  },
   experiments: { typedRoutes: true },
 });
