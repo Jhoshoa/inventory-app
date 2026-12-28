@@ -10,6 +10,7 @@ import {
 } from "@/features/storefront/settings";
 import { cookies } from "next/headers";
 import { apiRequest } from "@/lib/api/client";
+import { storefrontServerErrors } from "@inventory/core/settings/validation";
 import { AUTH_COOKIE_MAX_AGE_SECONDS, authCookieOptions } from "@/lib/auth/cookies";
 import { getAuthToken, getSessionStoreFormat, SESSION_COOKIE, serializeSession } from "@/lib/auth/session";
 import { parseMoney } from "@/lib/format/currency";
@@ -195,7 +196,7 @@ export async function updateStorefrontAction(
   });
 
   if (!result.ok) {
-    const serverErrors = settingsErrorsFromValidation(result.error.details);
+    const serverErrors = storefrontServerErrors(result.error.details);
     if (Object.keys(serverErrors).length > 0) {
       return { ok: false, message: "Corrige los errores del formulario", fieldErrors: serverErrors };
     }
@@ -250,37 +251,6 @@ function storefrontSettingsFromForm(formData: FormData): StorefrontSettings {
       .map(String)
       .filter(Boolean),
   };
-}
-
-const SETTINGS_FIELD_KEYS: Record<string, string> = {
-  announcement_text: "announcementText",
-  address: "address",
-  maps_url: "mapsUrl",
-  facebook: "facebook",
-  instagram: "instagram",
-  tiktok: "tiktok",
-  featured_product_ids: "featured",
-};
-
-/** Errores 422 del backend sobre storefront_settings, como errores de campo del formulario. */
-function settingsErrorsFromValidation(details: unknown): Record<string, string> {
-  const detail = (details as { detail?: unknown } | null)?.detail;
-  if (!Array.isArray(detail)) return {};
-  const errors: Record<string, string> = {};
-  for (const item of detail as Array<{ loc?: unknown[]; msg?: string }>) {
-    const loc = item.loc ?? [];
-    if (loc[1] !== "storefront_settings" || !item.msg) continue;
-    const message = item.msg.replace(/^Value error, /, "");
-    const field = typeof loc[2] === "string" ? loc[2] : undefined;
-    if (field === "hours") {
-      errors[typeof loc[3] === "number" ? `hours.${loc[3]}` : "hours"] = message;
-    } else if (field && SETTINGS_FIELD_KEYS[field]) {
-      errors[SETTINGS_FIELD_KEYS[field]] = message;
-    } else {
-      errors.settings = message;
-    }
-  }
-  return errors;
 }
 
 interface CheckoutResponse {

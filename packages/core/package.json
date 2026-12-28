@@ -25,6 +25,8 @@
     "./reports/*": "./src/reports/*.ts",
     "./sales": "./src/sales/index.ts",
     "./sales/*": "./src/sales/*.ts",
+    "./settings": "./src/settings/index.ts",
+    "./settings/*": "./src/settings/*.ts",
     "./sync": "./src/sync/index.ts",
     "./sync/testing": "./src/sync/testing.ts",
     "./text": "./src/text/index.ts",

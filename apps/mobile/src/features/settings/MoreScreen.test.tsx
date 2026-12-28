@@ -43,13 +43,14 @@ beforeEach(() => {
 });
 
 describe("Más", () => {
-  it("opens Reportes, and the owner reaches the store settings on the web", async () => {
+  it("opens Reportes, and the owner opens the store settings in the app", async () => {
     signIn("owner");
     await renderMore();
     await fireEvent.press(screen.getByTestId("more-reports"));
     expect(mockRouter.push).toHaveBeenCalledWith("/reportes");
     await fireEvent.press(screen.getByTestId("more-settings"));
-    expect(openBrowserAsync).toHaveBeenCalledWith(expect.stringMatching(/\/dashboard\/settings$/));
+    expect(mockRouter.push).toHaveBeenCalledWith("/ajustes");
+    expect(openBrowserAsync).not.toHaveBeenCalled();
   });
 
   it("a cashier sees Reportes but not the store settings (like the web)", async () => {

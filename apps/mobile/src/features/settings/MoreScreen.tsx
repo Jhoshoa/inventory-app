@@ -241,9 +241,8 @@ export function MoreScreen() {
             <ListRow
               left={<Settings size={20} color={theme.colors.brand[600]} />}
               title="Ajustes de la tienda"
-              subtitle="Datos, vitrina, equipo y plan: en la web"
-              right={<ExternalLink size={18} color={theme.colors.text.muted} />}
-              onPress={() => void WebBrowser.openBrowserAsync(`${WEB_URL}/dashboard/settings`)}
+              subtitle="Datos, vitrina, país y descuentos"
+              onPress={() => router.push("/ajustes")}
               testID="more-settings"
             />
           </Card>
