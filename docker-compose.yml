@@ -165,7 +165,10 @@ services:
       GOTRUE_SITE_URL: ${APP_URL}
       # La web y la app (Entrar con Google vuelve a tutiendamiga://auth/callback). Una
       # dirección que no está aquí no da error: gotrue manda a SITE_URL, a la web.
-      GOTRUE_URI_ALLOW_LIST: ${APP_URL}/**,tutiendamiga://auth/callback
+      # La app vuelve a tutiendamiga://auth/callback?state=…: GoTrue compara la dirección
+      # completa (con el ?state=), así que la entrada lleva ** al final. Sin eso cae al
+      # SITE_URL y la app nunca recibe la vuelta de Google.
+      GOTRUE_URI_ALLOW_LIST: ${APP_URL}/**,tutiendamiga://auth/callback**
       GOTRUE_DISABLE_SIGNUP: "false"
       GOTRUE_JWT_SECRET: ${JWT_SECRET}
       GOTRUE_JWT_ISSUER: ${APP_URL}/auth/v1
