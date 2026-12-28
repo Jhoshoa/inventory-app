@@ -11,6 +11,8 @@
     "./auth": "./src/auth/index.ts",
     "./auth/*": "./src/auth/*.ts",
     "./cash": "./src/cash/index.ts",
+    "./catalog": "./src/catalog/index.ts",
+    "./catalog/*": "./src/catalog/*.ts",
     "./countries": "./src/countries.ts",
     "./design-tokens": "./src/design-tokens/index.ts",
     "./format": "./src/format/index.ts",

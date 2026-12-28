@@ -1,5 +1,5 @@
 import { useRouter, type Href } from "expo-router";
-import { Building2, Globe2, Percent, Store, Storefront, Users } from "@/features/store-settings/icons";
+import { Building2, Globe2, MapPin, Percent, Store, Storefront, Tag, Tags, Users } from "@/features/store-settings/icons";
 import { Card, ListRow, theme } from "@/ui";
 import { SettingsGate, SettingsScroll } from "./common";
 
@@ -22,6 +22,12 @@ export const STORE_SECTIONS: Section[] = [
 export const TEAM_SECTIONS: Section[] = [
   { href: "/ajustes/equipo", title: "Equipo", subtitle: "Invitar, roles y permisos del cajero", icon: (c) => <Users size={20} color={c} />, testID: "settings-team" },
   { href: "/ajustes/sucursales", title: "Sucursales", subtitle: "Agregar, editar y cómo va cada una", icon: (c) => <Building2 size={20} color={c} />, testID: "settings-branches" },
+];
+
+export const CATALOG_SECTIONS: Section[] = [
+  { href: "/ajustes/categorias", title: "Categorías", subtitle: "Grupos de productos y su SKU", icon: (c) => <Tags size={20} color={c} />, testID: "settings-categories" },
+  { href: "/ajustes/lugares", title: "Lugares", subtitle: "Pasillos y estantes de la tienda", icon: (c) => <MapPin size={20} color={c} />, testID: "settings-locations" },
+  { href: "/ajustes/etiquetas", title: "Etiquetas", subtitle: "Con QR, para imprimir o en PDF", icon: (c) => <Tag size={20} color={c} />, testID: "settings-labels" },
 ];
 
 function SectionCard({ sections }: { sections: Section[] }) {
@@ -47,6 +53,7 @@ export function SettingsHomeScreen() {
     <SettingsGate>
       <SettingsScroll>
         <SectionCard sections={STORE_SECTIONS} />
+        <SectionCard sections={CATALOG_SECTIONS} />
         <SectionCard sections={TEAM_SECTIONS} />
       </SettingsScroll>
     </SettingsGate>

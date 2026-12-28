@@ -2,14 +2,11 @@ import type { LabelDimensions, ProductLabelSettings } from "./label-settings";
 import { generateQrSvg } from "./qr";
 import type { Product } from "./types";
 import type { SelectedLabelProduct } from "./components/ProductLabelPreview";
+import { labelPrice } from "@inventory/core/catalog/labels";
 import type { StoreFormat } from "@/lib/format/storeFormat";
 
-/** Precio de la etiqueta: "Bs. 14.00" como siempre en Bolivia; otra moneda, con su formato
- * ("$1.250", "S/ 14.00"). */
-export function labelPrice(price: string, fmt?: StoreFormat) {
-  if (!fmt || fmt.locale.currency === "BOB") return `Bs. ${price}`;
-  return fmt.formatCurrencyText(price);
-}
+// labelPrice vive en packages/core (plan móvil F4).
+export { labelPrice } from "@inventory/core/catalog/labels";
 
 export async function exportLabelSheetSvg({
   selectedProducts,
