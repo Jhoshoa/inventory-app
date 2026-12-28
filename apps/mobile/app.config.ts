@@ -1,12 +1,24 @@
 import type { ConfigContext, ExpoConfig } from "expo/config";
 
+// Builds de EAS (eas.json): el perfil llega en EAS_BUILD_PROFILE. Un APK o AAB sin la API de
+// producción no sirve (apuntaría a 10.0.2.2, el backend local): se corta el build aquí.
+const profile = process.env.EAS_BUILD_PROFILE;
+const apiUrl = process.env.EXPO_PUBLIC_API_URL ?? "";
+if ((profile === "preview" || profile === "production") && !apiUrl.startsWith("https://")) {
+  throw new Error(`El perfil "${profile}" necesita EXPO_PUBLIC_API_URL con https:// (está "${apiUrl || "vacío"}"). Ver eas.json.`);
+}
+
 // Configuración de la app (plan móvil M0). Los valores que cambian por ambiente llegan por
 // variables EXPO_PUBLIC_* (ver .env.example): nunca secretos, todo esto queda en el bundle.
 export default ({ config }: ConfigContext): ExpoConfig => ({
   ...config,
   name: "Tu Tiendamiga",
   slug: "inventory-app",
+  // Lo que ve la persona. El número interno de Android (versionCode) lo sube EAS solo en
+  // cada build (eas.json: appVersionSource "remote"); no se edita aquí.
   version: "0.1.0",
+  // La boleta sonriente de la web (apps/web/public/icon-maskable.svg). Fuentes en assets/brand.
+  icon: "./assets/icon.png",
   scheme: "tutiendamiga",
   orientation: "portrait",
   // Solo modo claro al inicio (ARQUITECTURA.md §3.9).
@@ -20,7 +32,14 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
   android: {
     // Decidido el 2026-12-28 (PLAN.md §12): no se puede cambiar después de publicar.
     package: "digital.tutiendamiga.app",
-    adaptiveIcon: { backgroundColor: "#2a59de" },
+    // Viene en la plantilla de React Native (para depurar); la app no dibuja sobre otras y
+    // Google Play pregunta por ese permiso.
+    blockedPermissions: ["android.permission.SYSTEM_ALERT_WINDOW"],
+    adaptiveIcon: {
+      foregroundImage: "./assets/adaptive-icon.png",
+      monochromeImage: "./assets/monochrome-icon.png",
+      backgroundColor: "#FFFFFF",
+    },
   },
   plugins: [
     "expo-router",
@@ -48,7 +67,7 @@ export default ({ config }: ConfigContext): ExpoConfig => ({
     ],
     // Elegir la fecha de vencimiento de un lote y el fin de un descuento (M5).
     "@react-native-community/datetimepicker",
-    ["expo-splash-screen", { backgroundColor: "#f7f8fa" }],
+    ["expo-splash-screen", { image: "./assets/splash-icon.png", imageWidth: 160, resizeMode: "contain", backgroundColor: "#f7f8fa" }],
   ],
   experiments: { typedRoutes: true },
 });

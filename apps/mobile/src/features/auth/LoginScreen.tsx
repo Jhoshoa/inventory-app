@@ -1,6 +1,5 @@
 import { useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { Store } from "lucide-react-native";
 import { useRef, useState, type ComponentRef } from "react";
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View, type TextInput } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -9,7 +8,7 @@ import { ApiError } from "@/data/api";
 import { useIsOnline } from "@/features/sync/useConnection";
 import { login } from "@/session/auth";
 import { isNoStore, loginWithGoogle } from "@/session/googleLogin";
-import { AppText, Banner, Button, TextField, theme } from "@/ui";
+import { AppText, Banner, BrandMark, Button, TextField, theme } from "@/ui";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -77,9 +76,7 @@ export function LoginScreen() {
       <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
         <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
           <View style={styles.brand}>
-            <View style={styles.logo}>
-              <Store size={28} color={theme.colors.text.inverse} />
-            </View>
+            <BrandMark size={64} />
             <AppText variant="display">Tu Tiendamiga</AppText>
             <AppText variant="body" tone="muted">
               Entra para vender y ver tu tienda.
@@ -165,15 +162,6 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { flexGrow: 1, padding: theme.space.xl, gap: theme.space.lg, justifyContent: "center" },
   brand: { alignItems: "center", gap: theme.space.sm, marginBottom: theme.space.md },
-  logo: {
-    width: 56,
-    height: 56,
-    borderRadius: theme.radius.card,
-    backgroundColor: theme.colors.brand[600],
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: theme.space.sm,
-  },
   form: { gap: theme.space.lg },
   divider: { flexDirection: "row", alignItems: "center", gap: theme.space.md },
   line: { flex: 1, height: 1, backgroundColor: theme.colors.app.border },

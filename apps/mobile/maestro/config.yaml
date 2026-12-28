@@ -1,0 +1,10 @@
+# `maestro test maestro/` corre estos flujos en este orden (los que empiezan con _ son partes).
+flows:
+  - "0*.yaml"
+executionOrder:
+  continueOnFailure: false
+  flowsOrder:
+    - 01-entrar
+    - 02-caja
+    - 03-vender
+    - 04-borrar-cuenta

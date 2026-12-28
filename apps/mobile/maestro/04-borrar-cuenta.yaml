@@ -1,0 +1,32 @@
+# Pide el borrado y lo cancela enseguida: la cuenta queda como estaba.
+appId: ${APP_ID || "host.exp.exponent"}
+---
+- runFlow: _abrir.yaml
+- runFlow: _salir.yaml
+- runFlow: _entrar.yaml
+- tapOn: "Más"
+- scrollUntilVisible:
+    element:
+      id: more-delete-account
+- tapOn:
+    id: more-delete-account
+- extendedWaitUntil:
+    visible:
+      id: deletion-ask
+    timeout: 20000
+- tapOn:
+    id: deletion-understood
+- tapOn:
+    id: deletion-ask
+- tapOn: "PEDIR EL BORRADO"
+- extendedWaitUntil:
+    visible: "Pediste borrar tu cuenta.*"
+    timeout: 20000
+- tapOn:
+    id: deletion-cancel
+- extendedWaitUntil:
+    visible: "Cancelaste el borrado"
+    timeout: 20000
+- tapOn: "OK"
+- assertVisible:
+    id: deletion-ask

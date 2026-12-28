@@ -1,0 +1,19 @@
+# Si hay una sesión abierta, la cierra (Más → Cerrar sesión). Falla si hay ventas sin enviar:
+# borrarlas no lo decide un test.
+appId: ${APP_ID || "host.exp.exponent"}
+---
+- runFlow:
+    when:
+      visible: "Más"
+    commands:
+      - tapOn: "Más"
+      - scrollUntilVisible:
+          element:
+            id: logout
+      - tapOn:
+          id: logout
+      - tapOn: "CERRAR SESIÓN"
+      - extendedWaitUntil:
+          visible:
+            id: login-email
+          timeout: 20000

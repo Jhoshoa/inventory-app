@@ -1,0 +1,52 @@
+# Necesita una cuenta dueña (abre la caja). Deja la caja abierta para 03-vender.
+appId: ${APP_ID || "host.exp.exponent"}
+---
+- runFlow: _abrir.yaml
+- runFlow: _salir.yaml
+- runFlow: _entrar.yaml
+- tapOn:
+    id: home-cash
+- extendedWaitUntil:
+    visible:
+      id: cash-status
+    timeout: 20000
+# Cerrada hoy: se reabre. Sin abrir hoy: se abre con 100.
+- runFlow:
+    when:
+      visible:
+        id: cash-reopen
+    commands:
+      - tapOn:
+          id: cash-reopen
+- runFlow:
+    when:
+      visible:
+        id: cash-opening-amount
+    commands:
+      - tapOn:
+          id: cash-opening-amount
+      - inputText: "100"
+      - hideKeyboard
+      - scrollUntilVisible:
+          element:
+            id: cash-open
+      - tapOn:
+          id: cash-open
+- extendedWaitUntil:
+    visible: "Caja abierta"
+    timeout: 20000
+# Una salida de 5 (por ejemplo, un pasaje).
+- tapOn:
+    id: cash-out
+- tapOn:
+    id: cash-movement-amount
+- inputText: "5"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: cash-movement-save
+- tapOn:
+    id: cash-movement-save
+- extendedWaitUntil:
+    visible: "Caja abierta"
+    timeout: 20000

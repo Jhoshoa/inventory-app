@@ -1,0 +1,29 @@
+# Abre la app desde cero. Por defecto Expo Go con el Metro local; con APP_ID=digital.tutiendamiga.app,
+# el APK instalado (EAS preview).
+appId: ${APP_ID || "host.exp.exponent"}
+---
+- runFlow:
+    when:
+      true: ${(APP_ID || "host.exp.exponent") == "host.exp.exponent"}
+    commands:
+      # launchApp cierra Expo Go y espera a que abra; recién ahí se carga el proyecto.
+      # (stopApp seguido de openLink llegaba mientras Expo Go se cerraba y no abría nada.)
+      - launchApp
+      - waitForAnimationToEnd
+      - openLink: ${EXPO_URL || "exp://10.0.2.2:8081"}
+      - waitForAnimationToEnd
+      # A veces el enlace llega antes de que Expo Go termine de abrir y se queda en su
+      # inicio: entonces se abre el proyecto desde "Recent history".
+      - runFlow:
+          when:
+            visible: "Recent history"
+          commands:
+            - tapOn: "Tu Tiendamiga"
+- runFlow:
+    when:
+      true: ${(APP_ID || "host.exp.exponent") != "host.exp.exponent"}
+    commands:
+      - launchApp
+- extendedWaitUntil:
+    visible: "Entrar|Inicio"
+    timeout: 60000

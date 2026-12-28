@@ -13,3 +13,7 @@ coverage/
 # Generados por expo prebuild (usamos Expo Go / EAS; no se suben)
 /android
 /ios
+
+# Los genera `expo prebuild` (y EAS en cada build) desde app.config.ts: no se suben.
+/android/
+/ios/
