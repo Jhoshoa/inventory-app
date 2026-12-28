@@ -1,23 +1,7 @@
 import { passwordMeetsRules } from "@/features/auth/passwordRules";
-import type { AcceptInvitationFormValues, InviteCashierFormValues } from "./types";
+import type { AcceptInvitationFormValues } from "./types";
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-export function validateInviteCashierForm(values: InviteCashierFormValues): Record<string, string> {
-  const errors: Record<string, string> = {};
-
-  if (!values.email.trim()) {
-    errors.email = "Escribe el correo de la persona";
-  } else if (!EMAIL_RE.test(values.email)) {
-    errors.email = "Ese correo no es válido. Ej.: ana@correo.com";
-  }
-
-  if (values.role !== "owner" && values.role !== "cashier" && values.role !== "manager") {
-    errors.role = "Elige un rol";
-  }
-
-  return errors;
-}
+export { validateInviteCashierForm } from "@inventory/core/team/users";
 
 export function validateAcceptInvitationForm(values: AcceptInvitationFormValues): Record<string, string> {
   const errors: Record<string, string> = {};

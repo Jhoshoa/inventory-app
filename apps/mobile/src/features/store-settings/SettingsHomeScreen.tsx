@@ -1,5 +1,5 @@
 import { useRouter, type Href } from "expo-router";
-import { Globe2, Percent, Store, Storefront } from "@/features/store-settings/icons";
+import { Building2, Globe2, Percent, Store, Storefront, Users } from "@/features/store-settings/icons";
 import { Card, ListRow, theme } from "@/ui";
 import { SettingsGate, SettingsScroll } from "./common";
 
@@ -19,23 +19,35 @@ export const STORE_SECTIONS: Section[] = [
   { href: "/ajustes/precios", title: "Precios y descuentos", subtitle: "Tipos de descuento y topes", icon: (c) => <Percent size={20} color={c} />, testID: "settings-discounts" },
 ];
 
-export function SettingsHomeScreen() {
+export const TEAM_SECTIONS: Section[] = [
+  { href: "/ajustes/equipo", title: "Equipo", subtitle: "Invitar, roles y permisos del cajero", icon: (c) => <Users size={20} color={c} />, testID: "settings-team" },
+  { href: "/ajustes/sucursales", title: "Sucursales", subtitle: "Agregar, editar y cómo va cada una", icon: (c) => <Building2 size={20} color={c} />, testID: "settings-branches" },
+];
+
+function SectionCard({ sections }: { sections: Section[] }) {
   const router = useRouter();
+  return (
+    <Card padded={false}>
+      {sections.map((section) => (
+        <ListRow
+          key={section.testID}
+          left={section.icon(theme.colors.brand[600])}
+          title={section.title}
+          subtitle={section.subtitle}
+          onPress={() => router.push(section.href)}
+          testID={section.testID}
+        />
+      ))}
+    </Card>
+  );
+}
+
+export function SettingsHomeScreen() {
   return (
     <SettingsGate>
       <SettingsScroll>
-        <Card padded={false}>
-          {STORE_SECTIONS.map((section) => (
-            <ListRow
-              key={section.testID}
-              left={section.icon(theme.colors.brand[600])}
-              title={section.title}
-              subtitle={section.subtitle}
-              onPress={() => router.push(section.href)}
-              testID={section.testID}
-            />
-          ))}
-        </Card>
+        <SectionCard sections={STORE_SECTIONS} />
+        <SectionCard sections={TEAM_SECTIONS} />
       </SettingsScroll>
     </SettingsGate>
   );

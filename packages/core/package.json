@@ -29,6 +29,8 @@
     "./settings/*": "./src/settings/*.ts",
     "./sync": "./src/sync/index.ts",
     "./sync/testing": "./src/sync/testing.ts",
+    "./team": "./src/team/index.ts",
+    "./team/*": "./src/team/*.ts",
     "./text": "./src/text/index.ts",
     "./transfers": "./src/transfers/index.ts",
     "./transfers/*": "./src/transfers/*.ts"

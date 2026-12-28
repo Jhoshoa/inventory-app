@@ -40,6 +40,12 @@ export default function AppLayout() {
       <Stack.Screen name="ajustes/vitrina" options={{ title: "Vitrina" }} />
       <Stack.Screen name="ajustes/pais" options={{ title: "País y moneda" }} />
       <Stack.Screen name="ajustes/precios" options={{ title: "Precios y descuentos" }} />
+      <Stack.Screen name="ajustes/equipo/index" options={{ title: "Equipo" }} />
+      <Stack.Screen name="ajustes/equipo/invitar" options={{ title: "Invitar" }} />
+      <Stack.Screen name="ajustes/equipo/[id]" options={{ title: "Sucursales de la persona" }} />
+      <Stack.Screen name="ajustes/sucursales/index" options={{ title: "Sucursales" }} />
+      <Stack.Screen name="ajustes/sucursales/nueva" options={{ title: "Nueva sucursal" }} />
+      <Stack.Screen name="ajustes/sucursales/[id]" options={{ title: "Editar sucursal" }} />
       <Stack.Screen name="pedidos/index" options={{ title: "Pedidos" }} />
       <Stack.Screen name="pedidos/[id]" options={{ title: "Pedido" }} />
       <Stack.Screen name="transferencias/index" options={{ title: "Transferencias" }} />
