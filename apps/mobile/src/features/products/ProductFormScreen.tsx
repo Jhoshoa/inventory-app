@@ -261,7 +261,7 @@ export function ProductFormScreen({ product, initialCode }: { product?: Product;
               ))}
             </ChipRow>
           ) : (
-            <AppText variant="caption">{categories.isPending && !offline ? "Cargando categorías…" : "Todavía no hay categorías. Se crean en la web."}</AppText>
+            <AppText variant="caption">{categories.isPending && !offline ? "Cargando categorías…" : "Todavía no hay categorías. Se crean en Ajustes › Categorías."}</AppText>
           )}
           {errors.category_id ? (
             <AppText variant="caption" tone="danger">
@@ -274,7 +274,7 @@ export function ProductFormScreen({ product, initialCode }: { product?: Product;
           <AppText variant="heading">Descuento</AppText>
           {policy && !policy.percentage.allowed && !policy.fixed.allowed && !values.discount_type ? (
             <AppText variant="caption" testID="product-discount-off">
-              La tienda no tiene descuentos activados. Se activan en la web, en Ajustes → Precios y descuentos.
+              La tienda no tiene descuentos activados. Se activan en Ajustes › Precios y descuentos.
             </AppText>
           ) : (
             <ChipRow radio label="Tipo de descuento">

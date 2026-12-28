@@ -44,6 +44,7 @@ export default function AppLayout() {
       <Stack.Screen name="ajustes/vitrina" options={{ title: "Vitrina" }} />
       <Stack.Screen name="ajustes/pais" options={{ title: "País y moneda" }} />
       <Stack.Screen name="ajustes/precios" options={{ title: "Precios y descuentos" }} />
+      <Stack.Screen name="ajustes/plan" options={{ title: "Plan" }} />
       <Stack.Screen name="ajustes/equipo/index" options={{ title: "Equipo" }} />
       <Stack.Screen name="ajustes/equipo/invitar" options={{ title: "Invitar" }} />
       <Stack.Screen name="ajustes/equipo/[id]" options={{ title: "Sucursales de la persona" }} />

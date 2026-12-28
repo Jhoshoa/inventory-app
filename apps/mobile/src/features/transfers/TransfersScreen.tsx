@@ -71,7 +71,7 @@ export function TransfersScreen() {
         ) : null}
         {summary.data?.branch_read_only ? (
           <Banner variant="warning" title="Sucursal en solo lectura">
-            Sin Multi-sucursal activa, esta sucursal no envía ni recibe. Revisa el plan en la web.
+            Sin Multi-sucursal activa, esta sucursal no envía ni recibe. Mira tu plan en Ajustes › Plan.
           </Banner>
         ) : null}
         {canSend ? (
