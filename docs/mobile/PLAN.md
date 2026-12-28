@@ -420,4 +420,13 @@ Pendiente: ~~entrar con Google en la app (M1)~~ (hecho en M1b), cambio de tienda
 
 Para armar el APK (una vez, con tu cuenta gratis de expo.dev): `cd apps/mobile`, `pnpm dlx eas-cli login`, `pnpm dlx eas-cli init` (escribe el `projectId` en `app.json`; súbelo al repo) y `pnpm dlx eas-cli build -p android --profile preview`. EAS da un enlace para bajar e instalar el APK. `assets/store-icon-512.png` es el ícono para la ficha de Play (M7).
 
-Siguiente: instalar el APK y probar Google de verdad, luego M7. Push (B3 y M6b) en v1.1.
+| F1 | este | EAS Update (`expo-updates`, canal por perfil, `runtimeVersion` por huella de lo nativo), APK de prueba solo arm64 (AAB con armeabi-v7a + arm64), librerías nativas para las fases que siguen (`expo-document-picker`, `expo-sharing`, `expo-print`) y buscar por código de barras en Productos (abre el producto o, si no está, ofrece crearlo con ese código) | jest (config, eas.json, scripts, escaneo), emulador (botón y pantalla de cámara), `expo prebuild` con `expo.modules.updates` en el manifiesto. **Sin probar:** recibir un update en el APK |
+
+### Publicar cambios en el APK instalado
+
+- **Cambios de JS** (pantallas, textos, arreglos): `cd apps/mobile` y `pnpm run update:preview --message "qué cambió"`. Sube en 1–2 minutos; el APK lo baja al abrirse y se ve **la próxima vez** que se abre.
+- **Cambios nativos** (librería nueva con código nativo, permisos, ícono, nombre): `pnpm dlx eas-cli build -p android --profile preview` e instalar el APK nuevo. Si `update` dice que no hay builds compatibles, es esto.
+- Los scripts ponen la API de producción (como `eas.json`); `eas update` a mano sin ellos armaría la app contra el backend local.
+- Para Play: `pnpm run update:production` (canal `production`).
+
+Siguiente: F2 a F6 (Tienda, Equipo y sucursales, Categorías/lugares/etiquetas, stock por CSV y reportes, Plan en solo lectura), luego M7. Push (B3 y M6b) en v1.1.

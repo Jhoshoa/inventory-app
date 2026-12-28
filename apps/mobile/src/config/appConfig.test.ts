@@ -39,4 +39,12 @@ describe("app.config.ts", () => {
     expect(config.android?.blockedPermissions).toContain("android.permission.SYSTEM_ALERT_WINDOW");
     expect(config.scheme).toBe("tutiendamiga");
   });
+
+  it("EAS Update: la dirección es la del proyecto de app.json y la versión sale de lo nativo", () => {
+    const config = load({ EAS_BUILD_PROFILE: "preview", EXPO_PUBLIC_API_URL: "https://api.tutiendamiga.digital" });
+    const app = require("../../app.json") as { extra: { eas: { projectId: string } } };
+    expect(config.updates?.url).toBe(`https://u.expo.dev/${app.extra.eas.projectId}`);
+    expect(config.runtimeVersion).toEqual({ policy: "fingerprint" });
+    expect(config.plugins).toEqual(expect.arrayContaining(["expo-updates", "expo-document-picker"]));
+  });
 });

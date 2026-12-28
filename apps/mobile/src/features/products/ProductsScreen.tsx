@@ -1,7 +1,7 @@
 import { FlashList } from "@shopify/flash-list";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { canManageProducts } from "@inventory/core/auth";
-import { Boxes, Plus, Search, WifiOff } from "lucide-react-native";
+import { Boxes, Plus, ScanLine, Search, WifiOff } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pressable, RefreshControl, StyleSheet, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -10,9 +10,11 @@ import { syncNow, useSyncStatus } from "@/data/sync/syncEngine";
 import { SessionBanners } from "@/features/sync/SessionBanners";
 import { useIsOnline } from "@/features/sync/useConnection";
 import { productsCount, sinceText, useStoreFormat } from "@/lib/format";
-import { useSession } from "@/session/sessionStore";
+import { openCatalog } from "@/data/db/database";
+import { sessionScope, useSession } from "@/session/sessionStore";
 import { accessLevel } from "@/session/types";
 import { AppText, Badge, EmptyState, ListRow, Separator, SkeletonRows, theme } from "@/ui";
+import { CodeScannerModal } from "./CodeScannerModal";
 import { stockBadge } from "./stock";
 import { useCatalogCounts, useCatalogSearch } from "./useCatalog";
 
@@ -51,6 +53,26 @@ export function ProductsScreen() {
     if (params.stock) setStock(asFilter(params.stock));
   }
   const debouncedQuery = useDebounced(query, 150);
+  const [scanning, setScanning] = useState(false);
+  // Código leído que no está en el catálogo: se ofrece crearlo con ese código.
+  const [unknownCode, setUnknownCode] = useState<string | null>(null);
+
+  const onScanned = useCallback(
+    async (code: string) => {
+      setScanning(false);
+      const scope = sessionScope(useSession.getState().user);
+      const match = scope ? await (await openCatalog(scope)).findByCode(code) : null;
+      if (match) {
+        setUnknownCode(null);
+        router.push({ pathname: "/productos/[id]", params: { id: match.id } });
+        return;
+      }
+      setQuery(code);
+      setStock("all");
+      setUnknownCode(code);
+    },
+    [router],
+  );
   const sync = useSyncStatus();
   const counts = useCatalogCounts();
   const search = useCatalogSearch(debouncedQuery, stock);
@@ -137,6 +159,16 @@ export function ProductsScreen() {
             style={styles.searchInput}
             testID="products-search"
           />
+          <Pressable
+            onPress={() => setScanning(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Buscar por código de barras"
+            hitSlop={8}
+            style={({ pressed }) => [styles.scan, pressed && styles.pressed]}
+            testID="products-scan"
+          >
+            <ScanLine size={22} color={theme.colors.brand[600]} />
+          </Pressable>
         </View>
         <View style={styles.filters} accessibilityRole="tablist">
           {FILTERS.map((filter) => {
@@ -191,6 +223,18 @@ export function ProductsScreen() {
                 title="Todavía no hay catálogo en este teléfono"
                 body="Conéctate a internet una vez para bajar tus productos. Después funciona sin conexión."
               />
+            ) : unknownCode && debouncedQuery === unknownCode ? (
+              <EmptyState
+                icon={<ScanLine size={26} color={theme.colors.brand[600]} />}
+                title="Ese código no está en tu catálogo"
+                body={canCreate ? `Ningún producto tiene el código ${unknownCode}. Puedes crearlo con ese código.` : `Ningún producto tiene el código ${unknownCode}.`}
+                actionLabel={canCreate && online !== false ? "Crear con este código" : "Ver todos"}
+                onAction={() => {
+                  if (canCreate && online !== false) router.push({ pathname: "/productos/nuevo", params: { codigo: unknownCode } });
+                  else setQuery("");
+                  setUnknownCode(null);
+                }}
+              />
             ) : debouncedQuery || stock !== "all" ? (
               <EmptyState
                 icon={<Search size={26} color={theme.colors.brand[600]} />}
@@ -215,6 +259,7 @@ export function ProductsScreen() {
           }
         />
       )}
+      <CodeScannerModal visible={scanning} onCode={(code) => void onScanned(code)} onClose={() => setScanning(false)} />
     </SafeAreaView>
   );
 }
@@ -245,6 +290,7 @@ const styles = StyleSheet.create({
     borderColor: theme.colors.app.borderStrong,
     backgroundColor: theme.colors.app.surface,
   },
+  scan: { minWidth: 40, minHeight: 40, alignItems: "center", justifyContent: "center" },
   searchInput: { flex: 1, fontFamily: theme.fonts.regular, fontSize: 16, color: theme.colors.text.strong, paddingVertical: theme.space.sm },
   filters: { flexDirection: "row", gap: theme.space.sm },
   chip: {

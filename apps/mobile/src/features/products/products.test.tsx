@@ -173,6 +173,12 @@ describe("crear y editar", () => {
     expect(syncNow).toHaveBeenCalled();
   });
 
+  it("llega con el código escaneado en Productos ya escrito", async () => {
+    signIn("owner");
+    await renderWith(<ProductFormScreen initialCode=" 7751234000123 " />);
+    expect(screen.getByTestId("product-code").props.value).toBe("7751234000123");
+  });
+
   it("un SKU repetido (409) se marca en su campo", async () => {
     signIn("owner");
     failNext = { status: 409, message: "El SKU ya existe" };
