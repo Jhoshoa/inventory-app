@@ -132,6 +132,16 @@ class SubscriptionAccessError(ApplicationError):
 
 
 
+class NoStoreForAppError(ApplicationError):
+    """Entró con Google desde la app una cuenta sin tienda: en v1 la tienda se crea en la web."""
+
+    status_code = 403
+    error = "no_store"
+
+    def __init__(self):
+        super().__init__("Esta cuenta de Google todavía no tiene tienda. Créala en la web y vuelve a entrar aquí.")
+
+
 class InvalidAmountError(ApplicationError):
     """Un monto con más decimales de los que usa la moneda del negocio (p. ej. centavos en CLP)."""
 

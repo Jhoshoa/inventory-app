@@ -15,11 +15,12 @@ from src.application.dto.auth_dto import (
     CurrentUserDTO,
     LoginDTO,
     OAuthCallbackDTO,
+    OAuthStartDTO,
     RefreshTokenDTO,
     RegisterDTO,
     RegisterSuccessDTO,
 )
-from src.application.exceptions import UnauthorizedError
+from src.application.exceptions import NoStoreForAppError, UnauthorizedError
 from src.application.use_cases.auth.store_context import BRANCH_HEADER, STORE_HEADER
 from src.application.use_cases.auth.ensure_local_user import (
     EnsureLocalUserInput,
@@ -395,16 +396,38 @@ async def dev_login(
     return _dev_auth_response(email, user_id=user_id, role=role, full_name=full_name)
 
 
+# A donde vuelve Supabase despues de Google cuando se entra desde la app (el esquema de
+# app.config.ts). Tiene que estar tambien en la lista de "Redirect URLs" de Supabase.
+APP_OAUTH_REDIRECT = "tutiendamiga://auth/callback"
+
+
+def allowed_app_redirect(url: str) -> bool:
+    """Solo direcciones conocidas: si no, cualquiera podria recibir el codigo de Google.
+
+    Fuera de produccion se acepta tambien Expo Go (exp://<host>/--/auth/callback), que es
+    como se prueba la app en el emulador.
+    """
+    if url == APP_OAUTH_REDIRECT:
+        return True
+    if settings.ENVIRONMENT.lower() == "production":
+        return False
+    return url.startswith("exp://") and url.endswith("/--/auth/callback") and "?" not in url and "#" not in url
+
+
 @router.post("/oauth/google")
 async def oauth_google(
+    dto: OAuthStartDTO | None = None,
     session: AsyncSession = Depends(get_db_session, scope="function"),
 ):
-    if settings.DEBUG or settings.ENVIRONMENT == "local":
+    app_redirect = dto.app_redirect if dto else None
+    if app_redirect is not None and not allowed_app_redirect(app_redirect):
+        raise HTTPException(status_code=400, detail="Dirección de vuelta no permitida.")
+    if not app_redirect and (settings.DEBUG or settings.ENVIRONMENT == "local"):
         return {"url": f"{settings.FRONTEND_URL}/login?oauth=dev"}
     if not settings.AUTH_GOOGLE_ENABLED:
         raise HTTPException(status_code=400, detail="El ingreso con Google no está activado. Entra con tu correo.")
     state = str(uuid4())
-    redirect_to = f"{settings.FRONTEND_URL}/auth/callback?state={state}"
+    redirect_to = f"{app_redirect or settings.FRONTEND_URL + '/auth/callback'}?state={state}"
     supabase = get_supabase_client()
     response = supabase.auth.sign_in_with_oauth(
         {
@@ -446,7 +469,7 @@ async def oauth_callback(
     store_repo: StoreRepository = Depends(get_store_repo),
     membership_repo: MembershipRepository = Depends(get_membership_repo),
 ):
-    if settings.DEBUG or settings.ENVIRONMENT == "local":
+    if dto.client == "web" and (settings.DEBUG or settings.ENVIRONMENT == "local"):
         return _dev_auth_response()
 
     supabase = get_supabase_client()
@@ -488,7 +511,11 @@ async def oauth_callback(
         raise HTTPException(status_code=502, detail="Supabase no respondio a tiempo")
     except AuthApiError as e:
         logger.error("OAuth callback: error de autenticacion con Supabase: %s", e)
-        raise HTTPException(status_code=401, detail=str(e))
+        # El texto de Supabase va al log; a la persona, uno que entienda (antes llegaba
+        # "invalid flow state, no valid flow state found" en inglés).
+        raise HTTPException(
+            status_code=401, detail="Google no confirmó el ingreso o el intento venció. Vuelve a intentarlo."
+        )
     except Exception:
         logger.exception("OAuth callback: error inesperado al intercambiar codigo")
         raise HTTPException(status_code=500, detail="Error al iniciar sesión con Google. Intente de nuevo.")
@@ -509,6 +536,8 @@ async def oauth_callback(
             existing = await user_repo.get_by_email(user_data["email"])
             if existing and existing.store_id:
                 user_data["store_id"] = str(existing.store_id)
+            elif dto.client == "app":
+                raise NoStoreForAppError()
             else:
                 # Se puede cambiar en Configuracion > Datos de la tienda.
                 store_name = f"Tienda de {user_data.get('full_name') or user_data['email'].split('@')[0]}"
@@ -540,7 +569,7 @@ async def oauth_callback(
             membership_repo,
             check_active_first=True,
         )
-    except UnauthorizedError:
+    except (UnauthorizedError, NoStoreForAppError):
         raise
     except Exception:
         logger.exception("OAuth callback: error al acceder a base de datos")

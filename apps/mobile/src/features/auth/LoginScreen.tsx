@@ -1,3 +1,4 @@
+import { useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { Store } from "lucide-react-native";
 import { useRef, useState, type ComponentRef } from "react";
@@ -7,6 +8,7 @@ import { WEB_URL } from "@/config/env";
 import { ApiError } from "@/data/api";
 import { useIsOnline } from "@/features/sync/useConnection";
 import { login } from "@/session/auth";
+import { isNoStore, loginWithGoogle } from "@/session/googleLogin";
 import { AppText, Banner, Button, TextField, theme } from "@/ui";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -20,8 +22,11 @@ export function validateLogin(email: string, password: string): { email?: string
   return errors;
 }
 
-/** Entrar (M1). Crear tienda y recuperar la contraseña se abren en la web por ahora. */
+/** Entrar (M1): con correo o con Google. Crear la tienda se hace en la web (v1). */
 export function LoginScreen() {
+  const router = useRouter();
+  const [googlePending, setGooglePending] = useState(false);
+  const [noStore, setNoStore] = useState(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [errors, setErrors] = useState<{ email?: string; password?: string }>({});
@@ -30,8 +35,23 @@ export function LoginScreen() {
   const passwordRef = useRef<ComponentRef<typeof TextInput>>(null);
   const online = useIsOnline();
 
+  async function google() {
+    if (googlePending || pending) return;
+    setFormError(null);
+    setNoStore(false);
+    setGooglePending(true);
+    try {
+      await loginWithGoogle();
+    } catch (error) {
+      if (isNoStore(error)) setNoStore(true);
+      else setFormError(error instanceof Error ? error.message : "No se pudo entrar con Google. Intenta de nuevo.");
+    } finally {
+      setGooglePending(false);
+    }
+  }
+
   async function submit() {
-    if (pending) return;
+    if (pending || googlePending) return;
     const found = validateLogin(email, password);
     setErrors(found);
     setFormError(null);
@@ -67,6 +87,11 @@ export function LoginScreen() {
           </View>
 
           {online === false ? <Banner variant="offline">Sin conexión. Para entrar la primera vez necesitas internet.</Banner> : null}
+          {noStore ? (
+            <Banner variant="warning" title="Esa cuenta todavía no tiene tienda">
+              Crea tu tienda en la web con la misma cuenta de Google y vuelve a entrar aquí.
+            </Banner>
+          ) : null}
           {formError ? (
             <Banner variant="danger" title="No pudimos entrar">
               {formError}
@@ -106,7 +131,22 @@ export function LoginScreen() {
             <Button
               title="¿Olvidaste tu contraseña?"
               variant="ghost"
-              onPress={() => void WebBrowser.openBrowserAsync(`${WEB_URL}/forgot-password`)}
+              onPress={() => router.push({ pathname: "/recuperar", params: email.trim() ? { email: email.trim() } : {} })}
+              testID="login-forgot"
+            />
+            <View style={styles.divider}>
+              <View style={styles.line} />
+              <AppText variant="caption" tone="muted">
+                o
+              </AppText>
+              <View style={styles.line} />
+            </View>
+            <Button
+              title="Entrar con Google"
+              variant="secondary"
+              onPress={google}
+              loading={googlePending}
+              testID="login-google"
             />
           </View>
 
@@ -135,5 +175,7 @@ const styles = StyleSheet.create({
     marginBottom: theme.space.sm,
   },
   form: { gap: theme.space.lg },
+  divider: { flexDirection: "row", alignItems: "center", gap: theme.space.md },
+  line: { flex: 1, height: 1, backgroundColor: theme.colors.app.border },
   footer: { gap: theme.space.sm, alignItems: "stretch", marginTop: theme.space.lg },
 });

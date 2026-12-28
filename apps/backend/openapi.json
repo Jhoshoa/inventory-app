@@ -3866,6 +3866,15 @@
       },
       "OAuthCallbackDTO": {
         "properties": {
+          "client": {
+            "default": "web",
+            "enum": [
+              "web",
+              "app"
+            ],
+            "title": "Client",
+            "type": "string"
+          },
           "code": {
             "title": "Code",
             "type": "string"
@@ -3898,6 +3907,24 @@
           "code"
         ],
         "title": "OAuthCallbackDTO",
+        "type": "object"
+      },
+      "OAuthStartDTO": {
+        "properties": {
+          "app_redirect": {
+            "anyOf": [
+              {
+                "maxLength": 300,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "App Redirect"
+          }
+        },
+        "title": "OAuthStartDTO",
         "type": "object"
       },
       "OverviewActivityResponse": {
@@ -13614,6 +13641,23 @@
     "/api/v1/auth/oauth/google": {
       "post": {
         "operationId": "oauth_google_api_v1_auth_oauth_google_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "anyOf": [
+                  {
+                    "$ref": "#/components/schemas/OAuthStartDTO"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "title": "Dto"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "content": {
@@ -13622,6 +13666,16 @@
               }
             },
             "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
           }
         },
         "security": [
