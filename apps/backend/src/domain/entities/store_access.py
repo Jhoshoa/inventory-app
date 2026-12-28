@@ -35,6 +35,9 @@ class AccessReason(StrEnum):
     SUBSCRIPTION_EXPIRED = "subscription_expired"
     TRIAL_EXPIRED = "trial_expired"
     GRACE_EXPIRED = "grace_expired"
+    # Fase B2: la única dueña pidió borrar su cuenta (30 días para cancelar).
+    DELETION_REQUESTED = "deletion_requested"
+    DELETED = "deleted"
 
 
 @dataclass(frozen=True)
@@ -66,11 +69,17 @@ def evaluate_store_access(store: "Store", now: datetime | None = None) -> StoreA
     """
     now = now or datetime.now(UTC)
 
+    if getattr(store, "deleted_at", None) is not None:
+        return StoreAccess(AccessLevel.BLOCKED, AccessReason.DELETED)
     if store.access_status == "blocked":
         return StoreAccess(AccessLevel.BLOCKED, AccessReason.BLOCKED)
     recorded = _first(store.read_only_since, store.suspended_at, store.archived_at)
     if store.access_status == "archived" or store.archived_at is not None:
         return StoreAccess(AccessLevel.ARCHIVED, AccessReason.ARCHIVED, recorded)
+    deletion = getattr(store, "deletion_requested_at", None)
+    if deletion is not None:
+        # Antes que "exenta": pedir el borrado frena la tienda aunque no pague.
+        return StoreAccess(AccessLevel.READ_ONLY, AccessReason.DELETION_REQUESTED, _aware(deletion))
     if getattr(store, "billing_exempt", False):
         # Exenta: el cobro nunca la limita (solo el bloqueo o el archivo).
         return _FULL
@@ -89,6 +98,18 @@ def evaluate_store_access(store: "Store", now: datetime | None = None) -> StoreA
         if deadline is not None and now >= deadline:
             return StoreAccess(AccessLevel.READ_ONLY, AccessReason.GRACE_EXPIRED, deadline)
     return _FULL
+
+
+def enters_read_only(access: StoreAccess) -> bool:
+    """¿Entra en consulta (o archivada) en vez de quedar afuera?
+
+    Con el interruptor `READ_ONLY_MODE_ENABLED` apagado, una tienda sin acceso completo no
+    entra. El pedido de borrado (B2) entra siempre: si no, quien lo pidió no podría abrir la
+    app para cancelarlo.
+    """
+    if access.level not in (AccessLevel.READ_ONLY, AccessLevel.ARCHIVED):
+        return False
+    return settings.READ_ONLY_MODE_ENABLED or access.reason is AccessReason.DELETION_REQUESTED
 
 
 def grace_deadline(store: "Store") -> datetime | None:
@@ -115,6 +136,10 @@ _DENIED_MESSAGES = {
     AccessReason.SUBSCRIPTION_EXPIRED: "Tu suscripción ha expirado. Contacta a soporte para reactivar.",
     AccessReason.TRIAL_EXPIRED: (
         "Tu periodo de prueba ha expirado. Adquiere un plan para continuar usando la aplicación."
+    ),
+    AccessReason.DELETED: "Esta tienda fue borrada a pedido de su dueña o dueño.",
+    AccessReason.DELETION_REQUESTED: (
+        "Pediste borrar tu cuenta: la tienda está en solo lectura. Puedes cancelar el pedido en Mi perfil."
     ),
     AccessReason.GRACE_EXPIRED: (
         "Tu suscripción ha sido suspendida por falta de pago. Contacta a soporte para reactivar."

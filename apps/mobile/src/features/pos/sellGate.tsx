@@ -6,7 +6,7 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { useStoreDay } from "@/data/queries/home";
 import { SessionBanners } from "@/features/sync/SessionBanners";
 import { useSession } from "@/session/sessionStore";
-import { accessLevel } from "@/session/types";
+import { accessLevel, deletionRequested } from "@/session/types";
 import { AppText, Button, theme } from "@/ui";
 
 export type SellBlockReason = "read_only" | "closed";
@@ -28,6 +28,7 @@ export function useSellGate(): { blocked: SellBlockReason | null; owner: boolean
 export function SellBlocked({ reason, owner }: { reason: SellBlockReason; owner: boolean }) {
   const storeDay = useStoreDay();
   const router = useRouter();
+  const deleting = deletionRequested(useSession((state) => state.user));
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
       <View style={styles.content}>
@@ -51,6 +52,11 @@ export function SellBlocked({ reason, owner }: { reason: SellBlockReason; owner:
             {owner ? <Button title="Abrir caja" onPress={() => router.push("/caja")} testID="pos-open-cash" /> : null}
             <Button title="Ya está abierta: actualizar" variant="secondary" loading={storeDay.isFetching} onPress={() => void storeDay.refetch()} />
           </View>
+        ) : deleting ? (
+          // B2: el aviso de arriba ya dice cómo cancelar el pedido de borrado.
+          <AppText variant="body" tone="muted">
+            Mientras la tienda esté en solo lectura no se puede vender.
+          </AppText>
         ) : (
           <AppText variant="body" tone="muted">
             Mientras la tienda esté en modo consulta no se puede vender. Renueva el plan desde la web.

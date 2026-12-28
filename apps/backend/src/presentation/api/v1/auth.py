@@ -592,6 +592,7 @@ async def me(
         grace_days_remaining=store.grace_days_remaining if store else None,
         billing_exempt=store.billing_exempt if store else False,
         access_level=user.access_level,
+        access_reason=store.access().reason.value if store else "ok",
         can_pay=user.can(StorePermission.BILLING_MANAGE),
         read_only_since=user.read_only_since,
         platform_role=user.platform_role,

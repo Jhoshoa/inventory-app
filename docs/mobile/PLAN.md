@@ -198,10 +198,10 @@ etiquetas para lector de pantalla, contraste AA (mismos tokens que la web).
   el estado del plan y el modo solo lectura. Revisar las reglas vigentes de ambas tiendas
   antes de M7 (cambian con frecuencia y por país).
 - **Borrar la cuenta:** si la app permite crear cuentas, Apple exige poder pedir el borrado
-  desde la app, y Google Play exige un enlace para pedirlo. Hoy no existe (lo hablamos como
-  "hard delete"). Fase **B2**: un pedido de borrado que procesa el admin de plataforma, con
-  exportación previa. Alternativa si se quiere salir antes: la versión de iOS solo permite
-  entrar (crear la tienda en la web).
+  desde la app, y Google Play exige un enlace para pedirlo. Hecho en **B2**: en la app (Más →
+  Borrar mi cuenta), en la web (Mi perfil) y la página pública `/legal/borrar-cuenta` (el enlace
+  para la ficha de Play). El admin de plataforma lo procesa en Plataforma → Borrados, con
+  exportación previa.
 - Política de privacidad y la sección de datos de Play/App Store, coherentes con lo que la
   app guarda (catálogo y ventas sin conexión en el equipo).
 - **Android primero** (es lo que más se usa en Bolivia y es más barato de publicar); iOS
@@ -223,7 +223,7 @@ Se agregan filas a medida que aparezcan.
 | Dos equipos del mismo cajero venden el último producto sin red | Igual que hoy en la web: el servidor decide (conflicto) y la venta queda para reintentar o descartar. Se muestra claro en Ventas. |
 | Cambio de dependencias nativas obliga a pasar por la tienda | `runtimeVersion` por versión nativa; las dependencias nativas se agrupan en releases planificados. |
 | NativeWind incompatible con el SDK elegido | Probarlo en M0 antes de construir pantallas; plan B `StyleSheet` + tokens. |
-| El ID de la app (`com.inventory.app`) es genérico y **no se puede cambiar** después de publicar | Decidirlo en M0 (por ejemplo `digital.tutiendamiga.app`). |
+| El ID de la app (`com.inventory.app`) es genérico y **no se puede cambiar** después de publicar | Decidido el 2026-12-28: `digital.tutiendamiga.app` (Android e iOS). No depende del dominio: cambiar de dominio después no lo toca (§12). |
 | Tu checkout principal tiene ~200 archivos modificados (fin de línea) | Mover archivos en un worktree limpio; avisarte antes de cada merge que mueva archivos para que no choque con tus cambios locales. |
 | `Intl` de Hermes formatea fechas o montos distinto que el navegador | Correr las pruebas de formato del core en Hermes en M0; polyfill de `@formatjs` solo si falta algo |
 | Una pantalla falla y cierra la app | `ErrorBoundary` por ruta (ARQUITECTURA.md §2.7): la pantalla muestra "Reintentar" y el resto sigue |
@@ -274,6 +274,13 @@ Se agregan filas a medida que aparezcan.
 | Comparar con un período en que la tienda no existía da "+100%" falso | M6.2: solo se compara si la tienda ya estaba abierta al empezar el período anterior (misma regla que la web, ahora en el core); antes de abrir, la API da 400 y la pantalla dice "Tu tienda aún no estaba abierta" |
 | La API cuenta "artículos" como líneas por venta, no unidades (11 aguas y 2 arroces = "2") | M6.2: el celular no muestra ese número; las unidades van en Más vendidos. Visto en el emulador. La web lo sigue mostrando (se puede revisar aparte) |
 | Con todas las sucursales, las anuladas no se pueden contar por sucursal | M6.2: con "Todas las sucursales" Anuladas muestra "—" (la web tampoco las cuenta) |
+| B2: borrar una tienda con datos por error | Tres frenos: 30 días para cancelar, exportación obligatoria (la API no deja borrar sin ella) y escribir el correo de la cuenta. Solo el rol admin de plataforma (`platform.accounts.delete`); todo queda en el Registro |
+| B2: una tabla nueva con `store_id` quedaría sin borrar | Una prueba recorre todas las tablas con `store_id` y falla si alguna no está en la lista de lo que se borra o de lo que se guarda (`account_purge.py`) |
+| B2: el correo de la persona quedaría en lo que se guarda (pagos, solicitudes, invitaciones de otras tiendas) | Se enmascara (`a***@dominio`) en toda columna de correo de la base, así una tabla nueva queda cubierta sola. Con prueba. El Registro interno de la plataforma puede tener el correo dentro de sus datos: no se toca |
+| B2: otra dueña entra a la tienda durante los 30 días | Al borrar se vuelve a calcular: si ya no es la única dueña, esa tienda no se borra (se le quita la marca de solo lectura). Con prueba |
+| B2: con el modo consulta apagado (`READ_ONLY_MODE_ENABLED=false`), una tienda en solo lectura no deja entrar, y quien pidió el borrado no podría cancelarlo | El pedido de borrado entra igual en solo lectura (`enters_read_only`). Con prueba |
+| B2: el borrado de la base sale bien pero falla el de Supabase (acceso) | Los datos quedan borrados y el pedido completado con "falta borrar el acceso"; botón "Reintentar borrar el acceso". Mientras tanto la cuenta local queda inactiva y sin tiendas; no se probó qué pasa si en ese rato entra con Google, por eso hay que reintentar enseguida |
+| B2: el celular leía el solo lectura de `access_status` (la columna), que un pedido de borrado no cambia | La app usa primero `access_level` (el nivel que calcula la API, el que hace cumplir con 402); las sesiones guardadas de antes siguen con `access_status` |
 | Rechazo en la revisión de Apple/Google | Revisar §8 antes de enviar; primero pista interna de Play y TestFlight. |
 
 ## 10. Fases (un PR cada una)
@@ -360,16 +367,18 @@ Orden sugerido: C0 → C1 → (C2 y B1 en paralelo) → M0 → C3 → M1 → M2 
 | 2026-12-27 | M6.2: en el celular solo el reporte de ventas; cierres, movimientos de caja, descargas y el stock quedan en la web, con un botón que abre el mismo rango | Son tablas y archivos de escritorio |
 | 2026-12-27 | M6.2: "Ajustes de la tienda" (datos, vitrina, equipo, plan) se abren en la web, solo para el dueño (como la web) | Son formularios largos que se usan poco; Más ya tenía perfil, cambiar tienda o sucursal, envíos pendientes y cerrar sesión |
 | 2026-12-27 | M6.2: las reglas de reportes (rangos, comparación, ticket, reparto por pago y sucursal, quién ve todas las sucursales) pasan a `@inventory/core/reports`; la web las re-exporta | Los dos muestran los mismos números con las mismas reglas |
+| 2026-12-28 | ID de la app: `digital.tutiendamiga.app` (Android e iOS). Nombre visible: "Tu Tiendamiga" (se puede cambiar después) | El ID es único en Play Store y no se cambia nunca; no depende del dominio. Revisado: no hay otra app publicada con ese ID |
+| 2026-12-28 | La primera versión solo deja **entrar** (con correo o Google, y recuperar clave); la tienda se crea en la web | Revisión más simple en las tiendas y sale antes; crear tienda (país, plan, prueba) ya funciona en la web |
+| 2026-12-28 | B2 (borrado de cuenta): la persona lo pide en la app o la web; hay 30 días para cancelar y mientras tanto las tiendas donde es la única dueña quedan en solo lectura; el admin de plataforma exporta y recién entonces ejecuta. Se borran las tiendas donde era la única dueña; de las demás solo sale. Quedan los cobros (contabilidad) y las ventas que hizo, sin su nombre ni correo | Lo que se habló el 2026-12-25 (borrado completo, solo el admin, con descarga previa) más el plazo para arrepentirse. Apple y Google lo piden para publicar |
+| 2026-12-28 | Versión 1: Android mínimo el que trae Expo por defecto; solo claro, solo celular, solo español; sin impresora Bluetooth (el recibo se comparte); solo registro de errores (sin estadísticas de uso); push en la 1.1 | Menos para probar y sale antes; cada cosa se puede sumar después sin rehacer |
+| 2026-12-28 | Probar con APK instalado (EAS, gratis) antes de pagar Google Play. Apple, después; en iPhone se usa la web instalada | Los 25 USD de Play son únicos por cuenta (todas las apps); Apple cobra 99 USD al año |
+| 2026-12-28 | La API queda en un dominio fijo (`api.tutiendamiga.digital`): si la web cambia de dominio, el viejo de la API se mantiene funcionando al menos un año | La dirección de la API va grabada en cada versión instalada |
 
 ### Decisiones pendientes (tuyas)
 
-- ID y nombre de la app en las tiendas (no se pueden cambiar después de publicar).
-- ¿Se puede crear la tienda desde la app, o solo entrar? (afecta B2 y la revisión de Apple).
-- Cuentas de desarrollador: Google Play (pago único) y, para iOS, Apple Developer (anual).
-- Versión mínima de Android a soportar (según los teléfonos de tus clientes).
-- Modo oscuro, tablet e idioma: propuesta en ARQUITECTURA.md §3.9 (solo claro, solo celular, solo español).
-- ¿Tus clientes usan impresora térmica Bluetooth? Define si se elige una librería nativa.
-- ¿Se mide el uso de la app? Con qué herramienta, y cómo se refleja en la política de privacidad.
+- Cuenta de Google Play: personal (con tu carnet, pide una prueba cerrada de 12 testers por 14 días) o de organización (necesita empresa con D-U-N-S). Se paga recién al publicar.
+- Apple Developer (99 USD al año): para más adelante.
+- ¿Tus clientes usan impresora térmica Bluetooth? (para después de la versión 1).
 
 ## 13. Hecho
 
@@ -398,4 +407,6 @@ Pendiente: entrar con Google en la app (M1), cambio de tienda/sucursal con una c
 | M6.1 | #84 | Ventas en el celular (pestaña): Hoy / Ayer / 7 días, filtro por estado, resumen del rango con anuladas aparte, lista por día, detalle (productos, descuento, pago, cliente, desde dónde), compartir recibo, anular con razón (solo si la API lo permite). Pedidos de la vitrina (Más e Inicio): Pendientes / Contactados / Cerrados / Todos con conteos, detalle, WhatsApp con el pedido escrito, estado, pago recibido, "Cobrar en Vender" con cliente puesto y "Cerrar pedido" al terminar. Inicio: últimas ventas abren el detalle, "Ver todas las ventas", tarjeta de pedidos pendientes. Core: `@inventory/core/sales` y `@inventory/core/orders` (la web los usa). Arreglo: el carrito se vacía al cambiar de tienda o sucursal | Core 220, web 906 (las pruebas de ventas y pedidos pasaron al core), móvil 150; typecheck y lint de las tres; pytest de capabilities. Emulador con la API local: vender 2 Arroz en Centro (base 9 → 7), verla en Ventas e Inicio, anular "Error al cobrar" (base 7 → 9, resumen Bs 0 y "1 anulada"), compartir recibo (hoja de Android con el texto). Pedido creado en la vitrina local (Arroz 2, Agua 2 L 20): en Centro 0 pendientes, en Principal 2; WhatsApp abre wa.me, marcar contactado y pago (base `contacted`, `t`), Cobrar en Vender (aviso "pidieron 20, solo hay 11", Bs 107, cliente puesto), Cerrar pedido (base `closed`, venta 107 con cliente, Agua Principal 0), Inicio "1 pedido pendiente". **No probado**: WhatsApp instalado (el emulador abre Chrome; el texto está en jest), un cajero o encargado de verdad (jest), anular sin red y el 409 real (jest), más de 50 ventas o 30 pedidos (páginas), iOS |
 | M6.2 | este | Reportes en el celular (Más e Inicio "Ver reporte"): Hoy / 7 días / Mes, total con comparación contra el período anterior, ticket promedio, anuladas, cómo te pagaron (con %), más vendidos (10), "Todas las sucursales" con reparto por sucursal (dueño con el plan), aviso del día de apertura, "aún no estaba abierta", sin ventas → Ir a Vender, botón a la web con el mismo rango. Más: "Ajustes de la tienda" (dueño, en la web). Core: `@inventory/core/reports` (la web lo usa) | Core 231 (+11 de reportes; las de la web pasaron al core), web 900, móvil 166; typecheck y lint de las tres; pytest de capabilities y ruff. Emulador con la API local, números comparados con la base: Principal 7 días Bs 193 / 15 ventas / 7 anuladas / ticket 12,87; Todas Bs 209 / 16 (Principal 193, Centro 16), anuladas "—"; Hoy Bs 107 igual que Inicio; aviso "abrió el 23/12"; top 10; Más con Reportes y Ajustes. **No probado**: la comparación en pantalla (la tienda QA abrió hace 4 días, no hay período anterior; en jest), la URL exacta del botón web (el emulador abre el navegador; en jest), un cajero de verdad (jest), iOS |
 
-Siguiente: B2 (pedir el borrado de la cuenta, app y web) y B3 (notificaciones push en el backend), luego M6b y M7.
+| B2 | este | Pedir el borrado de la cuenta: app (Más → Borrar mi cuenta), web (Mi perfil) y página pública `/legal/borrar-cuenta` (para la ficha de Play). 30 días para cancelar; mientras tanto las tiendas donde es la única dueña quedan en solo lectura (avisos, Vender y el 402 hablan del borrado, no del pago). Plataforma → Borrados: lista, exportar (ZIP con productos, ventas, caja y stock por tienda), rechazar con motivo, borrar escribiendo el correo, reintentar el acceso. Al borrar: los datos de esas tiendas se borran, la persona sale de las demás y queda anónima (también su correo en lo que se guarda), los cobros y el Registro se quedan, la tienda queda "Tienda eliminada" sin cobro, y se borra el usuario de Supabase. Correos a la persona y al equipo. Migración 072. Core: `@inventory/core/account`. El móvil lee `access_level` (antes `access_status`). App ID fijado: `digital.tutiendamiga.app` | pytest 1198 (SQLite; 1231 en Postgres antes de los últimos cambios de texto y de enmascarar correos), ruff; migración 072 en un Postgres vacío (sube, baja, se puede correr dos veces, RLS) y en la base local. Core 236, web 914, móvil 170; typecheck y lint de las tres. En local con cuentas de prueba nuevas: pedir en la web → franja, Vender bloqueado, cancelar → vuelve; pedir desde el emulador → la app pasa a solo lectura sin volver a entrar; correos en Mailpit; exportar (ZIP revisado), borrar antes de tiempo → 409, correo equivocado → botón apagado, borrar → en la base 0 productos, ventas, sucursales y membresías, tienda "Tienda eliminada", usuario anónimo y fuera de Supabase, la cajera sigue en su otra tienda; la app vuelve a Entrar y el login da 401; rechazar → la tienda vuelve a escribir y le llega el motivo. **No probado**: el botón "Exportar datos" de la web (la descarga del navegador; sí por la API y en vitest), el fallo de Supabase y "Reintentar" en local (pytest), borrar fotos de Cloudinary (falta la clave local), cancelar desde el emulador (jest), iOS |
+
+Siguiente: B3 (notificaciones push en el backend), entrar con Google y recuperar la clave en la app, EAS build (APK) y Maestro, luego M6b y M7.

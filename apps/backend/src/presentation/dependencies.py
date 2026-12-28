@@ -351,7 +351,9 @@ async def get_current_user_context(
     # que se leen) es de su sucursal. La sesión es la misma que usan los repositorios.
     set_request_branch(session, context.store_id, context.branch_id, is_primary=context.branch_is_primary)
     # Modo consulta: bloqueo por defecto de escrituras (subscription_policy.py).
-    enforce_subscription_policy(request, access_level=context.access_level, role=context.role)
+    enforce_subscription_policy(
+        request, access_level=context.access_level, role=context.role, reason=context.access_reason
+    )
     return context
 
 
@@ -517,6 +519,13 @@ def get_photo_storage() -> IPhotoStorage:
 
 def get_user_invitation_repo(session: AsyncSession = Depends(get_db_session, scope="function")) -> UserInvitationRepository:
     return UserInvitationRepository(session)
+
+
+def get_auth_account_remover():
+    """Fase B2: borra el acceso en Supabase al ejecutar un borrado de cuenta (los tests lo cambian)."""
+    from src.infrastructure.auth.auth_account_remover import SupabaseAuthAccountRemover
+
+    return SupabaseAuthAccountRemover()
 
 
 def get_email_sender() -> IEmailSender:

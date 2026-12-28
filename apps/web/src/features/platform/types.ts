@@ -18,6 +18,7 @@ export type PlatformPermission =
   | "platform.grace.extend"
   | "platform.grace.extend_short"
   | "platform.billing.manage"
+  | "platform.accounts.delete"
   | "platform.features.manage"
   | "platform.stores.block"
   | "platform.plans.manage"

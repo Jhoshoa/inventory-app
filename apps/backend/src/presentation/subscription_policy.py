@@ -62,11 +62,11 @@ def is_allowed(level: str, method: str, flags: frozenset[str]) -> bool:
     return False
 
 
-def enforce_subscription_policy(request: Request, *, access_level: str, role: str) -> None:
+def enforce_subscription_policy(request: Request, *, access_level: str, role: str, reason: str = "ok") -> None:
     if access_level == AccessLevel.FULL:
         return
     route = request.scope.get("route")
     endpoint = getattr(route, "endpoint", None) or request.scope.get("endpoint")
     if is_allowed(access_level, request.method, policy_flags(endpoint)):
         return
-    raise SubscriptionAccessError(access_level=access_level, can_pay=role == "owner")
+    raise SubscriptionAccessError(access_level=access_level, can_pay=role == "owner", reason=reason)

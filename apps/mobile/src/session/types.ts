@@ -15,6 +15,10 @@ export interface SessionUser {
   branches_count?: number | null;
   branch_is_primary?: boolean | null;
   access_status?: string | null;
+  /** Nivel calculado por la API (el que hace cumplir con 402): full | read_only | archived | blocked. */
+  access_level?: string | null;
+  /** Por qué (AccessReason): "deletion_requested" = se pidió borrar la cuenta (B2). */
+  access_reason?: string | null;
   subscription_status?: string | null;
   days_until_trial_ends?: number | null;
   country?: string | null;
@@ -35,8 +39,17 @@ export interface AuthResponse {
 
 export type AccessLevel = "full" | "read_only" | "archived";
 
-/** Igual que la web (features/subscription/access.ts): lo desconocido es acceso completo. */
+/**
+ * Igual que la web (features/subscription/access.ts): lo desconocido es acceso completo.
+ * Primero el nivel calculado (`access_level`): un pedido de borrado (B2) deja la tienda en
+ * solo lectura sin cambiar `access_status`. Sesiones guardadas de antes no lo traen.
+ */
 export function accessLevel(user: SessionUser | null | undefined): AccessLevel {
-  const value = user?.access_status;
+  const value = user?.access_level ?? user?.access_status;
   return value === "read_only" || value === "archived" ? value : "full";
+}
+
+/** La tienda está en solo lectura porque se pidió borrar la cuenta (no por el plan). */
+export function deletionRequested(user: SessionUser | null | undefined): boolean {
+  return accessLevel(user) !== "full" && user?.access_reason === "deletion_requested";
 }

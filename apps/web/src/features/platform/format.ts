@@ -150,6 +150,9 @@ const ACTION: Record<string, string> = {
   "team.member_added": "Persona sumada al equipo",
   "team.role_changed": "Rol del equipo cambiado",
   "team.member_removed": "Persona quitada del equipo",
+  "account_deletion.exported": "Cuenta exportada para borrar",
+  "account_deletion.rejected": "Borrado de cuenta rechazado",
+  "account_deletion.executed": "Cuenta borrada",
 };
 
 /** Tipos para el filtro del Registro, en orden alfabético. */

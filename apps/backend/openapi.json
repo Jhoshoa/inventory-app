@@ -2462,6 +2462,11 @@
             "title": "Access Level",
             "type": "string"
           },
+          "access_reason": {
+            "default": "ok",
+            "title": "Access Reason",
+            "type": "string"
+          },
           "access_status": {
             "default": "active",
             "title": "Access Status",
@@ -2731,6 +2736,88 @@
         "title": "DecideRequest",
         "type": "object"
       },
+      "DeletionRequestDTO": {
+        "properties": {
+          "cancelled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelled At"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "decision_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Note"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "requested_at": {
+            "format": "date-time",
+            "title": "Requested At",
+            "type": "string"
+          },
+          "scheduled_for": {
+            "format": "date-time",
+            "title": "Scheduled For",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "source",
+          "requested_at",
+          "scheduled_for"
+        ],
+        "title": "DeletionRequestDTO",
+        "type": "object"
+      },
       "DestinationDTO": {
         "properties": {
           "id": {
@@ -2892,6 +2979,56 @@
           "sell_price"
         ],
         "title": "ExchangeRateUpsertDTO",
+        "type": "object"
+      },
+      "ExecuteDTO": {
+        "properties": {
+          "confirm_email": {
+            "maxLength": 255,
+            "minLength": 3,
+            "title": "Confirm Email",
+            "type": "string"
+          }
+        },
+        "required": [
+          "confirm_email"
+        ],
+        "title": "ExecuteDTO",
+        "type": "object"
+      },
+      "ExecuteResultDTO": {
+        "properties": {
+          "auth_deleted": {
+            "title": "Auth Deleted",
+            "type": "boolean"
+          },
+          "deleted_stores": {
+            "title": "Deleted Stores",
+            "type": "integer"
+          },
+          "left_stores": {
+            "title": "Left Stores",
+            "type": "integer"
+          },
+          "request": {
+            "$ref": "#/components/schemas/PlatformDeletionDTO"
+          },
+          "rows": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "title": "Rows",
+            "type": "object"
+          }
+        },
+        "required": [
+          "request",
+          "deleted_stores",
+          "left_stores",
+          "rows",
+          "auth_deleted"
+        ],
+        "title": "ExecuteResultDTO",
         "type": "object"
       },
       "ExtendGraceRequest": {
@@ -3569,6 +3706,42 @@
           "active"
         ],
         "title": "MultiBranchDTO",
+        "type": "object"
+      },
+      "MyDeletionDTO": {
+        "properties": {
+          "last": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeletionRequestDTO"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "request": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DeletionRequestDTO"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "stores": {
+            "items": {
+              "$ref": "#/components/schemas/StoreImpactDTO"
+            },
+            "title": "Stores",
+            "type": "array"
+          }
+        },
+        "required": [
+          "stores"
+        ],
+        "title": "MyDeletionDTO",
         "type": "object"
       },
       "MyStore": {
@@ -4818,6 +4991,196 @@
           "items"
         ],
         "title": "PlatformAuditResponse",
+        "type": "object"
+      },
+      "PlatformDeletionDTO": {
+        "properties": {
+          "auth_deleted_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Auth Deleted At"
+          },
+          "cancelled_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cancelled At"
+          },
+          "completed_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Completed At"
+          },
+          "decided_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided At"
+          },
+          "decided_by_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decided By Email"
+          },
+          "decision_note": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Decision Note"
+          },
+          "deleted_store_count": {
+            "title": "Deleted Store Count",
+            "type": "integer"
+          },
+          "due": {
+            "title": "Due",
+            "type": "boolean"
+          },
+          "exported_at": {
+            "anyOf": [
+              {
+                "format": "date-time",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exported At"
+          },
+          "exported_by_email": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Exported By Email"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "reason": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "requested_at": {
+            "format": "date-time",
+            "title": "Requested At",
+            "type": "string"
+          },
+          "scheduled_for": {
+            "format": "date-time",
+            "title": "Scheduled For",
+            "type": "string"
+          },
+          "source": {
+            "title": "Source",
+            "type": "string"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "stores": {
+            "items": {
+              "$ref": "#/components/schemas/StoreImpactDTO"
+            },
+            "title": "Stores",
+            "type": "array"
+          },
+          "user_email": {
+            "title": "User Email",
+            "type": "string"
+          },
+          "user_id": {
+            "format": "uuid",
+            "title": "User Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status",
+          "source",
+          "requested_at",
+          "scheduled_for",
+          "user_id",
+          "user_email",
+          "due",
+          "stores",
+          "deleted_store_count"
+        ],
+        "title": "PlatformDeletionDTO",
+        "type": "object"
+      },
+      "PlatformDeletionListDTO": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/PlatformDeletionDTO"
+            },
+            "title": "Items",
+            "type": "array"
+          },
+          "pending_count": {
+            "title": "Pending Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "pending_count"
+        ],
+        "title": "PlatformDeletionListDTO",
         "type": "object"
       },
       "PlatformMeResponse": {
@@ -6444,6 +6807,21 @@
         "title": "RegisterDTO",
         "type": "object"
       },
+      "RejectDTO": {
+        "properties": {
+          "note": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Note",
+            "type": "string"
+          }
+        },
+        "required": [
+          "note"
+        ],
+        "title": "RejectDTO",
+        "type": "object"
+      },
       "RemoveTeamMemberRequest": {
         "properties": {
           "reason": {
@@ -6476,6 +6854,33 @@
           "units"
         ],
         "title": "RepeatDTO",
+        "type": "object"
+      },
+      "RequestDeletionDTO": {
+        "properties": {
+          "reason": {
+            "anyOf": [
+              {
+                "maxLength": 500,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Reason"
+          },
+          "source": {
+            "default": "web",
+            "enum": [
+              "web",
+              "app"
+            ],
+            "title": "Source",
+            "type": "string"
+          }
+        },
+        "title": "RequestDeletionDTO",
         "type": "object"
       },
       "ResetPasswordDTO": {
@@ -8836,6 +9241,35 @@
           "items"
         ],
         "title": "StoreHistoryResponse",
+        "type": "object"
+      },
+      "StoreImpactDTO": {
+        "properties": {
+          "deleted": {
+            "title": "Deleted",
+            "type": "boolean"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          },
+          "role": {
+            "title": "Role",
+            "type": "string"
+          },
+          "store_id": {
+            "format": "uuid",
+            "title": "Store Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "store_id",
+          "name",
+          "role",
+          "deleted"
+        ],
+        "title": "StoreImpactDTO",
         "type": "object"
       },
       "StoreInvitationResponse": {
@@ -14680,6 +15114,100 @@
         ]
       }
     },
+    "/api/v1/me/account-deletion": {
+      "delete": {
+        "operationId": "cancel_account_deletion_api_v1_me_account_deletion_delete",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyDeletionDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Cancel Account Deletion",
+        "tags": [
+          "account-deletion"
+        ]
+      },
+      "get": {
+        "operationId": "my_account_deletion_api_v1_me_account_deletion_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyDeletionDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "My Account Deletion",
+        "tags": [
+          "account-deletion"
+        ]
+      },
+      "post": {
+        "operationId": "request_account_deletion_api_v1_me_account_deletion_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RequestDeletionDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MyDeletionDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Request Account Deletion",
+        "tags": [
+          "account-deletion"
+        ]
+      }
+    },
     "/api/v1/me/memberships": {
       "get": {
         "description": "Tiendas donde la persona trabaja hoy, la última elegida primero.",
@@ -14704,6 +15232,274 @@
         "summary": "List My Stores",
         "tags": [
           "me"
+        ]
+      }
+    },
+    "/api/v1/platform/account-deletions": {
+      "get": {
+        "operationId": "list_account_deletions_api_v1_platform_account_deletions_get",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "status",
+            "required": false,
+            "schema": {
+              "default": "pending",
+              "enum": [
+                "pending",
+                "cancelled",
+                "rejected",
+                "completed",
+                "all"
+              ],
+              "title": "Status",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformDeletionListDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "List Account Deletions",
+        "tags": [
+          "account-deletion"
+        ]
+      }
+    },
+    "/api/v1/platform/account-deletions/{request_id}/execute": {
+      "post": {
+        "description": "Borra de verdad. Primero se guarda todo lo de la base (una transacción); recién después\nse borra el acceso en Supabase, para no dejar a alguien sin poder entrar con sus datos aún\nguardados si algo falla a mitad.",
+        "operationId": "execute_account_deletion_api_v1_platform_account_deletions__request_id__execute_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExecuteDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExecuteResultDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Execute Account Deletion",
+        "tags": [
+          "account-deletion"
+        ]
+      }
+    },
+    "/api/v1/platform/account-deletions/{request_id}/export": {
+      "post": {
+        "description": "El ZIP con lo de cada tienda que se borra. Queda registrado: sin él no se puede ejecutar.",
+        "operationId": "export_account_api_v1_platform_account_deletions__request_id__export_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Export Account",
+        "tags": [
+          "account-deletion"
+        ]
+      }
+    },
+    "/api/v1/platform/account-deletions/{request_id}/reject": {
+      "post": {
+        "operationId": "reject_account_deletion_api_v1_platform_account_deletions__request_id__reject_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectDTO"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformDeletionDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Reject Account Deletion",
+        "tags": [
+          "account-deletion"
+        ]
+      }
+    },
+    "/api/v1/platform/account-deletions/{request_id}/retry-auth": {
+      "post": {
+        "description": "Si al ejecutar no se pudo borrar el acceso (Supabase caído), se reintenta solo eso.",
+        "operationId": "retry_auth_removal_api_v1_platform_account_deletions__request_id__retry_auth_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "request_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Request Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PlatformDeletionDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Retry Auth Removal",
+        "tags": [
+          "account-deletion"
         ]
       }
     },

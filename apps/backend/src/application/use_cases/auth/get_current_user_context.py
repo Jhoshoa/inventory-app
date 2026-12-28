@@ -4,8 +4,7 @@ from uuid import UUID
 
 from src.application.exceptions import StoreBlockedError, UnauthorizedError
 from src.application.use_cases.auth.store_context import pick_membership, resolve_branch
-from src.config.settings import settings
-from src.domain.entities.store_access import AccessLevel, StoreAccess, access_denied_message
+from src.domain.entities.store_access import AccessLevel, StoreAccess, access_denied_message, enters_read_only
 from src.domain.entities.store_permissions import StorePermission, role_can
 from src.domain.entities.user import User
 from src.domain.repositories.membership_repository import IMembershipRepository
@@ -25,6 +24,8 @@ class CurrentUserContext:
     platform_role: str | None = None
     # full | read_only | archived (store_access.AccessLevel).
     access_level: str = "full"
+    # Por qué (store_access.AccessReason); "deletion_requested" cambia el texto del 402 (B2).
+    access_reason: str = "ok"
     # Corte de las ventas sin conexion cuando no hay acceso completo.
     read_only_since: datetime | None = None
     # Sucursal de esta peticion (Fase 1c) y las sucursales donde puede trabajar la
@@ -82,6 +83,7 @@ class GetCurrentUserContextUseCase:
             raise UnauthorizedError("Usuario sin tienda asignada")
 
         access_level = AccessLevel.FULL.value
+        access_reason = "ok"
         read_only_since = None
         if self._store_repo is not None:
             store = await self._store_repo.get_by_id(user.store_id)
@@ -90,6 +92,7 @@ class GetCurrentUserContextUseCase:
 
             access = store.access()
             access_level = self._resolve_access_level(access)
+            access_reason = access.reason.value
             read_only_since = access.since
 
         if not user.is_active:
@@ -97,6 +100,7 @@ class GetCurrentUserContextUseCase:
 
         context = self._to_context(user, access_level)
         context.read_only_since = read_only_since
+        context.access_reason = access_reason
         if self._membership_repo is not None:
             active_branches = await self._membership_repo.active_branches(user.store_id)
             context.branch_id, context.branch_ids = resolve_branch(
@@ -119,7 +123,7 @@ class GetCurrentUserContextUseCase:
             return AccessLevel.FULL.value
         if access.level is AccessLevel.BLOCKED:
             raise StoreBlockedError(access_denied_message(access))
-        if not settings.READ_ONLY_MODE_ENABLED:
+        if not enters_read_only(access):
             raise UnauthorizedError(access_denied_message(access))
         return access.level.value
 

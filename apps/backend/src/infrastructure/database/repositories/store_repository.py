@@ -179,6 +179,8 @@ class StoreRepository(IStoreRepository):
         stmt = select(StoreModel).where(
             StoreModel.access_status.in_(("active", "suspended")),
             StoreModel.archived_at.is_(None),
+            # B2: a quien pidió borrar su cuenta no se le piden pagos.
+            StoreModel.deletion_requested_at.is_(None),
             StoreModel.billing_exempt.is_(False),
         )
         result = await self._session.execute(stmt)
@@ -266,6 +268,22 @@ class StoreRepository(IStoreRepository):
         )
         result = await self._session.execute(stmt)
         return [self._to_entity(row) for row in result.scalars()]
+
+    async def created_at(self, store_id: UUID) -> datetime | None:
+        """Desde cuándo existe (B2: la exportación recorre la historia desde ahí)."""
+        value = (await self._session.execute(select(StoreModel.created_at).where(StoreModel.id == store_id))).scalar()
+        return _aware_if_naive(value)
+
+    async def set_deletion_requested(self, store_ids: list[UUID], when: datetime | None) -> None:
+        """B2: marca (o desmarca con None) las tiendas de un pedido de borrado: solo lectura."""
+        if not store_ids:
+            return
+        await self._session.execute(
+            update(StoreModel)
+            .where(StoreModel.id.in_(store_ids), StoreModel.deleted_at.is_(None))
+            .values(deletion_requested_at=_naive_if_aware(when))
+        )
+        await self._session.flush()
 
     async def batch_archive(self, store_ids: list[UUID]) -> None:
         if not store_ids:
@@ -404,6 +422,8 @@ class StoreRepository(IStoreRepository):
             access_status=model.access_status,
             suspended_at=_aware_if_naive(model.suspended_at),
             archived_at=_aware_if_naive(model.archived_at),
+            deletion_requested_at=_aware_if_naive(model.deletion_requested_at),
+            deleted_at=_aware_if_naive(model.deleted_at),
             read_only_since=_aware_if_naive(model.read_only_since),
             subscription_status=model.subscription_status,
             next_billing_date=_aware_if_naive(model.next_billing_date),

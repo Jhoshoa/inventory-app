@@ -111,17 +111,23 @@ class SubscriptionAccessError(ApplicationError):
 
     status_code = 402
 
-    def __init__(self, *, access_level: str, can_pay: bool):
+    def __init__(self, *, access_level: str, can_pay: bool, reason: str = "ok"):
         archived = access_level == "archived"
         self.error = "subscription_archived" if archived else "subscription_read_only"
-        detail = (
-            "Tu tienda está archivada. Renueva tu plan para volver a usarla."
-            if archived
-            else "Tu tienda está en modo consulta. Renueva tu plan para volver a vender y editar."
-        )
+        if reason == "deletion_requested":
+            # Fase B2: no es el pago, se pidió borrar la cuenta.
+            detail = (
+                "Pediste borrar tu cuenta: la tienda está en solo lectura. Cancela el pedido en Mi perfil para volver a vender y editar."
+                if can_pay
+                else "Se pidió borrar esta tienda: está en solo lectura."
+            )
+        elif archived:
+            detail = "Tu tienda está archivada. Renueva tu plan para volver a usarla."
+        else:
+            detail = "Tu tienda está en modo consulta. Renueva tu plan para volver a vender y editar."
         super().__init__(
             detail,
-            extra={"code": self.error, "access_level": access_level, "can_pay": can_pay},
+            extra={"code": self.error, "access_level": access_level, "can_pay": can_pay, "reason": reason},
         )
 
 

@@ -11,6 +11,8 @@ import {
   accessFromMe,
   BILLING_PATH,
   canWrite,
+  DELETION_PATH,
+  isDeletionRequested,
   FULL_ACCESS,
   type AccessLevel,
   type AccessState,
@@ -82,6 +84,7 @@ export function AccessProvider({
   const [access, setAccess] = useState<AccessState>(initial);
   const [lockedAction, setLockedAction] = useState<string | null>(null);
   const levelRef = useRef(initial.level);
+  const reasonRef = useRef(initial.reason);
 
   // El servidor vuelve a renderizar el marco (navegación, router.refresh): manda él.
   useEffect(() => {
@@ -95,13 +98,18 @@ export function AccessProvider({
     if (previous && previous !== access.level) {
       if (access.level === "full") {
         toast.success(REACTIVATED_TOAST, { duration: 6000 });
-      } else if (previous === "full") {
+      } else if (previous === "full" && access.reason !== "deletion_requested") {
+        // Con un pedido de borrado (B2) no: lo acaba de pedir y la franja ya lo explica.
         toast.warning(READ_ONLY_TOAST, { id: READ_ONLY_TOAST });
       }
     }
     storeLevel(userId, access.level);
     levelRef.current = access.level;
-  }, [access.level, userId]);
+  }, [access.level, access.reason, userId]);
+
+  useEffect(() => {
+    reasonRef.current = access.reason;
+  }, [access.reason]);
 
   const recheck = useCallback(async () => {
     if (typeof document !== "undefined" && document.visibilityState === "hidden") return;
@@ -114,7 +122,7 @@ export function AccessProvider({
       return;
     }
     const next = accessFromMe(payload);
-    if (next.level !== levelRef.current) {
+    if (next.level !== levelRef.current || next.reason !== reasonRef.current) {
       setAccess(next);
       // Las páginas del servidor vuelven a leer datos y candados con el estado nuevo.
       router.refresh();
@@ -168,6 +176,37 @@ function LockedActionDialog({
   const open = action !== null;
   const title = action ? `${action} no está disponible` : "No disponible en modo consulta";
   const archived = access.level === "archived";
+  if (isDeletionRequested(access)) {
+    return (
+      <Dialog open={open} onOpenChange={(next) => !next && onClose()} position="sheet" size="sm">
+        <DialogTitle close>
+          <span className="inline-flex items-center gap-2">
+            <Lock className="h-4 w-4 text-status-danger" aria-hidden="true" />
+            {action ? `${action} no está disponible` : "No disponible en solo lectura"}
+          </span>
+        </DialogTitle>
+        <DialogBody>
+          <p className="text-sm text-text-body">
+            {access.canPay
+              ? "Pediste borrar tu cuenta, así que la tienda está en solo lectura. Si cancelas el pedido, vuelves a vender y editar al instante."
+              : "La dueña o el dueño pidió borrar esta tienda, así que está en solo lectura."}
+          </p>
+        </DialogBody>
+        <DialogFooter>
+          <Button variant="secondary" onClick={onClose} data-autofocus>
+            Entendido
+          </Button>
+          {access.canPay ? (
+            <Button asChild variant="danger">
+              <Link href={DELETION_PATH} onClick={onClose}>
+                Cancelar el borrado
+              </Link>
+            </Button>
+          ) : null}
+        </DialogFooter>
+      </Dialog>
+    );
+  }
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()} position="sheet" size="sm">
       <DialogTitle close>

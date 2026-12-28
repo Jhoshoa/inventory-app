@@ -29,6 +29,8 @@ class PlatformPermission(StrEnum):
     TEAM_MANAGE = "platform.team.manage"
     # Fase 5c: crear un negocio para una cuenta (solo el rol admin).
     STORES_CREATE = "platform.stores.create"
+    # Fase B2: exportar y ejecutar o rechazar el borrado de una cuenta (solo el rol admin).
+    ACCOUNTS_DELETE = "platform.accounts.delete"
 
 
 SUPPORT_MAX_GRACE_DAYS = 7

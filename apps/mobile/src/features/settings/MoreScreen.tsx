@@ -2,7 +2,7 @@ import { canViewSettings, roleText } from "@inventory/core/auth";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
-import { ArrowRightLeft, BarChart3, ExternalLink, LogOut, RefreshCw, Settings, ShoppingBag, Store, Wallet } from "lucide-react-native";
+import { ArrowRightLeft, BarChart3, ExternalLink, LogOut, RefreshCw, Settings, ShoppingBag, Store, UserX, Wallet } from "lucide-react-native";
 import { useState } from "react";
 import { Alert, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -18,6 +18,7 @@ import { SessionBanners } from "@/features/sync/SessionBanners";
 import { productsCount, sinceText } from "@/lib/format";
 import { logout, switchContext } from "@/session/auth";
 import { useSession } from "@/session/sessionStore";
+import { deletionRequested } from "@/session/types";
 import { AppText, Button, Card, ListRow, Separator, theme } from "@/ui";
 
 interface StoreOption {
@@ -247,6 +248,16 @@ export function MoreScreen() {
             />
           </Card>
         ) : null}
+
+        <Card padded={false}>
+          <ListRow
+            left={<UserX size={20} color={theme.colors.status.danger} />}
+            title="Borrar mi cuenta"
+            subtitle={deletionRequested(user) && user?.role === "owner" ? "Pedido en curso: ver o cancelar" : "Pedirlo, con 30 días para cancelar"}
+            onPress={() => router.push("/borrar-cuenta")}
+            testID="more-delete-account"
+          />
+        </Card>
 
         <Button
           title="Abrir en la web"

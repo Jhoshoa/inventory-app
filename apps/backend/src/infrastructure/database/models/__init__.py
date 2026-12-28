@@ -1,3 +1,4 @@
+from src.infrastructure.database.models.account_deletion_request_model import AccountDeletionRequestModel
 from src.infrastructure.database.models.billing_audit_log_model import (
     BillingAuditLogModel,
 )
@@ -55,6 +56,7 @@ from src.infrastructure.database.models.sync_change_model import SyncChangeModel
 from src.infrastructure.database.models.user_model import UserModel
 
 __all__ = [
+    "AccountDeletionRequestModel",
     "BillingChargeLineModel",
     "BillingChargeModel",
     "BranchModel",

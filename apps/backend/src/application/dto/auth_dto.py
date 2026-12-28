@@ -137,6 +137,8 @@ class CurrentUserDTO(BaseModel):
     billing_exempt: bool = False
     # full | read_only | archived: lo que la tienda puede hacer (store_access.py).
     access_level: str = "full"
+    # Por qué no es "full" (store_access.AccessReason); B2: "deletion_requested".
+    access_reason: str = "ok"
     can_pay: bool = False
     read_only_since: datetime | None = None
     # Rol en la plataforma (admin | billing | support): la web muestra "Panel de plataforma".

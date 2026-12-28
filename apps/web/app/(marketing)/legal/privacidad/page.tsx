@@ -61,7 +61,11 @@ export default function PrivacidadPage() {
           <h2 className="text-xl font-semibold text-text-strong">6. Tus derechos</h2>
           <p className="mt-2">
             Puedes solicitar acceso, corrección o eliminación de tus datos personales escribiéndonos a{" "}
-            {BRAND.supportEmail}.
+            {BRAND.supportEmail}. Para borrar tu cuenta, mira{" "}
+            <a href="/legal/borrar-cuenta" className="font-semibold text-brand-700 hover:underline">
+              cómo borrar tu cuenta
+            </a>
+            .
           </p>
         </section>
 
