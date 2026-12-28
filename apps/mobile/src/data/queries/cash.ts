@@ -39,6 +39,8 @@ export interface CloseReport extends ClosingPreview {
   closed_at: string;
   counted_cash_amount: string | null;
   cash_difference_amount: string | null;
+  closed_by_user_id?: string;
+  closing_note?: string | null;
 }
 
 interface ListResponse<T> {

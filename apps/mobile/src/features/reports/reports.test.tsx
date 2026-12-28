@@ -224,11 +224,21 @@ describe("Reportes", () => {
     expect(calls).toHaveLength(0);
   });
 
-  it("opens the web reports with the same range", async () => {
+  it("shows the other sections in the app instead of the web (owner)", async () => {
     await renderWith(<ReportsScreen />);
     await screen.findByTestId("report-total");
-    await fireEvent.press(screen.getByTestId("report-open-web"));
-    const today = datesForReportRange("today", new Date(), ZONE);
-    expect(openBrowserAsync).toHaveBeenCalledWith(expect.stringContaining(`/dashboard/reports?range=today&from=${today.from}&to=${today.to}`));
+    expect(screen.queryByTestId("report-open-web")).toBeNull();
+    for (const key of ["cierres", "caja", "stock", "descargas"]) expect(screen.getByTestId(`report-section-${key}`)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("report-section-cierres"));
+    expect(mockRouter.push).toHaveBeenCalledWith("/reportes/cierres");
+    expect(openBrowserAsync).not.toHaveBeenCalled();
+  });
+
+  it("a cashier only gets Movimientos de stock", async () => {
+    signIn("cashier", 1);
+    await renderWith(<ReportsScreen />);
+    expect(screen.getByTestId("report-section-stock")).toBeTruthy();
+    expect(screen.queryByTestId("report-section-cierres")).toBeNull();
+    expect(screen.queryByTestId("report-section-descargas")).toBeNull();
   });
 });

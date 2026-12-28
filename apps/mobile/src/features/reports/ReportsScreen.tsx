@@ -10,19 +10,28 @@ import {
 } from "@inventory/core/reports/summary";
 import type { ReportRangePreset, SalesComparison, SalesReport } from "@inventory/core/reports/types";
 import { businessDateKey, paymentLabel } from "@inventory/core/sales/list";
-import { useRouter } from "expo-router";
-import * as WebBrowser from "expo-web-browser";
-import { ArrowDown, ArrowUp, BarChart3, ExternalLink } from "lucide-react-native";
+import { canExport, canViewCashMovements, canViewStoreDayReports } from "@inventory/core/auth";
+import { useRouter, type Href } from "expo-router";
+import { ArrowDown, ArrowUp, BarChart3, Download, Package, Receipt, Wallet } from "lucide-react-native";
 import { useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
-import { WEB_URL } from "@/config/env";
 import { useCanSeeAllBranches, useSalesReport } from "@/data/queries/reports";
 import { useIsOnline } from "@/features/sync/useConnection";
 import { useStoreFormat } from "@/lib/format";
 import { useSession } from "@/session/sessionStore";
-import { AppText, Banner, Button, Card, Chip, ChipRow, EmptyState, Skeleton, theme } from "@/ui";
+import { AppText, Banner, Card, Chip, ChipRow, EmptyState, ListRow, Skeleton, theme } from "@/ui";
 
 type Preset = Exclude<ReportRangePreset, "custom" | "30d">;
+
+type Role = Parameters<typeof canExport>[0];
+
+/** Las otras secciones de Reportes; el cajero ve Movimientos de stock (como en la web). */
+export const REPORT_SECTIONS: { key: string; href: Href; title: string; subtitle: string; icon: (color: string) => React.ReactNode; visible: (role: Role) => boolean }[] = [
+  { key: "cierres", href: "/reportes/cierres", title: "Cierres de caja", subtitle: "Cada día: si cuadró y el detalle", icon: (c) => <Receipt size={20} color={c} />, visible: canViewStoreDayReports },
+  { key: "caja", href: "/reportes/caja", title: "Movimientos de caja", subtitle: "Entradas, gastos y retiros", icon: (c) => <Wallet size={20} color={c} />, visible: canViewCashMovements },
+  { key: "stock", href: "/reportes/stock", title: "Movimientos de stock", subtitle: "Qué entró y salió, y cuánto quedó", icon: (c) => <Package size={20} color={c} />, visible: () => true },
+  { key: "descargas", href: "/reportes/descargas", title: "Descargas", subtitle: "Archivos CSV para Excel", icon: (c) => <Download size={20} color={c} />, visible: canExport },
+];
 
 /** En el celular se muestran los primeros; la lista completa está en la web. */
 const TOP_ON_PHONE = 10;
@@ -30,7 +39,8 @@ const TOP_ON_PHONE = 10;
 /**
  * Reportes › Ventas en el celular (plan móvil M6.2): cuánto vendiste en el rango y contra
  * el período anterior, ticket promedio, anuladas, cómo te pagaron, más vendidos y, para el
- * dueño con varias sucursales, cada sucursal. Cierres, movimientos y descargas: en la web.
+ * dueño con varias sucursales, cada sucursal. Abajo, las otras secciones (plan móvil F5):
+ * cierres, movimientos de caja y de stock, y descargas, según lo que puede ver cada rol.
  */
 export function ReportsScreen() {
   const router = useRouter();
@@ -48,11 +58,8 @@ export function ReportsScreen() {
   const query = useSalesReport(range, !offline);
   const result = query.data;
 
-  function openWeb() {
-    const params = new URLSearchParams({ range: preset, from: range.from, to: range.to });
-    if (range.all) params.set("sucursal", "todas");
-    void WebBrowser.openBrowserAsync(`${WEB_URL}/dashboard/reports?${params.toString()}`);
-  }
+  const role = useSession((state) => state.user?.role);
+  const sections = REPORT_SECTIONS.filter((section) => section.visible(role));
 
   return (
     <ScrollView
@@ -127,14 +134,18 @@ export function ReportsScreen() {
         />
       ) : null}
 
-      <Button
-        title="Cierres, movimientos y descargas"
-        variant="secondary"
-        icon={<ExternalLink size={18} color={theme.colors.text.strong} />}
-        accessibilityHint="Abre Reportes en la web con este rango"
-        onPress={openWeb}
-        testID="report-open-web"
-      />
+      <Card padded={false}>
+        {sections.map((section) => (
+          <ListRow
+            key={section.key}
+            left={section.icon(theme.colors.brand[600])}
+            title={section.title}
+            subtitle={section.subtitle}
+            onPress={() => router.push(section.href)}
+            testID={`report-section-${section.key}`}
+          />
+        ))}
+      </Card>
     </ScrollView>
   );
 }

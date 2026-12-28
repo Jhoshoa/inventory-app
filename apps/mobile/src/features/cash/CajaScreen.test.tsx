@@ -4,7 +4,8 @@ import { Alert } from "react-native";
 import { useSession } from "@/session/sessionStore";
 import { CajaScreen } from "./CajaScreen";
 
-jest.mock("expo-router", () => ({ useRouter: () => ({ back: jest.fn(), push: jest.fn() }) }));
+const mockRouter = { back: jest.fn(), push: jest.fn() };
+jest.mock("expo-router", () => ({ useRouter: () => mockRouter }));
 jest.mock("expo-web-browser", () => ({ openBrowserAsync: jest.fn() }));
 jest.mock("@/data/api", () => ({ api: { request: jest.fn() } }));
 const { api } = jest.requireMock("@/data/api") as { api: { request: jest.Mock } };
@@ -116,6 +117,8 @@ describe("Caja", () => {
     await renderScreen();
     await waitFor(() => expect(screen.getByText("Es la primera caja")).toBeTruthy());
     expect(screen.getByText(/la moneda queda fija en Bs \(BOB\) para Bolivia/)).toBeTruthy();
+    await fireEvent.press(screen.getByText("Cambiar país"));
+    expect(mockRouter.push).toHaveBeenCalledWith("/ajustes/pais");
   });
 
   it("valida el monto antes de enviar", async () => {

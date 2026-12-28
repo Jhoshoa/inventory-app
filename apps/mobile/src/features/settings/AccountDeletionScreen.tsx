@@ -9,11 +9,10 @@ import {
 } from "@inventory/core/account";
 import { formatDateLong } from "@inventory/core/format";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import * as WebBrowser from "expo-web-browser";
+import { useRouter } from "expo-router";
 import { Check } from "lucide-react-native";
 import { useState } from "react";
 import { Alert, Pressable, ScrollView, StyleSheet, View } from "react-native";
-import { WEB_URL } from "@/config/env";
 import { api } from "@/data/api";
 import { useIsOnline } from "@/features/sync/useConnection";
 import { switchContext } from "@/session/auth";
@@ -28,6 +27,7 @@ export const DELETION_QUERY = "account-deletion";
  * en solo lectura y la plataforma borra después. Necesita internet.
  */
 export function AccountDeletionScreen() {
+  const router = useRouter();
   const user = useSession((state) => state.user);
   const online = useIsOnline();
   const queryClient = useQueryClient();
@@ -163,9 +163,10 @@ export function AccountDeletionScreen() {
           </View>
           {deleted.length ? (
             <Button
-              title="Descargar mis datos en la web"
+              title="Descargar mis datos"
               variant="ghost"
-              onPress={() => void WebBrowser.openBrowserAsync(`${WEB_URL}/dashboard/reports/descargas`)}
+              onPress={() => router.push("/reportes/descargas")}
+              testID="deletion-download"
             />
           ) : null}
           <TextField

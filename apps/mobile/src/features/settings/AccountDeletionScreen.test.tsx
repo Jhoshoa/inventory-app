@@ -6,7 +6,8 @@ import { useSession } from "@/session/sessionStore";
 import { accessLevel, deletionRequested } from "@/session/types";
 import { AccountDeletionScreen } from "./AccountDeletionScreen";
 
-jest.mock("expo-web-browser", () => ({ openBrowserAsync: jest.fn() }));
+const mockRouter = { push: jest.fn(), back: jest.fn() };
+jest.mock("expo-router", () => ({ useRouter: () => mockRouter }));
 jest.mock("@/data/api", () => {
   const { ApiError } = jest.requireActual("@/data/api/errors");
   return { api: { request: jest.fn() }, ApiError };
@@ -63,6 +64,9 @@ describe("Borrar mi cuenta", () => {
     expect(screen.getByText("Se borra con sus productos, ventas y caja")).toBeTruthy();
     expect(screen.getByText("Sales tú; las ventas quedan en la tienda")).toBeTruthy();
     expect(screen.getByTestId("deletion-ask").props.accessibilityState).toMatchObject({ disabled: true });
+    // Descargar los datos antes de irse: en la app, no en la web.
+    await fireEvent.press(screen.getByTestId("deletion-download"));
+    expect(mockRouter.push).toHaveBeenCalledWith("/reportes/descargas");
 
     await fireEvent.changeText(screen.getByLabelText("¿Por qué te vas? (opcional)"), "  Cierro  ");
     await fireEvent.press(screen.getByTestId("deletion-understood"));
