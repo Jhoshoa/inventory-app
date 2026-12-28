@@ -1,10 +1,9 @@
 import { canOpenCloseStore, canViewStoreDayReports } from "@inventory/core/auth";
 import { isClosedToday, movementTypeLabel, type CashMovementDirection } from "@inventory/core/cash";
-import * as WebBrowser from "expo-web-browser";
+import { useRouter } from "expo-router";
 import { ArrowDownLeft, ArrowUpRight, LockKeyhole, Wallet } from "lucide-react-native";
 import { useCallback, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
-import { WEB_URL } from "@/config/env";
 import {
   useCashAction,
   useCashMovements,
@@ -32,6 +31,7 @@ type Panel = { kind: "movement"; direction: CashMovementDirection } | { kind: "c
  * contando el efectivo; el cajero solo ve si está abierta. Todo necesita red.
  */
 export function CajaScreen() {
+  const router = useRouter();
   const user = useSession((state) => state.user);
   const fmt = useStoreFormat();
   const online = useIsOnline();
@@ -114,8 +114,8 @@ export function CajaScreen() {
             <Banner
               variant="warning"
               title="Es la primera caja"
-              actionLabel="Cambiar en la web"
-              onAction={() => void WebBrowser.openBrowserAsync(`${WEB_URL}/dashboard/settings/pais`)}
+              actionLabel="Cambiar país"
+              onAction={() => router.push("/ajustes/pais")}
             >
               {`Al abrirla, la moneda queda fija en ${fmt.currencySymbol} (${notice.currency}) para ${countryName}. Si tu negocio está en otro país, cámbialo antes.`}
             </Banner>
