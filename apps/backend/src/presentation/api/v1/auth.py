@@ -99,6 +99,16 @@ def _auth_response_from_supabase(response) -> AuthResponseDTO:
     )
 
 
+def _metadata_uuid(value) -> UUID | None:
+    """UUID de los metadatos de Supabase, o None si falta o no es un UUID."""
+    if not value:
+        return None
+    try:
+        return UUID(str(value))
+    except ValueError:
+        return None
+
+
 def _enrich_with_trial(response: AuthResponseDTO, store: Store | None) -> None:
     """Agrega datos de trial al dict user de la respuesta."""
     if store is None:
@@ -326,13 +336,21 @@ async def refresh_token(
     auth_response = _auth_response_from_supabase(response)
 
     raw_user = auth_response.user
+    user_id = UUID(str(raw_user["id"]))
+    # Quien entró con Google no tiene `store_id` en los metadatos de Supabase (el callback de
+    # OAuth usa la tienda del usuario local). Antes, aquí salía UUID("None") → 400 y la
+    # sesión se cerraba a la hora, en la web y en la app.
+    existing = await user_repo.get_by_id(user_id)
+    store_id = _metadata_uuid(raw_user.get("store_id")) or (existing.store_id if existing else None)
+    if store_id is None:
+        raise UnauthorizedError("Sesión expirada. Inicia sesión nuevamente.")
     local_user = await EnsureLocalUserUseCase(user_repo, store_repo).execute(
         EnsureLocalUserInput(
-            user_id=UUID(str(raw_user["id"])),
+            user_id=user_id,
             email=str(raw_user["email"]),
-            store_id=UUID(str(raw_user["store_id"])),
+            store_id=store_id,
             full_name=raw_user.get("full_name"),
-            role=str(raw_user.get("role") or "cashier"),
+            role=str(raw_user.get("role") or (existing.role if existing else None) or "cashier"),
             touch_login=True,
         )
     )

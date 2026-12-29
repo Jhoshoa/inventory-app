@@ -153,6 +153,40 @@ async def test_refresh_success_returns_rotated_tokens(client, supabase):
     assert supabase.called("refresh_session") == [("refresh_session", "viejo")]
 
 
+async def test_refresh_google_user_without_store_in_metadata_keeps_session(client, supabase):
+    # Quien entra con Google no tiene store_id ni role en los metadatos de Supabase: el
+    # refresh usa la tienda del usuario local (antes: UUID("None") -> 400 y fuera a la hora).
+    await client.post("/api/v1/auth/login", json=LOGIN)
+    google_user = SimpleNamespace(
+        id=supabase.sign_in_result.user.id,
+        email=supabase.sign_in_result.user.email,
+        user_metadata={"full_name": "Owner", "name": "Owner"},
+    )
+    supabase.refresh_result = SimpleNamespace(
+        session=SimpleNamespace(access_token=make_jwt(), refresh_token="refresh-nuevo"),
+        user=google_user,
+    )
+
+    response = await client.post("/api/v1/auth/refresh", json={"refresh_token": "viejo"})
+
+    assert response.status_code == 200
+    body = response.json()
+    assert body["refresh_token"] == "refresh-nuevo"
+    assert body["user"]["store_id"] == supabase.sign_in_result.user.user_metadata["store_id"]
+    assert body["user"]["role"] == "owner"
+
+
+async def test_refresh_unknown_user_without_store_is_401_not_400(client, supabase):
+    supabase.refresh_result = SimpleNamespace(
+        session=SimpleNamespace(access_token=make_jwt(), refresh_token="refresh-nuevo"),
+        user=SimpleNamespace(id=str(uuid4()), email="nadie@tienda.com", user_metadata={}),
+    )
+
+    response = await client.post("/api/v1/auth/refresh", json={"refresh_token": "viejo"})
+
+    assert response.status_code == 401
+
+
 async def test_refresh_with_used_token_is_401_not_500(client, supabase):
     supabase.errors["refresh_session"] = api_error(
         "Invalid Refresh Token: Already Used", 400, "refresh_token_already_used"
