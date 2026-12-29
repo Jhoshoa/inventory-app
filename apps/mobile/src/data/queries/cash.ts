@@ -135,7 +135,7 @@ export function useCashAction() {
     },
     onSettled: async () => {
       await Promise.all(
-        ["store-day", "closing-preview", "cash-movements", "close-reports", "dashboard-summary", "store-locale"].map((key) =>
+        ["store-day", "closing-preview", "cash-movements", "close-reports", "dashboard-summary", "sales-totals", "store-locale"].map((key) =>
           client.invalidateQueries({ queryKey: [key] }),
         ),
       );

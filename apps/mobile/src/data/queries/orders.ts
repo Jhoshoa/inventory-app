@@ -102,6 +102,7 @@ export function useUpdateOrder() {
       await Promise.all([
         client.invalidateQueries({ queryKey: ["orders"] }),
         client.invalidateQueries({ queryKey: ["orders-pending"] }),
+        client.invalidateQueries({ queryKey: ["orders-pending-age"] }),
         client.invalidateQueries({ queryKey: ["dashboard-summary"] }),
       ]);
     },

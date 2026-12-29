@@ -101,6 +101,7 @@ export function useVoidSale() {
       await Promise.all([
         client.invalidateQueries({ queryKey: ["sales-summary"] }),
         client.invalidateQueries({ queryKey: ["dashboard-summary"] }),
+        client.invalidateQueries({ queryKey: ["sales-totals"] }),
         client.invalidateQueries({ queryKey: ["product"] }),
         client.invalidateQueries({ queryKey: ["product-batches"] }),
       ]);

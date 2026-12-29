@@ -8,12 +8,14 @@ import { storeFormat, type StoreFormat } from "@/lib/format/storeFormat";
 import type { SalesReport } from "@/features/reports/types";
 import type { DashboardSale, DashboardSummary, DashboardSummaryResult } from "../types";
 import {
+  attentionItems,
   greeting,
   HOME_PERIODS,
   longDate,
   paymentMethodLabel,
   percentChange,
   timeAgo,
+  type AttentionKey,
   type HomePeriod,
 } from "../home";
 import { HomeSearch } from "./HomeSearch";
@@ -333,6 +335,14 @@ function PaymentBreakdown({ sales, fmt }: { sales: SalesReport | null; fmt: Stor
   );
 }
 
+const ATTENTION_HREF: Record<AttentionKey, string> = {
+  lotes: "/dashboard/products?stock=expiring",
+  stock: "/dashboard/products?stock=low",
+  pedidos: "/dashboard/solicitudes",
+};
+
+const ATTENTION_ICON: Record<AttentionKey, typeof CalendarClock> = { lotes: CalendarClock, stock: PackageMinus, pedidos: ShoppingBag };
+
 function AttentionList({
   summary,
   pending,
@@ -340,55 +350,13 @@ function AttentionList({
   summary: DashboardSummary;
   pending: HomeData["pendingOrders"];
 }) {
-  const expiring = summary.expiring_batches_count ?? 0;
-  const expired = summary.expired_batches_count ?? 0;
-  const firstAlert = summary.expiry_alerts?.[0];
-  const lowStock = summary.low_stock_count;
-  const lowNames = summary.low_stock_products.map((product) => product.name);
-  const items: Array<{ key: string; href: string; title: string; detail: string; action: string; tone: "warn" | "plain"; icon: typeof CalendarClock }> = [];
-
-  if (expiring + expired > 0) {
-    items.push({
-      key: "lotes",
-      href: "/dashboard/products?stock=expiring",
-      title: [
-        expiring ? `${expiring} ${expiring === 1 ? "lote por vencer" : "lotes por vencer"}` : null,
-        expired ? `${expired} ${expired === 1 ? "vencido" : "vencidos"}` : null,
-      ]
-        .filter(Boolean)
-        .join(" · "),
-      detail: firstAlert ? `${firstAlert.product_name ?? "Producto"} · ${firstAlert.quantity_remaining} u.` : "Revísalos antes de que se pierdan",
-      action: "Revisar",
-      tone: "warn",
-      icon: CalendarClock,
-    });
-  }
-  if (lowStock > 0) {
-    items.push({
-      key: "stock",
-      href: "/dashboard/products?stock=low",
-      title: `${lowStock} ${lowStock === 1 ? "producto con stock bajo" : "productos con stock bajo"}`,
-      detail:
-        lowNames.length > 2
-          ? `${lowNames.slice(0, 2).join(", ")} y ${lowStock - 2} más`
-          : lowNames.join(" y ") || "Reponlos para no quedarte sin",
-      action: "Reponer",
-      tone: "plain",
-      icon: PackageMinus,
-    });
-  }
-  if (pending?.count) {
-    items.push({
-      key: "pedidos",
-      href: "/dashboard/solicitudes",
-      title: `${pending.count} ${pending.count === 1 ? "pedido del catálogo" : "pedidos del catálogo"}`,
-      detail: pending.oldestAt ? `El más antiguo ${timeAgo(pending.oldestAt)}` : "Sin responder",
-      action: "Responder",
-      tone: "plain",
-      icon: ShoppingBag,
-    });
-  }
-
+  // El texto de cada aviso vive en core (la app muestra lo mismo).
+  const items = attentionItems(summary, pending).map((item) => ({
+    ...item,
+    href: ATTENTION_HREF[item.key],
+    tone: item.warn ? ("warn" as const) : ("plain" as const),
+    icon: ATTENTION_ICON[item.key],
+  }));
   return (
     <section aria-labelledby="necesita-atencion" className="flex min-w-0 flex-col gap-3 rounded-card border border-app-border bg-app-surface p-[18px]">
       <h2 id="necesita-atencion" className="text-base font-bold text-text-strong">
