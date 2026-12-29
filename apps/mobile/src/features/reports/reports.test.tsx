@@ -167,6 +167,17 @@ describe("Reportes", () => {
     expect(calls.some((call) => call.path === `/reports/sales?from_date=${before.from}&to_date=${before.to}`)).toBe(true);
   });
 
+  it("Fechas opens Desde / Hasta like the web", async () => {
+    await renderWith(<ReportsScreen />);
+    await screen.findByTestId("report-total");
+    expect(screen.queryByTestId("report-dates")).toBeNull();
+    await fireEvent.press(screen.getByTestId("report-range-custom"));
+    expect(screen.getByTestId("report-from")).toBeTruthy();
+    expect(screen.getByTestId("report-to")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("report-range-today"));
+    expect(screen.queryByTestId("report-dates")).toBeNull();
+  });
+
   it("the owner with consolidated reports can see all branches together", async () => {
     await renderWith(<ReportsScreen />);
     await fireEvent.press(await screen.findByTestId("report-scope-all"));

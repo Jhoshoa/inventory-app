@@ -1,4 +1,6 @@
-import { datesForReportRange, MAX_REPORT_RANGE_DAYS } from "@inventory/core/reports/summary";
+import { datesForReportRange, validateReportRange } from "@inventory/core/reports/summary";
+
+export { validateReportRange };
 import type {
   ReportRangePreset,
   ReportSearchParams,
@@ -64,14 +66,6 @@ export function parseReportSearchParams(
   return { range, ...datesForReportRange(range, now, timeZone), ...all };
 }
 
-/** null si el rango sirve; si no, el mensaje para mostrar. */
-export function validateReportRange(from: string, to: string) {
-  if (!from || !to) return "Elige las dos fechas.";
-  if (from > to) return "\"Desde\" no puede ser posterior a \"Hasta\".";
-  if (daysBetween(from, to) > MAX_REPORT_RANGE_DAYS) return `El rango máximo es ${MAX_REPORT_RANGE_DAYS} días.`;
-  return null;
-}
-
 export function parseStockMovementSearchParams(
   searchParams: Record<string, string | string[] | undefined>,
   now = new Date(),
@@ -126,10 +120,6 @@ export function buildExportDateTimeQuery(params: Pick<ReportSearchParams, "from"
     // Fase 3d: el CSV de todas las sucursales trae la columna `branch`.
     ...(params.all ? { branch: "all" } : {}),
   }).toString();
-}
-
-function daysBetween(from: string, to: string) {
-  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
 }
 
 function normalizeDateInput(value: string | undefined) {

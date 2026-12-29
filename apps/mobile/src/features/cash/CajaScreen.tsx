@@ -1,7 +1,7 @@
 import { canOpenCloseStore, canViewStoreDayReports } from "@inventory/core/auth";
-import { isClosedToday, movementTypeLabel, type CashMovementDirection } from "@inventory/core/cash";
+import { cashDifference, eventLabel, isClosedToday, movementTypeLabel, personName, type CashMovementDirection } from "@inventory/core/cash";
 import { useRouter } from "expo-router";
-import { ArrowDownLeft, ArrowUpRight, LockKeyhole, Wallet } from "lucide-react-native";
+import { ArrowDownLeft, ArrowUpRight, LockKeyhole, ShoppingCart } from "lucide-react-native";
 import { useCallback, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import {
@@ -9,8 +9,11 @@ import {
   useCashMovements,
   useClosingPreview,
   useCloseReports,
+  useStoreDayEvents,
   useStoreLocale,
   type CashAction,
+  type CloseReport,
+  type StoreDayEvent,
   type CashMovement,
   type ClosingPreview,
 } from "@/data/queries/cash";
@@ -20,7 +23,8 @@ import { useIsOnline } from "@/features/sync/useConnection";
 import { useStoreFormat, zoneCity } from "@/lib/format";
 import { useSession } from "@/session/sessionStore";
 import { accessLevel } from "@/session/types";
-import { AppText, Banner, Button, Card, Separator, Skeleton, theme } from "@/ui";
+import { usePeopleNames } from "@/data/queries/reportSections";
+import { AppText, Badge, Banner, Button, Card, Separator, Skeleton, theme } from "@/ui";
 import { CloseCashForm, MovementForm, OpenCashForm, ReopenForm, VoidMovementForm } from "./CashForms";
 import { businessDateText, savedDifferenceText } from "./cashView";
 
@@ -44,6 +48,9 @@ export function CajaScreen() {
   const preview = useClosingPreview(runsCash && open);
   const movements = useCashMovements(day?.id, runsCash && open);
   const reports = useCloseReports(canViewStoreDayReports(user?.role));
+  // Como la web: el historial de la jornada (abierta, o cerrada hoy) y quién hizo cada cosa.
+  const events = useStoreDayEvents(day?.id, runsCash && !!day && (open || closedToday));
+  const names = usePeopleNames(runsCash && online !== false).data ?? {};
   // La moneda se fija con la primera caja: mientras tanto se avisa (como en la web).
   const firstOpening = runsCash && !!day && !open && !day.first_business_date;
   const locale = useStoreLocale(firstOpening);
@@ -57,9 +64,9 @@ export function CajaScreen() {
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await Promise.allSettled([storeDay.refetch(), preview.refetch(), movements.refetch(), reports.refetch()]);
+    await Promise.allSettled([storeDay.refetch(), preview.refetch(), movements.refetch(), reports.refetch(), events.refetch()]);
     setRefreshing(false);
-  }, [storeDay, preview, movements, reports]);
+  }, [storeDay, preview, movements, reports, events]);
 
   async function submit(next: CashAction): Promise<boolean> {
     setMessage(null);
@@ -102,12 +109,21 @@ export function CajaScreen() {
         </Banner>
       ) : null}
 
-      <StatusCard day={day} loading={storeDay.isPending} />
+      <Header day={day} loading={storeDay.isPending} openedBy={personName(names, day?.opened_by_user_id)} />
 
       {!runsCash ? (
-        <AppText variant="body" tone="muted" style={styles.center}>
-          {open ? "Puedes vender. El dueño o encargado abre y cierra la caja." : "Para vender, pídele al dueño o encargado que abra la caja."}
-        </AppText>
+        day ? (
+          <Card style={styles.summary} testID="cash-cashier">
+            <AppText variant="bodyStrong">
+              {open
+                ? `La caja está abierta${day.opened_at ? ` desde las ${fmt.formatTimeShort(day.opened_at)}` : ""}. Ya se puede vender.`
+                : "La caja está cerrada. Pídele al dueño que la abra."}
+            </AppText>
+            {open ? (
+              <Button title="Ir a Vender" icon={<ShoppingCart size={18} color={theme.colors.text.inverse} />} onPress={() => router.navigate("/vender")} testID="cash-go-sell" />
+            ) : null}
+          </Card>
+        ) : null
       ) : day && !open ? (
         <>
           {notice ? (
@@ -120,6 +136,17 @@ export function CajaScreen() {
               {`Al abrirla, la moneda queda fija en ${fmt.currencySymbol} (${notice.currency}) para ${countryName}. Si tu negocio está en otro país, cámbialo antes.`}
             </Banner>
           ) : null}
+          <Card style={styles.summary} testID="cash-closed">
+            <View style={[styles.icon, { backgroundColor: theme.colors.status.warningBg }]}>
+              <LockKeyhole size={20} color={theme.colors.status.warning} />
+            </View>
+            <AppText variant="heading">La caja está cerrada</AppText>
+            <AppText variant="body" tone="muted">
+              {closedToday
+                ? "La jornada de hoy ya se cerró. Si hace falta seguir vendiendo, reábrela."
+                : "Para vender, abre la caja. Cuenta el dinero con el que empiezas."}
+            </AppText>
+          </Card>
           {closedToday ? (
             <>
               <ClosedSummary day={day} />
@@ -142,7 +169,7 @@ export function CajaScreen() {
                 <Button title="Entrada" variant="secondary" icon={<ArrowDownLeft size={18} color={theme.colors.status.success} />} onPress={() => setPanel({ kind: "movement", direction: "in" })} disabled={disabled} testID="cash-in" />
               </View>
               <View style={styles.flex}>
-                <Button title="Salida" variant="secondary" icon={<ArrowUpRight size={18} color={theme.colors.status.danger} />} onPress={() => setPanel({ kind: "movement", direction: "out" })} disabled={disabled} testID="cash-out" />
+                <Button title="Salida o gasto" variant="secondary" icon={<ArrowUpRight size={18} color={theme.colors.status.danger} />} onPress={() => setPanel({ kind: "movement", direction: "out" })} disabled={disabled} testID="cash-out" />
               </View>
             </View>
           )}
@@ -167,26 +194,10 @@ export function CajaScreen() {
         </>
       ) : null}
 
-      {reports.data && reports.data.items.length > 0 ? (
-        <Card padded={false}>
-          <AppText variant="label" style={styles.cardTitle}>
-            Últimos cierres
-          </AppText>
-          {reports.data.items.map((report, index) => (
-            <View key={`${report.business_day_id}-${report.closed_at}`}>
-              {index > 0 ? <Separator /> : null}
-              <View style={styles.reportRow}>
-                <View style={styles.flex}>
-                  <AppText variant="bodyStrong">{businessDateText(fmt, report.business_date)}</AppText>
-                  <AppText variant="caption">
-                    {report.sales_count === 1 ? "1 venta" : `${report.sales_count} ventas`} · {savedDifferenceText(fmt, report.cash_difference_amount)}
-                  </AppText>
-                </View>
-                <AppText variant="bodyStrong">{fmt.formatCurrency(report.sales_total)}</AppText>
-              </View>
-            </View>
-          ))}
-        </Card>
+      {runsCash && day && !open && lastReport ? <LastClose report={lastReport} onSee={() => router.push("/reportes/cierres")} /> : null}
+
+      {runsCash && day && (open || closedToday) && events.data ? (
+        <History events={events.data} names={names} openingCash={day.opening_cash_amount ?? null} />
       ) : null}
     </ScrollView>
   );
@@ -200,34 +211,90 @@ const DONE_TEXT: Record<CashAction["kind"], string> = {
   void: "Movimiento anulado",
 };
 
-function StatusCard({ day, loading }: { day: StoreDay | undefined; loading: boolean }) {
+/** Arriba, como la web: si está abierta y desde cuándo (y quién la abrió). */
+function Header({ day, loading, openedBy }: { day: StoreDay | undefined; loading: boolean; openedBy: string | null }) {
   const fmt = useStoreFormat();
   const open = day?.status === "open";
   return (
-    <Card style={styles.row}>
-      <View style={[styles.icon, { backgroundColor: open ? theme.colors.status.successBg : theme.colors.app.surfaceMuted }]}>
-        <Wallet size={22} color={open ? theme.colors.status.success : theme.colors.text.muted} />
+    <View style={styles.titleRow} testID="cash-status">
+      {/* El título "Caja y jornada" está en la barra de arriba (como el h1 de la web). */}
+      {day ? <Badge label={open ? "Abierta" : "Cerrada"} tone={open ? "success" : "neutral"} /> : null}
+      {loading || !day ? (
+        <Skeleton width="60%" height={14} />
+      ) : (
+        <AppText variant="caption" style={styles.flex} testID="cash-since">
+          {open && day.opened_at ? `Desde ${fmt.formatTimeShort(day.opened_at)}${openedBy ? ` por ${openedBy}` : ""}` : businessDateText(fmt, day.business_date)}
+          {` · ${zoneCity(fmt.timeZone)}`}
+        </AppText>
+      )}
+    </View>
+  );
+}
+
+/** Con la caja cerrada: el último cierre (vendido, contado y diferencia), como la web. */
+function LastClose({ report, onSee }: { report: CloseReport; onSee: () => void }) {
+  const fmt = useStoreFormat();
+  const difference = report.counted_cash_amount !== null ? cashDifference(report.counted_cash_amount, report.expected_cash_amount) : null;
+  return (
+    <Card style={styles.summary} testID="cash-last-close">
+      <AppText variant="caption" style={styles.caps}>
+        {`ÚLTIMO CIERRE · ${businessDateText(fmt, report.business_date).toUpperCase()}`}
+      </AppText>
+      <View style={styles.stats}>
+        <Stat label="Vendido" value={fmt.formatCurrency(report.sales_total)} />
+        <Stat label="Efectivo contado" value={report.counted_cash_amount !== null ? fmt.formatCurrency(report.counted_cash_amount) : "Sin conteo"} />
+        <Stat
+          label="Diferencia"
+          value={!difference ? "Sin conteo" : difference.kind === "even" ? "Cuadra" : `${difference.kind === "short" ? "−" : "+"} ${fmt.formatCurrency(difference.amount)}`}
+          color={!difference ? theme.colors.text.muted : difference.kind === "even" ? theme.colors.status.success : theme.colors.status.warning}
+        />
       </View>
-      <View style={styles.flex}>
-        {loading || !day ? (
-          <>
-            <Skeleton width="50%" height={18} />
-            <Skeleton width="70%" height={13} style={styles.gapTop} />
-          </>
-        ) : (
-          <>
-            <AppText variant="heading" testID="cash-status">
-              {open ? "Caja abierta" : "Caja cerrada"}
-            </AppText>
-            <AppText variant="caption">
-              {businessDateText(fmt, day.business_date)}
-              {open && day.opened_at ? ` · desde ${fmt.formatTimeShort(day.opened_at)}` : ""}
-              {!open && day.closed_at ? ` · se cerró ${fmt.formatTimeShort(day.closed_at)}` : ""} · {zoneCity(fmt.timeZone)}
-            </AppText>
-          </>
-        )}
+      <View style={styles.start}>
+        <Button title="Ver cierre" variant="secondary" onPress={onSee} testID="cash-see-close" />
       </View>
     </Card>
+  );
+}
+
+function Stat({ label, value, color }: { label: string; value: string; color?: string }) {
+  return (
+    <View style={styles.flex}>
+      <AppText variant="caption">{label}</AppText>
+      <AppText variant="bodyStrong" style={color ? { color } : undefined}>
+        {value}
+      </AppText>
+    </View>
+  );
+}
+
+/** "Historial de la jornada": apertura, cierres y reaperturas de hoy, con quién y a qué hora. */
+function History({ events, names, openingCash }: { events: StoreDayEvent[]; names: Record<string, string>; openingCash: string | null }) {
+  const fmt = useStoreFormat();
+  return (
+    <View style={styles.summary} testID="cash-history">
+      <AppText variant="heading" accessibilityRole="header">
+        Historial de la jornada
+      </AppText>
+      {events.length === 0 ? (
+        <AppText variant="body" tone="muted">
+          Aquí aparecen la apertura, los cierres y las reaperturas del día.
+        </AppText>
+      ) : (
+        events.map((event) => {
+          const who = personName(names, event.created_by_user_id);
+          return (
+            <Card key={event.id} style={styles.event}>
+              <AppText variant="body">
+                <AppText variant="bodyStrong">{eventLabel(event)}</AppText>
+                <AppText variant="body" tone="muted">{` · ${fmt.formatTimeShort(event.created_at)}${who ? ` · ${who}` : ""}`}</AppText>
+              </AppText>
+              {event.event_type === "open" && openingCash !== null ? <AppText variant="caption">Caja inicial {fmt.formatCurrency(openingCash)}</AppText> : null}
+              {event.note ? <AppText variant="caption">{event.note}</AppText> : null}
+            </Card>
+          );
+        })
+      )}
+    </View>
   );
 }
 
@@ -303,7 +370,7 @@ function Movements({
         </View>
       ) : items.length === 0 ? (
         <AppText variant="caption" style={styles.reportRow}>
-          Sin entradas ni salidas todavía.
+          Todavía no hay movimientos. Registra una entrada (por ejemplo, sencillo del banco) o una salida (un gasto, un retiro).
         </AppText>
       ) : (
         items.map((movement, index) => {
@@ -363,7 +430,11 @@ const styles = StyleSheet.create({
   content: { padding: theme.space.lg, gap: theme.space.lg, paddingBottom: theme.space.xxl },
   row: { flexDirection: "row", alignItems: "center", gap: theme.space.md },
   flex: { flex: 1 },
-  center: { textAlign: "center" },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: theme.space.sm, flexWrap: "wrap" },
+  caps: { fontWeight: "700", letterSpacing: 0.4 },
+  stats: { flexDirection: "row", gap: theme.space.md },
+  start: { alignSelf: "flex-start" },
+  event: { gap: 2, paddingVertical: theme.space.md },
   icon: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   gapTop: { marginTop: theme.space.xs },
   summary: { gap: theme.space.sm },

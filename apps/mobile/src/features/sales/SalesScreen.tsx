@@ -1,4 +1,4 @@
-import { businessDateKey, dayHeading, itemsSummary, paymentLabel, STATUS_CHIPS } from "@inventory/core/sales/list";
+import { activePreset, businessDateKey, dayHeading, itemsSummary, paymentLabel, rangeLabel, STATUS_CHIPS, validateRange } from "@inventory/core/sales/list";
 import type { Sale, SaleStatusFilter } from "@inventory/core/sales/types";
 import { FlashList } from "@shopify/flash-list";
 import { useRouter } from "expo-router";
@@ -10,7 +10,8 @@ import { useSalesList, useSalesSummary } from "@/data/queries/sales";
 import { useSyncStatus } from "@/data/sync/syncEngine";
 import { useIsOnline } from "@/features/sync/useConnection";
 import { useStoreFormat } from "@/lib/format";
-import { AppText, Badge, Banner, Card, Chip, ChipRow, EmptyState, ListRow, Separator, Skeleton, SkeletonRows, theme } from "@/ui";
+import { dateFromIso } from "@/ui/DateField";
+import { AppText, Badge, Banner, Card, Chip, ChipRow, DateField, EmptyState, ListRow, Skeleton, SkeletonRows, theme } from "@/ui";
 import { quickRanges, rangeFor, salesCount, salesRows, type QuickRange, type SalesRow } from "./salesView";
 
 /**
@@ -26,10 +27,16 @@ export function SalesScreen() {
   const offline = online === false;
   const sync = useSyncStatus();
   const today = businessDateKey(new Date(), zone);
-  const [preset, setPreset] = useState<QuickRange>("today");
   const [status, setStatus] = useState<SaleStatusFilter>("all");
   const [firstDay, setFirstDay] = useState<string | null>(null);
-  const range = rangeFor(preset, today, firstDay, status);
+  // Como la web: los chips son atajos de fechas y "Elegir fechas" abre Desde/Hasta.
+  const [dates, setDates] = useState<{ from_date: string; to_date: string } | null>(null);
+  const [customOpen, setCustomOpen] = useState(false);
+  const [draft, setDraft] = useState<{ from: string; to: string }>({ from: today, to: today });
+  const [dateError, setDateError] = useState<string | null>(null);
+  const range = dates ? { ...dates, status } : rangeFor("today", today, firstDay, status);
+  const preset = activePreset(range.from_date, range.to_date, today, firstDay);
+  const label = rangeLabel(range.from_date, range.to_date, today, firstDay);
   const list = useSalesList(range, !offline);
   const summary = useSalesSummary(range, !offline);
   const sales = list.data?.pages.flatMap((page) => page.items) ?? [];
@@ -38,6 +45,21 @@ export function SalesScreen() {
   if (known !== firstDay && known) setFirstDay(known);
   const rows = salesRows(sales, zone);
   const chips = quickRanges(today, firstDay);
+
+  function pickPreset(value: QuickRange) {
+    const next = rangeFor(value, today, firstDay, status);
+    setCustomOpen(false);
+    setDateError(null);
+    setDraft({ from: next.from_date, to: next.to_date });
+    setDates({ from_date: next.from_date, to_date: next.to_date });
+  }
+
+  function applyDates(from: string, to: string) {
+    setDraft({ from, to });
+    const invalid = validateRange(from, to, firstDay);
+    setDateError(invalid);
+    if (!invalid) setDates({ from_date: from, to_date: to });
+  }
 
   const header = (
     <View style={styles.header}>
@@ -63,33 +85,80 @@ export function SalesScreen() {
           {sync.pending === 1 ? "1 venta de este teléfono" : `${sync.pending} ventas de este teléfono`} todavía por enviar.
         </AppText>
       ) : null}
-      <ChipRow label="Rango" radio>
+      <ChipRow label="Fechas" radio>
         {chips.map((chip) => (
-          <Chip key={chip.value} label={chip.label} active={preset === chip.value} radio onPress={() => setPreset(chip.value)} testID={`range-${chip.value}`} />
+          <Chip key={chip.value} label={chip.label} active={!customOpen && preset === chip.value} radio onPress={() => pickPreset(chip.value)} testID={`range-${chip.value}`} />
         ))}
+        <Chip label="Elegir fechas" active={customOpen || preset === "custom"} radio onPress={() => setCustomOpen((open) => !open)} testID="range-custom" />
       </ChipRow>
+      {customOpen ? (
+        <View style={styles.dates} testID="sales-dates">
+          <View style={styles.flex}>
+            <DateField
+              label="Desde"
+              value={draft.from}
+              display={(iso) => iso.split("-").reverse().join("/")}
+              minimumDate={firstDay ? dateFromIso(firstDay) : undefined}
+              maximumDate={dateFromIso(today)}
+              onChange={(iso) => applyDates(iso, draft.to)}
+              testID="sales-from"
+            />
+          </View>
+          <View style={styles.flex}>
+            <DateField
+              label="Hasta"
+              value={draft.to}
+              display={(iso) => iso.split("-").reverse().join("/")}
+              minimumDate={firstDay ? dateFromIso(firstDay) : undefined}
+              maximumDate={dateFromIso(today)}
+              onChange={(iso) => applyDates(draft.from, iso)}
+              testID="sales-to"
+            />
+          </View>
+        </View>
+      ) : null}
+      {dateError ? (
+        <AppText variant="caption" tone="danger" accessibilityLiveRegion="polite" testID="sales-dates-error">
+          {dateError}
+        </AppText>
+      ) : null}
       <ChipRow label="Estado" radio>
         {STATUS_CHIPS.map((chip) => (
-          <Chip key={chip.value} label={chip.label} active={status === chip.value} radio onPress={() => setStatus(chip.value)} testID={`status-${chip.value}`} />
+          <Chip
+            key={chip.value}
+            label={chip.value === "voided" && summary.data?.voided ? `${chip.label} · ${summary.data.voided}` : chip.label}
+            active={status === chip.value}
+            radio
+            onPress={() => setStatus(chip.value)}
+            testID={`status-${chip.value}`}
+          />
         ))}
       </ChipRow>
       {summary.isPending && !offline ? (
         <Skeleton height={88} radius={theme.radius.card} />
       ) : summary.data ? (
-        <Card style={styles.gap} testID="sales-summary">
-          <AppText variant="caption">{salesCount(summary.data.count)}</AppText>
-          <AppText variant="display" style={styles.money}>
-            {fmt.formatCurrency(summary.data.total)}
-          </AppText>
-          {summary.data.byMethod.length > 0 ? (
+        <Card style={styles.summary} testID="sales-summary">
+          <View style={styles.flex}>
             <AppText variant="caption">
-              {summary.data.byMethod.map((item) => `${paymentLabel(item.method)} ${fmt.formatAmount(item.total)}`).join(" · ")}
+              {label} · {salesCount(summary.data.count)}
             </AppText>
-          ) : null}
-          {summary.data.voided ? (
-            <AppText variant="caption" tone="danger">
-              {summary.data.voided === 1 ? "1 anulada (no suma)" : `${summary.data.voided} anuladas (no suman)`}
+            <AppText variant="title" style={styles.money}>
+              {fmt.formatCurrency(summary.data.total)}
             </AppText>
+            {summary.data.voided ? (
+              <AppText variant="caption" tone="danger">
+                {summary.data.voided === 1 ? "1 anulada (no suma)" : `${summary.data.voided} anuladas (no suman)`}
+              </AppText>
+            ) : null}
+          </View>
+          {summary.data.byMethod.length > 0 ? (
+            <View style={styles.methods}>
+              {summary.data.byMethod.slice(0, 2).map((item) => (
+                <AppText key={item.method} variant="caption" style={styles.money}>
+                  {paymentLabel(item.method)} {Number.isInteger(item.total) ? fmt.formatNumber(item.total, { maximumFractionDigits: 0 }) : fmt.formatAmount(item.total)}
+                </AppText>
+              ))}
+            </View>
           ) : null}
         </Card>
       ) : null}
@@ -136,9 +205,19 @@ export function SalesScreen() {
             <EmptyState title="No se pudieron cargar las ventas" body={list.error.message} actionLabel="Reintentar" onAction={() => void list.refetch()} />
           ) : (
             <EmptyState
-              icon={<ReceiptText size={32} color={theme.colors.brand[600]} />}
-              title={status === "voided" ? "No hay anuladas" : "No hay ventas"}
-              body={preset === "today" ? "Las ventas de hoy aparecen acá cuando se registran." : "Prueba con otro rango."}
+              icon={<ReceiptText size={32} color={theme.colors.text.muted} />}
+              title={
+                status === "voided"
+                  ? "Sin ventas anuladas"
+                  : status === "completed"
+                    ? "Sin ventas completadas"
+                    : label === "Hoy"
+                      ? "Todavía no hay ventas hoy"
+                      : "Sin ventas en estas fechas"
+              }
+              body={label === "Hoy" && status === "all" ? "Las ventas que registres en Vender aparecen aquí." : "Prueba con otras fechas."}
+              actionLabel={label === "Hoy" && status === "all" ? "Ir a Vender" : undefined}
+              onAction={label === "Hoy" && status === "all" ? () => router.navigate("/vender") : undefined}
             />
           )
         }
@@ -146,7 +225,12 @@ export function SalesScreen() {
           item.kind === "day" ? (
             <DayHeader date={item.date} total={fmt.formatCurrency(item.total)} count={item.count} first={index === 0} />
           ) : (
-            <SaleRow sale={item.sale} onPress={() => router.push(`/ventas/${item.sale.id}`)} />
+            <SaleRow
+              sale={item.sale}
+              first={rows[index - 1]?.kind !== "sale"}
+              last={rows[index + 1]?.kind !== "sale"}
+              onPress={() => router.push(`/ventas/${item.sale.id}`)}
+            />
           )
         }
       />
@@ -154,23 +238,26 @@ export function SalesScreen() {
   );
 }
 
+// Como la web en el celular: el día en mayúsculas con su total, y sus ventas en una tarjeta.
 function DayHeader({ date, total, count, first }: { date: string; total: string; count: number; first: boolean }) {
   return (
-    <View style={[styles.day, first && styles.dayFirst]} accessibilityRole="header">
-      <AppText variant="bodyStrong">{dayHeading(date)}</AppText>
-      <AppText variant="caption">
-        {salesCount(count)} · {total}
+    <View style={[styles.day, first && styles.dayFirst]} accessibilityRole="header" accessibilityLabel={`${dayHeading(date)}: ${salesCount(count)}, ${total}`}>
+      <AppText variant="caption" style={styles.dayTitle}>
+        {dayHeading(date).toUpperCase()}
+      </AppText>
+      <AppText variant="caption" style={[styles.dayTitle, styles.money]}>
+        {total}
       </AppText>
     </View>
   );
 }
 
-function SaleRow({ sale, onPress }: { sale: Sale; onPress: () => void }) {
+function SaleRow({ sale, first, last, onPress }: { sale: Sale; first: boolean; last: boolean; onPress: () => void }) {
   const fmt = useStoreFormat();
   const voided = sale.status === "voided";
   const subtitle = [fmt.formatTimeShort(sale.created_at), paymentLabel(sale.payment_method), sale.created_by_name].filter(Boolean).join(" · ");
   return (
-    <>
+    <View style={[styles.saleCard, first && styles.saleFirst, last && styles.saleLast, !first && styles.saleDivider]}>
       <ListRow
         title={itemsSummary(sale)}
         subtitle={subtitle}
@@ -186,8 +273,7 @@ function SaleRow({ sale, onPress }: { sale: Sale; onPress: () => void }) {
         accessibilityLabel={`Venta de ${fmt.formatCurrency(sale.total)} a las ${fmt.formatTimeShort(sale.created_at)}${voided ? ", anulada" : ""}`}
         testID={`sale-${sale.id}`}
       />
-      <Separator />
-    </>
+    </View>
   );
 }
 
@@ -196,10 +282,32 @@ const styles = StyleSheet.create({
   header: { padding: theme.space.lg, gap: theme.space.md },
   padded: { paddingHorizontal: theme.space.lg },
   listContent: { paddingBottom: theme.space.xxl },
-  gap: { gap: theme.space.xs },
+  flex: { flex: 1, minWidth: 0 },
+  dates: { flexDirection: "row", gap: theme.space.sm },
+  summary: { flexDirection: "row", alignItems: "center", gap: theme.space.md },
+  methods: { alignItems: "flex-end", gap: 2 },
   money: { fontVariant: ["tabular-nums"] },
-  day: { paddingHorizontal: theme.space.lg, paddingTop: theme.space.lg, paddingBottom: theme.space.sm, gap: 2, backgroundColor: theme.colors.app.background },
+  day: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    paddingHorizontal: theme.space.lg + 4,
+    paddingTop: theme.space.lg,
+    paddingBottom: theme.space.sm,
+    backgroundColor: theme.colors.app.background,
+  },
   dayFirst: { paddingTop: 0 },
+  dayTitle: { fontWeight: "700", letterSpacing: 0.4 },
+  saleCard: {
+    marginHorizontal: theme.space.lg,
+    overflow: "hidden",
+    backgroundColor: theme.colors.app.surface,
+    borderLeftWidth: 1,
+    borderRightWidth: 1,
+    borderColor: theme.colors.app.border,
+  },
+  saleFirst: { borderTopWidth: 1, borderTopLeftRadius: theme.radius.card, borderTopRightRadius: theme.radius.card },
+  saleLast: { borderBottomWidth: 1, borderBottomLeftRadius: theme.radius.card, borderBottomRightRadius: theme.radius.card },
+  saleDivider: { borderTopWidth: StyleSheet.hairlineWidth },
   right: { alignItems: "flex-end", gap: 4 },
   struck: { textDecorationLine: "line-through", color: theme.colors.text.muted },
 });

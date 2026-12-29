@@ -8,6 +8,15 @@ import type { ReportRangePreset, SalesByBranch, SalesReport } from "./types";
 /** La API no acepta rangos de más de 90 días. */
 export const MAX_REPORT_RANGE_DAYS = 90;
 
+/** null si el rango sirve; si no, el mensaje para mostrar ("Fechas" en la web y el celular). */
+export function validateReportRange(from: string, to: string) {
+  if (!from || !to) return "Elige las dos fechas.";
+  if (from > to) return "\"Desde\" no puede ser posterior a \"Hasta\".";
+  const days = Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+  if (days > MAX_REPORT_RANGE_DAYS) return `El rango máximo es ${MAX_REPORT_RANGE_DAYS} días.`;
+  return null;
+}
+
 /** Chips del rango (tablero P08): Hoy · 7 días · Mes. */
 export const RANGE_CHIPS: { value: Exclude<ReportRangePreset, "custom" | "30d">; label: string }[] = [
   { value: "today", label: "Hoy" },
