@@ -37,6 +37,7 @@ export interface StoreDay {
   status: "open" | "closed" | string;
   business_date: string;
   opened_at: string | null;
+  opened_by_user_id?: string | null;
   closed_at?: string | null;
   timezone?: string | null;
   opening_cash_amount?: string | null;

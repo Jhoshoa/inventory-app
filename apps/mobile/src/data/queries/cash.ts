@@ -87,6 +87,25 @@ export function useCloseReports(enabled: boolean) {
   });
 }
 
+/** Un paso de la jornada de hoy: apertura, cierre o reapertura (GET /store-day/current/events). */
+export interface StoreDayEvent {
+  id: string;
+  event_type: "open" | "close" | "reopen" | string;
+  note: string | null;
+  created_by_user_id: string;
+  created_at: string;
+}
+
+/** El historial de la jornada, como en la web ("Historial de la jornada"). */
+export function useStoreDayEvents(businessDayId: string | null | undefined, enabled: boolean) {
+  const scope = useScopeKey();
+  return useQuery({
+    queryKey: ["store-day-events", ...scope, businessDayId ?? ""],
+    queryFn: ({ signal }) => api.request<StoreDayEvent[]>("/store-day/current/events", { signal }),
+    enabled: enabled && !!businessDayId && !!scope[0],
+  });
+}
+
 export function useStoreLocale(enabled: boolean) {
   const scope = useScopeKey();
   return useQuery({
@@ -135,7 +154,7 @@ export function useCashAction() {
     },
     onSettled: async () => {
       await Promise.all(
-        ["store-day", "closing-preview", "cash-movements", "close-reports", "dashboard-summary", "sales-totals", "store-locale"].map((key) =>
+        ["store-day", "store-day-events", "closing-preview", "cash-movements", "close-reports", "dashboard-summary", "sales-totals", "store-locale"].map((key) =>
           client.invalidateQueries({ queryKey: [key] }),
         ),
       );

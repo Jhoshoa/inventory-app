@@ -55,6 +55,10 @@ function fakeApi(path: string, options: { method?: string; body?: unknown } = {}
       });
     case "/store-day/reports":
       return Promise.resolve({ items: [{ ...preview, closed_at: "2026-12-24T23:00:00Z", business_date: "2026-12-24", counted_cash_amount: "150.00", cash_difference_amount: "-1.00" }], total: 1 });
+    case "/store-day/current/events":
+      return Promise.resolve(day.id ? [{ id: "e1", event_type: "open", note: null, created_by_user_id: "u1", created_at: "2026-12-25T12:00:00Z" }] : []);
+    case "/users?limit=100&offset=0":
+      return Promise.resolve({ items: [{ id: "u1", full_name: "Ana Pérez", email: "ana@tienda.test" }], total: 1 });
     case "/store/locale":
       return Promise.resolve({ country: "BO", currency: "BOB", currency_locked: locked, countries: [{ code: "BO", name: "Bolivia" }] });
     default:
@@ -91,10 +95,27 @@ describe("Caja", () => {
     signIn("cashier");
     day = closedDay({ id: "d1", status: "open", opened_at: "2026-12-25T12:00:00Z" });
     await renderScreen();
-    await waitFor(() => expect(screen.getByTestId("cash-status")).toHaveTextContent("Caja abierta"));
-    expect(screen.getByText(/Puedes vender/)).toBeTruthy();
+    await waitFor(() => expect(screen.getByTestId("cash-status")).toHaveTextContent(/Abierta/));
+    expect(screen.getByTestId("cash-cashier")).toHaveTextContent(/La caja está abierta desde las 08:00\. Ya se puede vender\./);
+    expect(screen.getByTestId("cash-go-sell")).toBeTruthy();
     expect(screen.queryByTestId("cash-close")).toBeNull();
     expect(api.request).not.toHaveBeenCalledWith("/store-day/current/closing-preview", expect.anything());
+  });
+
+  it("como la web: quién la abrió, el historial de la jornada y, cerrada, el último cierre", async () => {
+    signIn("owner");
+    day = closedDay({ id: "d1", status: "open", opened_at: "2026-12-25T12:00:00Z", opened_by_user_id: "u1", opening_cash_amount: "100.00" });
+    await renderScreen();
+    await waitFor(() => expect(screen.getByTestId("cash-since")).toHaveTextContent("Desde 08:00 por Ana Pérez · La Paz"));
+    expect(await screen.findByTestId("cash-history")).toHaveTextContent(/Apertura · 08:00 · Ana Pérez\s*Caja inicial Bs\s?100,00/);
+    expect(screen.getByTestId("cash-out")).toHaveTextContent("Salida o gasto");
+  });
+
+  it("cerrada: dice qué hacer y muestra el último cierre", async () => {
+    signIn("owner");
+    await renderScreen();
+    expect(await screen.findByTestId("cash-closed")).toHaveTextContent(/Para vender, abre la caja/);
+    expect(await screen.findByTestId("cash-last-close")).toHaveTextContent(/Vendido.*Efectivo contado\s*Bs\s?150,00\s*Diferencia/);
   });
 
   it("el dueño abre la caja con un monto rápido y pasa a verla abierta", async () => {
@@ -104,7 +125,7 @@ describe("Caja", () => {
     await fireEvent.press(screen.getByText(/^Bs\s?100,00$/));
     expect(screen.getByTestId("cash-open")).toHaveTextContent(/Abrir caja con Bs\s?100,00/);
     await fireEvent.press(screen.getByTestId("cash-open"));
-    await waitFor(() => expect(screen.getByTestId("cash-status")).toHaveTextContent("Caja abierta"));
+    await waitFor(() => expect(screen.getByTestId("cash-status")).toHaveTextContent(/Abierta/));
     expect(posts).toEqual([{ path: "/store-day/open", body: { opening_cash_amount: "100", opening_note: null } }]);
     expect(screen.getByText("Caja abierta: ya puedes vender")).toBeTruthy();
     await waitFor(() => expect(screen.getByTestId("cash-expected")).toHaveTextContent(/151,00/));
@@ -143,7 +164,7 @@ describe("Caja", () => {
     await fireEvent.press(screen.getByTestId("cash-close-confirm"));
     // El símbolo de la moneda no se pasa a minúsculas en la confirmación.
     expect(jest.mocked(Alert.alert).mock.calls[0][1]).toMatch(/\(falta Bs\s?1,00\)/);
-    await waitFor(() => expect(screen.getByTestId("cash-status")).toHaveTextContent("Caja cerrada"));
+    await waitFor(() => expect(screen.getByTestId("cash-status")).toHaveTextContent(/Cerrada/));
     expect(posts).toEqual([{ path: "/store-day/close", body: { counted_cash_amount: "150", closing_note: null } }]);
     // La de hoy ya se cerró: se ofrece reabrir, no abrir otra.
     expect(screen.getByTestId("cash-reopen")).toBeTruthy();
@@ -178,6 +199,6 @@ describe("Caja", () => {
     await waitFor(() => expect(screen.getByTestId("cash-open")).toBeTruthy());
     await fireEvent.press(screen.getByTestId("cash-open"));
     await waitFor(() => expect(screen.getByText("La caja ya está abierta")).toBeTruthy());
-    expect(screen.getByTestId("cash-status")).toHaveTextContent("Caja cerrada");
+    expect(screen.getByTestId("cash-status")).toHaveTextContent(/Cerrada/);
   });
 });
