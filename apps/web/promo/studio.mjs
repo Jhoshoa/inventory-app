@@ -12,7 +12,9 @@ import { join } from "node:path";
 
 export const BASE = process.env.PROMO_BASE ?? "http://localhost:3010";
 const here = new URL(".", import.meta.url);
-export const account = JSON.parse(readFileSync(new URL("demo-account.local.json", here), "utf8"));
+// PROMO_PROFILE=farmacia usa la tienda demo de ese rubro (verticals.json).
+export const profile = process.env.PROMO_PROFILE || null;
+export const account = JSON.parse(readFileSync(new URL(profile ? `demo-account-${profile}.local.json` : "demo-account.local.json", here), "utf8"));
 
 const font = (file) => readFileSync(new URL(`../src/fonts/${file}`, here)).toString("base64");
 const logo = readFileSync(new URL("../public/favicon.svg", here), "utf8").replace(/<!--.*?-->/g, "");
@@ -22,7 +24,7 @@ const SCREEN_W = 375;
 const SCREEN_H = 780;
 const SCALE = 0.66;
 
-const STAGE = `<!doctype html><html lang="es"><head><meta charset="utf-8">
+export const STAGE = `<!doctype html><html lang="es"><head><meta charset="utf-8">
 <style>
 @font-face{font-family:"Archivo Black";src:url(data:font/woff2;base64,${font("archivo-black-latin-400.woff2")}) format("woff2");}
 @font-face{font-family:Inter;src:url(data:font/woff2;base64,${font("inter-latin-wght.woff2")}) format("woff2");font-weight:100 900;}
@@ -122,13 +124,14 @@ export async function login(browser) {
   return state;
 }
 
-export async function launch() {
+export async function launch(extraArgs = []) {
   // Sin esta opcion el screencast entrega cuadros a tamaño CSS (405x720), no 1080x1920.
-  return chromium.launch({ args: [`--force-device-scale-factor=${1080 / 405}`, "--lang=es-419"] });
+  // extraArgs: por ejemplo una camara falsa que muestra un QR (record-extra.mjs).
+  return chromium.launch({ args: [`--force-device-scale-factor=${1080 / 405}`, "--lang=es-419", ...extraArgs] });
 }
 
 // Abre un escenario nuevo; `out` recibe el video, las capturas clave y los cuadros.
-export async function openStudio(browser, storageState, out, name) {
+export async function openStudio(browser, storageState, out, name, { permissions = [] } = {}) {
   const framesDir = join(out, `frames-${name}`);
   rmSync(framesDir, { recursive: true, force: true });
   mkdirSync(framesDir, { recursive: true });
@@ -140,6 +143,7 @@ export async function openStudio(browser, storageState, out, name) {
     timezoneId: "America/La_Paz",
     storageState,
     serviceWorkers: "block",
+    permissions,
   });
   await context.route(`${BASE}/__promo/stage`, (route) => route.fulfill({ contentType: "text/html; charset=utf-8", body: STAGE }));
   const page = await context.newPage();
@@ -166,6 +170,7 @@ export async function openStudio(browser, storageState, out, name) {
 
   const s = {
     page,
+    context,
     app,
     wait,
     frame: () => page.frames().find((f) => f.parentFrame() && f.url() !== "about:blank"),

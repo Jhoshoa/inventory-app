@@ -1,6 +1,6 @@
 """Crea una tienda demo limpia en el stack LOCAL y guarda sus datos en demo-account.local.json.
 
-    python3 apps/web/promo/new_demo_account.py <correo>
+    python3 apps/web/promo/new_demo_account.py <correo> [--profile farmacia]
 
 Registra la cuenta, la confirma con el enlace que llega a Mailpit y libera el link del
 catalogo (minimarket-dona-rosa) de la tienda demo anterior, si la habia. La anterior
@@ -16,7 +16,7 @@ import time
 import urllib.request
 from pathlib import Path
 
-from seed_demo import API, call
+from seed_demo import API, VERTICALS, account_path, arg, call
 
 HERE = Path(__file__).resolve().parent
 MAILPIT = "http://localhost:8025/api/v1"
@@ -29,18 +29,20 @@ def login(email: str, password: str) -> str:
 
 def main() -> None:
     email = sys.argv[1]
-    current = HERE / "demo-account.local.json"
+    profile = arg("--profile")
+    slug = VERTICALS[profile]["store"]["slug"] if profile else SLUG
+    current = account_path(profile)
     if current.exists():
         old = json.loads(current.read_text(encoding="utf-8"))
         token = login(old["email"], old["password"])
-        call("PATCH", "/store", {"storefront_enabled": False, "storefront_slug": f"{SLUG}-{int(time.time())}"}, token=token)
-        (HERE / f"demo-account-old-{int(time.time())}.local.json").write_text(json.dumps(old, indent=2), encoding="utf-8")
+        call("PATCH", "/store", {"storefront_enabled": False, "storefront_slug": f"{slug}-{int(time.time())}"}, token=token)
+        (HERE / f"demo-account-old-{profile or 'minimarket'}-{int(time.time())}.local.json").write_text(json.dumps(old, indent=2), encoding="utf-8")
 
     account = {
         "email": email,
         "password": secrets.token_urlsafe(12) + "-Aa9",
         "full_name": "Rosa Mamani",
-        "store_name": "Minimarket Doña Rosa",
+        "store_name": VERTICALS[profile]["store"]["name"] if profile else "Minimarket Doña Rosa",
     }
     call("POST", "/auth/register", {**account, "country": "BO"})
 
