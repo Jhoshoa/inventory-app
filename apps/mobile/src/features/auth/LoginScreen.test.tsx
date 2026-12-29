@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react-native";
 import { ApiError } from "@/data/api/errors";
 import { LoginScreen, validateLogin } from "./LoginScreen";
 
@@ -48,6 +48,11 @@ describe("Entrar", () => {
     await fireEvent.changeText(screen.getByTestId("login-email"), " ana@tienda.test ");
     await fireEvent.press(screen.getByTestId("login-forgot"));
     expect(mockPush).toHaveBeenCalledWith({ pathname: "/recuperar", params: { email: "ana@tienda.test" } });
+  });
+
+  it("el botón de Google lleva el logo de Google, como en la web", async () => {
+    await render(<LoginScreen />);
+    expect(within(screen.getByTestId("login-google")).getByTestId("google-mark")).toBeTruthy();
   });
 
   it("Entrar con Google: una cuenta sin tienda ve cómo crearla en la web", async () => {
