@@ -115,12 +115,22 @@ describe("Ventas", () => {
     await renderWith(<SalesScreen />);
     expect(await screen.findByTestId("sales-summary")).toHaveTextContent(/Bs\s?46,20/);
     expect(screen.getByText("1 anulada (no suma)")).toBeTruthy();
-    expect(screen.getByText(dayHeading(TODAY))).toBeTruthy();
+    expect(screen.getByText(dayHeading(TODAY).toUpperCase())).toBeTruthy();
     expect(screen.getByLabelText(/Venta de Bs\s?10,00 a las 09:00, anulada/)).toBeTruthy();
     // Primer día de la tienda: no hay "Ayer".
     expect(screen.queryByTestId("range-yesterday")).toBeNull();
     await fireEvent.press(screen.getByTestId(`sale-${today.id}`));
     expect(mockRouter.push).toHaveBeenCalledWith(`/ventas/${today.id}`);
+  });
+
+  it("como la web: el rango y las ventas en el resumen, las anuladas en su chip", async () => {
+    await renderWith(<SalesScreen />);
+    expect(await screen.findByTestId("sales-summary")).toHaveTextContent(/^Hoy · \d+ ventas?/);
+    await waitFor(() => expect(screen.getByTestId("status-voided")).toHaveTextContent("Anuladas · 1"));
+    expect(screen.queryByTestId("sales-dates")).toBeNull();
+    await fireEvent.press(screen.getByTestId("range-custom"));
+    expect(screen.getByTestId("sales-from")).toBeTruthy();
+    expect(screen.getByTestId("sales-to")).toBeTruthy();
   });
 
   it("el filtro de estado se manda a la API", async () => {

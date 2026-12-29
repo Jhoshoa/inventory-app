@@ -24,6 +24,7 @@ export function DateField({
   display,
   placeholder = "Elegir fecha",
   minimumDate,
+  maximumDate,
   error,
   hint,
   testID,
@@ -35,6 +36,7 @@ export function DateField({
   display: (iso: string) => string;
   placeholder?: string;
   minimumDate?: Date;
+  maximumDate?: Date;
   error?: string | null;
   hint?: string;
   testID?: string;
@@ -49,7 +51,7 @@ export function DateField({
 
   function open() {
     if (Platform.OS === "android") {
-      DateTimePickerAndroid.open({ value: current, mode: "date", minimumDate, onChange: onPicked });
+      DateTimePickerAndroid.open({ value: current, mode: "date", minimumDate, maximumDate, onChange: onPicked });
     } else {
       setIosOpen(true);
     }
@@ -87,7 +89,7 @@ export function DateField({
       ) : hint ? (
         <AppText variant="caption">{hint}</AppText>
       ) : null}
-      {iosOpen ? <DateTimePicker value={current} mode="date" display="inline" minimumDate={minimumDate} onChange={onPicked} /> : null}
+      {iosOpen ? <DateTimePicker value={current} mode="date" display="inline" minimumDate={minimumDate} maximumDate={maximumDate} onChange={onPicked} /> : null}
     </View>
   );
 }
