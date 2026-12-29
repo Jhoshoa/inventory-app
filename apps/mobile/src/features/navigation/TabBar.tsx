@@ -8,7 +8,7 @@ import { AppText, theme } from "@/ui";
 export type TabBarProps = Parameters<NonNullable<ComponentProps<typeof Tabs>["tabBar"]>>[0];
 
 /** Orden y textos de la barra: los mismos que la web en el celular (MobileTabBar, tablero P00). */
-export const TAB_ITEMS: Record<string, { label: string; icon: LucideIcon }> = {
+export const TAB_ITEMS: Record<"index" | "productos" | "vender" | "ventas" | "mas", { label: string; icon: LucideIcon }> = {
   index: { label: "Inicio", icon: House },
   productos: { label: "Productos", icon: Boxes },
   vender: { label: "Vender", icon: ShoppingCart },
@@ -24,36 +24,46 @@ export function badgeText(count: number | null | undefined): string | null {
   return count > 99 ? "99+" : String(count);
 }
 
+export type TabKey = "index" | "productos" | "vender" | "ventas" | "mas";
+export const TAB_KEYS: TabKey[] = ["index", "productos", "vender", "ventas", "mas"];
+
 /**
  * Barra de abajo como la de la web: Vender al centro, grande y elevado; la pestaña actual
  * lleva fondo detrás del ícono (no solo color) y Más muestra los pedidos sin responder.
+ * La usan las pestañas (TabBar) y las pantallas que se abren encima (StackTabBar).
  */
-export function TabBar({ state, emitter, navigateToTab, insets }: TabBarProps) {
+export function TabBarView({
+  active,
+  onSelect,
+  bottomInset,
+  onLongPress,
+}: {
+  /** La pestaña marcada; null si ninguna (no pasa hoy, pero no se rompe). */
+  active: TabKey | null;
+  onSelect: (tab: TabKey) => void;
+  bottomInset: number;
+  onLongPress?: (tab: TabKey) => void;
+}) {
   const orders = usePendingOrders();
   const pending = badgeText(orders.data);
 
   return (
-    <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, 8) + 4 }]} accessibilityRole="tablist">
-      {state.routes.map((route, index) => {
-        const item = TAB_ITEMS[route.name];
-        if (!item) return null;
-        const focused = state.index === index;
-        const onPress = () => {
-          const event = emitter.emit({ type: "tabPress", target: route.key, canPreventDefault: true });
-          if (!focused && !event.defaultPrevented) navigateToTab(route.key);
-        };
+    <View style={[styles.bar, { paddingBottom: Math.max(bottomInset, 8) + 4 }]} accessibilityRole="tablist">
+      {TAB_KEYS.map((tab) => {
+        const item = TAB_ITEMS[tab];
+        const focused = active === tab;
         const common = {
-          onPress,
-          onLongPress: () => emitter.emit({ type: "tabLongPress", target: route.key }),
+          onPress: () => onSelect(tab),
+          onLongPress: onLongPress ? () => onLongPress(tab) : undefined,
           accessibilityRole: "tab" as const,
           accessibilityState: { selected: focused },
-          testID: `tab-${route.name}`,
+          testID: `tab-${tab}`,
         };
         const Icon = item.icon;
 
-        if (route.name === "vender") {
+        if (tab === "vender") {
           return (
-            <Pressable key={route.key} {...common} accessibilityLabel="Vender" style={styles.tab}>
+            <Pressable key={tab} {...common} accessibilityLabel="Vender" style={styles.tab}>
               <View style={[styles.sell, focused && styles.sellFocused]}>
                 <Icon color={theme.colors.text.inverse} size={26} />
               </View>
@@ -63,10 +73,10 @@ export function TabBar({ state, emitter, navigateToTab, insets }: TabBarProps) {
         }
 
         const color = focused ? theme.colors.brand[700] : theme.colors.text.muted;
-        const showBadge = route.name === "mas" && pending;
+        const showBadge = tab === "mas" && pending;
         return (
           <Pressable
-            key={route.key}
+            key={tab}
             {...common}
             accessibilityLabel={showBadge ? `${item.label}, ${pending} pedidos sin responder` : item.label}
             style={styles.tab}
@@ -86,6 +96,28 @@ export function TabBar({ state, emitter, navigateToTab, insets }: TabBarProps) {
         );
       })}
     </View>
+  );
+}
+
+/** La barra de las pestañas (expo-router Tabs). */
+export function TabBar({ state, emitter, navigateToTab, insets }: TabBarProps) {
+  const focusedName = state.routes[state.index]?.name;
+  const keyOf = (tab: TabKey) => state.routes.find((route) => route.name === tab)?.key;
+  return (
+    <TabBarView
+      active={TAB_KEYS.includes(focusedName as TabKey) ? (focusedName as TabKey) : null}
+      bottomInset={insets.bottom}
+      onSelect={(tab) => {
+        const key = keyOf(tab);
+        if (!key) return;
+        const event = emitter.emit({ type: "tabPress", target: key, canPreventDefault: true });
+        if (focusedName !== tab && !event.defaultPrevented) navigateToTab(key);
+      }}
+      onLongPress={(tab) => {
+        const key = keyOf(tab);
+        if (key) emitter.emit({ type: "tabLongPress", target: key });
+      }}
+    />
   );
 }
 
