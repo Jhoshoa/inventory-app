@@ -6,17 +6,19 @@ import { photoFormData, saveProductRequest } from "@/data/queries/products";
 import { useSession } from "@/session/sessionStore";
 import { photoTargetSize } from "./photo";
 import { ProductDetailScreen } from "./ProductDetailScreen";
+import { ProductFormGate } from "./ProductFormGate";
 import { ProductFormScreen } from "./ProductFormScreen";
 import { addLocation, pickedFromProduct, removeLocation, sameLocations, toggleLocationKind } from "./LocationPicker";
 import { fromApiProduct } from "./productView";
 import { StockAdjustScreen, stockAfter } from "./StockAdjustScreen";
 
-const mockRouter = { back: jest.fn(), push: jest.fn(), replace: jest.fn() };
+const mockRouter = { back: jest.fn(), push: jest.fn(), replace: jest.fn(), dismissTo: jest.fn() };
 let mockParams: Record<string, string> = {};
 jest.mock("expo-router", () => ({
   useRouter: () => mockRouter,
   useLocalSearchParams: () => mockParams,
-  Stack: { Screen: () => null },
+  // El botón "⋯" del detalle va en la barra de arriba: se muestra para poder tocarlo.
+  Stack: { Screen: ({ options }: { options?: { headerRight?: () => unknown } }) => (options?.headerRight ? options.headerRight() : null) },
 }));
 jest.mock("@/data/api", () => ({ api: { request: jest.fn() } }));
 jest.mock("@/data/sync/syncEngine", () => ({ syncNow: jest.fn(), useSyncStatus: () => 0 }));
@@ -541,5 +543,142 @@ describe("SKU sin categoría (PRD000001…)", () => {
     await renderWith(<ProductFormScreen product={product as never} />);
     await waitFor(() => expect(screen.getByTestId("product-sku")).toBeTruthy());
     expect(getPaths).not.toContain("/products/next-sku");
+  });
+});
+
+describe("detalle: ⋯ Ver QR, Duplicar y Eliminar (como la web)", () => {
+  async function openMore() {
+    await waitFor(() => expect(screen.getByTestId("product-more")).toBeTruthy());
+    await fireEvent.press(screen.getByTestId("product-more"));
+  }
+
+  it("el dueño ve las tres; el QR se arma en el teléfono y lleva a imprimir la etiqueta", async () => {
+    signIn("owner");
+    mockParams = { id: "p1" };
+    await renderWith(<ProductDetailScreen />);
+    await openMore();
+    expect(screen.getByTestId("product-more-qr")).toBeTruthy();
+    expect(screen.getByTestId("product-more-duplicate")).toBeTruthy();
+    expect(screen.getByTestId("product-more-delete")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("product-more-qr"));
+    await waitFor(() => expect(screen.getByTestId("product-qr-image")).toBeTruthy());
+    expect(screen.getByLabelText("QR para QR-SAL")).toBeTruthy();
+    expect(screen.getByText("QR-SAL · Salteña")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("product-qr-print"));
+    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: "/ajustes/etiquetas", params: { producto: "p1" } });
+  });
+
+  it("Duplicar abre Nuevo producto con ?duplicar=", async () => {
+    signIn("owner");
+    mockParams = { id: "p1" };
+    await renderWith(<ProductDetailScreen />);
+    await openMore();
+    await fireEvent.press(screen.getByTestId("product-more-duplicate"));
+    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: "/productos/nuevo", params: { duplicar: "p1" } });
+  });
+
+  it("Eliminar pide escribir ELIMINAR, borra y vuelve a la lista con el aviso", async () => {
+    signIn("owner");
+    mockParams = { id: "p1" };
+    await renderWith(<ProductDetailScreen />);
+    await openMore();
+    await fireEvent.press(screen.getByTestId("product-more-delete"));
+    expect(screen.getByText("¿Eliminar Salteña?")).toBeTruthy();
+    expect(screen.getByText(/Las ventas pasadas y su historial se conservan/)).toBeTruthy();
+    expect(screen.getByTestId("product-delete-submit")).toBeDisabled();
+    await fireEvent.changeText(screen.getByTestId("product-delete-confirm"), "eliminar");
+    expect(screen.getByTestId("product-delete-submit")).toBeDisabled();
+    await fireEvent.changeText(screen.getByTestId("product-delete-confirm"), "ELIMINAR");
+    await fireEvent.press(screen.getByTestId("product-delete-submit"));
+    await waitFor(() => expect(mockRouter.dismissTo).toHaveBeenCalledWith({ pathname: "/productos", params: { eliminado: "Salteña" } }));
+    expect(calls).toEqual([{ path: "/products/p1", method: "DELETE", body: undefined }]);
+    // El catálogo del teléfono se pone al día antes de volver, para que ya no aparezca.
+    expect(syncNow).toHaveBeenCalled();
+  });
+
+  it("si la API no deja borrar, lo dice y no sale del detalle", async () => {
+    signIn("owner");
+    mockParams = { id: "p1" };
+    failNext = { status: 404, message: "Producto no encontrado" };
+    await renderWith(<ProductDetailScreen />);
+    await openMore();
+    await fireEvent.press(screen.getByTestId("product-more-delete"));
+    await fireEvent.changeText(screen.getByTestId("product-delete-confirm"), "ELIMINAR");
+    await fireEvent.press(screen.getByTestId("product-delete-submit"));
+    await waitFor(() => expect(screen.getByText("Producto no encontrado")).toBeTruthy());
+    expect(mockRouter.dismissTo).not.toHaveBeenCalled();
+  });
+
+  it("el cajero solo ve Ver QR", async () => {
+    signIn("cashier");
+    mockParams = { id: "p1" };
+    await renderWith(<ProductDetailScreen />);
+    await openMore();
+    expect(screen.getByTestId("product-more-qr")).toBeTruthy();
+    expect(screen.queryByTestId("product-more-duplicate")).toBeNull();
+    expect(screen.queryByTestId("product-more-delete")).toBeNull();
+    await fireEvent.press(screen.getByTestId("product-more-qr"));
+    await waitFor(() => expect(screen.getByTestId("product-qr-image")).toBeTruthy());
+    expect(screen.queryByTestId("product-qr-print")).toBeNull();
+  });
+
+  it("el cajero sin código de barras no tiene ⋯", async () => {
+    signIn("cashier");
+    mockParams = { id: "p1" };
+    api.request.mockImplementation((path: string, options?: { method?: string }) =>
+      path === "/products/p1" && !options?.method ? Promise.resolve({ ...product, qr_code: null }) : fakeApi(path, options),
+    );
+    await renderWith(<ProductDetailScreen />);
+    await waitFor(() => expect(screen.getByText("Salteña")).toBeTruthy());
+    expect(screen.queryByTestId("product-more")).toBeNull();
+  });
+
+  it("sin conexión el QR sigue andando; duplicar y eliminar se apagan", async () => {
+    signIn("owner");
+    mockParams = { id: "p1" };
+    useIsOnline.mockReturnValue(false);
+    useCatalogProduct.mockReturnValue({ data: fromApiProduct(product), isPending: false });
+    await renderWith(<ProductDetailScreen />);
+    await openMore();
+    expect(screen.getByTestId("product-more-duplicate")).toBeDisabled();
+    expect(screen.getByTestId("product-more-delete")).toBeDisabled();
+    await fireEvent.press(screen.getByTestId("product-more-qr"));
+    await waitFor(() => expect(screen.getByTestId("product-qr-image")).toBeTruthy());
+  });
+});
+
+describe("Duplicar: Nuevo producto con los datos de otro", () => {
+  const location = (id: string, label: string) => ({ id, zone: label, shelf: null, level: null, label, product_count: 0 });
+
+  it("copia los datos y los lugares; SKU, código y stock empiezan vacíos", async () => {
+    signIn("owner");
+    storeLocations = [location("l1", "Pasillo 1")];
+    const source = { ...product, locations: [{ ...location("l1", "Pasillo 1"), kind: "display" as const }] };
+    await renderWith(<ProductFormScreen duplicateOf={source} />);
+    expect(screen.getByText("Copiado de Salteña")).toBeTruthy();
+    expect(screen.getByTestId("product-name").props.value).toBe("Salteña (copia)");
+    expect(screen.getByTestId("product-price").props.value).toBe("14,50");
+    expect(screen.getByTestId("product-cost").props.value).toBe("9");
+    await waitFor(() => expect(screen.getByText("Pasillo 1 · Exhibición")).toBeTruthy());
+    await fireEvent.press(screen.getByTestId("product-save"));
+    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: "/productos/[id]", params: { id: "p-new", creado: "1" } }));
+    expect(calls[0]).toMatchObject({ path: "/products", method: "POST", body: { name: "Salteña (copia)", price: "14.50", cost_price: "9", sku: null, qr_code: null, stock: 0, photo_url: null } });
+    // Los lugares copiados se guardan aunque no se hayan tocado.
+    expect(calls[1]).toMatchObject({ path: "/products/p-new/locations", method: "PUT", body: { items: [{ location_id: "l1", kind: "display" }] } });
+  });
+
+  it("?duplicar= trae el producto del servidor y arma el formulario", async () => {
+    signIn("owner");
+    await renderWith(<ProductFormGate duplicateId="p1" />);
+    await waitFor(() => expect(screen.getByTestId("product-name").props.value).toBe("Salteña (copia)"));
+    expect(getPaths).toContain("/products/p1");
+  });
+
+  it("si el producto a duplicar ya no existe, el formulario queda vacío (como la web)", async () => {
+    signIn("owner");
+    await renderWith(<ProductFormGate duplicateId="p-borrado" />);
+    await waitFor(() => expect(screen.getByTestId("product-name")).toBeTruthy());
+    expect(screen.getByTestId("product-name").props.value).toBe("");
+    expect(screen.queryByText(/Copiado de/)).toBeNull();
   });
 });

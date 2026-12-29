@@ -25,6 +25,7 @@ import { automaticCodeHint, discountedPrice, margin, shortDate, UNIT_SUGGESTIONS
 import { productInitials, thumbColor, unitShort } from "../list";
 import {
   DEFAULT_ALERT_DAYS,
+  duplicateFormValues,
   MAX_ALERT_DAYS,
   moneyNumber,
   PRODUCT_LIMITS,
@@ -78,8 +79,7 @@ export function ProductForm({
   const [state, formAction, isPending] = useActionState(action, initialState);
   const initialValues = useMemo(() => {
     if (!duplicateOf) return productToFormValues(product);
-    const copied = productToFormValues(duplicateOf);
-    return { ...copied, name: `${duplicateOf.name} (copia)`.slice(0, PRODUCT_LIMITS.name), sku: "", qr_code: "", stock: "0" };
+    return duplicateFormValues(duplicateOf);
   }, [product, duplicateOf]);
   const [values, setValues] = useState<ProductFormValues>(initialValues);
   const [clientErrors, setClientErrors] = useState<Errors | null>(null);

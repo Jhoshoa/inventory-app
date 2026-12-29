@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   alertDaysOrStoreDefault,
   buildProductQueryString,
+  duplicateFormValues,
   parseProductSearchParams,
   productToFormValues,
   validateBatchFields,
@@ -190,5 +191,39 @@ describe("expiry alert days", () => {
     expect(validateDefaultAlertDays("366")).toMatch(/0 a 365/);
     expect(validateDefaultAlertDays("2.5")).toMatch(/0 a 365/);
     expect(validateDefaultAlertDays("-1")).toMatch(/0 a 365/);
+  });
+});
+
+describe("duplicateFormValues (Duplicar)", () => {
+  const source = {
+    name: "Leche Pil 1 L",
+    price: "7.50",
+    stock: 24,
+    category_id: "cat-1",
+    category: "Lácteos",
+    min_stock: 5,
+    unit: "unidad",
+    sku: "LAC000003",
+    cost_price: "6.00",
+    qr_code: "7751234000123",
+    photo_url: "https://res.cloudinary.com/demo/leche.png",
+    discount_type: "percentage" as const,
+    discount_value: "10",
+    discount_ends_at: "2027-01-31T00:00:00Z",
+  };
+
+  it("copia precio, costo, categoría, unidad, mínimo y descuento", () => {
+    const values = duplicateFormValues(source);
+    expect(values).toMatchObject({ price: "7,50", cost_price: "6", category_id: "cat-1", category: "Lácteos", unit: "unidad", min_stock: "5", discount_type: "percentage", discount_ends_at: "2027-01-31" });
+  });
+
+  it("el nombre lleva (copia); SKU, código, stock y foto empiezan vacíos", () => {
+    const values = duplicateFormValues(source);
+    expect(values.name).toBe("Leche Pil 1 L (copia)");
+    expect(values).toMatchObject({ sku: "", qr_code: "", stock: "0", photo_url: "" });
+  });
+
+  it("no pasa del máximo de caracteres del nombre", () => {
+    expect(duplicateFormValues({ ...source, name: "x".repeat(100) }).name).toHaveLength(100);
   });
 });

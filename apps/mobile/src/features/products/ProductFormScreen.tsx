@@ -3,6 +3,7 @@ import {
   automaticCodeHint,
   discountPolicyFromStore,
   discountedPrice,
+  duplicateFormValues,
   margin,
   productApiFieldErrors,
   productToFormValues,
@@ -42,8 +43,11 @@ type DiscountChoice = ProductFormValues["discount_type"];
 
 const QUICK_UNITS = UNIT_SUGGESTIONS.slice(0, 6);
 
-/** Crear (sin `product`) o editar un producto. Necesita conexión: lo guarda el servidor. */
-export function ProductFormScreen({ product, initialCode }: { product?: Product; initialCode?: string }) {
+/**
+ * Crear (sin `product`) o editar un producto. Necesita conexión: lo guarda el servidor.
+ * Con `duplicateOf` ("Duplicar" del detalle) crea uno nuevo con los datos de otro.
+ */
+export function ProductFormScreen({ product, initialCode, duplicateOf }: { product?: Product; initialCode?: string; duplicateOf?: Product }) {
   const mode = product ? "edit" : "create";
   const router = useRouter();
   const fmt = useStoreFormat();
@@ -55,6 +59,7 @@ export function ProductFormScreen({ product, initialCode }: { product?: Product;
   const genericSku = useNextGenericSku(mode === "create" && !offline);
   const storeSettings = useStoreDiscountSettings(!offline);
   const [values, setValues] = useState<ProductFormValues>(() => {
+    if (!product && duplicateOf) return duplicateFormValues(duplicateOf);
     const start = productToFormValues(product);
     return !product && initialCode ? { ...start, qr_code: initialCode.trim() } : start;
   });
@@ -71,8 +76,10 @@ export function ProductFormScreen({ product, initialCode }: { product?: Product;
   const canPlace = canAdjustStock(user?.role) && accessLevel(user) === "full";
   const storeLocations = useStoreLocations();
   const setLocations = useSetProductLocations();
+  // Lo que ya está guardado (nada al crear): si lo elegido es distinto, se guarda después.
   const [initialPicked] = useState<PickedLocation[]>(() => pickedFromProduct(product?.locations));
-  const [picked, setPicked] = useState<PickedLocation[]>(initialPicked);
+  // Al duplicar se proponen los lugares del original (como la web) y se guardan al crear.
+  const [picked, setPicked] = useState<PickedLocation[]>(() => (product ? initialPicked : pickedFromProduct(duplicateOf?.locations)));
   // Política de la tienda: solo se ofrecen los descuentos que permite (la API igual lo revisa).
   // Un descuento que el producto ya tenía se sigue mostrando para poder quitarlo.
   const policy = storeSettings.data ? discountPolicyFromStore(storeSettings.data) : null;
@@ -157,8 +164,13 @@ export function ProductFormScreen({ product, initialCode }: { product?: Product;
 
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      <Stack.Screen options={{ title: product ? "Editar producto" : "Nuevo producto" }} />
+      <Stack.Screen options={{ title: product ? "Editar producto" : duplicateOf ? "Duplicar producto" : "Nuevo producto" }} />
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+        {!product && duplicateOf ? (
+          <Banner variant="info" title={`Copiado de ${duplicateOf.name}`}>
+            Cambia el nombre. El SKU, el código, el stock y la foto empiezan vacíos.
+          </Banner>
+        ) : null}
         {offline ? (
           <Banner variant="offline" title="Sin conexión">
             Para guardar el producto necesitas internet. Lo que escribas se queda acá mientras vuelve.
