@@ -4116,6 +4116,8 @@ export interface components {
             code: string;
             /** Country */
             country?: string | null;
+            /** Invite Token */
+            invite_token?: string | null;
             /** State */
             state?: string | null;
         };

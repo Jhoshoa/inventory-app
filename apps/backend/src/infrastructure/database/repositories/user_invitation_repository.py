@@ -90,6 +90,16 @@ class UserInvitationRepository(IUserInvitationRepository):
         model = result.scalar_one_or_none()
         return self._to_entity(model) if model else None
 
+    async def get_latest_pending_by_email(self, email: str) -> UserInvitation | None:
+        result = await self._session.execute(
+            select(UserInvitationModel)
+            .where(UserInvitationModel.email == email.strip().lower(), UserInvitationModel.status == "pending")
+            .order_by(UserInvitationModel.created_at.desc())
+            .limit(1)
+        )
+        model = result.scalar_one_or_none()
+        return self._to_entity(model) if model else None
+
     async def list_by_store(
         self, store_id: UUID, limit: int = 50, offset: int = 0
     ) -> tuple[list[UserInvitation], int]:

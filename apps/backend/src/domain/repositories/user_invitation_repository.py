@@ -28,4 +28,8 @@ class IUserInvitationRepository(ABC):
     async def get_pending_by_store_and_email(self, store_id: UUID, email: str) -> UserInvitation | None: ...
 
     @abstractmethod
+    async def get_latest_pending_by_email(self, email: str) -> UserInvitation | None:
+        """La invitación pendiente más reciente a ese correo, de cualquier tienda."""
+
+    @abstractmethod
     async def list_by_store(self, store_id: UUID, limit: int = 50, offset: int = 0) -> tuple[list[UserInvitation], int]: ...

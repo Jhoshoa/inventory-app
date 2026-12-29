@@ -13,6 +13,7 @@ from uuid import UUID
 from src.application.exceptions import ConflictError, ForbiddenError, UnauthorizedError
 from src.application.use_cases.user_invitations.accept_user_invitation import pending_invitation
 from src.domain.entities.membership import Membership
+from src.domain.entities.user_invitation import UserInvitation
 from src.domain.repositories.membership_repository import IMembershipRepository
 from src.domain.repositories.user_invitation_repository import IUserInvitationRepository
 from src.domain.repositories.user_repository import IUserRepository
@@ -40,10 +41,13 @@ class AcceptInvitationAsMemberUseCase:
         self._membership_repo = membership_repo
 
     async def execute(self, input: AcceptInvitationAsMemberInput) -> Membership:
-        now = datetime.now(UTC)
-        invitation = await pending_invitation(self._invitation_repo, input.token, now)
+        invitation = await pending_invitation(self._invitation_repo, input.token, datetime.now(UTC))
+        return await self.accept(invitation, input.user_id)
 
-        user = await self._user_repo.get_by_id(input.user_id)
+    async def accept(self, invitation: UserInvitation, user_id: UUID) -> Membership:
+        """La invitación ya revisada (pendiente y vigente): p. ej. la que encontró Google."""
+        now = datetime.now(UTC)
+        user = await self._user_repo.get_by_id(user_id)
         if user is None:
             raise UnauthorizedError("Usuario local no encontrado")
         # Sin revisar `users.is_active`: alguien dado de baja en su tienda de siempre puede

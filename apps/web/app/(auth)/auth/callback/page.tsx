@@ -40,7 +40,9 @@ function CallbackInner() {
       .then(async (res) => {
         clearTimeout(timeout);
         if (!res.ok) {
-          redirectTo("/login");
+          const failed = (await res.json().catch(() => ({}))) as { invite_path?: string };
+          // Desde una invitación: vuelve a ella con el motivo; si no, al login.
+          redirectTo(failed.invite_path?.startsWith("/invite/") ? failed.invite_path : "/login");
           return;
         }
         const body = (await res.json().catch(() => ({}))) as { user?: { role?: string } };

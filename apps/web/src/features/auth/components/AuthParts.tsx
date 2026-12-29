@@ -57,8 +57,19 @@ export function AuthDivider() {
 }
 
 /** Google siempre pide elegir la cuenta (la API manda prompt=select_account). */
-/** `country`: el elegido en Crear tienda, para que la tienda nueva quede en ese país. */
-export function GoogleButton({ label, onError, country }: { label: string; onError: (message: string) => void; country?: string }) {
+/** `country`: el elegido en Crear tienda, para que la tienda nueva quede en ese país.
+ *  `invite`: el enlace de la invitación, para unirse a esa tienda al volver de Google. */
+export function GoogleButton({
+  label,
+  onError,
+  country,
+  invite,
+}: {
+  label: string;
+  onError: (message: string) => void;
+  country?: string;
+  invite?: string;
+}) {
   const [busy, setBusy] = useState(false);
   return (
     <Button
@@ -72,7 +83,7 @@ export function GoogleButton({ label, onError, country }: { label: string; onErr
           const response = await fetch("/api/auth/oauth/google", {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify(country ? { country } : {}),
+            body: JSON.stringify({ ...(country ? { country } : {}), ...(invite ? { invite } : {}) }),
           });
           const { url } = (await response.json()) as { url?: string };
           if (url) {

@@ -5,6 +5,7 @@ from uuid import UUID, uuid4
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import delete, select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.concurrency import run_in_threadpool
 from supabase_auth.errors import AuthApiError, AuthRetryableError
@@ -20,7 +21,21 @@ from src.application.dto.auth_dto import (
     RegisterDTO,
     RegisterSuccessDTO,
 )
-from src.application.exceptions import NoStoreForAppError, UnauthorizedError
+from src.application.exceptions import (
+    ConflictError,
+    ForbiddenError,
+    NoStoreForAppError,
+    NotFoundError,
+    UnauthorizedError,
+)
+from src.application.use_cases.auth.session_store import choose_session_store
+from src.application.use_cases.user_invitations.accept_invitation_as_member import (
+    OTHER_ACCOUNT_MESSAGE,
+    AcceptInvitationAsMemberUseCase,
+)
+from src.application.use_cases.user_invitations.accept_user_invitation import pending_invitation
+from src.application.use_cases.users.person_branches import apply_invitation_branches
+from src.domain.entities.user_invitation import UserInvitation
 from src.application.use_cases.auth.store_context import BRANCH_HEADER, STORE_HEADER
 from src.application.use_cases.auth.ensure_local_user import (
     EnsureLocalUserInput,
@@ -41,6 +56,7 @@ from src.infrastructure.auth.token_cache import access_token_cache
 from src.infrastructure.database.models.pkce_verifier_model import PkceVerifierModel
 from src.infrastructure.database.repositories.membership_repository import MembershipRepository
 from src.infrastructure.database.repositories.store_repository import StoreRepository
+from src.infrastructure.database.repositories.user_invitation_repository import UserInvitationRepository
 from src.infrastructure.database.repositories.user_repository import UserRepository
 from src.infrastructure.services.rate_limit.in_memory_rate_limiter import (
     login_rate_limiter,
@@ -49,6 +65,7 @@ from src.presentation.api.v1._auth_errors import translate_auth_error
 from src.presentation.api.v1.session_payload import (
     _auth_response,
     _with_branch,
+    chosen_store_response,
     session_auth_response,
 )
 from src.presentation.dependencies import (
@@ -61,6 +78,7 @@ from src.presentation.dependencies import (
     get_db_session,
     get_membership_repo,
     get_store_repo,
+    get_user_invitation_repo,
     get_user_repo,
 )
 from src.presentation.subscription_policy import allow_in_archived
@@ -486,6 +504,7 @@ async def oauth_callback(
     user_repo: UserRepository = Depends(get_user_repo),
     store_repo: StoreRepository = Depends(get_store_repo),
     membership_repo: MembershipRepository = Depends(get_membership_repo),
+    invitation_repo: UserInvitationRepository = Depends(get_user_invitation_repo),
 ):
     if dto.client == "web" and (settings.DEBUG or settings.ENVIRONMENT == "local"):
         return _dev_auth_response()
@@ -550,6 +569,12 @@ async def oauth_callback(
             "role": supabase_user.user_metadata.get("role", "cashier"),
         }
 
+        invitation = await _google_invitation(dto.invite_token, user_data, user_repo, invitation_repo)
+        if invitation is not None:
+            return await _join_with_google(
+                invitation, user_data, supabase_session, user_repo, store_repo, membership_repo, invitation_repo
+            )
+
         if not user_data["store_id"]:
             existing = await user_repo.get_by_email(user_data["email"])
             if existing and existing.store_id:
@@ -587,7 +612,7 @@ async def oauth_callback(
             membership_repo,
             check_active_first=True,
         )
-    except (UnauthorizedError, NoStoreForAppError):
+    except (UnauthorizedError, NoStoreForAppError, ConflictError, ForbiddenError, NotFoundError):
         raise
     except Exception:
         logger.exception("OAuth callback: error al acceder a base de datos")
@@ -595,6 +620,93 @@ async def oauth_callback(
             status_code=503,
             detail="Error de conexión con la base de datos. Intente de nuevo más tarde.",
         )
+
+
+async def _google_invitation(
+    invite_token: str | None,
+    user_data: dict,
+    user_repo: UserRepository,
+    invitation_repo: UserInvitationRepository,
+) -> UserInvitation | None:
+    """¿Este ingreso con Google es para unirse a una tienda?
+
+    - Desde la invitación ("Continuar con Google"): sí, si el correo de Google es el invitado.
+    - Sin invitación de por medio: solo si es alguien nuevo (sin cuenta) con una invitación
+      pendiente. Así quien fue invitado y tocó "Entrar con Google" entra a esa tienda en vez de
+      quedar con una tienda propia vacía. Quien ya tiene cuenta entra como siempre.
+    """
+    email = (user_data.get("email") or "").strip().lower()
+    if invite_token:
+        invitation = await pending_invitation(invitation_repo, invite_token, datetime.now(timezone.utc))
+        if invitation.email.strip().lower() != email:
+            raise ForbiddenError(OTHER_ACCOUNT_MESSAGE)
+        return invitation
+    if not email or user_data.get("store_id"):
+        return None
+    if await user_repo.get_by_id(UUID(str(user_data["id"]))) or await user_repo.get_by_email(email):
+        return None
+    invitation = await invitation_repo.get_latest_pending_by_email(email)
+    if invitation is None:
+        return None
+    expires_at = invitation.expires_at if invitation.expires_at.tzinfo else invitation.expires_at.replace(tzinfo=timezone.utc)
+    return invitation if expires_at > datetime.now(timezone.utc) else None
+
+
+async def _join_with_google(
+    invitation: UserInvitation,
+    user_data: dict,
+    supabase_session,
+    user_repo: UserRepository,
+    store_repo: StoreRepository,
+    membership_repo: MembershipRepository,
+    invitation_repo: UserInvitationRepository,
+):
+    """Unirse a la tienda de la invitación con la cuenta de Google y entrar a ella.
+
+    - Ya tiene cuenta: suma esta tienda (como aceptar con la sesión abierta); las suyas siguen.
+    - Es nueva: su cuenta nace en esta tienda con el rol invitado, sin tienda propia.
+    """
+    now = datetime.now(timezone.utc)
+    user_id = UUID(str(user_data["id"]))
+    account = await user_repo.get_by_id(user_id) or await user_repo.get_by_email(user_data["email"])
+    if account is not None:
+        try:
+            await AcceptInvitationAsMemberUseCase(invitation_repo, user_repo, membership_repo).accept(invitation, account.id)
+        except IntegrityError as exc:
+            raise ConflictError("Esta invitación ya fue utilizada") from exc
+        user_id = account.id
+    else:
+        await EnsureLocalUserUseCase(user_repo, store_repo).execute(
+            EnsureLocalUserInput(
+                user_id=user_id,
+                email=user_data["email"],
+                store_id=invitation.store_id,
+                full_name=user_data.get("full_name"),
+                role=invitation.role,
+                touch_login=True,
+            )
+        )
+        invitation.status = "accepted"
+        invitation.accepted_by_user_id = user_id
+        invitation.accepted_at = now
+        await invitation_repo.save(invitation)
+    await apply_invitation_branches(invitation_repo, membership_repo, invitation, user_id)
+
+    user = await user_repo.get_by_id(user_id)
+    chosen = await choose_session_store(
+        membership_repo,
+        store_repo,
+        user_id=user_id,
+        home_store_id=user.store_id if user else None,
+        requested_store_id=invitation.store_id,
+    )
+    logger.info(
+        "invitation.accepted_with_google",
+        extra={"user_id": str(user_id), "store_id": str(invitation.store_id), "new_account": account is None},
+    )
+    return await chosen_store_response(
+        supabase_session.access_token, supabase_session.refresh_token, user, chosen, membership_repo
+    )
 
 
 @router.get("/trial-status")
