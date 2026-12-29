@@ -19,6 +19,9 @@ export interface DashboardSummary {
   expiring_batches_count?: number;
   expired_batches_count?: number;
   expiry_alerts?: ProductBatch[];
+  /** Descuentos vigentes que terminan en los próximos 3 días (solo lo que muestra Inicio). */
+  discounts_ending_count?: number;
+  discounts_ending?: { id: string; name: string; discount_type: string; discount_value: string; discount_ends_at: string }[];
 }
 
 export type DashboardScope = "today" | "month" | "custom";

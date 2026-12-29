@@ -106,6 +106,14 @@ describe("Inicio (como la web en el celular)", () => {
     expect(screen.getByTestId("home-rates")).toHaveTextContent(/Oficial\s*Compra 6.86 · Venta 6.96/);
   });
 
+  it("los descuentos que terminan pronto llevan a Productos › Con descuento", async () => {
+    serve({ "/dashboard/summary": { ...SUMMARY, discounts_ending_count: 2, discounts_ending: [{ id: "p1", name: "Yogur" }, { id: "p2", name: "Queso" }] } });
+    await renderWith(<HomeScreen />);
+    expect(await screen.findByTestId("home-attention-descuentos")).toHaveTextContent(/2 descuentos terminan pronto\s*Yogur y Queso\s*Ver/);
+    await fireEvent.press(screen.getByTestId("home-attention-descuentos"));
+    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: "/(app)/(tabs)/productos", params: { stock: "discount" } });
+  });
+
   it("el periodo cambia lo que se pide: 7 días va por fechas", async () => {
     await renderWith(<HomeScreen />);
     await screen.findByTestId("home-total");

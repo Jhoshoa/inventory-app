@@ -24,11 +24,12 @@ async function countProducts(stock: ProductStockFilter) {
 
 /** Conteos de los chips con el mismo filtro que la lista (así "Por vencer · 3" son 3 productos). */
 async function loadCounts(): Promise<ProductListCounts | null> {
-  const [total, low, out, expiring] = await Promise.all(
-    (["all", "low", "out", "expiring"] as const).map(countProducts),
+  const [total, low, out, expiring, discount] = await Promise.all(
+    (["all", "low", "out", "expiring", "discount"] as const).map(countProducts),
   );
   if (total === null || low === null || out === null || expiring === null) return null;
-  return { total, low, out, expiring };
+  // "Con descuento" es aparte: si no se pudo contar, el chip sale sin número.
+  return { total, low, out, expiring, discount: discount ?? undefined };
 }
 
 // Lista de productos (tablero P01): tarjetas en el celular, tabla desde 768 px.

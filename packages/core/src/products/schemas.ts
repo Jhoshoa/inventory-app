@@ -9,7 +9,7 @@ import type {
   SortDirection,
 } from "./types";
 
-const stockFilters = new Set<ProductStockFilter>(["all", "available", "low", "out", "expiring"]);
+const stockFilters = new Set<ProductStockFilter>(["all", "available", "low", "out", "expiring", "discount"]);
 const sortFields = new Set<ProductSortField>(["name", "stock", "updated_at", "price"]);
 const sortDirections = new Set<SortDirection>(["asc", "desc"]);
 

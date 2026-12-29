@@ -25,6 +25,8 @@ class ProductStockFilter(StrEnum):
     LOW = "low"
     OUT = "out"
     EXPIRING = "expiring"
+    # Con un descuento vigente (sin fin, o que todavía no terminó).
+    DISCOUNT = "discount"
 
 
 class ProductSortField(StrEnum):

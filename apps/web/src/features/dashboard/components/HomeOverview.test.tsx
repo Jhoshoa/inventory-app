@@ -170,6 +170,25 @@ describe("HomeOverview", () => {
     expect(within(section).getByRole("link", { name: /2 pedidos del catálogo/ })).toHaveAttribute("href", "/dashboard/solicitudes");
   });
 
+  it("warns about discounts ending soon and links to the Con descuento filter", () => {
+    render(
+      <HomeOverview
+        session={session}
+        data={data({
+          summary: {
+            ok: true,
+            data: summary({
+              discounts_ending_count: 1,
+              discounts_ending: [{ id: "p1", name: "Yogur", discount_type: "percentage", discount_value: "10", discount_ends_at: "2026-11-11T12:00:00Z" }],
+            }),
+          },
+        })}
+      />,
+    );
+    const section = screen.getByRole("region", { name: "Necesita atención" });
+    expect(within(section).getByRole("link", { name: /1 descuento termina pronto/ })).toHaveAttribute("href", "/dashboard/products?stock=discount");
+  });
+
   it("says everything is fine when nothing needs attention", () => {
     render(
       <HomeOverview

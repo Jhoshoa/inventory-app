@@ -28,6 +28,8 @@ export interface DashboardSummary {
   expiring_batches_count?: number;
   expired_batches_count?: number;
   expiry_alerts?: { product_name?: string | null; quantity_remaining: number | string }[];
+  discounts_ending_count?: number;
+  discounts_ending?: { id: string; name: string; discount_ends_at: string }[];
 }
 
 /** GET /store-day/current (la caja de hoy). */

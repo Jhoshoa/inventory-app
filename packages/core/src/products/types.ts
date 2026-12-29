@@ -1,6 +1,6 @@
 import type { ProductLocation } from "./locations";
 
-export type ProductStockFilter = "all" | "available" | "low" | "out" | "expiring";
+export type ProductStockFilter = "all" | "available" | "low" | "out" | "expiring" | "discount";
 export type ProductSortField = "name" | "stock" | "updated_at" | "price";
 export type SortDirection = "asc" | "desc";
 

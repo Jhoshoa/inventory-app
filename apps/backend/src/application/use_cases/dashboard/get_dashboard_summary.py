@@ -1,9 +1,9 @@
 from dataclasses import dataclass
-from datetime import date
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from uuid import UUID
 
-from src.application.dto.dashboard_dto import DashboardSummaryDTO
+from src.application.dto.dashboard_dto import DashboardSummaryDTO, DiscountEndingDTO
 from src.application.dto.product_batch_dto import ProductBatchResponseDTO
 from src.application.exceptions import NotFoundError
 from src.application.use_cases.date_ranges import BusinessDateRangeService
@@ -17,6 +17,8 @@ from src.infrastructure.database.repositories.exchange_rate_repository import (
 )
 
 EXPIRY_ALERTS_LIMIT = 20
+# "Terminan pronto": un descuento que acaba en los próximos 3 días sale en Inicio.
+DISCOUNT_ENDING_DAYS = 3
 
 
 @dataclass
@@ -95,6 +97,10 @@ class GetDashboardSummaryUseCase:
                 for batch in await self._batch_repo.list_alerts(input.store_id, today, limit=EXPIRY_ALERTS_LIMIT)
             ]
 
+        discounts_ending_count, discounts_ending = await self._product_repo.discounts_ending(
+            input.store_id, datetime.now(UTC) + timedelta(days=DISCOUNT_ENDING_DAYS), limit=5
+        )
+
         return DashboardSummaryDTO(
             sales_today_total=sales_summary.get("total_sales", Decimal("0")),
             sales_today_count=sales_summary.get("sales_count", 0),
@@ -112,4 +118,6 @@ class GetDashboardSummaryUseCase:
             expiring_batches_count=expiring_count,
             expired_batches_count=expired_count,
             expiry_alerts=expiry_alerts,
+            discounts_ending_count=discounts_ending_count,
+            discounts_ending=[DiscountEndingDTO.model_validate(product) for product in discounts_ending],
         )

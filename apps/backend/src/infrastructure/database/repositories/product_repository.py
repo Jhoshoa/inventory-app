@@ -26,6 +26,16 @@ from src.infrastructure.database.stock_source import DEFAULT_MIN_STOCK, min_stoc
 POPULAR_WINDOW_DAYS = 90
 
 
+def live_discount_filters(now: datetime | None = None) -> list:
+    """Un descuento vigente: tiene tipo y valor, y no tiene fin o todavía no terminó."""
+    now = now or datetime.now(UTC)
+    return [
+        ProductModel.discount_type.is_not(None),
+        ProductModel.discount_value > 0,
+        or_(ProductModel.discount_ends_at.is_(None), ProductModel.discount_ends_at > now),
+    ]
+
+
 class ProductRepository(IProductRepository):
     def __init__(self, session: AsyncSession):
         self._session = session
@@ -234,6 +244,8 @@ class ProductRepository(IProductRepository):
             filters.append(stock_column(self._scope(store_id)) <= min_stock_column(self._scope(store_id)))
         elif stock == "out":
             filters.append(stock_column(self._scope(store_id)) <= 0)
+        elif stock == "discount":
+            filters.extend(live_discount_filters())
         elif stock == "expiring":
             # Vencidos o dentro del aviso, con unidades (mismo criterio que Inicio).
             filters.append(
@@ -487,6 +499,23 @@ class ProductRepository(IProductRepository):
             )
         )
         return int(result.scalar_one())
+
+    async def discounts_ending(self, store_id: UUID, until: datetime, limit: int = 5) -> tuple[int, list[Product]]:
+        filters = [
+            ProductModel.store_id == store_id,
+            ProductModel.deleted_at.is_(None),
+            *live_discount_filters(),
+            ProductModel.discount_ends_at.is_not(None),
+            ProductModel.discount_ends_at <= until,
+        ]
+        total = await self._session.execute(select(func.count()).select_from(ProductModel).where(*filters))
+        result = await self._session.execute(
+            self._select(store_id)
+            .where(*filters)
+            .order_by(ProductModel.discount_ends_at.asc(), ProductModel.name.asc())
+            .limit(limit)
+        )
+        return int(total.scalar_one()), self._entities(result)
 
     async def list_for_export(self, store_id: UUID) -> list[Product]:
         result = await self._session.execute(

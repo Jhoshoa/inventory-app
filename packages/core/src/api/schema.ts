@@ -3619,6 +3619,16 @@ export interface components {
         };
         /** DashboardSummaryDTO */
         DashboardSummaryDTO: {
+            /**
+             * Discounts Ending
+             * @default []
+             */
+            discounts_ending: components["schemas"]["DiscountEndingDTO"][];
+            /**
+             * Discounts Ending Count
+             * @default 0
+             */
+            discounts_ending_count: number;
             /** Exchange Rates */
             exchange_rates: components["schemas"]["ExchangeRateResponseDTO"][];
             /**
@@ -3715,6 +3725,28 @@ export interface components {
         DestinationListDTO: {
             /** Items */
             items: components["schemas"]["DestinationDTO"][];
+        };
+        /**
+         * DiscountEndingDTO
+         * @description Un descuento que termina pronto: solo lo que muestra Inicio (sin costos).
+         */
+        DiscountEndingDTO: {
+            /**
+             * Discount Ends At
+             * Format: date-time
+             */
+            discount_ends_at: string;
+            /** Discount Type */
+            discount_type: string;
+            /** Discount Value */
+            discount_value: string;
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
         };
         /**
          * DiscountSourceOverrideDTO
@@ -4850,7 +4882,7 @@ export interface components {
          * ProductStockFilter
          * @enum {string}
          */
-        ProductStockFilter: "all" | "available" | "low" | "out" | "expiring";
+        ProductStockFilter: "all" | "available" | "low" | "out" | "expiring" | "discount";
         /** PromotionListResponse */
         PromotionListResponse: {
             /** Items */

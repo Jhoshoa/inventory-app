@@ -214,8 +214,14 @@ export function ProductBrowser({
       ) : showNoResults ? (
         <EmptyState
           icon={SearchX}
-          title="Ningún producto con estos filtros"
-          description={params.q ? `No hay productos que coincidan con "${params.q}".` : "Prueba con otro filtro o quita los que elegiste."}
+          title={params.stock === "discount" && !params.q ? "Ningún producto con descuento" : "Ningún producto con estos filtros"}
+          description={
+            params.q
+              ? `No hay productos que coincidan con "${params.q}".`
+              : params.stock === "discount"
+                ? "Para ponerle uno, edita el producto y elige el descuento."
+                : "Prueba con otro filtro o quita los que elegiste."
+          }
           action={
             <Button variant="secondary" onClick={clearFilters}>
               Limpiar filtros

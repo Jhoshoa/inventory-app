@@ -145,7 +145,7 @@ export function saleProducts(sale: { items?: Array<{ product_name: string; quant
   return items.map((item) => (item.quantity > 1 ? `${item.product_name} × ${item.quantity}` : item.product_name)).join(", ");
 }
 
-export type AttentionKey = "lotes" | "stock" | "pedidos";
+export type AttentionKey = "lotes" | "stock" | "pedidos" | "descuentos";
 
 export interface AttentionItem {
   key: AttentionKey;
@@ -155,7 +155,7 @@ export interface AttentionItem {
   warn: boolean;
 }
 
-/** "Necesita atención" del Inicio: lotes por vencer, stock bajo y pedidos del catálogo. */
+/** "Necesita atención" del Inicio: lotes por vencer, stock bajo, pedidos del catálogo y descuentos que terminan pronto. */
 export function attentionItems(
   summary: {
     low_stock_count: number;
@@ -163,6 +163,8 @@ export function attentionItems(
     expiring_batches_count?: number;
     expired_batches_count?: number;
     expiry_alerts?: Array<{ product_name?: string | null; quantity_remaining: number | string }>;
+    discounts_ending_count?: number;
+    discounts_ending?: Array<{ name: string }>;
   },
   pending: { count: number; oldestAt: string | null } | null,
   now: Date = new Date(),
@@ -199,6 +201,21 @@ export function attentionItems(
       title: `${pending.count} ${pending.count === 1 ? "pedido del catálogo" : "pedidos del catálogo"}`,
       detail: pending.oldestAt ? `El más antiguo ${timeAgo(pending.oldestAt, now)}` : "Sin responder",
       action: "Responder",
+      warn: false,
+    });
+  }
+  // Un descuento que termina en los próximos días: extenderlo o dejar que termine.
+  const ending = summary.discounts_ending_count ?? 0;
+  const endingNames = (summary.discounts_ending ?? []).map((product) => product.name);
+  if (ending > 0) {
+    items.push({
+      key: "descuentos",
+      title: `${ending} ${ending === 1 ? "descuento termina pronto" : "descuentos terminan pronto"}`,
+      detail:
+        endingNames.length > 2
+          ? `${endingNames.slice(0, 2).join(", ")} y ${ending - 2} más`
+          : endingNames.join(" y ") || "En los próximos 3 días",
+      action: "Ver",
       warn: false,
     });
   }

@@ -7,6 +7,8 @@ export interface ProductListCounts {
   low: number;
   out: number;
   expiring: number;
+  /** Con un descuento vigente (opcional: una lista vieja no lo trae). */
+  discount?: number;
 }
 
 export type StockTone = "ok" | "warn" | "bad";
@@ -86,6 +88,7 @@ export const STOCK_CHIPS: { value: ProductStockFilter; label: string; count?: ke
   { value: "low", label: "Stock bajo", count: "low" },
   { value: "out", label: "Sin stock", count: "out" },
   { value: "expiring", label: "Por vencer", count: "expiring" },
+  { value: "discount", label: "Con descuento", count: "discount" },
 ];
 
 export function chipLabel(label: string, count: number | undefined) {

@@ -1,5 +1,6 @@
-from datetime import date
+from datetime import date, datetime
 from decimal import Decimal
+from uuid import UUID
 
 from pydantic import BaseModel
 
@@ -7,6 +8,18 @@ from src.application.dto.exchange_rate_dto import ExchangeRateResponseDTO
 from src.application.dto.product_batch_dto import ProductBatchResponseDTO
 from src.application.dto.product_dto import ProductResponseDTO
 from src.application.dto.sale_dto import SaleResponseDTO
+
+
+class DiscountEndingDTO(BaseModel):
+    """Un descuento que termina pronto: solo lo que muestra Inicio (sin costos)."""
+
+    id: UUID
+    name: str
+    discount_type: str
+    discount_value: Decimal
+    discount_ends_at: datetime
+
+    model_config = {"from_attributes": True}
 
 
 class DashboardSummaryDTO(BaseModel):
@@ -27,3 +40,6 @@ class DashboardSummaryDTO(BaseModel):
     expiring_batches_count: int = 0
     expired_batches_count: int = 0
     expiry_alerts: list[ProductBatchResponseDTO] = []
+    # Descuentos vigentes que terminan en los próximos días (DISCOUNT_ENDING_DAYS).
+    discounts_ending_count: int = 0
+    discounts_ending: list[DiscountEndingDTO] = []

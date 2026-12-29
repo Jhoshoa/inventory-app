@@ -26,7 +26,7 @@ export interface CatalogProduct {
 }
 
 /** Los mismos filtros que la web (core STOCK_CHIPS). "expiring" se arma con ids que trae la API. */
-export type StockFilter = "all" | "available" | "low" | "out" | "expiring";
+export type StockFilter = "all" | "available" | "low" | "out" | "expiring" | "discount";
 export type CatalogSort = "name" | "stock" | "price" | "updated_at";
 export type SortDirection = "asc" | "desc";
 
@@ -108,6 +108,10 @@ function likeTerm(term: string): string {
   return `%${term.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
 }
 
+/** Descuento vigente (como el backend): tiene tipo y valor, y no tiene fin o todavía no terminó. Un "?" = ahora. */
+const LIVE_DISCOUNT =
+  "(discount_type IS NOT NULL AND CAST(discount_value AS REAL) > 0 AND (discount_ends_at IS NULL OR julianday(discount_ends_at) > julianday(?)))";
+
 export function createCatalogRepository(db: SqlDatabase, now: () => Date = () => new Date()) {
   return {
     /** Busca por nombre, código, código de barras o categoría, sin importar tildes. */
@@ -122,6 +126,10 @@ export function createCatalogRepository(db: SqlDatabase, now: () => Date = () =>
       if (stock === "out") where.push("stock <= 0");
       if (stock === "low") where.push("stock > 0 AND stock <= min_stock");
       if (stock === "available") where.push("stock > 0");
+      if (stock === "discount") {
+        where.push(LIVE_DISCOUNT);
+        params.push(now().toISOString());
+      }
       if (stock === "expiring") {
         const list = ids ?? [];
         if (list.length === 0) return [];
@@ -162,15 +170,16 @@ export function createCatalogRepository(db: SqlDatabase, now: () => Date = () =>
       return rows.map((row) => row.category);
     },
 
-    async counts(): Promise<{ total: number; low: number; out: number }> {
-      const row = await db.getFirstAsync<{ total: number; low: number; out: number }>(
+    async counts(): Promise<{ total: number; low: number; out: number; discount: number }> {
+      const row = await db.getFirstAsync<{ total: number; low: number; out: number; discount: number }>(
         `SELECT COUNT(*) AS total,
                 COALESCE(SUM(CASE WHEN stock > 0 AND stock <= min_stock THEN 1 ELSE 0 END), 0) AS low,
-                COALESCE(SUM(CASE WHEN stock <= 0 THEN 1 ELSE 0 END), 0) AS out
+                COALESCE(SUM(CASE WHEN stock <= 0 THEN 1 ELSE 0 END), 0) AS out,
+                COALESCE(SUM(CASE WHEN ${LIVE_DISCOUNT} THEN 1 ELSE 0 END), 0) AS discount
            FROM products`,
-        [],
+        [now().toISOString()],
       );
-      return { total: Number(row?.total ?? 0), low: Number(row?.low ?? 0), out: Number(row?.out ?? 0) };
+      return { total: Number(row?.total ?? 0), low: Number(row?.low ?? 0), out: Number(row?.out ?? 0), discount: Number(row?.discount ?? 0) };
     },
   };
 }

@@ -101,6 +101,23 @@ describe("catálogo local", () => {
     expect((await repo.getById("vencido"))?.effectivePrice).toBe("10.00");
   });
 
+  it("Con descuento: solo los vigentes (sin fin o que todavía no terminaron), y los cuenta", async () => {
+    const { repo, applyPull } = await setup();
+    await applyPull(
+      [
+        product("hasta", { discount_type: "percentage", discount_value: "10", discount_ends_at: "2026-12-31T00:00:00Z" }),
+        product("siempre", { discount_type: "fixed", discount_value: "2", discount_ends_at: null }),
+        product("termino", { discount_type: "fixed", discount_value: "3", discount_ends_at: "2026-12-25T14:59:00+00:00" }),
+        product("cero", { discount_type: "percentage", discount_value: "0" }),
+        product("sin"),
+      ],
+      "t",
+      true,
+    );
+    expect((await repo.search({ stock: "discount" })).map((p) => p.id).sort()).toEqual(["hasta", "siempre"]);
+    expect((await repo.counts()).discount).toBe(2);
+  });
+
   it("filtra agotados y con poco stock, y los cuenta", async () => {
     const { repo, applyPull } = await setup();
     await applyPull(
@@ -110,7 +127,7 @@ describe("catálogo local", () => {
     );
     expect((await repo.search({ stock: "out" })).map((p) => p.id).sort()).toEqual(["cero", "negativo"]);
     expect((await repo.search({ stock: "low" })).map((p) => p.id)).toEqual(["poco"]);
-    expect(await repo.counts()).toEqual({ total: 4, low: 1, out: 2 });
+    expect(await repo.counts()).toEqual({ total: 4, low: 1, out: 2, discount: 0 });
   });
 
   it("Disponible, Por vencer (con los ids de la API) y categoría, como la web", async () => {

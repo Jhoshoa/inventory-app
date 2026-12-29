@@ -1,5 +1,5 @@
 from abc import ABC, abstractmethod
-from datetime import date
+from datetime import date, datetime
 from uuid import UUID
 
 from src.domain.entities.product import Product
@@ -96,6 +96,10 @@ class IProductRepository(ABC):
 
     @abstractmethod
     async def count_out_of_stock(self, store_id: UUID) -> int: ...
+
+    @abstractmethod
+    async def discounts_ending(self, store_id: UUID, until: datetime, limit: int = 5) -> tuple[int, list[Product]]:
+        """Descuentos vigentes que terminan antes de `until`: cuántos y los primeros en terminar."""
 
     @abstractmethod
     async def list_for_export(self, store_id: UUID) -> list[Product]: ...
