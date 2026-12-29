@@ -239,6 +239,8 @@ store_features
 - **(v2)** La invitación guarda rol **y sucursales** (`user_invitation_branches`); al
   aceptarla se crean la membresía y sus sucursales en una sola transacción.
 - Sin Multi-sucursal: solo Dueño o Cajero, en la Principal (como hoy).
+- Pendientes (Google sin contraseña, correo solo en Supabase, "Crear mi propia tienda"):
+  ver [PENDIENTES-personas.md](PENDIENTES-personas.md).
 
 ### 6.4 Sucursales — mockup M3
 
