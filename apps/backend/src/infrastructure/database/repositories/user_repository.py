@@ -30,6 +30,12 @@ def _home_membership():
     )
 
 
+def _same_email(email: str):
+    """El correo sin importar mayúsculas: una cuenta guardada como "Juan@Gmail.com" es la de la
+    invitación a "juan@gmail.com" (las invitaciones y Google lo dan en minúsculas)."""
+    return func.lower(UserModel.email) == email.strip().lower()
+
+
 class UserRepository(IUserRepository):
     """Personas. Desde la Fase 6b `users` es **la cuenta** (correo, nombre, contraseña,
     plataforma) y el negocio, el rol y el estado de cada persona viven **solo** en
@@ -51,7 +57,7 @@ class UserRepository(IUserRepository):
         return self._to_account(*row) if row else None
 
     async def get_by_email(self, email: str) -> User | None:
-        row = (await self._session.execute(self._accounts().where(UserModel.email == email))).first()
+        row = (await self._session.execute(self._accounts().where(_same_email(email)))).first()
         return self._to_account(*row) if row else None
 
     async def get_by_store(self, store_id: UUID, user_id: UUID) -> User | None:
@@ -183,7 +189,7 @@ class UserRepository(IUserRepository):
         return await self.get_by_id(user_id)
 
     async def get_by_email_with_password(self, email: str) -> tuple[User, str | None] | None:
-        row = (await self._session.execute(self._accounts().where(UserModel.email == email))).first()
+        row = (await self._session.execute(self._accounts().where(_same_email(email)))).first()
         if row is None:
             return None
         return (self._to_account(*row), row[0].password_hash)

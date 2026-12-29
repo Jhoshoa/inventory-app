@@ -103,7 +103,8 @@ export function JoinWithAccountForm({
         </AuthNotice>
       ) : null}
       <p className="text-sm text-text-muted">
-        Ya tienes una cuenta con este correo. Entra con tu contraseña de siempre para unirte; no se crea otra cuenta.
+        Ya tienes una cuenta con este correo. Entra con tu contraseña de siempre, o con Google si entras así, para
+        unirte; no se crea otra cuenta.
       </p>
       <div className="space-y-1.5">
         <Label htmlFor="email">Correo electrónico</Label>

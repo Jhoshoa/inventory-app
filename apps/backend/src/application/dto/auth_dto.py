@@ -29,7 +29,8 @@ class LoginDTO(BaseModel):
     def validate_email(cls, v: str) -> str:
         if not _EMAIL_RE.match(v):
             raise ValueError("Email inválido")
-        return v
+        # En minúsculas, como lo guarda Supabase y como llegan las invitaciones.
+        return v.strip().lower()
 
 
 class RegisterDTO(BaseModel):
@@ -45,7 +46,8 @@ class RegisterDTO(BaseModel):
     def validate_email(cls, v: str) -> str:
         if not _EMAIL_RE.match(v):
             raise ValueError("Email inválido")
-        return v
+        # En minúsculas, como lo guarda Supabase y como llegan las invitaciones.
+        return v.strip().lower()
 
     @field_validator("country")
     @classmethod
@@ -68,7 +70,8 @@ class ForgotPasswordDTO(BaseModel):
     def validate_email(cls, v: str) -> str:
         if not _EMAIL_RE.match(v):
             raise ValueError("Email inválido")
-        return v
+        # En minúsculas, como lo guarda Supabase y como llegan las invitaciones.
+        return v.strip().lower()
 
 
 class ResetPasswordDTO(BaseModel):
@@ -107,6 +110,9 @@ class OAuthCallbackDTO(BaseModel):
     # si esta cuenta crea una tienda nueva. Uno desconocido se ignora (Bolivia): el ingreso
     # con Google nunca falla por esto.
     country: str | None = Field(default=None, max_length=8)
+    # Invitación desde la que se tocó "Continuar con Google": la persona se une a esa tienda
+    # (si el correo de Google es el invitado) en vez de entrar a la suya o crear una.
+    invite_token: str | None = Field(default=None, max_length=200)
 
     @field_validator("country")
     @classmethod

@@ -172,7 +172,8 @@ def invitation_email(
     if existing_account:
         # Ya usa la app (Fase 2): entra con su cuenta de siempre; no se crea otra.
         note = (
-            f"Para aceptarla, entra con tu cuenta de siempre (este mismo correo). La invitación "
+            f"Para aceptarla, entra con tu cuenta de siempre (este mismo correo, con tu contraseña o con "
+            f"Google). La invitación "
             f"vence en {days}. Si no esperabas este correo, puedes ignorarlo: no cambia nada."
         )
     else:

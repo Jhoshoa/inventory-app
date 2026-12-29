@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/Button";
 import { AuthNotice } from "@/features/auth/components/AuthParts";
 import { AuthShell } from "@/features/auth/components/AuthShell";
 import { AcceptInvitationForm } from "@/features/users/components/AcceptInvitationForm";
+import { InviteGoogleButton } from "@/features/users/components/InviteGoogleButton";
 import { JoinWithAccountForm } from "@/features/users/components/JoinWithAccountForm";
 import { getInvitationPreview } from "@/features/users/api";
 import { getSession } from "@/lib/auth/session";
@@ -23,9 +24,24 @@ const STATUS_MESSAGES: Record<string, string> = {
 
 const INVALID_MESSAGE = "Esta invitación ya no es válida. Pídele a la tienda que te envíe otra.";
 
+/** Lo que pasó al volver de Google (`?google=`), en palabras de la tienda. */
+function googleProblem(code: string | undefined, email: string) {
+  if (code === "other_account") return `Entraste a Google con otro correo. Esta invitación es para ${email}: elige esa cuenta en Google.`;
+  if (code === "unavailable") return "Esta invitación ya no se puede usar con Google. Si ya te uniste, entra con tu correo.";
+  if (code === "failed") return "No se pudo entrar con Google. Intenta de nuevo.";
+  return null;
+}
+
 /** Aceptar invitación (tablero P13): quién invita, a qué tienda y con qué rol. */
-export default async function AcceptInvitationPage({ params }: { params: Promise<{ token: string }> }) {
+export default async function AcceptInvitationPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ token: string }>;
+  searchParams?: Promise<{ google?: string }>;
+}) {
   const { token } = await params;
+  const { google } = (await searchParams) ?? {};
   const preview = await getInvitationPreview(token);
 
   // Recién aceptada por quien está en esta pantalla: guardar la sesión vuelve a dibujar la
@@ -66,19 +82,33 @@ export default async function AcceptInvitationPage({ params }: { params: Promise
     ? `${invited_by_name} te invitó a ${store_name} como ${roleLabel}.`
     : `Te invitaron a ${store_name} como ${roleLabel}.`;
 
-  // El correo ya tiene cuenta (Fase 2): se une con ella, sin crear otra.
+  const problem = googleProblem(google, email);
+  const notice = problem ? <AuthNotice tone="error">{problem}</AuthNotice> : null;
+
+  // El correo ya tiene cuenta (Fase 2): se une con ella, sin crear otra. Con su contraseña
+  // o con Google (quien entra con Google no tiene contraseña).
   if (preview.data.existing_account) {
     const session = await getSession();
+    const signedInAsInvited = session?.email.toLowerCase() === email.toLowerCase();
     return (
       <AuthShell title={`Únete a ${store_name}`} description={description}>
-        <JoinWithAccountForm token={token} email={email} storeName={store_name} sessionEmail={session?.email ?? null} />
+        <div className="flex flex-col gap-4">
+          {notice}
+          <JoinWithAccountForm token={token} email={email} storeName={store_name} sessionEmail={session?.email ?? null} />
+          {signedInAsInvited ? null : <InviteGoogleButton token={token} />}
+        </div>
       </AuthShell>
     );
   }
 
+  // Alguien nuevo: crea su contraseña, o entra con Google y su cuenta nace en esta tienda.
   return (
     <AuthShell title={`Únete a ${store_name}`} description={description} footerText="¿Ya tienes cuenta?" footerHref="/login" footerLinkLabel="Entra">
-      <AcceptInvitationForm token={token} email={email} role={role} />
+      <div className="flex flex-col gap-4">
+        {notice}
+        <AcceptInvitationForm token={token} email={email} role={role} />
+        <InviteGoogleButton token={token} />
+      </div>
     </AuthShell>
   );
 }
