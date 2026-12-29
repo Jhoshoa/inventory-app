@@ -17,6 +17,7 @@ import { AppText, Badge, Banner, Button, EmptyState, Separator, SkeletonRows, th
 import { cartSummary, toPosProduct, usePosCart } from "./cartStore";
 import { usePosOrder } from "./orderStore";
 import { SellBlocked, useSellGate } from "./sellGate";
+import { SELL_BUTTON_RISE } from "@/features/navigation/TabBar";
 
 /** Cuánto se ve "Agregado: X · Deshacer". */
 const UNDO_MS = 5000;
@@ -333,7 +334,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  list: { paddingBottom: 120 },
+  list: { paddingBottom: 120 + SELL_BUTTON_RISE },
   row: {
     flexDirection: "row",
     alignItems: "center",
@@ -360,7 +361,7 @@ const styles = StyleSheet.create({
     position: "absolute",
     left: theme.space.md,
     right: theme.space.md,
-    bottom: 96,
+    bottom: 96 + SELL_BUTTON_RISE,
     flexDirection: "row",
     alignItems: "center",
     gap: theme.space.md,
@@ -376,6 +377,8 @@ const styles = StyleSheet.create({
     right: 0,
     bottom: 0,
     padding: theme.space.md,
+    // Vender sobresale de la barra de pestañas: Cobrar queda por encima, sin taparse.
+    paddingBottom: theme.space.md + SELL_BUTTON_RISE,
     gap: theme.space.sm,
     borderTopWidth: 1,
     borderTopColor: theme.colors.app.border,
