@@ -1,5 +1,6 @@
 import { initials, storefrontTheme, type StorefrontTemplate } from "@/features/storefront/settings";
 import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
+import { photoUrl } from "@inventory/core/images";
 
 const HEX_RE = /^#[0-9A-Fa-f]{6}$/;
 const TILES = ["#FFE9A3", "#C4D7FF", "#F1EDE3", "#BDEFD9"];
@@ -37,7 +38,7 @@ export function StorefrontPreview({
     >
       {logoUrl ? (
         // eslint-disable-next-line @next/next/no-img-element -- imagen remota de la tienda, sin loader configurado
-        <img src={logoUrl} alt="" className="h-full w-full object-cover" />
+        <img src={photoUrl(logoUrl, "thumb")!} alt="" className="h-full w-full object-cover" />
       ) : (
         initials(storeName)
       )}

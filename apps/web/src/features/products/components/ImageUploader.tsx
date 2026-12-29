@@ -5,6 +5,7 @@ import { Loader2 } from "lucide-react";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { errorFromResponse } from "@/lib/api/errors";
+import { photoUrl } from "@inventory/core/images";
 
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_SIZE = 5 * 1024 * 1024;
@@ -375,7 +376,7 @@ export function ImageUploader({
         {currentPhotoUrl ? (
           <div className="relative overflow-hidden rounded-lg border border-app-border">
             <img
-              src={currentPhotoUrl}
+              src={photoUrl(currentPhotoUrl, "card")!}
               alt="Foto del producto"
               className="aspect-square w-full object-cover"
             />
@@ -435,7 +436,7 @@ export function ImageUploader({
         <div className="space-y-3">
           <div className="relative overflow-hidden rounded-lg border border-app-border">
             <img
-              src={previewUrl || currentPhotoUrl!}
+              src={previewUrl || photoUrl(currentPhotoUrl, "card")!}
               alt={previewUrl ? "Vista previa" : "Foto del producto"}
               className="aspect-square w-full object-cover"
             />
