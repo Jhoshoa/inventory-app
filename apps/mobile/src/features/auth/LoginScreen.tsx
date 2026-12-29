@@ -1,7 +1,7 @@
 import { useRouter } from "expo-router";
 import * as WebBrowser from "expo-web-browser";
 import { useRef, useState, type ComponentRef } from "react";
-import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View, type TextInput } from "react-native";
+import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View, type TextInput } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { WEB_URL } from "@/config/env";
 import { ApiError } from "@/data/api";
@@ -140,7 +140,7 @@ export function LoginScreen() {
               <View style={styles.line} />
             </View>
             <Button
-              title="Entrar con Google"
+              title="Continuar con Google"
               variant="secondary"
               icon={<GoogleMark />}
               onPress={google}
@@ -149,9 +149,23 @@ export function LoginScreen() {
             />
           </View>
 
+          {/* Como la web: una línea. Crear la tienda se hace en la web (se abre el navegador). */}
           <View style={styles.footer}>
-            <AppText variant="caption">¿Todavía no tienes tienda?</AppText>
-            <Button title="Crear tienda en la web" variant="secondary" onPress={() => void WebBrowser.openBrowserAsync(`${WEB_URL}/register`)} />
+            <AppText variant="body" tone="muted">
+              ¿No tienes cuenta?
+            </AppText>
+            <Pressable
+              accessibilityRole="link"
+              accessibilityHint="Abre la web para crear tu tienda"
+              onPress={() => void WebBrowser.openBrowserAsync(`${WEB_URL}/register`)}
+              hitSlop={10}
+              style={styles.footerLink}
+              testID="login-register"
+            >
+              <AppText variant="bodyStrong" tone="brand">
+                Crea tu tienda gratis
+              </AppText>
+            </Pressable>
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
@@ -167,5 +181,6 @@ const styles = StyleSheet.create({
   form: { gap: theme.space.lg },
   divider: { flexDirection: "row", alignItems: "center", gap: theme.space.md },
   line: { flex: 1, height: 1, backgroundColor: theme.colors.app.border },
-  footer: { gap: theme.space.sm, alignItems: "stretch", marginTop: theme.space.lg },
+  footer: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", alignItems: "center", gap: 4, marginTop: theme.space.lg },
+  footerLink: { minHeight: 44, justifyContent: "center" },
 });

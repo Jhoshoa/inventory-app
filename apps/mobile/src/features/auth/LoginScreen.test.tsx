@@ -55,7 +55,16 @@ describe("Entrar", () => {
     expect(within(screen.getByTestId("login-google")).getByTestId("google-mark")).toBeTruthy();
   });
 
-  it("Entrar con Google: una cuenta sin tienda ve cómo crearla en la web", async () => {
+  it("dice lo mismo que la web: Continuar con Google y Crea tu tienda gratis (abre la web)", async () => {
+    const { openBrowserAsync } = jest.requireMock("expo-web-browser") as { openBrowserAsync: jest.Mock };
+    await render(<LoginScreen />);
+    expect(screen.getByTestId("login-google")).toHaveTextContent(/Continuar con Google/);
+    expect(screen.getByText("¿No tienes cuenta?")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("login-register"));
+    expect(openBrowserAsync).toHaveBeenCalledWith(expect.stringMatching(/\/register$/));
+  });
+
+  it("Continuar con Google: una cuenta sin tienda ve cómo crearla en la web", async () => {
     loginWithGoogle.mockRejectedValue(new ApiError("sin tienda", 403, "http", { error: "no_store" }));
     await render(<LoginScreen />);
     await fireEvent.press(screen.getByTestId("login-google"));
@@ -63,7 +72,7 @@ describe("Entrar", () => {
     expect(login).not.toHaveBeenCalled();
   });
 
-  it("Entrar con Google: otro error se muestra tal cual", async () => {
+  it("Continuar con Google: otro error se muestra tal cual", async () => {
     loginWithGoogle.mockRejectedValue(new ApiError("El ingreso con Google no está activado. Entra con tu correo.", 400, "http"));
     await render(<LoginScreen />);
     await fireEvent.press(screen.getByTestId("login-google"));
