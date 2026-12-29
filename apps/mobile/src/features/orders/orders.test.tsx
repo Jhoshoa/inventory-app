@@ -3,7 +3,7 @@ import type { StorefrontRequestResponse } from "@inventory/core/orders/types";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react-native";
 import type { ReactElement } from "react";
-import { Alert, Linking } from "react-native";
+import { Alert, Linking, Share } from "react-native";
 import { orderChangeRequest, ordersQuery } from "@/data/queries/orders";
 import { usePosCart } from "@/features/pos/cartStore";
 import { usePosOrder } from "@/features/pos/orderStore";
@@ -53,7 +53,7 @@ const calls: { path: string; method?: string; body?: unknown; query?: Record<str
 
 function fakeApi(path: string, options: { method?: string; body?: unknown; query?: Record<string, unknown> } = {}) {
   calls.push({ path, method: options.method, body: options.body, query: options.query });
-  if (path === "/storefront-requests" && !options.method) return Promise.resolve(makeList([order]));
+  if (path === "/storefront-requests" && !options.method) return Promise.resolve(makeList(emptyList ? [] : [order]));
   if (path === `/storefront-requests/${order.id}/status`) {
     order = { ...order, status: (options.body as { status: StorefrontRequestResponse["status"] }).status };
     return Promise.resolve(order);
@@ -62,8 +62,12 @@ function fakeApi(path: string, options: { method?: string; body?: unknown; query
     order = { ...order, payment_confirmed: (options.body as { payment_confirmed: boolean }).payment_confirmed };
     return Promise.resolve(order);
   }
+  if (path === "/store") return Promise.resolve({ storefront_enabled: !!storeSlug, storefront_slug: storeSlug });
   return Promise.reject(new Error(`sin respuesta para ${path}`));
 }
+
+let storeSlug: string | null = null;
+let emptyList = false;
 
 function renderWith(ui: ReactElement) {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false, gcTime: Infinity } } });
@@ -72,6 +76,8 @@ function renderWith(ui: ReactElement) {
 
 beforeEach(() => {
   calls.length = 0;
+  storeSlug = null;
+  emptyList = false;
   order = makeRequest();
   mockParams = {};
   jest.clearAllMocks();
@@ -97,10 +103,24 @@ describe("pedidos de la vitrina", () => {
     await renderWith(<OrdersScreen />);
     expect(await screen.findByText("María Choque")).toBeTruthy();
     expect(screen.getByLabelText("Pendientes, 2")).toBeTruthy();
-    expect(screen.getByLabelText("Cerrados, 7")).toBeTruthy();
+    // Como la web: los cerrados no llevan número (solo crecen); el resto sí, en la ficha.
+    expect(screen.getByLabelText("Cerrados")).toBeTruthy();
+    expect(screen.getByTestId("orders-pending")).toHaveTextContent("Pendientes · 2");
+    expect(screen.getByText("Lo que te piden desde tu catálogo")).toBeTruthy();
     expect(calls[0].query).toMatchObject({ status: "pending" });
     await fireEvent.press(screen.getByTestId("orders-closed"));
     await waitFor(() => expect(calls.some((call) => call.query?.status === "closed")).toBe(true));
+  });
+
+  it("sin pedidos: como la web, invita a compartir el catálogo (o a activarlo)", async () => {
+    emptyList = true;
+    storeSlug = "tienda-ana";
+    const share = jest.spyOn(Share, "share").mockResolvedValue({ action: "sharedAction", activityType: undefined });
+    await renderWith(<OrdersScreen />);
+    expect(await screen.findByText("No tienes pedidos por responder")).toBeTruthy();
+    expect(screen.getByText("Comparte tu catálogo para que te lleguen pedidos.")).toBeTruthy();
+    await fireEvent.press(await screen.findByText("Compartir link"));
+    expect(share).toHaveBeenCalledWith({ message: expect.stringContaining("/t/tienda-ana") });
   });
 
   it("WhatsApp abre con el pedido escrito y sugiere marcar contactado", async () => {
