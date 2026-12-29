@@ -308,6 +308,16 @@ export function productToFormValues(product?: {
   };
 }
 
+/**
+ * "Duplicar" (tablero P03): un producto nuevo con los datos de otro. El nombre lleva
+ * "(copia)" y el SKU, el código de barras y el stock empiezan vacíos (son de cada producto).
+ * La foto no se copia: se sube aparte al guardar.
+ */
+export function duplicateFormValues(product: Parameters<typeof productToFormValues>[0] & { name: string }): ProductFormValues {
+  const copied = productToFormValues(product);
+  return { ...copied, name: `${product.name} (copia)`.slice(0, PRODUCT_LIMITS.name), sku: "", qr_code: "", stock: "0", photo_url: "" };
+}
+
 /** "7.50" de la API como se escribe en Bolivia: "7,50" (y "10.00" → "10"). */
 function moneyText(value: string | null | undefined) {
   if (!value) return "";

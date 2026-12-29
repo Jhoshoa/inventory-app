@@ -1,8 +1,8 @@
-import { canAdjustStock, canManageProducts } from "@inventory/core/auth";
+import { canAdjustStock, canDeleteProduct, canManageProducts } from "@inventory/core/auth";
 import { daysLeftText, liveBatches, movementLabel, profitLine, shortDate } from "@inventory/core/products";
 import { Image } from "expo-image";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { Camera, Minus, Package, Pencil, Plus, Tag } from "lucide-react-native";
+import { Camera, Minus, MoreHorizontal, Package, Pencil, Plus, Tag } from "lucide-react-native";
 import { useCallback, useState } from "react";
 import { Alert, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { ApiError } from "@/data/api/errors";
@@ -13,6 +13,7 @@ import { useSession } from "@/session/sessionStore";
 import { accessLevel } from "@/session/types";
 import { AppText, Badge, Banner, Button, Card, EmptyState, Skeleton, theme } from "@/ui";
 import { pickProductPhoto, type PhotoSource } from "./photo";
+import { ProductDetailActions } from "./ProductDetailActions";
 import { fromApiProduct } from "./productView";
 import { quantity, stockBadge } from "./stock";
 import { useCatalogProduct } from "./useCatalog";
@@ -35,6 +36,7 @@ export function ProductDetailScreen() {
   const batches = useProductBatches(id, !offline);
   const movements = useProductMovements(id, !offline);
   const photo = useProductPhoto();
+  const [moreOpen, setMoreOpen] = useState(false);
   const [notice, setNotice] = useState<{ tone: "success" | "danger"; text: string } | null>(
     creado
       ? lugares === "error"
@@ -46,6 +48,7 @@ export function ProductDetailScreen() {
   const readOnly = accessLevel(user) !== "full";
   const canEdit = canManageProducts(user?.role) && !readOnly;
   const canStock = canAdjustStock(user?.role) && !readOnly;
+  const canDelete = canEdit && canDeleteProduct(user?.role);
   const writesDisabled = offline || !remote.data;
 
   const onRefresh = useCallback(() => {
@@ -131,13 +134,36 @@ export function ProductDetailScreen() {
   const lots = liveBatches(batches.data?.items ?? []);
   const untracked = batches.data?.untracked_quantity ?? 0;
   const history = movements.data?.items ?? [];
+  // "⋯" (como la web): Ver QR para todos si hay código; Duplicar y Eliminar del dueño.
+  const hasMore = !!product.qrCode?.trim() || canEdit;
 
   return (
     <ScrollView
       contentContainerStyle={styles.content}
       refreshControl={<RefreshControl refreshing={remote.isRefetching} onRefresh={onRefresh} enabled={!offline} />}
     >
-      <Stack.Screen options={{ title: product.name }} />
+      <Stack.Screen
+        options={{
+          title: product.name,
+          headerRight: hasMore
+            ? () => (
+                <Pressable
+                  onPress={() => {
+                    setNotice(null);
+                    setMoreOpen(true);
+                  }}
+                  hitSlop={8}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Más acciones de ${product.name}`}
+                  style={({ pressed }) => [styles.more, pressed && styles.pressed]}
+                  testID="product-more"
+                >
+                  <MoreHorizontal size={22} color={theme.colors.text.strong} />
+                </Pressable>
+              )
+            : undefined,
+        }}
+      />
       {offline ? (
         <Banner variant="offline" title="Sin conexión">
           Ves lo guardado en el teléfono. Para editar o cambiar el stock necesitas internet.
@@ -288,6 +314,21 @@ export function ProductDetailScreen() {
           ))}
         </Card>
       ) : null}
+      {hasMore ? (
+        <ProductDetailActions
+          visible={moreOpen}
+          onClose={() => setMoreOpen(false)}
+          product={{ id, name: product.name, qrCode: product.qrCode }}
+          online={!offline}
+          canDuplicate={canEdit}
+          canDelete={canDelete}
+          canPrintLabel={canManageProducts(user?.role)}
+          onDeleted={(name) => {
+            setMoreOpen(false);
+            router.dismissTo({ pathname: "/productos", params: { eliminado: name } });
+          }}
+        />
+      ) : null}
     </ScrollView>
   );
 }
@@ -306,6 +347,8 @@ function Detail({ label, value }: { label: string; value: string | null | undefi
 
 const styles = StyleSheet.create({
   flex: { flex: 1 },
+  more: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 22 },
+  pressed: { opacity: 0.6 },
   content: { padding: theme.space.lg, gap: theme.space.lg, paddingBottom: theme.space.xl * 2 },
   photo: {
     height: 200,

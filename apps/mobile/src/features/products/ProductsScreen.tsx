@@ -38,7 +38,7 @@ function useDebounced<T>(value: T, ms: number): T {
 
 /** Productos desde el catálogo local: busca al instante y funciona sin conexión. */
 export function ProductsScreen() {
-  const params = useLocalSearchParams<{ stock?: string }>();
+  const params = useLocalSearchParams<{ stock?: string; eliminado?: string }>();
   const router = useRouter();
   const fmt = useStoreFormat();
   const online = useIsOnline();
@@ -64,6 +64,12 @@ export function ProductsScreen() {
   if (params.stock !== lastParam) {
     setLastParam(params.stock);
     if (params.stock) setStock(asFilter(params.stock));
+  }
+  // "Eliminar" en el detalle vuelve acá con el nombre del producto borrado.
+  const [lastDeleted, setLastDeleted] = useState<string | undefined>(undefined);
+  if (params.eliminado !== lastDeleted) {
+    setLastDeleted(params.eliminado);
+    if (params.eliminado) setNotice(`"${params.eliminado}" eliminado.`);
   }
   const debouncedQuery = useDebounced(query, 150);
   const [scanning, setScanning] = useState(false);

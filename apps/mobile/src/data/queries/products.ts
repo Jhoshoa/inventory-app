@@ -111,6 +111,32 @@ async function afterProductChange(client: QueryClient, productId: string) {
   void syncNow();
 }
 
+/**
+ * "Eliminar" (solo el dueño, como la web): DELETE /products/{id}. El producto deja de
+ * aparecer en Productos, Vender y el catálogo; las ventas pasadas se conservan. Se espera la
+ * sincronización para que la lista del teléfono ya no lo muestre al volver.
+ */
+export function useDeleteProduct() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: (productId: string) => api.request<void>(`/products/${productId}`, { method: "DELETE" }),
+    onSuccess: async (_data, productId) => {
+      client.removeQueries({ queryKey: ["product", productId] });
+      client.removeQueries({ queryKey: ["product-batches", productId] });
+      client.removeQueries({ queryKey: ["product-movements", productId] });
+      await Promise.all([
+        client.invalidateQueries({ queryKey: ["dashboard-summary"] }),
+        client.invalidateQueries({ queryKey: ["products-expiring"] }),
+      ]);
+      try {
+        await syncNow();
+      } catch {
+        // Ya se borró en el servidor: el catálogo se pone al día en la próxima sincronización.
+      }
+    },
+  });
+}
+
 export type SaveProductInput =
   | { mode: "create"; values: ProductFormValues; currencyDecimals: number }
   | { mode: "edit"; productId: string; values: ProductFormValues; currencyDecimals: number };
