@@ -353,7 +353,9 @@ async def accept_user_invitation(
 
     try:
         admin_client = get_supabase_admin_client()
-        admin_client.auth.admin.create_user(
+        # Las llamadas a Supabase bloquean: en un hilo, para no frenar al resto de la API.
+        await run_in_threadpool(
+            admin_client.auth.admin.create_user,
             {
                 # El mismo id que la persona en la app: al entrar despues, la API la
                 # busca por el id de Auth. Con otro id el login fallaba (correo repetido).
@@ -367,11 +369,12 @@ async def accept_user_invitation(
                     "store_id": str(user.store_id),
                     "store_name": store.name if store else None,
                 },
-            }
+            },
         )
         supabase = get_supabase_client()
-        session_response = supabase.auth.sign_in_with_password(
-            {"email": user.email, "password": dto.password}
+        session_response = await run_in_threadpool(
+            supabase.auth.sign_in_with_password,
+            {"email": user.email, "password": dto.password},
         )
         session = session_response.session
     except Exception:
