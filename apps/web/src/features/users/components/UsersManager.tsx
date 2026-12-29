@@ -26,16 +26,14 @@ import {
   isInvitationOpen,
   lastLoginText,
 } from "../list";
+import { listedInvitations, sortTeam, teamChangeCopy, type TeamChange } from "@inventory/core/team/users";
 import type { UserInvitationResponse, UserResponse, UserRoleValue } from "../types";
 import { CashierPermissions } from "./CashierPermissions";
 import { InviteSheet } from "./InviteSheet";
 import { CASHIER_VOID_OWN } from "@/lib/auth/permissions";
 import { WriteAction } from "@/features/subscription/components/WriteAction";
 
-type Pending =
-  | { kind: "role"; user: UserResponse; role: UserRoleValue }
-  | { kind: "status"; user: UserResponse; active: boolean }
-  | { kind: "revoke"; invitation: UserInvitationResponse };
+type Pending = TeamChange;
 
 /**
  * Usuarios y permisos (tableros A · Configuración y P10): personas con su rol y último
@@ -74,13 +72,8 @@ export function UsersManager({
   useEffect(() => setNow(Date.now()), []);
   const clock = now ?? 0;
 
-  const sortedUsers = [...users].sort((a, b) => {
-    if (a.id === currentUserId) return -1;
-    if (b.id === currentUserId) return 1;
-    if (a.is_active !== b.is_active) return a.is_active ? -1 : 1;
-    return displayName(a).localeCompare(displayName(b), "es");
-  });
-  const openInvitations = invitations.filter((invitation) => invitation.status === "pending" || invitation.status === "expired");
+  const sortedUsers = sortTeam(users, currentUserId);
+  const openInvitations = listedInvitations(invitations);
 
   async function run(action: () => Promise<{ ok: boolean; message: string }>, success: string) {
     const result = await action();
@@ -288,33 +281,8 @@ export function UsersManager({
   );
 }
 
-function confirmCopy(pending: Pending) {
-  if (pending.kind === "role") {
-    const name = displayName(pending.user);
-    if (pending.role === "owner") {
-      return { title: `¿Hacer dueño a ${name}?`, description: "Podrá hacer todo, incluida la caja, la configuración y las personas.", label: "Hacer dueño", done: `${name} ahora es dueño`, danger: false };
-    }
-    if (pending.role === "manager") {
-      return { title: `¿Hacer encargado a ${name}?`, description: "Llevará sus sucursales: caja, stock, anulaciones y reportes. No cambia precios, personas ni la configuración.", label: "Hacer encargado", done: `${name} ahora es encargado`, danger: false };
-    }
-    return pending.user.role === "owner"
-      ? { title: `¿Quitar dueño a ${name}?`, description: "Pasa a cajero: vende y consulta, pero no toca caja, precios, stock ni personas.", label: "Quitar dueño", done: `${name} ahora es cajero`, danger: true }
-      : { title: `¿Hacer cajero a ${name}?`, description: "Vende y consulta, pero no toca caja, stock ni reportes de la sucursal.", label: "Hacer cajero", done: `${name} ahora es cajero`, danger: true };
-  }
-  if (pending.kind === "status") {
-    const name = displayName(pending.user);
-    return pending.active
-      ? { title: `¿Activar a ${name}?`, description: "Podrá volver a entrar a la tienda.", label: "Activar", done: `${name} puede volver a entrar`, danger: false }
-      : { title: `¿Desactivar a ${name}?`, description: "No podrá entrar a la tienda. Sus ventas y cierres se conservan. Puedes activarlo de nuevo.", label: "Desactivar", done: `${name} ya no puede entrar`, danger: true };
-  }
-  return {
-    title: `¿Revocar la invitación a ${pending.invitation.email}?`,
-    description: "El enlace deja de funcionar. Puedes invitar de nuevo cuando quieras.",
-    label: "Revocar",
-    done: "Invitación revocada",
-    danger: true,
-  };
-}
+// El texto de cada confirmación vive en core: la app pregunta lo mismo.
+const confirmCopy = teamChangeCopy;
 
 function RoleTag({ role, active }: { role: UserResponse["role"]; active: boolean }) {
   if (!active) return <span className="rounded-full bg-status-dangerBg px-2.5 py-0.5 text-xs font-bold text-status-danger">Desactivado</span>;

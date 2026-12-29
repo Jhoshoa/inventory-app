@@ -23,12 +23,14 @@ export const TextField = forwardRef<ComponentRef<typeof TextInput>, Props>(funct
   const [revealed, setRevealed] = useState(false);
   const id = useId();
   const borderColor = error ? theme.colors.status.danger : focused ? theme.colors.focus.ring : theme.colors.app.borderStrong;
+  // Apagado (editable={false}): fondo gris y texto tenue, como un campo deshabilitado de la web.
+  const disabled = props.editable === false;
   return (
     <View style={[styles.wrapper, containerStyle]}>
-      <AppText variant="label" tone="strong" nativeID={`${id}-label`}>
+      <AppText variant="label" tone={disabled ? "muted" : "strong"} nativeID={`${id}-label`}>
         {label}
       </AppText>
-      <View style={[styles.box, { borderColor, borderWidth: focused || error ? 2 : 1 }]}>
+      <View style={[styles.box, disabled && styles.boxDisabled, { borderColor, borderWidth: focused || error ? 2 : 1 }]}>
         <TextInput
           ref={ref}
           accessibilityLabel={label}
@@ -36,7 +38,8 @@ export const TextField = forwardRef<ComponentRef<typeof TextInput>, Props>(funct
           accessibilityHint={error ?? hint}
           placeholderTextColor={theme.colors.text.disabled}
           secureTextEntry={secret && !revealed}
-          style={[styles.input, style]}
+          accessibilityState={disabled ? { disabled: true } : undefined}
+          style={[styles.input, disabled && styles.inputDisabled, style]}
           onFocus={(event) => {
             setFocused(true);
             onFocus?.(event);
@@ -88,4 +91,6 @@ const styles = StyleSheet.create({
     color: theme.colors.text.strong,
   },
   reveal: { paddingHorizontal: theme.space.md },
+  boxDisabled: { backgroundColor: theme.colors.app.surfaceMuted },
+  inputDisabled: { color: theme.colors.text.muted },
 });

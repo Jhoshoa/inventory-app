@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor } from "@testing-library/react-nativ
 import { DEFAULT_STOREFRONT_SETTINGS } from "@inventory/core/settings";
 import type { BranchList } from "@inventory/core/team/branches";
 import type { ReactElement } from "react";
+import { Alert } from "react-native";
 import { branchBody, invitationBody } from "@/data/queries/team";
 import { useSession } from "@/session/sessionStore";
 import { BranchFormScreen } from "./BranchFormScreen";
@@ -81,7 +82,7 @@ function serve(overrides: Record<string, unknown> = {}) {
 function signIn(role = "owner") {
   useSession.setState({
     refreshToken: "r",
-    user: { id: "u1", email: "ana@tienda.test", role, store_id: "s1", store_name: "Kiosco Ana", currency: "BOB", locale: "es-BO", country: "BO" } as never,
+    user: { id: "u1", email: "ana@tienda.test", role, store_id: "s1", branch_id: "b1", store_name: "Kiosco Ana", currency: "BOB", locale: "es-BO", country: "BO" } as never,
   });
 }
 
@@ -115,7 +116,8 @@ describe("Equipo", () => {
     await renderWith(<TeamScreen />);
     expect(await screen.findByText("Ana Pérez (tú)")).toBeTruthy();
     expect(screen.getByText("Dueño")).toBeTruthy();
-    expect(screen.getByText(/luis@tienda\.test · Centro · Nunca entró/)).toBeTruthy();
+    // Como la web en el celular: la sucursal arriba, el correo y el último ingreso debajo.
+    expect(screen.getByTestId("team-user-u2")).toHaveTextContent(/Centro\s*luis@tienda\.test · Último ingreso: nunca entró/i);
     expect(await screen.findByText("nueva@tienda.test")).toBeTruthy();
     expect(screen.getByText(/Invitación pendiente · vence en 3 días/)).toBeTruthy();
   });
@@ -128,6 +130,29 @@ describe("Equipo", () => {
     expect(calls("PATCH", "/store")[0][1].body).toEqual({ cashier_permissions: ["sales.void_own"] });
     // Con dos sucursales también se ofrece recibir transferencias.
     expect(screen.getByTestId("team-grant-transfers.receive")).toBeTruthy();
+  });
+
+  it("como la web, cambiar el rol se confirma antes con su explicación", async () => {
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    await renderWith(<TeamScreen />);
+    await fireEvent.press(await screen.findByTestId("team-user-u2"));
+    // En una hoja: un Alert de Android cortaría a 3 botones.
+    for (const key of ["role-manager", "role-owner", "branches", "status"]) expect(screen.getByTestId(`team-menu-${key}`)).toBeTruthy();
+    expect(screen.getByTestId("team-menu-status")).toHaveTextContent("Desactivar");
+    await fireEvent.press(screen.getByTestId("team-menu-role-owner"));
+    expect(alert.mock.calls[0][0]).toBe("¿Hacer dueño a Luis?");
+    expect(alert.mock.calls[0][1]).toMatch(/incluida la caja, la configuración y las personas/);
+    expect(api.request.mock.calls.filter(([, init]) => init?.method === "PATCH")).toHaveLength(0);
+    alert.mock.calls[0][2]!.find((o) => o.text === "Hacer dueño")!.onPress!();
+    await waitFor(() => expect(api.request.mock.calls.filter(([, init]) => init?.method === "PATCH")).toHaveLength(1));
+    expect(await screen.findByText("Luis ahora es dueño")).toBeTruthy();
+    alert.mockRestore();
+  });
+
+  it("explica qué puede hacer cada rol, con el permiso de anular según la tienda", async () => {
+    await renderWith(<TeamScreen />);
+    expect(await screen.findByTestId("team-roles")).toHaveTextContent(/No anula ventas, salvo que se lo permitas arriba/);
+    expect(screen.getByText(/lleva sus sucursales/)).toBeTruthy();
   });
 
   it("el cajero no entra", async () => {
@@ -178,11 +203,25 @@ describe("Sucursales", () => {
     expect(mockRouter.push).toHaveBeenCalledWith("/ajustes/sucursales/nueva");
   });
 
-  it("en el límite no deja agregar", async () => {
+  it("en el límite no deja agregar y lo explica como la web", async () => {
     serve({ "GET /branches": { ...BRANCHES, multi_branch: { active: true, limit: 2 } } });
     await renderWith(<BranchesScreen />);
-    expect(await screen.findByText("Llegaste al límite de sucursales de tu plan.")).toBeTruthy();
-    expect(screen.getByTestId("branches-add").props.accessibilityState).toMatchObject({ disabled: true });
+    expect(await screen.findByTestId("branches-limit")).toHaveTextContent(/Tu plan permite hasta 2 sucursales activas/);
+    expect(screen.queryByTestId("branches-add")).toBeNull();
+  });
+
+  it("como la web: dónde estás, la dirección, y desactivar se confirma", async () => {
+    const alert = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+    await renderWith(<BranchesScreen />);
+    expect(await screen.findByTestId("branch-b1")).toHaveTextContent(/Estás aquí/);
+    expect(screen.getByTestId("branch-b2")).toHaveTextContent(/Av\. 6 de Agosto/);
+    await fireEvent.press(screen.getByTestId("branch-b2"));
+    alert.mock.calls[0][2]!.find((o) => o.text === "Desactivar")!.onPress!();
+    expect(alert.mock.calls[1][0]).toBe("¿Desactivar Centro?");
+    expect(api.request.mock.calls.filter(([, init]) => init?.method && init.method !== "GET")).toHaveLength(0);
+    alert.mock.calls[1][2]!.find((o) => o.text === "Desactivar")!.onPress!();
+    expect(await screen.findByText("Centro quedó desactivada")).toBeTruthy();
+    alert.mockRestore();
   });
 
   it("agregar pide el nombre y crea la sucursal", async () => {

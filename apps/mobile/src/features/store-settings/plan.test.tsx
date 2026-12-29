@@ -60,7 +60,9 @@ describe("Configuración › Plan y pagos", () => {
   it("shows the status, what is paid a month, the account and the history, read-only", async () => {
     await renderWith(<PlanScreen />);
     expect(await screen.findAllByText("En gracia")).toHaveLength(2); // la tarjeta y "Suscripción"
-    expect(screen.getByText(/Quedan 4 días de gracia\. Venció la fecha del plan/)).toBeTruthy();
+    // Como la web: el titular grande y el detalle debajo.
+    expect(screen.getByText("Quedan 4 días de gracia")).toBeTruthy();
+    expect(screen.getByText(/^Venció la fecha del plan/)).toBeTruthy();
     expect(screen.getByText("Sucursales extra · 2 × Bs 10,00")).toBeTruthy();
     expect(screen.getByText("Total al mes")).toBeTruthy();
     expect(screen.getByText("Diciembre")).toBeTruthy();

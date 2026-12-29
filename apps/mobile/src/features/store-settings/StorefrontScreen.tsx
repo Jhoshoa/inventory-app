@@ -10,17 +10,18 @@ import {
   type StorefrontDayHours,
   type StorefrontSettings,
 } from "@inventory/core/settings";
-import { Image } from "expo-image";
-import { Share2 } from "lucide-react-native";
-import { useState } from "react";
-import { Alert, Linking, Pressable, Share, StyleSheet, View } from "react-native";
+import { CATALOG_PARTS, partForError, type CatalogPart } from "@inventory/core/settings/catalogParts";
+import { formatPhone } from "@inventory/core/format";
+import { ChevronLeft, ChevronRight, ExternalLink, Share2 } from "lucide-react-native";
+import { useEffect, useState, type ReactNode } from "react";
+import { BackHandler, Linking, Pressable, Share, StyleSheet, View } from "react-native";
 import { WEB_URL } from "@/config/env";
 import { ApiError } from "@/data/api/errors";
-import { useStore, useStoreImage, useUpdateStore, type StoreImageKind } from "@/data/queries/store";
-import { pickProductPhoto, type PhotoSource } from "@/features/products/photo";
-import { AppText, Banner, Button, Card, Chip, ChipRow, EmptyState, SwitchRow, TextField, theme } from "@/ui";
+import { useStore, useUpdateStore } from "@/data/queries/store";
+import { AppText, Banner, Button, Card, Chip, ChipRow, EmptyState, ListRow, Separator, SwitchRow, TextField, theme } from "@/ui";
 import { ReadOnlyNotice, SettingsGate, SettingsLoading, SettingsScroll, settingsStyles, useCanSave } from "./common";
 import { FeaturedPicker } from "./FeaturedPicker";
+import { StoreImage } from "./StoreImage";
 
 const DEFAULT_DAY: StorefrontDayHours = { is_open: true, opens_at: "08:00", closes_at: "20:00" };
 const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -108,7 +109,7 @@ export function storefrontPatch(form: FormState) {
   };
 }
 
-/** Vitrina: el catálogo público de la tienda (como Configuración → Vitrina en la web). */
+/** Catálogo público de la tienda (como Configuración → Catálogo público en la web). */
 export function StorefrontScreen() {
   return (
     <SettingsGate>
@@ -130,7 +131,18 @@ export function StorefrontForm({ store }: { store: StoreResponse }) {
   const [form, setForm] = useState<FormState>(() => fromStore(store));
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [saved, setSaved] = useState(false);
+  const [part, setPart] = useState<CatalogPart | null>(null);
   const settings = form.settings;
+
+  // En una parte, el "atrás" de Android vuelve a la lista de partes (no sale de la pantalla).
+  useEffect(() => {
+    if (part === null) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      setPart(null);
+      return true;
+    });
+    return () => sub.remove();
+  }, [part]);
 
   function set<K extends keyof FormState>(key: K, value: FormState[K]) {
     setForm((current) => ({ ...current, [key]: value }));
@@ -156,11 +168,19 @@ export function StorefrontForm({ store }: { store: StoreResponse }) {
       });
     }
     setErrors(found);
-    if (Object.keys(found).length) return;
+    if (Object.keys(found).length) {
+      // Como la web: abre la parte del primer error.
+      setPart((current) => partForError(Object.keys(found)) ?? current);
+      return;
+    }
     save.mutate(body, {
       onSuccess: () => setSaved(true),
       onError: (error) => {
-        if (error instanceof ApiError) setErrors(storefrontServerErrors({ detail: error.detail }));
+        if (!(error instanceof ApiError)) return;
+        const server = storefrontServerErrors({ detail: error.detail });
+        setErrors(server);
+        const where = partForError(Object.keys(server));
+        if (where) setPart(where);
       },
     });
   }
@@ -168,144 +188,345 @@ export function StorefrontForm({ store }: { store: StoreResponse }) {
   const slug = form.slug.trim().toLowerCase();
   const live = store.storefront_enabled && !!store.storefront_slug;
   const hasErrors = Object.values(errors).some(Boolean);
+  const summaries = catalogSummaries(form, store);
 
-  return (
-    <SettingsScroll>
-      <ReadOnlyNotice />
-      <Card style={settingsStyles.gap}>
-        <SwitchRow label="Vitrina encendida" hint="Tus clientes ven tus productos y precios, y te piden por WhatsApp" value={form.enabled} onChange={(v) => set("enabled", v)} testID="storefront-enabled" />
-        <TextField
-          label="Link de tu vitrina"
-          value={form.slug}
-          onChangeText={(v) => set("slug", v.toLowerCase().replace(/\s+/g, "-"))}
-          autoCapitalize="none"
-          autoCorrect={false}
-          error={errors.slug}
-          hint={slug ? storefrontUrl(slug) : "Solo minúsculas, números y guiones. Ej. kiosco-ana"}
-          testID="storefront-slug"
-        />
-        {live ? (
-          <View style={styles.actions}>
-            <View style={styles.flex}>
-              <Button title="Ver vitrina" variant="secondary" onPress={() => void Linking.openURL(storefrontUrl(store.storefront_slug!))} />
-            </View>
-            <View style={styles.flex}>
-              <Button
-                title="Compartir"
-                variant="secondary"
-                icon={<Share2 size={18} color={theme.colors.text.strong} />}
-                onPress={() => void Share.share({ message: `Mira mi catálogo: ${storefrontUrl(store.storefront_slug!)}` })}
-                testID="storefront-share"
-              />
-            </View>
-          </View>
-        ) : null}
-      </Card>
-
-      <Card style={settingsStyles.gap}>
-        <AppText variant="heading">Cómo se ve</AppText>
-        <ChipRow label="Plantilla" radio>
-          {STOREFRONT_TEMPLATES.map((template) => (
-            <Chip key={template.value} radio label={template.label} active={settings.template === template.value} onPress={() => setSetting("template", template.value)} testID={`storefront-template-${template.value}`} />
-          ))}
-        </ChipRow>
-        <AppText variant="caption">{STOREFRONT_TEMPLATES.find((t) => t.value === settings.template)?.description}</AppText>
-        <ColorPicker label="Color principal" value={form.colorPrimary} options={SWATCHES} onChange={(v) => set("colorPrimary", v)} error={errors.colorPrimary} testID="storefront-color-primary" />
-        <ColorPicker label="Color de los precios" value={form.colorSecondary} options={STICKERS} onChange={(v) => set("colorSecondary", v)} error={errors.colorSecondary} testID="storefront-color-secondary" />
-        <TextField label="Descripción (opcional)" value={form.description} onChangeText={(v) => set("description", v)} maxLength={280} multiline error={errors.description} hint={`${form.description.length}/280`} testID="storefront-description" />
-      </Card>
-
-      <Card style={settingsStyles.gap}>
-        <AppText variant="heading">Imágenes</AppText>
-        <StoreImage kind="storefront-logo" label="Logo" url={store.storefront_logo_url} disabled={!canSave} />
-        <StoreImage kind="storefront-banner" label="Portada" url={store.storefront_banner_url} disabled={!canSave} />
-        <StoreImage kind="payment-qr" label="QR para pagar" url={store.storefront_payment_qr_url} disabled={!canSave} />
-      </Card>
-
-      <Card style={settingsStyles.gap}>
-        <AppText variant="heading">Anuncio</AppText>
-        <SwitchRow label="Mostrar un anuncio arriba" value={settings.announcement_enabled} onChange={(v) => setSetting("announcement_enabled", v)} testID="storefront-announcement" />
-        {settings.announcement_enabled ? (
-          <TextField label="Texto del anuncio" value={settings.announcement_text ?? ""} onChangeText={(v) => setSetting("announcement_text", v)} maxLength={140} error={errors.announcementText} placeholder="Ej. Hoy 2x1 en gaseosas" testID="storefront-announcement-text" />
-        ) : null}
-      </Card>
-
-      <Card style={settingsStyles.gap}>
-        <AppText variant="heading">Pedidos y pago</AppText>
-        <TextField label="WhatsApp para pedidos" value={form.whatsapp} onChangeText={(v) => set("whatsapp", v)} keyboardType="phone-pad" error={errors.whatsapp} hint="Con el código del país, por ejemplo +591 70000000" testID="storefront-whatsapp" />
-        <SwitchRow label="Retiro en la tienda" value={settings.pickup_enabled} onChange={(v) => setSetting("pickup_enabled", v)} />
-        <SwitchRow label="Envío a domicilio" value={settings.delivery_enabled} onChange={(v) => setSetting("delivery_enabled", v)} />
-        <TextField label="Cómo pagar (opcional)" value={form.paymentInstructions} onChangeText={(v) => set("paymentInstructions", v)} maxLength={280} multiline error={errors.paymentInstructions} placeholder="Ej. QR o efectivo al recoger" testID="storefront-payment" />
-        <SwitchRow label="Mostrar cómo pagar" value={settings.show_payment} onChange={(v) => setSetting("show_payment", v)} />
-      </Card>
-
-      <Card style={settingsStyles.gap}>
-        <AppText variant="heading">Dónde estás</AppText>
-        <TextField label="Dirección (opcional)" value={settings.address ?? ""} onChangeText={(v) => setSetting("address", v)} maxLength={200} error={errors.address} testID="storefront-address" />
-        <TextField label="Link de Google Maps (opcional)" value={settings.maps_url ?? ""} onChangeText={(v) => setSetting("maps_url", v)} autoCapitalize="none" error={errors.mapsUrl} hint="En Google Maps: tu negocio → Compartir → Copiar link" testID="storefront-maps" />
-        <TextField label="Facebook (opcional)" value={settings.facebook ?? ""} onChangeText={(v) => setSetting("facebook", v)} autoCapitalize="none" error={errors.facebook} placeholder="tu-pagina" />
-        <TextField label="Instagram (opcional)" value={settings.instagram ?? ""} onChangeText={(v) => setSetting("instagram", v)} autoCapitalize="none" error={errors.instagram} placeholder="tu_cuenta" />
-        <TextField label="TikTok (opcional)" value={settings.tiktok ?? ""} onChangeText={(v) => setSetting("tiktok", v)} autoCapitalize="none" error={errors.tiktok} placeholder="tu_cuenta" />
-        <SwitchRow label="Mostrar contacto y redes" value={settings.show_contact} onChange={(v) => setSetting("show_contact", v)} />
-      </Card>
-
-      <Card style={settingsStyles.gap}>
-        <AppText variant="heading">Horario</AppText>
-        <SwitchRow label="Mostrar horario" hint="Tus clientes ven si estás abierto ahora" value={form.hoursEnabled} onChange={(v) => set("hoursEnabled", v)} testID="storefront-hours" />
-        {form.hoursEnabled
-          ? form.hours.map((day, index) => (
-              <View key={WEEKDAYS[index]} style={styles.day}>
-                <SwitchRow label={WEEKDAYS[index]} value={day.is_open} onChange={(v) => setDay(index, v ? { ...DEFAULT_DAY, ...(day.opens_at ? { opens_at: day.opens_at, closes_at: day.closes_at } : {}) } : { is_open: false })} testID={`hours-${index}-open`} />
-                {day.is_open ? (
-                  <View style={styles.actions}>
-                    <View style={styles.flex}>
-                      <TextField label="Abre" value={day.opens_at ?? ""} onChangeText={(v) => setDay(index, { opens_at: v })} placeholder="08:00" keyboardType="numbers-and-punctuation" maxLength={5} testID={`hours-${index}-opens`} />
-                    </View>
-                    <View style={styles.flex}>
-                      <TextField label="Cierra" value={day.closes_at ?? ""} onChangeText={(v) => setDay(index, { closes_at: v })} placeholder="20:00" keyboardType="numbers-and-punctuation" maxLength={5} testID={`hours-${index}-closes`} />
-                    </View>
-                  </View>
-                ) : null}
-                {errors[`hours.${index}`] ? (
-                  <AppText variant="caption" tone="danger">
-                    {errors[`hours.${index}`]}
-                  </AppText>
-                ) : null}
-              </View>
-            ))
-          : null}
-      </Card>
-
-      <Card style={settingsStyles.gap}>
-        <AppText variant="heading">Productos</AppText>
-        <AppText variant="label">Orden</AppText>
-        <ChipRow label="Orden de los productos" radio>
-          {STOREFRONT_SORTS.map((sort) => (
-            <Chip key={sort} radio label={STOREFRONT_SORT_LABELS[sort]} active={settings.default_sort === sort} onPress={() => setSetting("default_sort", sort)} />
-          ))}
-        </ChipRow>
-        <SwitchRow label="Ocultar los agotados" value={settings.hide_out_of_stock} onChange={(v) => setSetting("hide_out_of_stock", v)} />
-        <SwitchRow
-          label='Avisar "Últimas unidades"'
-          hint='Si está apagado, solo se muestra "Agotado"'
-          value={settings.stock_display === "all"}
-          onChange={(v) => setSetting("stock_display", v ? "all" : "out_of_stock")}
-        />
-        <SwitchRow label="Carrusel de destacados" value={settings.show_featured} onChange={(v) => setSetting("show_featured", v)} />
-        {settings.show_featured ? (
-          <FeaturedPicker ids={settings.featured_product_ids} onChange={(ids) => setSetting("featured_product_ids", ids)} error={errors.featured} />
-        ) : null}
-      </Card>
-
+  const saveBar = (
+    <>
       {hasErrors ? <Banner variant="danger">Revisa los campos marcados.</Banner> : null}
       {save.error && !hasErrors ? <Banner variant="danger">{save.error.message}</Banner> : null}
       {saved ? <Banner variant="success">Catálogo público actualizado</Banner> : null}
       <Button title="Guardar" onPress={submit} loading={save.isPending} disabled={!canSave} testID="storefront-save" />
+    </>
+  );
+
+  const linkActions = live ? (
+    <View style={styles.actions}>
+      <View style={styles.flex}>
+        <Button
+          title="Abrir"
+          variant="secondary"
+          icon={<ExternalLink size={18} color={theme.colors.text.strong} />}
+          onPress={() => void Linking.openURL(storefrontUrl(store.storefront_slug!))}
+          testID="storefront-open"
+        />
+      </View>
+      <View style={styles.flex}>
+        <Button
+          title="Compartir"
+          variant="secondary"
+          icon={<Share2 size={18} color={theme.colors.text.strong} />}
+          onPress={() => void Share.share({ message: `Mira mi catálogo: ${storefrontUrl(store.storefront_slug!)}` })}
+          testID="storefront-share"
+        />
+      </View>
+    </View>
+  ) : null;
+
+  // El celular de la web: primero el estado y la lista de partes con su resumen; cada parte en su vista.
+  if (part === null) {
+    return (
+      <SettingsScroll key="home">
+        <ReadOnlyNotice />
+        <Card style={settingsStyles.gap} testID="storefront-status">
+          <SwitchRow
+            label={form.enabled ? "Catálogo encendido" : "Catálogo apagado"}
+            hint={form.enabled ? "Cualquiera con el link lo puede ver" : "Enciéndelo para compartir tu link"}
+            value={form.enabled}
+            onChange={(v) => set("enabled", v)}
+            testID="storefront-enabled"
+          />
+          <Pressable accessibilityRole="button" accessibilityLabel="Cambiar el link" onPress={() => setPart("estado")} style={styles.linkRow} testID="storefront-link-row">
+            <AppText variant="body" numberOfLines={1} style={styles.linkText}>
+              /t/{slug || "elige-tu-link"}
+            </AppText>
+            <ChevronRight size={16} color={theme.colors.text.muted} />
+          </Pressable>
+          {linkActions}
+        </Card>
+        <Card padded={false}>
+          {CATALOG_PARTS.filter((item) => item.key !== "estado").map((item, index) => (
+            <View key={item.key}>
+              {index > 0 ? <Separator /> : null}
+              <ListRow title={item.label} subtitle={summaries[item.key]} onPress={() => setPart(item.key)} testID={`storefront-part-${item.key}`} />
+            </View>
+          ))}
+        </Card>
+        {saveBar}
+      </SettingsScroll>
+    );
+  }
+
+  return (
+    // Una vista nueva por parte: empieza arriba.
+    <SettingsScroll key={part}>
+      <Pressable accessibilityRole="button" onPress={() => setPart(null)} hitSlop={8} style={styles.back} testID="storefront-back">
+        <ChevronLeft size={16} color={theme.colors.text.muted} />
+        <AppText variant="label">Catálogo público</AppText>
+      </Pressable>
+      <ReadOnlyNotice />
+
+      {part === "estado" ? (
+        <PartCard title="Estado y link" description="Tu catálogo es una página pública: cualquiera con el link la puede ver.">
+          <SwitchRow
+            label="Catálogo encendido"
+            hint="Si lo apagas, el link deja de funcionar hasta que lo vuelvas a encender."
+            value={form.enabled}
+            onChange={(v) => set("enabled", v)}
+            testID="storefront-enabled"
+          />
+          <TextField
+            label="Link del catálogo"
+            value={form.slug}
+            onChangeText={(v) => set("slug", v.toLowerCase().replace(/\s+/g, "-"))}
+            autoCapitalize="none"
+            autoCorrect={false}
+            maxLength={60}
+            error={errors.slug}
+            hint={slug ? storefrontUrl(slug) : "Solo minúsculas, números y guiones. Ej. mi-tienda"}
+            placeholder="mi-tienda"
+            testID="storefront-slug"
+          />
+          {linkActions}
+        </PartCard>
+      ) : null}
+
+      {part === "plantilla" ? (
+        <PartCard title="Plantilla" description="El diseño de tu catálogo. Puedes cambiarlo cuando quieras.">
+          <ChipRow label="Plantilla del catálogo" radio>
+            {STOREFRONT_TEMPLATES.map((template) => (
+              <Chip key={template.value} radio label={template.label} active={settings.template === template.value} onPress={() => setSetting("template", template.value)} testID={`storefront-template-${template.value}`} />
+            ))}
+          </ChipRow>
+          <AppText variant="caption">{STOREFRONT_TEMPLATES.find((t) => t.value === settings.template)?.description}</AppText>
+        </PartCard>
+      ) : null}
+
+      {part === "identidad" ? (
+        <PartCard title="Identidad" description="Cómo se ve tu tienda arriba del catálogo.">
+          <StoreImage kind="storefront-logo" label="Logo" url={store.storefront_logo_url} disabled={!canSave} />
+          <StoreImage kind="storefront-banner" label="Portada" url={store.storefront_banner_url} disabled={!canSave} />
+          <AppText variant="caption">Sin logo mostramos las iniciales de tu tienda.</AppText>
+          <ColorPicker label="Color principal" value={form.colorPrimary} options={SWATCHES} onChange={(v) => set("colorPrimary", v)} error={errors.colorPrimary} placeholder="#2563EB" testID="storefront-color-primary" />
+          <ColorPicker label="Color de acento" value={form.colorSecondary} options={STICKERS} onChange={(v) => set("colorSecondary", v)} error={errors.colorSecondary} placeholder="#FFE14D" testID="storefront-color-secondary" />
+          <AppText variant="caption">
+            El principal pinta el encabezado; el de acento, los precios y botones. Si los dejas vacíos usamos los de la plantilla. El texto encima se pone blanco o negro solo, para que siempre se lea.
+          </AppText>
+          <TextField
+            label="Descripción"
+            value={form.description}
+            onChangeText={(v) => set("description", v)}
+            maxLength={280}
+            multiline
+            error={errors.description}
+            hint={`${form.description.length}/280`}
+            placeholder="Abarrotes, lácteos y bebidas en Miraflores. Pide por WhatsApp y recoge en 15 minutos."
+            testID="storefront-description"
+          />
+        </PartCard>
+      ) : null}
+
+      {part === "secciones" ? (
+        <>
+          <PartCard title="Secciones" description="Qué partes del catálogo ven tus clientes. Los productos siempre se muestran.">
+            <SwitchRow label="Destacados" hint="Los productos destacados del encabezado (Vitrina)." value={settings.show_featured} onChange={(v) => setSetting("show_featured", v)} testID="storefront-show-featured" />
+            <SwitchRow label="Cómo pagar" hint="Tu QR e instrucciones de pago." value={settings.show_payment} onChange={(v) => setSetting("show_payment", v)} testID="storefront-show-payment" />
+            <SwitchRow label="Contacto y horario" hint="Dirección, mapa, horario y redes." value={settings.show_contact} onChange={(v) => setSetting("show_contact", v)} testID="storefront-show-contact" />
+            <SwitchRow label="Cinta de anuncio" hint="Una franja arriba de todo con tu mensaje." value={settings.announcement_enabled} onChange={(v) => setSetting("announcement_enabled", v)} testID="storefront-announcement" />
+            {settings.announcement_enabled ? (
+              <TextField
+                label="Texto de la cinta de anuncio"
+                value={settings.announcement_text ?? ""}
+                onChangeText={(v) => setSetting("announcement_text", v)}
+                maxLength={140}
+                error={errors.announcementText}
+                placeholder="Envíos gratis los sábados · Paga con QR"
+                testID="storefront-announcement-text"
+              />
+            ) : null}
+          </PartCard>
+          {settings.show_featured ? (
+            <PartCard
+              title="Productos destacados"
+              description="Elige hasta 10 productos para el encabezado de la Vitrina, en el orden en que quieres mostrarlos. Si no eliges ninguno, mostramos tus productos en oferta."
+            >
+              <FeaturedPicker ids={settings.featured_product_ids} onChange={(ids) => setSetting("featured_product_ids", ids)} error={errors.featured} />
+            </PartCard>
+          ) : null}
+        </>
+      ) : null}
+
+      {part === "productos" ? (
+        <PartCard title="Productos" description="Cómo se listan tus productos en el catálogo.">
+          <AppText variant="label" tone="strong">
+            Avisos de disponibilidad
+          </AppText>
+          <ChipRow label="Avisos de disponibilidad" radio>
+            <Chip radio label={'"Últimas unidades" y "Agotado"'} active={settings.stock_display === "all"} onPress={() => setSetting("stock_display", "all")} testID="storefront-stock-all" />
+            <Chip radio label={'Solo "Agotado"'} active={settings.stock_display === "out_of_stock"} onPress={() => setSetting("stock_display", "out_of_stock")} testID="storefront-stock-out" />
+          </ChipRow>
+          <AppText variant="label" tone="strong">
+            Orden inicial
+          </AppText>
+          <ChipRow label="Orden inicial" radio>
+            {STOREFRONT_SORTS.map((sort) => (
+              <Chip key={sort} radio label={STOREFRONT_SORT_LABELS[sort]} active={settings.default_sort === sort} onPress={() => setSetting("default_sort", sort)} testID={`storefront-sort-${sort}`} />
+            ))}
+          </ChipRow>
+          <SwitchRow
+            label="Ocultar productos agotados"
+            hint="No aparecen en el catálogo hasta que vuelvas a tener stock."
+            value={settings.hide_out_of_stock}
+            onChange={(v) => setSetting("hide_out_of_stock", v)}
+            testID="storefront-hide-out"
+          />
+        </PartCard>
+      ) : null}
+
+      {part === "whatsapp" ? (
+        <>
+          <PartCard title="Pedidos por WhatsApp" description="Adónde te escriben tus clientes y cómo reciben su compra.">
+            <TextField
+              label="WhatsApp que recibe los pedidos"
+              value={form.whatsapp}
+              onChangeText={(v) => set("whatsapp", v)}
+              keyboardType="phone-pad"
+              error={errors.whatsapp}
+              hint="Con el código del país, por ejemplo +591 70000000. Los clientes te escriben a este número desde el catálogo."
+              testID="storefront-whatsapp"
+            />
+            <SwitchRow label="Recojo en tienda" value={settings.pickup_enabled} onChange={(v) => setSetting("pickup_enabled", v)} testID="storefront-pickup" />
+            <SwitchRow label="Envío a domicilio" value={settings.delivery_enabled} onChange={(v) => setSetting("delivery_enabled", v)} testID="storefront-delivery" />
+            <AppText variant="caption">Si ofreces las dos, el cliente elige una al hacer su pedido.</AppText>
+          </PartCard>
+          <PartCard
+            title="Pago con QR (opcional)"
+            description="Sube el QR que ya usas para cobrar (AloKe, ZAS, tu banco, lo que sea). Tú confirmas el pago a mano cuando te llegue: no procesamos ningún cobro."
+          >
+            <StoreImage kind="payment-qr" label="QR para pagar" url={store.storefront_payment_qr_url} disabled={!canSave} />
+            <TextField
+              label="Instrucciones para el cliente"
+              value={form.paymentInstructions}
+              onChangeText={(v) => set("paymentInstructions", v)}
+              maxLength={280}
+              multiline
+              error={errors.paymentInstructions}
+              placeholder="Paga con QR al confirmar tu pedido. Envía el comprobante por WhatsApp."
+              testID="storefront-payment"
+            />
+          </PartCard>
+        </>
+      ) : null}
+
+      {part === "contacto" ? (
+        <PartCard title="Contacto y horario" description="Para que tus clientes sepan dónde y cuándo encontrarte.">
+          <TextField label="Dirección" value={settings.address ?? ""} onChangeText={(v) => setSetting("address", v)} maxLength={200} error={errors.address} placeholder="Calle, número, zona" testID="storefront-address" />
+          <TextField
+            label="Link de Google Maps"
+            value={settings.maps_url ?? ""}
+            onChangeText={(v) => setSetting("maps_url", v)}
+            autoCapitalize="none"
+            error={errors.mapsUrl}
+            hint="En Google Maps: tu negocio → Compartir → Copiar link"
+            placeholder="https://maps.app.goo.gl/..."
+            testID="storefront-maps"
+          />
+          <SwitchRow label="Mostrar horario de atención" hint="Tus clientes ven si estás abierto ahora" value={form.hoursEnabled} onChange={(v) => set("hoursEnabled", v)} testID="storefront-hours" />
+          {form.hoursEnabled
+            ? form.hours.map((day, index) => (
+                <View key={WEEKDAYS[index]} style={styles.day}>
+                  <SwitchRow
+                    label={WEEKDAYS[index]}
+                    hint={day.is_open ? undefined : "Cerrado"}
+                    value={day.is_open}
+                    onChange={(v) => setDay(index, v ? { ...DEFAULT_DAY, ...(day.opens_at ? { opens_at: day.opens_at, closes_at: day.closes_at } : {}) } : { is_open: false })}
+                    testID={`hours-${index}-open`}
+                  />
+                  {day.is_open ? (
+                    <View style={styles.actions}>
+                      <View style={styles.flex}>
+                        <TextField label="Abre" value={day.opens_at ?? ""} onChangeText={(v) => setDay(index, { opens_at: v })} placeholder="08:00" keyboardType="numbers-and-punctuation" maxLength={5} testID={`hours-${index}-opens`} />
+                      </View>
+                      <View style={styles.flex}>
+                        <TextField label="Cierra" value={day.closes_at ?? ""} onChangeText={(v) => setDay(index, { closes_at: v })} placeholder="20:00" keyboardType="numbers-and-punctuation" maxLength={5} testID={`hours-${index}-closes`} />
+                      </View>
+                    </View>
+                  ) : null}
+                  {errors[`hours.${index}`] ? (
+                    <AppText variant="caption" tone="danger">
+                      {errors[`hours.${index}`]}
+                    </AppText>
+                  ) : null}
+                </View>
+              ))
+            : null}
+          <TextField label="Facebook" value={settings.facebook ?? ""} onChangeText={(v) => setSetting("facebook", v)} autoCapitalize="none" error={errors.facebook} placeholder="facebook.com/mitienda" testID="storefront-facebook" />
+          <TextField label="Instagram" value={settings.instagram ?? ""} onChangeText={(v) => setSetting("instagram", v)} autoCapitalize="none" error={errors.instagram} placeholder="@mitienda" testID="storefront-instagram" />
+          <TextField label="TikTok" value={settings.tiktok ?? ""} onChangeText={(v) => setSetting("tiktok", v)} autoCapitalize="none" error={errors.tiktok} placeholder="@mitienda" testID="storefront-tiktok" />
+        </PartCard>
+      ) : null}
+
+      {saveBar}
     </SettingsScroll>
   );
 }
 
-function ColorPicker({ label, value, options, onChange, error, testID }: { label: string; value: string; options: string[]; onChange: (value: string) => void; error?: string; testID?: string }) {
+function PartCard({ title, description, children }: { title: string; description?: string; children: ReactNode }) {
+  return (
+    <Card style={settingsStyles.gap}>
+      <AppText variant="heading" accessibilityRole="header">
+        {title}
+      </AppText>
+      {description ? <AppText variant="caption">{description}</AppText> : null}
+      {children}
+    </Card>
+  );
+}
+
+/** El resumen de cada parte en la lista (el mismo de la web en el celular). */
+export function catalogSummaries(form: FormState, store: StoreResponse): Record<CatalogPart, string> {
+  const settings = form.settings;
+  return {
+    estado: form.enabled ? "Encendido" : "Apagado",
+    plantilla: STOREFRONT_TEMPLATES.find((t) => t.value === settings.template)?.label ?? settings.template,
+    identidad: "Logo, portada, colores, descripción",
+    secciones:
+      [
+        settings.announcement_enabled ? "Anuncio" : null,
+        settings.show_featured ? `destacados (${settings.featured_product_ids.length})` : null,
+        settings.show_contact ? "contacto" : null,
+        settings.show_payment ? "pago" : null,
+      ]
+        .filter(Boolean)
+        .join(", ")
+        .replace(/^./, (letter) => letter.toUpperCase()) || "Solo los productos",
+    productos: [STOREFRONT_SORT_LABELS[settings.default_sort], settings.hide_out_of_stock ? "ocultar agotados" : null].filter(Boolean).join(" · "),
+    whatsapp: [
+      formatPhone(form.whatsapp || store.phone) || "Sin número",
+      [settings.pickup_enabled ? "recojo" : null, settings.delivery_enabled ? "envío" : null].filter(Boolean).join(" y "),
+    ]
+      .filter(Boolean)
+      .join(" · "),
+    contacto: "Dirección, mapa, redes, horario",
+  };
+}
+
+function ColorPicker({
+  label,
+  value,
+  options,
+  onChange,
+  error,
+  placeholder,
+  testID,
+}: {
+  label: string;
+  value: string;
+  options: string[];
+  onChange: (value: string) => void;
+  error?: string;
+  placeholder?: string;
+  testID?: string;
+}) {
   const choices = value && !options.some((c) => c.toLowerCase() === value.toLowerCase()) ? [value, ...options] : options;
   return (
     <View style={settingsStyles.gap}>
@@ -331,46 +552,7 @@ function ColorPicker({ label, value, options, onChange, error, testID }: { label
           );
         })}
       </View>
-      <TextField label="Otro color (hex)" value={value} onChangeText={onChange} autoCapitalize="characters" maxLength={7} error={error} placeholder="#2563EB" testID={testID} />
-    </View>
-  );
-}
-
-function StoreImage({ kind, label, url, disabled }: { kind: StoreImageKind; label: string; url: string | null; disabled: boolean }) {
-  const upload = useStoreImage();
-
-  async function pick(source: PhotoSource) {
-    const result = await pickProductPhoto(source);
-    if (result.status === "denied") {
-      Alert.alert("Sin permiso", result.canAskAgain ? "Permite el acceso para elegir la imagen." : "Actívalo en los ajustes del teléfono.");
-      return;
-    }
-    if (result.status === "ok") upload.mutate({ kind, photo: result.photo });
-  }
-
-  function choose() {
-    Alert.alert(label, undefined, [
-      { text: "Sacar foto", onPress: () => void pick("camera") },
-      { text: "Elegir de la galería", onPress: () => void pick("library") },
-      ...(url ? [{ text: "Quitar", style: "destructive" as const, onPress: () => upload.mutate({ kind, photo: null }) }] : []),
-      { text: "Cancelar", style: "cancel" as const },
-    ]);
-  }
-
-  return (
-    <View style={styles.image}>
-      {url ? <Image source={{ uri: url }} style={styles.thumb} contentFit="cover" accessibilityLabel={label} /> : <View style={[styles.thumb, styles.empty]} />}
-      <View style={styles.flex}>
-        <AppText variant="bodyStrong">{label}</AppText>
-        {upload.error ? (
-          <AppText variant="caption" tone="danger">
-            {upload.error.message}
-          </AppText>
-        ) : (
-          <AppText variant="caption">{url ? "Toca para cambiar" : "JPG, PNG o WEBP de hasta 5 MB"}</AppText>
-        )}
-      </View>
-      <Button title={url ? "Cambiar" : "Subir"} variant="secondary" onPress={choose} loading={upload.isPending} disabled={disabled} testID={`image-${kind}`} />
+      <TextField label="Otro color (hex)" value={value} onChangeText={onChange} autoCapitalize="characters" maxLength={7} error={error} placeholder={placeholder} testID={testID} />
     </View>
   );
 }
@@ -382,8 +564,16 @@ const styles = StyleSheet.create({
   swatches: { flexDirection: "row", flexWrap: "wrap", gap: theme.space.sm },
   swatchRing: { padding: 3, borderRadius: 24, borderWidth: 2, borderColor: "transparent" },
   swatchActive: { borderColor: theme.colors.focus.ring },
+  linkRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.space.sm,
+    borderRadius: theme.radius.control,
+    backgroundColor: theme.colors.app.surfaceMuted,
+    paddingHorizontal: theme.space.md,
+    paddingVertical: theme.space.sm,
+  },
+  linkText: { flex: 1, fontFamily: "monospace" },
+  back: { flexDirection: "row", alignItems: "center", gap: 2, alignSelf: "flex-start", minHeight: 36 },
   swatch: { width: 36, height: 36, borderRadius: 18, borderWidth: 1, borderColor: theme.colors.app.borderStrong },
-  image: { flexDirection: "row", alignItems: "center", gap: theme.space.md },
-  thumb: { width: 56, height: 56, borderRadius: theme.radius.control },
-  empty: { backgroundColor: theme.colors.app.surfaceMuted, borderWidth: 1, borderColor: theme.colors.app.border },
 });
