@@ -213,10 +213,19 @@ async def _upload_storefront_image(kind, file, user, repo, storage):
         raise HTTPException(status_code=404, detail="Tienda no encontrada")
 
     image_bytes = await _read_valid_image(file)
-    await _delete_cloudinary_image(getattr(store, field), storage)
-    setattr(store, field, await storage.upload(image_bytes, f"stores/{store.id}/{name}"))
+    old_url = getattr(store, field)
+    # Primero la nueva: si la subida falla, la tienda conserva la que tenía.
+    try:
+        new_url = await storage.upload(image_bytes, f"stores/{store.id}/{name}")
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="No se pudo subir la imagen. Intenta de nuevo en unos minutos.") from exc
+    setattr(store, field, new_url)
     refresh_storefront_tier(store)
-    return await repo.save(store)
+    saved = await repo.save(store)
+    # Mismo public_id: Cloudinary ya la reemplazó; borrarla ahora borraría la nueva.
+    if old_url and parse_public_id_from_url(old_url) != f"stores/{store.id}/{name}":
+        await _delete_cloudinary_image(old_url, storage)
+    return saved
 
 
 async def _delete_storefront_image(kind, user, repo, storage):
