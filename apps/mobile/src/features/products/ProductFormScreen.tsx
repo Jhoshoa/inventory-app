@@ -22,9 +22,11 @@ import { useStoreLocations } from "@/data/queries/catalogAdmin";
 import {
   useNextGenericSku,
   useProductCategories,
+  useProductPhoto,
   useSaveProduct,
   useSetProductLocations,
   useStoreDiscountSettings,
+  type PhotoFile,
   type PickedLocation,
   type ProductCategory,
 } from "@/data/queries/products";
@@ -36,6 +38,7 @@ import { useSession } from "@/session/sessionStore";
 import { AppText, Banner, Button, Card, Chip, ChipRow, DateField, Sheet, TextField, theme } from "@/ui";
 import { CodeScannerModal } from "./CodeScannerModal";
 import { LocationPicker, pickedFromProduct, sameLocations } from "./LocationPicker";
+import { ProductPhotoField } from "./ProductPhotoField";
 import { quantity } from "./stock";
 
 type Errors = Partial<Record<keyof ProductFormValues, string>>;
@@ -80,6 +83,13 @@ export function ProductFormScreen({ product, initialCode, duplicateOf }: { produ
   const [initialPicked] = useState<PickedLocation[]>(() => pickedFromProduct(product?.locations));
   // Al duplicar se proponen los lugares del original (como la web) y se guardan al crear.
   const [picked, setPicked] = useState<PickedLocation[]>(() => (product ? initialPicked : pickedFromProduct(duplicateOf?.locations)));
+  // Foto (como la web): al editar se sube o se quita enseguida; al crear se guarda la elegida
+  // y se sube después de crear el producto. Cada subida cambia la versión del producto.
+  const photo = useProductPhoto();
+  const [photoUri, setPhotoUri] = useState<string | null>(product?.photo_url ?? null);
+  const [pendingPhoto, setPendingPhoto] = useState<PhotoFile | null>(null);
+  const [photoVersion, setPhotoVersion] = useState<number | undefined>(product?.version);
+  const [photoError, setPhotoError] = useState<string | null>(null);
   // Política de la tienda: solo se ofrecen los descuentos que permite (la API igual lo revisa).
   // Un descuento que el producto ya tenía se sigue mostrando para poder quitarlo.
   const policy = storeSettings.data ? discountPolicyFromStore(storeSettings.data) : null;
@@ -113,6 +123,38 @@ export function ProductFormScreen({ product, initialCode, duplicateOf }: { produ
   const gain = margin(values.price, values.cost_price, decimals);
   const withDiscount = discountedPrice(values.price, values.discount_type, values.discount_value, decimals);
   const today = new Date();
+
+  async function pickPhoto(file: PhotoFile) {
+    setPhotoError(null);
+    if (!product) {
+      setPendingPhoto(file);
+      setPhotoUri(file.uri);
+      return;
+    }
+    try {
+      const saved = await photo.mutateAsync({ productId: product.id, version: photoVersion, photo: file });
+      setPhotoVersion(saved.version);
+      setPhotoUri(saved.photo_url ?? file.uri);
+    } catch (error) {
+      setPhotoError(error instanceof ApiError ? error.message : "No se pudo subir la foto. Intenta de nuevo.");
+    }
+  }
+
+  async function removePhoto() {
+    setPhotoError(null);
+    if (!product) {
+      setPendingPhoto(null);
+      setPhotoUri(null);
+      return;
+    }
+    try {
+      const saved = await photo.mutateAsync({ productId: product.id, photo: null });
+      setPhotoVersion(saved.version);
+      setPhotoUri(null);
+    } catch (error) {
+      setPhotoError(error instanceof ApiError ? error.message : "No se pudo quitar la foto.");
+    }
+  }
 
   async function submit() {
     setFormError(null);
@@ -159,7 +201,19 @@ export function ProductFormScreen({ product, initialCode, duplicateOf }: { produ
       else router.back();
       return;
     }
-    router.replace({ pathname: "/productos/[id]", params: { id: saved.id, creado: "1", ...(locationsFailed ? { lugares: "error" } : {}) } });
+    // La foto elegida al crear se sube con la versión del producto recién creado.
+    let photoFailed = false;
+    if (pendingPhoto) {
+      try {
+        await photo.mutateAsync({ productId: saved.id, version: saved.version, photo: pendingPhoto });
+      } catch {
+        photoFailed = true;
+      }
+    }
+    router.replace({
+      pathname: "/productos/[id]",
+      params: { id: saved.id, creado: "1", ...(locationsFailed ? { lugares: "error" } : {}), ...(photoFailed ? { foto: "error" } : {}) },
+    });
   }
 
   return (
@@ -178,6 +232,22 @@ export function ProductFormScreen({ product, initialCode, duplicateOf }: { produ
         ) : null}
 
         <Card style={styles.section}>
+          <ProductPhotoField
+            uri={photoUri}
+            busy={photo.isPending}
+            disabled={offline}
+            onPick={(file) => void pickPhoto(file)}
+            onRemove={() => void removePhoto()}
+          />
+          {photoError ? (
+            <AppText variant="caption" tone="danger" testID="product-photo-error">
+              {photoError}
+            </AppText>
+          ) : null}
+        </Card>
+
+        <Card style={styles.section}>
+          <AppText variant="heading">Datos</AppText>
           <TextField
             label="Nombre"
             value={values.name}
@@ -188,87 +258,39 @@ export function ProductFormScreen({ product, initialCode, duplicateOf }: { produ
             placeholder="Por ejemplo: Arroz Grano de Oro 1 kg"
             testID="product-name"
           />
-          <View style={styles.row}>
-            <TextField
-              label="Precio de venta"
-              value={values.price}
-              onChangeText={(text) => set("price", text)}
-              error={errors.price}
-              keyboardType="decimal-pad"
-              placeholder={fmt.moneyPlaceholder}
-              containerStyle={styles.flex}
-              testID="product-price"
-            />
-            <TextField
-              label="Costo (opcional)"
-              value={values.cost_price}
-              onChangeText={(text) => set("cost_price", text)}
-              error={errors.cost_price}
-              keyboardType="decimal-pad"
-              placeholder={fmt.moneyPlaceholder}
-              containerStyle={styles.flex}
-              testID="product-cost"
-            />
+          <View style={styles.labelRow}>
+            <AppText variant="label" tone="strong">
+              Categoría
+            </AppText>
+            {!offline ? (
+              <Pressable onPress={() => setCreatingCategory(true)} accessibilityRole="button" hitSlop={8} testID="product-category-new">
+                <AppText variant="bodyStrong" tone="brand">
+                  + Nueva
+                </AppText>
+              </Pressable>
+            ) : null}
           </View>
-          {gain ? (
-            <AppText variant="caption" tone={gain.amount < 0 ? "danger" : "success"} testID="product-margin">
-              {gain.amount < 0
-                ? `Pierdes ${fmt.formatCurrency(Math.abs(gain.amount))} por unidad`
-                : `Ganas ${fmt.formatCurrency(gain.amount)} por unidad (${gain.percent}%)`}
-            </AppText>
-          ) : null}
-        </Card>
-
-        <Card style={styles.section}>
-          <AppText variant="heading">Stock</AppText>
-          {mode === "create" ? (
-            <TextField
-              label="Cuántas tienes ahora"
-              value={values.stock}
-              onChangeText={(text) => set("stock", text)}
-              error={errors.stock}
-              keyboardType="number-pad"
-              hint="Puede ser 0. Después lo cambias con Agregar o Descontar."
-              testID="product-stock"
-            />
-          ) : (
-            <AppText variant="body" tone="muted">
-              Tienes {quantity(product?.stock ?? 0, product?.unit ?? "unidad")}. El stock se cambia desde el producto con Agregar o Descontar, así queda en el historial.
-            </AppText>
-          )}
-          <TextField
-            label="Avisarme cuando queden"
-            value={values.min_stock}
-            onChangeText={(text) => set("min_stock", text)}
-            error={errors.min_stock}
-            keyboardType="number-pad"
-            hint="Con esta cantidad o menos aparece en Poco stock."
-            testID="product-min-stock"
-          />
-          {mode === "create" ? (
-            <>
-              <DateField
-                label="Vence (opcional)"
-                value={values.expires_on}
-                onChange={(iso) => set("expires_on", iso)}
-                display={(iso) => fmt.formatDateLong(`${iso}T12:00:00Z`)}
-                placeholder="Sin vencimiento"
-                minimumDate={today}
-                error={errors.expires_on}
-                hint="Si lo pones, estas unidades quedan como un lote y te avisamos antes de que venza."
-                testID="product-expires"
-              />
-              {values.expires_on ? (
-                <TextField
-                  label="Avisar cuántos días antes"
-                  value={values.alert_days}
-                  onChangeText={(text) => set("alert_days", text)}
-                  error={errors.alert_days}
-                  keyboardType="number-pad"
-                  placeholder="El de la tienda"
+          {categoryList.length > 0 ? (
+            <ChipRow radio label="Categoría">
+              <Chip radio label="Sin categoría" active={!values.category_id} onPress={() => setValues((v) => ({ ...v, category_id: "", category: "" }))} />
+              {categoryList.map((category) => (
+                <Chip
+                  key={category.id}
+                  radio
+                  label={category.name}
+                  active={values.category_id === category.id}
+                  onPress={() => setValues((v) => ({ ...v, category_id: category.id, category: category.name }))}
+                  testID={`product-category-${category.id}`}
                 />
-              ) : null}
-            </>
+              ))}
+            </ChipRow>
+          ) : (
+            <AppText variant="caption">{categories.isPending && !offline ? "Cargando categorías…" : "Todavía no hay categorías. Crea la primera con \u201c+ Nueva\u201d."}</AppText>
+          )}
+          {errors.category_id ? (
+            <AppText variant="caption" tone="danger">
+              {errors.category_id}
+            </AppText>
           ) : null}
           <AppText variant="label" tone="strong">
             Se vende por
@@ -279,10 +301,6 @@ export function ProductFormScreen({ product, initialCode, duplicateOf }: { produ
             ))}
           </ChipRow>
           <TextField label="O escribe otra unidad" value={values.unit} onChangeText={(text) => set("unit", text)} error={errors.unit} maxLength={20} autoCapitalize="none" />
-        </Card>
-
-        <Card style={styles.section}>
-          <AppText variant="heading">Códigos y categoría</AppText>
           <View style={styles.codeRow}>
             <TextField
               label="Código de barras (opcional)"
@@ -334,39 +352,91 @@ export function ProductFormScreen({ product, initialCode, duplicateOf }: { produ
               {errors.sku}
             </AppText>
           ) : null}
-          <View style={styles.labelRow}>
-            <AppText variant="label" tone="strong">
-              Categoría
-            </AppText>
-            {!offline ? (
-              <Pressable onPress={() => setCreatingCategory(true)} accessibilityRole="button" hitSlop={8} testID="product-category-new">
-                <AppText variant="bodyStrong" tone="brand">
-                  + Nueva
-                </AppText>
-              </Pressable>
-            ) : null}
+        </Card>
+
+        <Card style={styles.section}>
+          <AppText variant="heading">Precio</AppText>
+          <View style={styles.row}>
+            <TextField
+              label="Precio de venta"
+              value={values.price}
+              onChangeText={(text) => set("price", text)}
+              error={errors.price}
+              keyboardType="decimal-pad"
+              placeholder={fmt.moneyPlaceholder}
+              containerStyle={styles.flex}
+              testID="product-price"
+            />
+            <TextField
+              label="Costo (opcional)"
+              value={values.cost_price}
+              onChangeText={(text) => set("cost_price", text)}
+              error={errors.cost_price}
+              keyboardType="decimal-pad"
+              placeholder={fmt.moneyPlaceholder}
+              containerStyle={styles.flex}
+              testID="product-cost"
+            />
           </View>
-          {categoryList.length > 0 ? (
-            <ChipRow radio label="Categoría">
-              <Chip radio label="Sin categoría" active={!values.category_id} onPress={() => setValues((v) => ({ ...v, category_id: "", category: "" }))} />
-              {categoryList.map((category) => (
-                <Chip
-                  key={category.id}
-                  radio
-                  label={category.name}
-                  active={values.category_id === category.id}
-                  onPress={() => setValues((v) => ({ ...v, category_id: category.id, category: category.name }))}
-                  testID={`product-category-${category.id}`}
-                />
-              ))}
-            </ChipRow>
-          ) : (
-            <AppText variant="caption">{categories.isPending && !offline ? "Cargando categorías…" : "Todavía no hay categorías. Crea la primera con \u201c+ Nueva\u201d."}</AppText>
-          )}
-          {errors.category_id ? (
-            <AppText variant="caption" tone="danger">
-              {errors.category_id}
+          {gain ? (
+            <AppText variant="caption" tone={gain.amount < 0 ? "danger" : "success"} testID="product-margin">
+              {gain.amount < 0
+                ? `Pierdes ${fmt.formatCurrency(Math.abs(gain.amount))} por unidad`
+                : `Ganas ${fmt.formatCurrency(gain.amount)} por unidad (${gain.percent}%)`}
             </AppText>
+          ) : null}
+        </Card>
+
+        <Card style={styles.section}>
+          <AppText variant="heading">Stock</AppText>
+          {mode === "create" ? (
+            <TextField
+              label="Cuántas tienes ahora"
+              value={values.stock}
+              onChangeText={(text) => set("stock", text)}
+              error={errors.stock}
+              keyboardType="number-pad"
+              hint="Puede ser 0. Después lo cambias con Ajustar stock."
+              testID="product-stock"
+            />
+          ) : (
+            <AppText variant="body" tone="muted">
+              Tienes {quantity(product?.stock ?? 0, product?.unit ?? "unidad")}. El stock se cambia desde el producto con Ajustar stock, así queda en el historial.
+            </AppText>
+          )}
+          <TextField
+            label="Avisarme cuando queden"
+            value={values.min_stock}
+            onChangeText={(text) => set("min_stock", text)}
+            error={errors.min_stock}
+            keyboardType="number-pad"
+            hint="Con esta cantidad o menos aparece en Poco stock."
+            testID="product-min-stock"
+          />
+          {mode === "create" ? (
+            <>
+              <DateField
+                label="Vence (opcional)"
+                value={values.expires_on}
+                onChange={(iso) => set("expires_on", iso)}
+                display={(iso) => fmt.formatDateLong(`${iso}T12:00:00Z`)}
+                placeholder="Sin vencimiento"
+                minimumDate={today}
+                error={errors.expires_on}
+                hint="Si lo pones, estas unidades quedan como un lote y te avisamos antes de que venza."
+                testID="product-expires"
+              />
+              {values.expires_on ? (
+                <TextField
+                  label="Avisar cuántos días antes"
+                  value={values.alert_days}
+                  onChangeText={(text) => set("alert_days", text)}
+                  error={errors.alert_days}
+                  keyboardType="number-pad"
+                  placeholder="El de la tienda"
+                />
+              ) : null}
+            </>
           ) : null}
         </Card>
 
@@ -433,15 +503,10 @@ export function ProductFormScreen({ product, initialCode, duplicateOf }: { produ
         <Button
           title={product ? "Guardar cambios" : "Crear producto"}
           onPress={() => void submit()}
-          loading={save.isPending}
+          loading={save.isPending || (mode === "create" && photo.isPending)}
           disabled={offline}
           testID="product-save"
         />
-        {mode === "create" ? (
-          <AppText variant="caption" style={styles.center}>
-            La foto se agrega después de crearlo.
-          </AppText>
-        ) : null}
       </ScrollView>
       <Sheet
         visible={creatingCategory}
@@ -499,5 +564,4 @@ const styles = StyleSheet.create({
     borderColor: theme.colors.status.infoBorder,
     backgroundColor: theme.colors.status.infoBg,
   },
-  center: { textAlign: "center" },
 });
