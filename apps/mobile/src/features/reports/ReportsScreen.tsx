@@ -7,6 +7,7 @@ import {
   RANGE_CHIPS,
   salesCountText,
   soldLabel,
+  validateReportRange,
 } from "@inventory/core/reports/summary";
 import type { ReportRangePreset, SalesComparison, SalesReport } from "@inventory/core/reports/types";
 import { businessDateKey, paymentLabel } from "@inventory/core/sales/list";
@@ -19,7 +20,8 @@ import { useCanSeeAllBranches, useSalesReport } from "@/data/queries/reports";
 import { useIsOnline } from "@/features/sync/useConnection";
 import { useStoreFormat } from "@/lib/format";
 import { useSession } from "@/session/sessionStore";
-import { AppText, Banner, Card, Chip, ChipRow, EmptyState, ListRow, Skeleton, theme } from "@/ui";
+import { dateFromIso } from "@/ui/DateField";
+import { AppText, Banner, Card, Chip, ChipRow, DateField, EmptyState, ListRow, Skeleton, theme } from "@/ui";
 
 type Preset = Exclude<ReportRangePreset, "custom" | "30d">;
 
@@ -53,7 +55,20 @@ export function ReportsScreen() {
   const [all, setAll] = useState(false);
   const canSeeAll = useCanSeeAllBranches(!offline);
   const today = businessDateKey(new Date(), zone);
-  const dates = datesForReportRange(preset, new Date(), zone);
+  // Como la web: "Fechas" abre Desde / Hasta; un chip vuelve a su rango.
+  const [custom, setCustom] = useState<{ from: string; to: string } | null>(null);
+  const [customOpen, setCustomOpen] = useState(false);
+  const [draft, setDraft] = useState<{ from: string; to: string } | null>(null);
+  const [dateError, setDateError] = useState<string | null>(null);
+  const dates = custom ?? datesForReportRange(preset, new Date(), zone);
+  const shown = draft ?? dates;
+
+  function applyDates(from: string, to: string) {
+    setDraft({ from, to });
+    const invalid = validateReportRange(from, to);
+    setDateError(invalid);
+    if (!invalid) setCustom({ from, to });
+  }
   const range = { ...dates, all: canSeeAll && all };
   const query = useSalesReport(range, !offline);
   const result = query.data;
@@ -81,9 +96,52 @@ export function ReportsScreen() {
 
       <ChipRow label="Rango" radio>
         {RANGE_CHIPS.map((chip) => (
-          <Chip key={chip.value} label={chip.label} active={preset === chip.value} radio onPress={() => setPreset(chip.value)} testID={`report-range-${chip.value}`} />
+          <Chip
+            key={chip.value}
+            label={chip.label}
+            active={!custom && !customOpen && preset === chip.value}
+            radio
+            onPress={() => {
+              setCustom(null);
+              setDraft(null);
+              setDateError(null);
+              setCustomOpen(false);
+              setPreset(chip.value);
+            }}
+            testID={`report-range-${chip.value}`}
+          />
         ))}
+        <Chip label="Fechas" active={customOpen || !!custom} radio onPress={() => setCustomOpen((open) => !open)} testID="report-range-custom" />
       </ChipRow>
+      {customOpen ? (
+        <View style={styles.dates} testID="report-dates">
+          <View style={styles.flex}>
+            <DateField
+              label="Desde"
+              value={shown.from}
+              display={(iso) => iso.split("-").reverse().join("/")}
+              maximumDate={dateFromIso(today)}
+              onChange={(iso) => applyDates(iso, shown.to)}
+              testID="report-from"
+            />
+          </View>
+          <View style={styles.flex}>
+            <DateField
+              label="Hasta"
+              value={shown.to}
+              display={(iso) => iso.split("-").reverse().join("/")}
+              maximumDate={dateFromIso(today)}
+              onChange={(iso) => applyDates(shown.from, iso)}
+              testID="report-to"
+            />
+          </View>
+        </View>
+      ) : null}
+      {dateError ? (
+        <AppText variant="caption" tone="danger" accessibilityLiveRegion="polite" testID="report-dates-error">
+          {dateError}
+        </AppText>
+      ) : null}
 
       {canSeeAll ? (
         <View style={styles.segment} accessibilityRole="tablist">
@@ -276,13 +334,15 @@ function ReportBody({
 }
 
 function ComparisonLine({ comparison }: { comparison: SalesComparison }) {
-  const up = comparison.percent >= 0;
+  const up = comparison.percent > 0;
+  const flat = comparison.percent === 0;
   const Icon = up ? ArrowUp : ArrowDown;
+  const color = flat ? theme.colors.text.muted : up ? theme.colors.status.success : theme.colors.status.warning;
   return (
-    <View style={styles.comparison} testID="report-comparison">
-      <Icon size={16} color={up ? theme.colors.status.success : theme.colors.status.danger} />
-      <AppText variant="caption" tone={up ? "success" : "danger"}>
-        {`${Math.abs(comparison.percent)}% ${comparison.label}`}
+    <View style={styles.comparison} testID="report-comparison" accessible accessibilityLabel={`${flat ? "Igual" : `${up ? "Subió" : "Bajó"} ${Math.abs(comparison.percent)}%`} ${comparison.label}`}>
+      {flat ? null : <Icon size={16} color={color} />}
+      <AppText variant="caption" style={{ color, fontWeight: "600" }}>
+        {`${flat ? "Igual" : `${Math.abs(comparison.percent)}%`} ${comparison.label}`}
       </AppText>
     </View>
   );
@@ -315,6 +375,7 @@ const styles = StyleSheet.create({
   center: { textAlign: "center" },
   money: { fontVariant: ["tabular-nums"] },
   flex: { flex: 1 },
+  dates: { flexDirection: "row", gap: theme.space.sm },
   kpis: { flexDirection: "row", gap: theme.space.md },
   kpi: { flex: 1 },
   comparison: { flexDirection: "row", alignItems: "center", gap: 4 },
