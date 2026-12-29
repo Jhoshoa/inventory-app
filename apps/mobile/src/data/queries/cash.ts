@@ -53,6 +53,7 @@ export interface StoreLocale {
   country: string;
   currency: string;
   currency_locked: boolean;
+  timezone?: string | null;
   countries: { code: string; name: string }[];
 }
 

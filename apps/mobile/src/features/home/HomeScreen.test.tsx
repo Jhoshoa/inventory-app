@@ -47,6 +47,7 @@ function serve(overrides: Record<string, unknown> = {}) {
   api.request.mockImplementation(async (path: string, init?: { query?: Record<string, string> }) => {
     if (path in overrides) return overrides[path];
     if (path === "/dashboard/summary") return SUMMARY;
+    if (path === "/store/locale") return { country: "BO", currency: "BOB", currency_locked: locked, timezone: "America/La_Paz", countries: [{ code: "BO", name: "Bolivia" }] };
     if (path === "/store-day/current") return { status: "open", business_date: "2026-12-29", opened_at: "2026-12-29T12:30:00Z" };
     if (path === "/storefront-requests") return { items: [{ created_at: "2026-12-29T15:00:00Z" }, { created_at: new Date(Date.now() - 25 * 60000).toISOString() }], pending_count: 2, total: 2, limit: 50, offset: 0 };
     // El periodo de hoy vendió 150; el mismo día de la semana pasada, 120.
@@ -54,6 +55,8 @@ function serve(overrides: Record<string, unknown> = {}) {
     return {};
   });
 }
+
+let locked = true;
 
 function today() {
   return new Intl.DateTimeFormat("en-CA", { timeZone: "America/La_Paz" }).format(new Date());
@@ -73,6 +76,7 @@ async function renderWith(ui: React.ReactElement) {
 beforeEach(() => {
   jest.clearAllMocks();
   mockTransfers = undefined;
+  locked = true;
   signIn();
   serve();
 });
@@ -109,6 +113,25 @@ describe("Inicio (como la web en el celular)", () => {
     await waitFor(() => expect(screen.getByTestId("home-total")).toHaveTextContent(/Ventas de los últimos 7 días/));
     const call = api.request.mock.calls.find(([path, init]) => path === "/dashboard/summary" && init?.query?.from_date);
     expect(call?.[1].query.to_date).toBe(today());
+  });
+
+  it("antes de la primera caja avisa al dueño del país y la moneda (como la web); al cajero no", async () => {
+    locked = false;
+    await renderWith(<HomeScreen />);
+    expect(await screen.findByTestId("home-locale")).toHaveTextContent(/Tu negocio está en Bolivia: precios en Bs \(BOB\)/);
+    await fireEvent.press(screen.getByText("Cambiar país y moneda"));
+    expect(mockRouter.push).toHaveBeenCalledWith("/ajustes/pais");
+    signIn("cashier");
+    await renderWith(<HomeScreen />);
+    await screen.findAllByTestId("home-total");
+    expect(api.request.mock.calls.filter(([path]) => path === "/store/locale")).toHaveLength(1);
+  });
+
+  it("con la moneda fija no avisa nada", async () => {
+    await renderWith(<HomeScreen />);
+    await screen.findByTestId("home-total");
+    await waitFor(() => expect(api.request.mock.calls.some(([path]) => path === "/store/locale")).toBe(true));
+    expect(screen.queryByTestId("home-locale")).toBeNull();
   });
 
   it("transferencias por recibir con el texto de la web", async () => {

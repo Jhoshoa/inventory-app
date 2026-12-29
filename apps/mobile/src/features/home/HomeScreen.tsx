@@ -1,4 +1,5 @@
 import { canManageProducts } from "@inventory/core/auth";
+import { timezoneLabel } from "@inventory/core/cash";
 import {
   HOME_PERIODS,
   HOME_SALES_LABEL,
@@ -20,6 +21,7 @@ import { useCallback, useMemo, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useDashboardSummary, usePendingOrdersAge, useSalesTotals, useStoreDay, type DashboardSummary } from "@/data/queries/home";
+import { useStoreLocale } from "@/data/queries/cash";
 import { useTransferSummary } from "@/data/queries/transfers";
 import { SessionBanners } from "@/features/sync/SessionBanners";
 import { greeting, PAYMENT_LABELS, useStoreFormat } from "@/lib/format";
@@ -51,6 +53,9 @@ export function HomeScreen() {
   const storeDay = useStoreDay();
   const transfers = useTransferSummary();
   const orders = usePendingOrdersAge();
+  // Como la web: mientras la moneda se puede cambiar, se le avisa al dueño (es quien la cambia).
+  const locale = useStoreLocale(user?.role === "owner").data;
+  const notice = locale && !locale.currency_locked ? locale : null;
   const [refreshing, setRefreshing] = useState(false);
   const firstName = (user?.full_name || "").split(" ")[0];
 
@@ -109,6 +114,14 @@ export function HomeScreen() {
         <PeriodTabs period={period} onChange={setPeriod} />
 
         <SessionBanners />
+
+        {notice ? (
+          <View testID="home-locale">
+            <Banner variant="warning" actionLabel="Cambiar país y moneda" onAction={() => router.push("/ajustes/pais")}>
+            {`Tu negocio está en ${notice.countries.find((country) => country.code === notice.country)?.name ?? notice.country}: precios en ${fmt.currencySymbol} (${notice.currency}) y hora de ${timezoneLabel(notice.timezone ?? fmt.timeZone)}. Si no es así, cámbialo antes de abrir la primera caja; después la moneda queda fija.`}
+            </Banner>
+          </View>
+        ) : null}
 
         {incoming > 0 ? (
           <Pressable accessibilityRole="button" onPress={() => router.push("/transferencias")} style={({ pressed }) => [styles.incoming, pressed && styles.pressed]} testID="home-transfers">
