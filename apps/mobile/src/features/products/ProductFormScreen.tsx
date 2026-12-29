@@ -10,16 +10,30 @@ import {
   type Product,
   type ProductFormValues,
 } from "@inventory/core/products";
+import { canAdjustStock } from "@inventory/core/auth";
+import { nextSku } from "@inventory/core/catalog/categories";
 import { Stack, useRouter } from "expo-router";
 import { ScanLine } from "lucide-react-native";
 import { useState } from "react";
 import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View } from "react-native";
 import { ApiError } from "@/data/api/errors";
-import { useProductCategories, useSaveProduct, useStoreDiscountSettings } from "@/data/queries/products";
+import { useStoreLocations } from "@/data/queries/catalogAdmin";
+import {
+  useProductCategories,
+  useSaveProduct,
+  useSetProductLocations,
+  useStoreDiscountSettings,
+  type PickedLocation,
+  type ProductCategory,
+} from "@/data/queries/products";
+import { CategoryEditor } from "@/features/catalog-settings/CategoryFormScreen";
 import { useIsOnline } from "@/features/sync/useConnection";
 import { useStoreFormat } from "@/lib/format";
-import { AppText, Banner, Button, Card, Chip, ChipRow, DateField, TextField, theme } from "@/ui";
+import { accessLevel } from "@/session/types";
+import { useSession } from "@/session/sessionStore";
+import { AppText, Banner, Button, Card, Chip, ChipRow, DateField, Sheet, TextField, theme } from "@/ui";
 import { CodeScannerModal } from "./CodeScannerModal";
+import { LocationPicker, pickedFromProduct, sameLocations } from "./LocationPicker";
 import { quantity } from "./stock";
 
 type Errors = Partial<Record<keyof ProductFormValues, string>>;
@@ -45,6 +59,18 @@ export function ProductFormScreen({ product, initialCode }: { product?: Product;
   const [errors, setErrors] = useState<Errors>({});
   const [formError, setFormError] = useState<string | null>(null);
   const [scanning, setScanning] = useState(false);
+  // SKU automático (como la web): con una categoría, la API arma el próximo SKU de su
+  // prefijo si el campo va vacío. "Escribir otro" lo deja escribir a mano.
+  const [manualSku, setManualSku] = useState(mode === "edit");
+  const [creatingCategory, setCreatingCategory] = useState(false);
+  const [createdCategory, setCreatedCategory] = useState<ProductCategory | null>(null);
+  // "Dónde está": lo elige quien puede mover stock (la API pide ese permiso).
+  const user = useSession((state) => state.user);
+  const canPlace = canAdjustStock(user?.role) && accessLevel(user) === "full";
+  const storeLocations = useStoreLocations();
+  const setLocations = useSetProductLocations();
+  const [initialPicked] = useState<PickedLocation[]>(() => pickedFromProduct(product?.locations));
+  const [picked, setPicked] = useState<PickedLocation[]>(initialPicked);
   // Política de la tienda: solo se ofrecen los descuentos que permite (la API igual lo revisa).
   // Un descuento que el producto ya tenía se sigue mostrando para poder quitarlo.
   const policy = storeSettings.data ? discountPolicyFromStore(storeSettings.data) : null;
@@ -60,6 +86,16 @@ export function ProductFormScreen({ product, initialCode }: { product?: Product;
     if (errors[key]) setErrors((current) => ({ ...current, [key]: undefined }));
   }
 
+  const categoryList = [
+    ...(categories.data ?? []),
+    ...(createdCategory && !categories.data?.some((category) => category.id === createdCategory.id) ? [createdCategory] : []),
+  ];
+  const selectedCategory = categoryList.find((category) => category.id === values.category_id);
+  const automaticSku =
+    mode === "create" && selectedCategory?.sku_prefix && !manualSku && !values.sku.trim()
+      ? nextSku({ sku_prefix: selectedCategory.sku_prefix, next_sku_number: selectedCategory.next_sku_number })
+      : null;
+
   const gain = margin(values.price, values.cost_price, decimals);
   const withDiscount = discountedPrice(values.price, values.discount_type, values.discount_value, decimals);
   const today = new Date();
@@ -72,14 +108,13 @@ export function ProductFormScreen({ product, initialCode }: { product?: Product;
       setFormError("Revisa los campos marcados.");
       return;
     }
+    let saved: Product;
     try {
-      const saved = await save.mutateAsync(
+      saved = await save.mutateAsync(
         product
           ? { mode: "edit", productId: product.id, values, currencyDecimals: decimals }
           : { mode: "create", values, currencyDecimals: decimals },
       );
-      if (product) router.back();
-      else router.replace({ pathname: "/productos/[id]", params: { id: saved.id, creado: "1" } });
     } catch (error) {
       if (error instanceof ApiError) {
         const fieldErrors = productApiFieldErrors(error.status, error.message);
@@ -92,7 +127,25 @@ export function ProductFormScreen({ product, initialCode }: { product?: Product;
       } else {
         setFormError("No se pudo guardar. Intenta de nuevo.");
       }
+      return;
     }
+
+    // "Dónde está" se guarda justo después del producto (como la web). Si falla, el
+    // producto ya quedó: se avisa y se puede volver a intentar.
+    let locationsFailed = false;
+    if (canPlace && !sameLocations(picked, initialPicked)) {
+      try {
+        await setLocations.mutateAsync({ productId: saved.id, items: picked });
+      } catch {
+        locationsFailed = true;
+      }
+    }
+    if (product) {
+      if (locationsFailed) setFormError("Se guardaron los cambios, pero no los lugares. Vuelve a tocar Guardar.");
+      else router.back();
+      return;
+    }
+    router.replace({ pathname: "/productos/[id]", params: { id: saved.id, creado: "1", ...(locationsFailed ? { lugares: "error" } : {}) } });
   }
 
   return (
@@ -220,7 +273,7 @@ export function ProductFormScreen({ product, initialCode }: { product?: Product;
               autoCapitalize="characters"
               autoCorrect={false}
               containerStyle={styles.flex}
-              hint={values.qr_code ? undefined : automaticCodeHint(values.sku.trim() || null)}
+              hint={values.qr_code ? undefined : automaticCodeHint(automaticSku ?? (values.sku.trim() || null))}
               testID="product-code"
             />
             <Pressable
@@ -233,35 +286,63 @@ export function ProductFormScreen({ product, initialCode }: { product?: Product;
               <ScanLine size={22} color={theme.colors.text.inverse} />
             </Pressable>
           </View>
-          <TextField
-            label="SKU (opcional)"
-            value={values.sku}
-            onChangeText={(text) => set("sku", text.toUpperCase())}
-            error={errors.sku}
-            autoCapitalize="characters"
-            autoCorrect={false}
-            maxLength={50}
-            hint="Tu código interno. Letras, números y guion."
-            testID="product-sku"
-          />
-          <AppText variant="label" tone="strong">
-            Categoría
-          </AppText>
-          {categories.data && categories.data.length > 0 ? (
+          {automaticSku ? (
+            <View style={styles.autoSku} testID="product-sku-auto">
+              <AppText variant="body">
+                SKU automático: se generará <AppText variant="bodyStrong">{automaticSku}</AppText> al guardar.
+              </AppText>
+              <Pressable onPress={() => setManualSku(true)} accessibilityRole="button" hitSlop={8} testID="product-sku-manual">
+                <AppText variant="bodyStrong" tone="brand">
+                  Escribir otro
+                </AppText>
+              </Pressable>
+            </View>
+          ) : (
+            <TextField
+              label="SKU (opcional)"
+              value={values.sku}
+              onChangeText={(text) => set("sku", text.toUpperCase())}
+              error={errors.sku}
+              autoCapitalize="characters"
+              autoCorrect={false}
+              maxLength={50}
+              hint={mode === "create" && !values.category_id ? "Tu código interno. Si eliges una categoría, se arma solo." : "Tu código interno. Letras, números y guion."}
+              testID="product-sku"
+            />
+          )}
+          {automaticSku && errors.sku ? (
+            <AppText variant="caption" tone="danger">
+              {errors.sku}
+            </AppText>
+          ) : null}
+          <View style={styles.labelRow}>
+            <AppText variant="label" tone="strong">
+              Categoría
+            </AppText>
+            {!offline ? (
+              <Pressable onPress={() => setCreatingCategory(true)} accessibilityRole="button" hitSlop={8} testID="product-category-new">
+                <AppText variant="bodyStrong" tone="brand">
+                  + Nueva
+                </AppText>
+              </Pressable>
+            ) : null}
+          </View>
+          {categoryList.length > 0 ? (
             <ChipRow radio label="Categoría">
               <Chip radio label="Sin categoría" active={!values.category_id} onPress={() => setValues((v) => ({ ...v, category_id: "", category: "" }))} />
-              {categories.data.map((category) => (
+              {categoryList.map((category) => (
                 <Chip
                   key={category.id}
                   radio
                   label={category.name}
                   active={values.category_id === category.id}
                   onPress={() => setValues((v) => ({ ...v, category_id: category.id, category: category.name }))}
+                  testID={`product-category-${category.id}`}
                 />
               ))}
             </ChipRow>
           ) : (
-            <AppText variant="caption">{categories.isPending && !offline ? "Cargando categorías…" : "Todavía no hay categorías. Se crean en Ajustes › Categorías."}</AppText>
+            <AppText variant="caption">{categories.isPending && !offline ? "Cargando categorías…" : "Todavía no hay categorías. Crea la primera con \u201c+ Nueva\u201d."}</AppText>
           )}
           {errors.category_id ? (
             <AppText variant="caption" tone="danger">
@@ -269,6 +350,12 @@ export function ProductFormScreen({ product, initialCode }: { product?: Product;
             </AppText>
           ) : null}
         </Card>
+
+        {canPlace && !offline ? (
+          <Card style={styles.section}>
+            <LocationPicker locations={storeLocations.data?.items ?? []} value={picked} onChange={setPicked} loading={storeLocations.isPending} />
+          </Card>
+        ) : null}
 
         <Card style={styles.section}>
           <AppText variant="heading">Descuento</AppText>
@@ -337,6 +424,25 @@ export function ProductFormScreen({ product, initialCode }: { product?: Product;
           </AppText>
         ) : null}
       </ScrollView>
+      <Sheet
+        visible={creatingCategory}
+        title="Nueva categoría"
+        subtitle="Lo que escribiste en el producto no se pierde."
+        onClose={() => setCreatingCategory(false)}
+        testID="product-category-sheet"
+      >
+        {creatingCategory ? (
+          <CategoryEditor
+            submitLabel="Crear y usar"
+            onSaved={(category) => {
+              setCreatedCategory(category);
+              setValues((v) => ({ ...v, category_id: category.id, category: category.name }));
+              setManualSku(mode === "edit");
+              setCreatingCategory(false);
+            }}
+          />
+        ) : null}
+      </Sheet>
       <CodeScannerModal
         visible={scanning}
         onClose={() => setScanning(false)}
@@ -365,5 +471,14 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   pressed: { opacity: 0.7 },
+  labelRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: theme.space.sm },
+  autoSku: {
+    gap: theme.space.xs,
+    padding: theme.space.md,
+    borderRadius: theme.radius.control,
+    borderWidth: 1,
+    borderColor: theme.colors.status.infoBorder,
+    backgroundColor: theme.colors.status.infoBg,
+  },
   center: { textAlign: "center" },
 });

@@ -24,7 +24,7 @@ const LOCATION_KIND: Record<string, string> = { display: "Exhibición", storage:
  * deja editar, ajustar el stock y cambiar la foto; sin conexión, lo guardado en el teléfono.
  */
 export function ProductDetailScreen() {
-  const { id, creado } = useLocalSearchParams<{ id: string; creado?: string }>();
+  const { id, creado, lugares } = useLocalSearchParams<{ id: string; creado?: string; lugares?: string }>();
   const router = useRouter();
   const fmt = useStoreFormat();
   const user = useSession((state) => state.user);
@@ -36,7 +36,11 @@ export function ProductDetailScreen() {
   const movements = useProductMovements(id, !offline);
   const photo = useProductPhoto();
   const [notice, setNotice] = useState<{ tone: "success" | "danger"; text: string } | null>(
-    creado ? { tone: "success", text: "Producto creado. Ya aparece en Vender." } : null,
+    creado
+      ? lugares === "error"
+        ? { tone: "danger", text: "Producto creado, pero no se guardó dónde está. Edítalo para elegir los lugares." }
+        : { tone: "success", text: "Producto creado. Ya aparece en Vender." }
+      : null,
   );
 
   const readOnly = accessLevel(user) !== "full";

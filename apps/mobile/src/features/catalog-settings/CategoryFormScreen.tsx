@@ -1,4 +1,4 @@
-import { CATEGORY_LIMITS, categoryConflictField, nextSku, suggestSkuPrefix, validateProductCategoryForm, type ProductCategoryFormValues } from "@inventory/core/catalog/categories";
+import { CATEGORY_LIMITS, categoryConflictField, nextSku, suggestSkuPrefix, validateProductCategoryForm, type ProductCategory, type ProductCategoryFormValues } from "@inventory/core/catalog/categories";
 import { useRouter } from "expo-router";
 import { useState } from "react";
 import { ApiError } from "@/data/api/errors";
@@ -28,8 +28,42 @@ type Errors = Partial<Record<keyof ProductCategoryFormValues, string>>;
 
 function CategoryForm({ categoryId, initial, nextNumber }: { categoryId?: string; initial: ProductCategoryFormValues; nextNumber?: number }) {
   const router = useRouter();
-  const save = useSaveCategory();
   const canSave = useCanSave();
+  return (
+    <SettingsScroll>
+      <ReadOnlyNotice />
+      <CategoryEditor
+        categoryId={categoryId}
+        initial={initial}
+        nextNumber={nextNumber}
+        submitLabel={categoryId ? "Guardar" : "Crear categoría"}
+        disabled={!canSave}
+        onSaved={() => router.back()}
+      />
+    </SettingsScroll>
+  );
+}
+
+/**
+ * Nombre y prefijo del SKU, con el próximo SKU de muestra. Lo usan Ajustes › Categorías y
+ * "+ Nueva" en el formulario del producto (como el CategoryDialog de la web).
+ */
+export function CategoryEditor({
+  categoryId,
+  initial = { name: "", sku_prefix: "" },
+  nextNumber,
+  submitLabel,
+  disabled = false,
+  onSaved,
+}: {
+  categoryId?: string;
+  initial?: ProductCategoryFormValues;
+  nextNumber?: number;
+  submitLabel: string;
+  disabled?: boolean;
+  onSaved: (category: ProductCategory) => void;
+}) {
+  const save = useSaveCategory();
   const [values, setValues] = useState(initial);
   // Al crear, el prefijo se sugiere del nombre hasta que la persona lo cambie.
   const [prefixTouched, setPrefixTouched] = useState(!!categoryId);
@@ -48,7 +82,7 @@ function CategoryForm({ categoryId, initial, nextNumber }: { categoryId?: string
     save.mutate(
       { id: categoryId, values },
       {
-        onSuccess: () => router.back(),
+        onSuccess: (category) => onSaved(category),
         onError: (error) => {
           const conflict = error instanceof ApiError && error.status === 409 ? categoryConflictField(error.message) : {};
           if (Object.keys(conflict).length) setErrors(conflict);
@@ -60,8 +94,7 @@ function CategoryForm({ categoryId, initial, nextNumber }: { categoryId?: string
 
   const prefix = values.sku_prefix.trim().toUpperCase();
   return (
-    <SettingsScroll>
-      <ReadOnlyNotice />
+    <>
       {failure ? <Banner variant="danger">{failure}</Banner> : null}
       <Card style={settingsStyles.gap}>
         <TextField label="Nombre" value={values.name} onChangeText={setName} error={errors.name} maxLength={CATEGORY_LIMITS.name} placeholder="Ej. Lácteos" testID="category-name" />
@@ -85,7 +118,7 @@ function CategoryForm({ categoryId, initial, nextNumber }: { categoryId?: string
           </AppText>
         ) : null}
       </Card>
-      <Button title={categoryId ? "Guardar" : "Crear categoría"} onPress={submit} loading={save.isPending} disabled={!canSave} testID="category-save" />
-    </SettingsScroll>
+      <Button title={submitLabel} onPress={submit} loading={save.isPending} disabled={disabled} testID="category-save" />
+    </>
   );
 }
