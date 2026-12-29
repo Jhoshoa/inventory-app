@@ -85,18 +85,81 @@ beforeEach(() => {
   signIn();
 });
 
-describe("Ajustes", () => {
-  it("el dueño ve las secciones y entra a cada una", async () => {
+describe("Configuración (como la web)", () => {
+  function answer(store: StoreResponse = STORE, branches = { items: [{ id: "b1" }], multi_branch: { active: false } }) {
+    api.request.mockImplementation(async (path: string) => {
+      if (path === "/store") return store;
+      if (path.startsWith("/users?")) return { items: [{ id: "u1", is_active: true }, { id: "u2", is_active: true }, { id: "u3", is_active: false }], total: 3 };
+      if (path.startsWith("/user-invitations")) return { items: [{ id: "i1", status: "pending" }, { id: "i2", status: "accepted" }], total: 2 };
+      if (path === "/branches") return branches;
+      throw new Error(`sin respuesta para ${path}`);
+    });
+  }
+
+  it("muestra la tienda con su plan, los tres grupos y los resúmenes", async () => {
+    signIn("owner", { subscription_status: "trial", days_until_trial_ends: 9 });
+    answer();
     await renderWith(<SettingsHomeScreen />);
-    await fireEvent.press(screen.getByTestId("settings-storefront"));
-    expect(mockRouter.push).toHaveBeenCalledWith("/ajustes/vitrina");
+    expect(screen.getByText("Plan Prueba · quedan 9 días")).toBeTruthy();
+    expect(screen.getByText("TU NEGOCIO")).toBeTruthy();
+    expect(screen.getByText("VENTAS EN LÍNEA")).toBeTruthy();
+    expect(screen.getByText("EQUIPO Y CUENTA")).toBeTruthy();
+    expect(await screen.findByText("Hasta 10%")).toBeTruthy();
+    expect(await screen.findByText("2 personas · 1 invitación pendiente")).toBeTruthy();
+    expect(await screen.findByText("Apagado")).toBeTruthy();
+    // Una sola sucursal y sin Multi-sucursal: no aparece, como en la web.
+    expect(screen.queryByTestId("settings-sucursales")).toBeNull();
+    // Categorías, Lugares y Etiquetas están en el ⋯ de Productos, como en la web.
+    expect(screen.queryByText("Categorías")).toBeNull();
+    for (const label of ["Datos de la tienda", "País y moneda", "Precios y descuentos", "Catálogo público", "Usuarios y permisos", "Plan y pagos", "Mi perfil"]) {
+      expect(screen.getByText(label)).toBeTruthy();
+    }
+  });
+
+  it("cada fila abre su pantalla y 'Ver planes' abre el plan", async () => {
+    answer();
+    await renderWith(<SettingsHomeScreen />);
+    const routes: [string, string][] = [
+      ["settings-tienda", "/ajustes/tienda"],
+      ["settings-pais", "/ajustes/pais"],
+      ["settings-precios", "/ajustes/precios"],
+      ["settings-catalogo", "/ajustes/vitrina"],
+      ["settings-usuarios", "/ajustes/equipo"],
+      ["settings-plan", "/ajustes/plan"],
+      ["settings-perfil", "/ajustes/perfil"],
+      ["settings-see-plans", "/ajustes/plan"],
+    ];
+    for (const [id, href] of routes) {
+      await fireEvent.press(screen.getByTestId(id));
+      expect(mockRouter.push).toHaveBeenLastCalledWith(href);
+    }
+  });
+
+  it("Sucursales aparece con varias sucursales, con su resumen", async () => {
+    answer({ ...STORE, storefront_enabled: true }, { items: [{ id: "b1" }, { id: "b2" }], multi_branch: { active: true } } as never);
+    await renderWith(<SettingsHomeScreen />);
+    expect(await screen.findByTestId("settings-sucursales")).toBeTruthy();
+    expect(screen.getByText("Activo")).toBeTruthy();
+  });
+
+  it("el buscador filtra por palabras sin acentos y avisa si no hay nada", async () => {
+    answer();
+    await renderWith(<SettingsHomeScreen />);
+    await fireEvent.changeText(screen.getByTestId("settings-search"), "whatsapp");
+    expect(screen.getByTestId("settings-catalogo")).toBeTruthy();
+    expect(screen.queryByTestId("settings-tienda")).toBeNull();
+    expect(screen.queryByText("TU NEGOCIO")).toBeNull();
+    await fireEvent.changeText(screen.getByTestId("settings-search"), "contrasena");
+    expect(screen.getByTestId("settings-perfil")).toBeTruthy();
+    await fireEvent.changeText(screen.getByTestId("settings-search"), "zzz");
+    expect(screen.getByText("Nada coincide con “zzz”.")).toBeTruthy();
   });
 
   it("el cajero no entra", async () => {
     signIn("cashier");
     await renderWith(<SettingsHomeScreen />);
     expect(screen.getByText("Solo el dueño")).toBeTruthy();
-    expect(screen.queryByTestId("settings-store")).toBeNull();
+    expect(screen.queryByTestId("settings-tienda")).toBeNull();
   });
 });
 

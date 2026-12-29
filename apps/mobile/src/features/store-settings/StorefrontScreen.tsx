@@ -299,7 +299,7 @@ export function StorefrontForm({ store }: { store: StoreResponse }) {
 
       {hasErrors ? <Banner variant="danger">Revisa los campos marcados.</Banner> : null}
       {save.error && !hasErrors ? <Banner variant="danger">{save.error.message}</Banner> : null}
-      {saved ? <Banner variant="success">Vitrina actualizada</Banner> : null}
+      {saved ? <Banner variant="success">Catálogo público actualizado</Banner> : null}
       <Button title="Guardar" onPress={submit} loading={save.isPending} disabled={!canSave} testID="storefront-save" />
     </SettingsScroll>
   );

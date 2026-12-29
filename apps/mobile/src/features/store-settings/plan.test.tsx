@@ -56,7 +56,7 @@ beforeEach(() => {
   });
 });
 
-describe("Ajustes › Plan", () => {
+describe("Configuración › Plan y pagos", () => {
   it("shows the status, what is paid a month, the account and the history, read-only", async () => {
     await renderWith(<PlanScreen />);
     expect(await screen.findAllByText("En gracia")).toHaveLength(2); // la tarjeta y "Suscripción"
@@ -71,7 +71,7 @@ describe("Ajustes › Plan", () => {
     expect(screen.queryByText(/WhatsApp|Pagar|pide tu plan|Mejorar/i)).toBeNull();
   });
 
-  it("is listed in Ajustes, and a cashier cannot open it", async () => {
+  it("is listed in Configuración, and a cashier cannot open it", async () => {
     await renderWith(<SettingsHomeScreen />);
     expect(screen.getByTestId("settings-plan")).toBeTruthy();
     signIn("cashier");

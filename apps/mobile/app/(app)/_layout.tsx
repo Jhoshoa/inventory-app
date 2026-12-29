@@ -40,13 +40,14 @@ export default function AppLayout() {
       <Stack.Screen name="reportes/stock" options={{ title: "Movimientos de stock" }} />
       <Stack.Screen name="reportes/descargas" options={{ title: "Descargas" }} />
       <Stack.Screen name="borrar-cuenta" options={{ title: "Borrar mi cuenta" }} />
-      <Stack.Screen name="ajustes/index" options={{ title: "Ajustes de la tienda" }} />
+      <Stack.Screen name="ajustes/index" options={{ title: "Configuración" }} />
       <Stack.Screen name="ajustes/tienda" options={{ title: "Datos de la tienda" }} />
-      <Stack.Screen name="ajustes/vitrina" options={{ title: "Vitrina" }} />
+      <Stack.Screen name="ajustes/vitrina" options={{ title: "Catálogo público" }} />
       <Stack.Screen name="ajustes/pais" options={{ title: "País y moneda" }} />
       <Stack.Screen name="ajustes/precios" options={{ title: "Precios y descuentos" }} />
-      <Stack.Screen name="ajustes/plan" options={{ title: "Plan" }} />
-      <Stack.Screen name="ajustes/equipo/index" options={{ title: "Equipo" }} />
+      <Stack.Screen name="ajustes/plan" options={{ title: "Plan y pagos" }} />
+      <Stack.Screen name="ajustes/perfil" options={{ title: "Mi perfil" }} />
+      <Stack.Screen name="ajustes/equipo/index" options={{ title: "Usuarios y permisos" }} />
       <Stack.Screen name="ajustes/equipo/invitar" options={{ title: "Invitar" }} />
       <Stack.Screen name="ajustes/equipo/[id]" options={{ title: "Sucursales de la persona" }} />
       <Stack.Screen name="ajustes/sucursales/index" options={{ title: "Sucursales" }} />

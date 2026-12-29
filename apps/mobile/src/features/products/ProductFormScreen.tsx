@@ -380,7 +380,7 @@ export function ProductFormScreen({ product, initialCode, duplicateOf }: { produ
           <AppText variant="heading">Descuento</AppText>
           {policy && !policy.percentage.allowed && !policy.fixed.allowed && !values.discount_type ? (
             <AppText variant="caption" testID="product-discount-off">
-              La tienda no tiene descuentos activados. Se activan en Ajustes › Precios y descuentos.
+              La tienda no tiene descuentos activados. Se activan en Configuración › Precios y descuentos.
             </AppText>
           ) : (
             <ChipRow radio label="Tipo de descuento">
