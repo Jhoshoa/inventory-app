@@ -90,7 +90,7 @@ export function ForgotPasswordScreen() {
               <Button title="Enviar el enlace" onPress={submit} loading={pending} testID="forgot-submit" />
               <Button title="Volver" variant="ghost" onPress={() => router.back()} />
               <AppText variant="caption" tone="muted">
-                Si entras con Google, no necesitas contraseña: usa “Entrar con Google”.
+                Si entras con Google, no necesitas contraseña: usa “Continuar con Google”.
               </AppText>
             </>
           )}
