@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { ForbiddenState } from "@/components/ui/ForbiddenState";
 import { listProductCategories } from "@/features/product-categories/api";
-import { getProduct } from "@/features/products/api";
+import { getNextGenericSku, getProduct } from "@/features/products/api";
 import { ProductForm } from "@/features/products/components/ProductForm";
 import { discountPolicyFromStore } from "@/features/products/form";
 import { DEFAULT_ALERT_DAYS } from "@/features/products/schemas";
@@ -32,11 +32,12 @@ export default async function NewProductPage({
   // "Duplicar" desde el detalle: ?duplicar={id} copia los datos (si el producto ya no existe, formulario vacío).
   const duplicarParam = (await searchParams).duplicar;
   const duplicateId = typeof duplicarParam === "string" ? duplicarParam : null;
-  const [categories, store, locations, source] = await Promise.all([
+  const [categories, store, locations, source, genericSku] = await Promise.all([
     listProductCategories(),
     getStore().catch(() => null),
     listStoreLocations(),
     duplicateId ? getProduct(duplicateId) : Promise.resolve(null),
+    getNextGenericSku().catch(() => null),
   ]);
 
   return (
@@ -48,6 +49,7 @@ export default async function NewProductPage({
         policy={store ? discountPolicyFromStore(store) : null}
         defaultAlertDays={store?.default_alert_days ?? DEFAULT_ALERT_DAYS}
         duplicateOf={source?.ok ? source.data : null}
+        genericSku={genericSku}
       />
     </RequireWriteAccess>
   );

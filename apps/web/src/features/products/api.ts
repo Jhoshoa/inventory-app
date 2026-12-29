@@ -132,3 +132,11 @@ export async function listImportJobs(): Promise<ImportJob[]> {
 }
 
 
+
+/** El SKU que recibiría ahora un producto sin categoría (PRD000001…). Solo para mostrarlo: se reserva al crear. */
+export async function getNextGenericSku(): Promise<string | null> {
+  const token = await getAuthToken();
+  if (!token) return null;
+  const result = await apiRequest<{ sku: string }>("/products/next-sku", { token });
+  return result.ok ? result.data.sku : null;
+}

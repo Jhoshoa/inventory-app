@@ -1611,6 +1611,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/products/next-sku": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Next Generic Sku */
+        get: operations["get_next_generic_sku_api_v1_products_next_sku_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/products/pos": {
         parameters: {
             query?: never;
@@ -4046,6 +4063,14 @@ export interface components {
             monthly_total: string;
             /** Stores */
             stores: components["schemas"]["MyStore"][];
+        };
+        /**
+         * NextSkuResponseDTO
+         * @description El SKU que recibiria ahora un producto nuevo sin categoria (solo para mostrarlo).
+         */
+        NextSkuResponseDTO: {
+            /** Sku */
+            sku: string;
         };
         /** OAuthCallbackDTO */
         OAuthCallbackDTO: {
@@ -10371,6 +10396,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_next_generic_sku_api_v1_products_next_sku_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["NextSkuResponseDTO"];
                 };
             };
         };

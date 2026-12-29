@@ -19,6 +19,7 @@ import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, View
 import { ApiError } from "@/data/api/errors";
 import { useStoreLocations } from "@/data/queries/catalogAdmin";
 import {
+  useNextGenericSku,
   useProductCategories,
   useSaveProduct,
   useSetProductLocations,
@@ -51,6 +52,7 @@ export function ProductFormScreen({ product, initialCode }: { product?: Product;
   const offline = online === false;
   const save = useSaveProduct();
   const categories = useProductCategories(!offline);
+  const genericSku = useNextGenericSku(mode === "create" && !offline);
   const storeSettings = useStoreDiscountSettings(!offline);
   const [values, setValues] = useState<ProductFormValues>(() => {
     const start = productToFormValues(product);
@@ -91,9 +93,14 @@ export function ProductFormScreen({ product, initialCode }: { product?: Product;
     ...(createdCategory && !categories.data?.some((category) => category.id === createdCategory.id) ? [createdCategory] : []),
   ];
   const selectedCategory = categoryList.find((category) => category.id === values.category_id);
+  // Con categoría sale de su prefijo; sin categoría, del contador de la tienda (PRD000001…), como la web.
   const automaticSku =
-    mode === "create" && selectedCategory?.sku_prefix && !manualSku && !values.sku.trim()
-      ? nextSku({ sku_prefix: selectedCategory.sku_prefix, next_sku_number: selectedCategory.next_sku_number })
+    mode === "create" && !manualSku && !values.sku.trim()
+      ? selectedCategory
+        ? selectedCategory.sku_prefix
+          ? nextSku({ sku_prefix: selectedCategory.sku_prefix, next_sku_number: selectedCategory.next_sku_number })
+          : null
+        : (genericSku.data ?? null)
       : null;
 
   const gain = margin(values.price, values.cost_price, decimals);

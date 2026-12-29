@@ -53,6 +53,8 @@ class StoreModel(Base):
     # Permisos extra que el dueño le da al Cajero (store_permissions.CASHIER_GRANTABLE).
     cashier_permissions = Column(JSON, nullable=False, default=list, server_default="[]")
     default_alert_days = Column(Integer, nullable=False, default=5, server_default="5")
+    # Contador del SKU de los productos sin categoria (PRD000001...), migracion 073.
+    generic_sku_next_number = Column(Integer, nullable=False, default=1, server_default="1")
     storefront_enabled = Column(Boolean, nullable=False, default=False)
     storefront_slug = Column(String(60), unique=True, nullable=True)
     storefront_tier = Column(String(20), nullable=False, default="none")

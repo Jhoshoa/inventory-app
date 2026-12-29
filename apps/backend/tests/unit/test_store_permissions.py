@@ -75,6 +75,7 @@ ROUTE_PERMISSIONS = {
     "POST /api/v1/product-categories": "catalog.edit",
     "POST /api/v1/product-categories/{category_id}/deactivate": "catalog.edit",
     "POST /api/v1/products": "catalog.edit",
+    "GET /api/v1/products/next-sku": "catalog.edit",
     "POST /api/v1/products/import": "catalog.edit",
     "POST /api/v1/products/{product_id}/photo": "catalog.edit",
     "POST /api/v1/sales/{sale_id}/void": "sales.void",

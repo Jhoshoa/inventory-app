@@ -3864,6 +3864,20 @@
         "title": "MyStoresResponse",
         "type": "object"
       },
+      "NextSkuResponseDTO": {
+        "description": "El SKU que recibiria ahora un producto nuevo sin categoria (solo para mostrarlo).",
+        "properties": {
+          "sku": {
+            "title": "Sku",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sku"
+        ],
+        "title": "NextSkuResponseDTO",
+        "type": "object"
+      },
       "OAuthCallbackDTO": {
         "properties": {
           "client": {
@@ -18821,6 +18835,32 @@
           }
         ],
         "summary": "List Low Stock Products",
+        "tags": [
+          "products"
+        ]
+      }
+    },
+    "/api/v1/products/next-sku": {
+      "get": {
+        "operationId": "get_next_generic_sku_api_v1_products_next_sku_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NextSkuResponseDTO"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Next Generic Sku",
         "tags": [
           "products"
         ]

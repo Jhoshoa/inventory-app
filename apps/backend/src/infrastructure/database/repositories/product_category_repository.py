@@ -4,7 +4,7 @@ from uuid import UUID
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from src.domain.entities.product_category import ProductCategory
+from src.domain.entities.product_category import GENERIC_SKU_PREFIX, ProductCategory
 from src.domain.repositories.product_category_repository import (
     IProductCategoryRepository,
 )
@@ -12,6 +12,7 @@ from src.infrastructure.database.models.product_category_model import (
     ProductCategoryModel,
 )
 from src.infrastructure.database.models.product_model import ProductModel
+from src.infrastructure.database.models.store_model import StoreModel
 from src.infrastructure.database.stock_source import stock_column
 
 
@@ -92,6 +93,24 @@ class ProductCategoryRepository(IProductCategoryRepository):
         model.next_sku_number = next_sku_number
         model.updated_at = datetime.now(timezone.utc)
         await self._session.flush()
+        return sku
+
+    async def reserve_generic_sku(self, store_id: UUID) -> str:
+        # Se bloquea la fila de la tienda: dos altas a la vez no reciben el mismo numero.
+        result = await self._session.execute(select(StoreModel).where(StoreModel.id == store_id).with_for_update())
+        store = result.scalar_one()
+        sku, next_number = await self._next_available_sku(
+            store_id, GENERIC_SKU_PREFIX, store.generic_sku_next_number or 1
+        )
+        store.generic_sku_next_number = next_number
+        await self._session.flush()
+        return sku
+
+    async def peek_generic_sku(self, store_id: UUID) -> str:
+        result = await self._session.execute(
+            select(StoreModel.generic_sku_next_number).where(StoreModel.id == store_id)
+        )
+        sku, _ = await self._next_available_sku(store_id, GENERIC_SKU_PREFIX, result.scalar_one_or_none() or 1)
         return sku
 
     async def _next_available_sku(self, store_id: UUID, sku_prefix: str, start_number: int) -> tuple[str, int]:

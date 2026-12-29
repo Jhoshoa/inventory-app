@@ -112,7 +112,8 @@ async def test_editing_keeps_an_old_code_and_clearing_makes_a_new_one(client, db
 
     cleared = await client.patch(f"/api/v1/products/{product_id}", json={"qr_code": ""})
     assert cleared.status_code == 200, cleared.text
-    assert cleared.json()["qr_code"].startswith("P-")
+    # Sin categoria igual tiene SKU (PRD000001), asi que el nuevo codigo sale de el.
+    assert cleared.json()["qr_code"] == "QR-PRD000001"
 
 
 async def test_deleted_product_name_sku_and_code_can_be_reused(client):
@@ -174,3 +175,18 @@ async def test_sync_conflict_on_code_does_not_fail_the_push(client):
 
     assert response.status_code == 200, response.text
     assert response.json()["results"][0]["status"] == "conflict"
+
+
+async def test_import_gives_generic_sku_to_rows_without_category(client):
+    job = await _import(
+        client,
+        "name,price,stock,category,sku,unit,min_stock,cost_price,qr_code,photo_url,vence,aviso_dias\n"
+        "Vela,1.00,10,,,unidad,1,,,,,\n"
+        "Fosforo,1.00,10,,prd000001,unidad,1,,,,,\n"
+        "Jabon,4.00,10,,,unidad,1,,,,,\n",
+    )
+
+    # La fila 2 ya trae PRD000001: las automaticas lo saltan.
+    assert job["imported_count"] == 3, job
+    skus = {p["name"].lower(): p["sku"] for p in (await client.get("/api/v1/products")).json()["items"]}
+    assert skus == {"vela": "PRD000002", "fosforo": "PRD000001", "jabon": "PRD000003"}

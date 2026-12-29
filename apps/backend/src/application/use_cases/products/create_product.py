@@ -92,6 +92,9 @@ class CreateProductUseCase:
                 sku = await self._category_repo.reserve_next_sku(input.store_id, input.category_id)
                 if sku is None:
                     raise NotFoundError("Categoría no encontrada")
+        elif not sku and self._category_repo is not None:
+            # Sin categoria tambien lleva SKU (PRD000001...), con el contador de la tienda.
+            sku = await self._category_repo.reserve_generic_sku(input.store_id)
 
         if sku and await self._repo.sku_exists(input.store_id, sku):
             raise ConflictError("El SKU ya está en uso por otro producto")

@@ -102,6 +102,26 @@ describe("ProductForm", () => {
     expect(screen.getByLabelText(/^SKU/)).toBeInTheDocument();
   });
 
+  it("without a category it shows the store SKU, and a category switches to its prefix", () => {
+    render(<ProductForm mode="create" categories={categories} storeLocations={locations} genericSku="PRD000004" />);
+    expect(screen.getByText("PRD000004")).toBeInTheDocument();
+    expect(screen.getByText("Vacío: se crea uno a partir del SKU (QR-PRD000004).")).toBeInTheDocument();
+    expect(screen.queryByLabelText(/^SKU/)).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText("Categoría"), { target: { value: "c-1" } });
+    expect(screen.getByText("LAC000005")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Categoría"), { target: { value: "" } });
+    expect(screen.getByText("PRD000004")).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Escribir otro" }));
+    expect(screen.getByLabelText(/^SKU/)).toBeInTheDocument();
+  });
+
+  it("without the store SKU (could not be read) the SKU field stays", () => {
+    renderCreate();
+    expect(screen.getByLabelText(/^SKU/)).toBeInTheDocument();
+  });
+
   it("discounts follow the store policy and show the final price", () => {
     renderCreate();
     expect(screen.getByRole("radio", { name: "Bs" })).toBeDisabled();

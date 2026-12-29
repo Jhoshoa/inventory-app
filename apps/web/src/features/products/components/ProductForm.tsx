@@ -55,7 +55,10 @@ export function ProductForm({
   defaultAlertDays = DEFAULT_ALERT_DAYS,
   batches = null,
   duplicateOf = null,
+  genericSku = null,
 }: {
+  /** SKU que recibe un producto sin categoría (GET /products/next-sku); null = no se muestra. */
+  genericSku?: string | null;
   /** "Duplicar" (tablero P03): nuevo producto con los datos de otro, sin SKU, código ni stock. */
   duplicateOf?: Product | null;
   mode: "create" | "edit";
@@ -114,7 +117,9 @@ export function ProductForm({
   }, [errors, errorCount]);
 
   const selectedCategory = categories.find((category) => category.id === values.category_id);
-  const automaticSku = mode === "create" && selectedCategory && !manualSku ? nextSku(selectedCategory) : null;
+  // Con categoría sale de su prefijo; sin categoría, del contador de la tienda (PRD000001…).
+  const automaticSku =
+    mode === "create" && !manualSku ? (selectedCategory ? nextSku(selectedCategory) : genericSku) : null;
   const skuForCode = automaticSku ?? (values.sku.trim() || null);
   const profit = margin(values.price, values.cost_price, decimals);
   const finalPrice = discountedPrice(values.price, values.discount_type, values.discount_value, decimals);

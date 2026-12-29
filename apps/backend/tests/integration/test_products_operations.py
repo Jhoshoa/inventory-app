@@ -88,7 +88,9 @@ async def test_product_qr_is_generated_and_lookup_works(client):
     create_response = await client.post("/api/v1/products", json={"name": "Fideo", "price": "8.50", "stock": 4})
     product = create_response.json()
 
-    assert product["qr_code"].startswith("P-")
+    # Sin categoria recibe el SKU generico y el codigo sale de el.
+    assert product["sku"] == "PRD000001"
+    assert product["qr_code"] == "QR-PRD000001"
 
     qr_response = await client.get(f"/api/v1/products/qr/{product['qr_code']}")
     assert qr_response.status_code == 200
@@ -375,3 +377,33 @@ async def test_photo_delete_does_not_delete_another_stores_cloudinary_asset(clie
         assert foreign_public_id not in fake_storage.deleted
     finally:
         app.dependency_overrides.pop(dependencies.get_photo_storage, None)
+
+
+async def test_product_without_category_gets_generic_sku(client):
+    preview = await client.get("/api/v1/products/next-sku")
+    assert preview.status_code == 200
+    assert preview.json() == {"sku": "PRD000001"}
+
+    first = await client.post("/api/v1/products", json={"name": "Vela", "price": "1.00", "stock": 1})
+    manual = await client.post(
+        "/api/v1/products", json={"name": "Fosforo", "price": "1.00", "stock": 1, "sku": "PRD000002"}
+    )
+    second = await client.post("/api/v1/products", json={"name": "Jabon", "price": "4.00", "stock": 1})
+
+    assert first.status_code == 201 and first.json()["sku"] == "PRD000001"
+    assert first.json()["qr_code"] == "QR-PRD000001"
+    # El escrito a mano se respeta y el automatico salta el numero ocupado.
+    assert manual.json()["sku"] == "PRD000002"
+    assert second.json()["sku"] == "PRD000003"
+    assert (await client.get("/api/v1/products/next-sku")).json() == {"sku": "PRD000004"}
+
+
+async def test_generic_sku_counter_is_per_store_and_category_counter_is_untouched(client):
+    category = (await client.post("/api/v1/product-categories", json={"name": "Pan", "sku_prefix": "PAN"})).json()
+    with_category = await client.post(
+        "/api/v1/products", json={"name": "Marraqueta", "price": "1.00", "stock": 1, "category_id": category["id"]}
+    )
+    without = await client.post("/api/v1/products", json={"name": "Escoba", "price": "20.00", "stock": 1})
+
+    assert with_category.json()["sku"] == "PAN000001"
+    assert without.json()["sku"] == "PRD000001"
