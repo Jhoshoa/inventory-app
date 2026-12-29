@@ -24,6 +24,14 @@ class IProductCategoryRepository(ABC):
     async def reserve_next_sku(self, store_id: UUID, category_id: UUID) -> str | None: ...
 
     @abstractmethod
+    async def reserve_generic_sku(self, store_id: UUID) -> str:
+        """SKU de un producto sin categoria (PRD000001...): avanza el contador de la tienda."""
+
+    @abstractmethod
+    async def peek_generic_sku(self, store_id: UUID) -> str:
+        """El SKU que recibiria ahora un producto sin categoria, sin reservarlo."""
+
+    @abstractmethod
     async def list_public_with_counts(
         self, store_id: UUID, *, in_stock_only: bool = False
     ) -> list[tuple[ProductCategory, int]]: ...

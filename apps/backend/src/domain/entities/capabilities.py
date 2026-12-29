@@ -52,7 +52,8 @@ CAPABILITIES: tuple[Capability, ...] = (
     Capability("sales_history", "Ventas", "Historial de ventas",
                "Cada venta con su detalle y un comprobante para imprimir.", (OWNER, CASHIER)),
     Capability("products", "Productos y stock", "Productos con foto",
-               "Alta y edición de productos con foto, precio, stock y categoría.", (OWNER, CASHIER)),
+               "Alta y edición de productos con foto, precio, stock y categoría. El SKU se arma solo (con el "
+               "prefijo de la categoría, o PRD000001… si no tiene) y se puede escribir a mano.", (OWNER, CASHIER)),
     Capability("csv_import", "Productos y stock", "Carga por CSV",
                "Subir muchos productos de una vez desde una planilla."),
     Capability("locations", "Productos y stock", "Lugares de la tienda",

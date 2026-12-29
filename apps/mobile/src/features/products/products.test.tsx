@@ -67,6 +67,9 @@ let storeSettings: Record<string, unknown> | null = null;
 let categories: Record<string, unknown>[] = [];
 let storeLocations: Record<string, unknown>[] = [];
 let failLocations = false;
+// GET /products/next-sku; null = el pedido falla (sin aviso de SKU sin categoría).
+let genericSku: string | null = null;
+const getPaths: string[] = [];
 
 function fakeApi(path: string, options: { method?: string; body?: unknown } = {}) {
   if (options.method && options.method !== "GET") {
@@ -92,6 +95,8 @@ function fakeApi(path: string, options: { method?: string; body?: unknown } = {}
     }
     return Promise.resolve(product);
   }
+  getPaths.push(path);
+  if (path === "/products/next-sku" && genericSku) return Promise.resolve({ sku: genericSku });
   if (path === "/products/p1") return Promise.resolve(product);
   if (path === "/products/p1/batches")
     return Promise.resolve({
@@ -130,6 +135,8 @@ beforeEach(() => {
   categories = [{ id: "c1", name: "Comida", sku_prefix: null, next_sku_number: 1, is_active: true }];
   storeLocations = [];
   failLocations = false;
+  genericSku = null;
+  getPaths.length = 0;
   mockParams = {};
   jest.clearAllMocks();
   useIsOnline.mockReturnValue(true);
@@ -474,5 +481,65 @@ describe("detalle", () => {
     expect(screen.getByTestId("product-edit")).toBeDisabled();
     expect(screen.getByTestId("product-stock-add")).toBeDisabled();
     expect(api.request).not.toHaveBeenCalled();
+  });
+});
+
+describe("SKU sin categoría (PRD000001…)", () => {
+  async function fillBasics() {
+    await fireEvent.changeText(screen.getByTestId("product-name"), "Vela");
+    await fireEvent.changeText(screen.getByTestId("product-price"), "1");
+  }
+
+  it("sin categoría muestra el SKU de la tienda y lo manda vacío para que lo arme la API", async () => {
+    signIn("owner");
+    genericSku = "PRD000004";
+    await renderWith(<ProductFormScreen />);
+    await fillBasics();
+    await waitFor(() => expect(screen.getByTestId("product-sku-auto")).toHaveTextContent(/PRD000004/));
+    expect(screen.queryByTestId("product-sku")).toBeNull();
+    await fireEvent.press(screen.getByTestId("product-save"));
+    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalled());
+    expect(calls[0]).toMatchObject({ path: "/products", body: { category_id: null, sku: null } });
+  });
+
+  it("al elegir una categoría pasa a su prefijo y al quitarla vuelve al de la tienda", async () => {
+    signIn("owner");
+    genericSku = "PRD000004";
+    categories = [{ id: "c2", name: "Bebidas", sku_prefix: "BEB", next_sku_number: 3, is_active: true }];
+    await renderWith(<ProductFormScreen />);
+    await waitFor(() => expect(screen.getByTestId("product-sku-auto")).toHaveTextContent(/PRD000004/));
+    await fireEvent.press(screen.getByText("Bebidas"));
+    expect(screen.getByTestId("product-sku-auto")).toHaveTextContent(/BEB000003/);
+    await fireEvent.press(screen.getByText("Sin categoría"));
+    expect(screen.getByTestId("product-sku-auto")).toHaveTextContent(/PRD000004/);
+  });
+
+  it("'Escribir otro' también sirve sin categoría", async () => {
+    signIn("owner");
+    genericSku = "PRD000004";
+    await renderWith(<ProductFormScreen />);
+    await fillBasics();
+    await waitFor(() => expect(screen.getByTestId("product-sku-manual")).toBeTruthy());
+    await fireEvent.press(screen.getByTestId("product-sku-manual"));
+    await fireEvent.changeText(screen.getByTestId("product-sku"), "vela-1");
+    await fireEvent.press(screen.getByTestId("product-save"));
+    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalled());
+    expect(calls[0]).toMatchObject({ body: { sku: "VELA-1" } });
+  });
+
+  it("si no se pudo leer el número, queda el campo para escribirlo (la API igual lo arma)", async () => {
+    signIn("owner");
+    await renderWith(<ProductFormScreen />);
+    await waitFor(() => expect(getPaths).toContain("/products/next-sku"));
+    expect(screen.getByTestId("product-sku")).toBeTruthy();
+    expect(screen.queryByTestId("product-sku-auto")).toBeNull();
+  });
+
+  it("al editar no lo pide", async () => {
+    signIn("owner");
+    genericSku = "PRD000004";
+    await renderWith(<ProductFormScreen product={product as never} />);
+    await waitFor(() => expect(screen.getByTestId("product-sku")).toBeTruthy());
+    expect(getPaths).not.toContain("/products/next-sku");
   });
 });

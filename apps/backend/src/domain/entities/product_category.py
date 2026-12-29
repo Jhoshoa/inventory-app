@@ -1,6 +1,10 @@
 from dataclasses import dataclass
 from uuid import UUID, uuid4
 
+# Un producto sin categoria tambien recibe SKU: PRD000001, PRD000002... con un contador
+# de la tienda (stores.generic_sku_next_number). Igual que en packages/core (GENERIC_SKU_PREFIX).
+GENERIC_SKU_PREFIX = "PRD"
+
 
 @dataclass
 class ProductCategory:

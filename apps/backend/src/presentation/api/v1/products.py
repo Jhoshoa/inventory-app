@@ -9,6 +9,7 @@ from src.application.dto.product_dto import (
     CreateProductDTO,
     ImportJobListResponseDTO,
     ImportJobResponseDTO,
+    NextSkuResponseDTO,
     ProductCompactListResponseDTO,
     ProductCompactResponseDTO,
     ProductListResponseDTO,
@@ -257,6 +258,16 @@ async def list_low_stock_products(
 ):
     products = await ListLowStockProductsUseCase(repo).execute(user.store_id, limit)
     return _for_viewer(await _with_locations(products, user.store_id, location_repo), user)
+
+
+@router.get("/next-sku", response_model=NextSkuResponseDTO)
+async def get_next_generic_sku(
+    user=Depends(require_permission(StorePermission.CATALOG_EDIT)),
+    category_repo: ProductCategoryRepository = Depends(get_product_category_repo),
+):
+    # El formulario muestra "se generara PRD000004" cuando no hay categoria. No reserva:
+    # el numero se toma al crear el producto (si otro lo uso antes, sale el siguiente).
+    return NextSkuResponseDTO(sku=await category_repo.peek_generic_sku(user.store_id))
 
 
 @router.get("/qr/{qr_code}", response_model=ProductResponseDTO)

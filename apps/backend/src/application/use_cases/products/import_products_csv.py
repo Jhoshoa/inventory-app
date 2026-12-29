@@ -170,6 +170,7 @@ class ImportProductsCsvUseCase:
         imported = 0
         # Codigos que ya trae el archivo: un automatico no puede repetir uno de ellos.
         used_codes = {row.qr_code for row in parsed if row.qr_code}
+        file_skus = {row.sku for row in parsed if row.sku}
 
         async def code_taken(code: str) -> bool:
             return code in used_codes or await self._product_repo.qr_code_exists(store_id, code)
@@ -185,6 +186,12 @@ class ImportProductsCsvUseCase:
                         sku = await self._category_repo.reserve_next_sku(store_id, row.category_id)
                         if sku is None:
                             raise ConflictError(f"No se pudo generar SKU para la categoría en fila {row.row_number}")
+                        row.sku = sku
+                    elif not row.sku:
+                        # Sin categoria tambien lleva SKU; no puede ser uno que trae otra fila.
+                        sku = await self._category_repo.reserve_generic_sku(store_id)
+                        while sku in file_skus:
+                            sku = await self._category_repo.reserve_generic_sku(store_id)
                         row.sku = sku
 
                     if not row.qr_code:

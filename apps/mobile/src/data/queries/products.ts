@@ -83,6 +83,22 @@ export function useProductCategories(enabled: boolean) {
   });
 }
 
+/**
+ * El SKU que recibiría ahora un producto sin categoría (PRD000001…), para mostrarlo en
+ * "Nuevo producto". No lo reserva: se toma al crear. Se vuelve a leer cada vez que se abre.
+ */
+export function useNextGenericSku(enabled: boolean) {
+  const scope = useScopeKey();
+  return useQuery({
+    queryKey: ["next-generic-sku", ...scope],
+    queryFn: ({ signal }) => api.request<{ sku: string }>("/products/next-sku", { signal }),
+    select: (data) => data.sku,
+    enabled: enabled && !!scope[0],
+    staleTime: 0,
+    refetchOnMount: "always",
+  });
+}
+
 /** Después de un cambio: vuelve a leer este producto y baja el catálogo del teléfono. */
 async function afterProductChange(client: QueryClient, productId: string) {
   await Promise.all([

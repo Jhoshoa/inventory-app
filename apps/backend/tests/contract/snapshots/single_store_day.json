@@ -2,11 +2,14 @@
  "auth.me": {
   "body": {
    "access_level": "full",
+   "access_reason": "ok",
    "access_status": "active",
+   "billing_exempt": false,
    "can_pay": true,
    "days_until_trial_ends": null,
    "email": "dev@local.dev",
    "full_name": "Dev User",
+   "grace_days_remaining": null,
    "id": "<uuid>",
    "is_active": true,
    "platform_role": null,
@@ -85,6 +88,7 @@
     {
      "business_date": "<business_date>",
      "business_day_id": "<uuid>",
+     "can_void": null,
      "created_at": "<datetime>",
      "created_by_name": null,
      "created_by_user_id": "<uuid>",
@@ -106,6 +110,8 @@
      "payment_method": "efectivo",
      "status": "completed",
      "subtotal": "1.00",
+     "synced_by_name": null,
+     "synced_by_user_id": null,
      "total": "1.00",
      "void_reason": null,
      "voided_at": null,
@@ -115,6 +121,7 @@
     {
      "business_date": "<business_date>",
      "business_day_id": "<uuid>",
+     "can_void": null,
      "created_at": "<datetime>",
      "created_by_name": null,
      "created_by_user_id": "<uuid>",
@@ -143,6 +150,8 @@
      "payment_method": "efectivo",
      "status": "voided",
      "subtotal": "19.00",
+     "synced_by_name": null,
+     "synced_by_user_id": null,
      "total": "19.00",
      "void_reason": "Error de cobro",
      "voided_at": "<datetime>",
@@ -241,7 +250,7 @@
      "<uuid>",
      "Pan",
      "",
-     "",
+     "PRD000001",
      "unidad",
      "1.00",
      "",
@@ -473,7 +482,7 @@
    "photo_url": null,
    "price": "1.00",
    "qr_code": "PAN-1",
-   "sku": null,
+   "sku": "PRD000001",
    "stock": 50,
    "unit": "unidad",
    "version": 1
@@ -547,7 +556,7 @@
      "photo_url": null,
      "price": "1.00",
      "qr_code": "PAN-1",
-     "sku": null,
+     "sku": "PRD000001",
      "stock": 50,
      "unit": "unidad",
      "version": 1
@@ -639,6 +648,7 @@
   "body": {
    "business_date": "<business_date>",
    "business_day_id": "<uuid>",
+   "can_void": null,
    "created_at": "<datetime>",
    "created_by_name": "Dev User",
    "created_by_user_id": "<uuid>",
@@ -667,6 +677,8 @@
    "payment_method": "efectivo",
    "status": "completed",
    "subtotal": "19.00",
+   "synced_by_name": null,
+   "synced_by_user_id": null,
    "total": "19.00",
    "void_reason": null,
    "voided_at": null,
@@ -679,6 +691,7 @@
   "body": {
    "business_date": "<business_date>",
    "business_day_id": "<uuid>",
+   "can_void": true,
    "created_at": "<datetime>",
    "created_by_name": "Dev User",
    "created_by_user_id": "<uuid>",
@@ -707,6 +720,8 @@
    "payment_method": "efectivo",
    "status": "completed",
    "subtotal": "19.00",
+   "synced_by_name": null,
+   "synced_by_user_id": null,
    "total": "19.00",
    "void_reason": null,
    "voided_at": null,
@@ -723,6 +738,7 @@
     {
      "business_date": "<business_date>",
      "business_day_id": "<uuid>",
+     "can_void": true,
      "created_at": "<datetime>",
      "created_by_name": "Dev User",
      "created_by_user_id": "<uuid>",
@@ -744,6 +760,8 @@
      "payment_method": "efectivo",
      "status": "completed",
      "subtotal": "1.00",
+     "synced_by_name": null,
+     "synced_by_user_id": null,
      "total": "1.00",
      "void_reason": null,
      "voided_at": null,
@@ -753,6 +771,7 @@
     {
      "business_date": "<business_date>",
      "business_day_id": "<uuid>",
+     "can_void": true,
      "created_at": "<datetime>",
      "created_by_name": "Dev User",
      "created_by_user_id": "<uuid>",
@@ -781,6 +800,8 @@
      "payment_method": "efectivo",
      "status": "completed",
      "subtotal": "19.00",
+     "synced_by_name": null,
+     "synced_by_user_id": null,
      "total": "19.00",
      "void_reason": null,
      "voided_at": null,
@@ -800,6 +821,7 @@
   "body": {
    "business_date": "<business_date>",
    "business_day_id": "<uuid>",
+   "can_void": false,
    "created_at": "<datetime>",
    "created_by_name": "Dev User",
    "created_by_user_id": "<uuid>",
@@ -828,6 +850,8 @@
    "payment_method": "efectivo",
    "status": "voided",
    "subtotal": "19.00",
+   "synced_by_name": null,
+   "synced_by_user_id": null,
    "total": "19.00",
    "void_reason": "Error de cobro",
    "voided_at": "<datetime>",
@@ -924,9 +948,13 @@
    "allow_cashier_discount_override": false,
    "allow_manual_discount": false,
    "allow_percentage_discount": false,
+   "cashier_permissions": [],
+   "country": "BO",
+   "currency": "BOB",
    "default_alert_days": 5,
    "id": "<uuid>",
    "is_active": true,
+   "locale": "es-BO",
    "max_manual_discount_amount": "0",
    "max_percentage_discount": "0",
    "name": "Dev Store",
@@ -1018,7 +1046,15 @@
    "sales_total": "1.00",
    "status": "open",
    "transfer_sales_total": "0",
-   "voided_sales_count": 1
+   "voided_sales_count": 1,
+   "voids_by_person": [
+    {
+     "count": 1,
+     "name": "Dev User",
+     "total": "19.00",
+     "user_id": "<uuid>"
+    }
+   ]
   },
   "status": 200
  },
@@ -1119,7 +1155,15 @@
      "sales_total": "1.00",
      "status": "closed",
      "transfer_sales_total": "0",
-     "voided_sales_count": 1
+     "voided_sales_count": 1,
+     "voids_by_person": [
+      {
+       "count": 1,
+       "name": "Dev User",
+       "total": "19.00",
+       "user_id": "<uuid>"
+      }
+     ]
     }
    ],
    "limit": 50,
@@ -1187,6 +1231,7 @@
      "entity_id": "<uuid>",
      "operation": "upsert",
      "payload": {
+      "branch_id": "<uuid>",
       "category": "Bebidas",
       "cost_price": "5.00",
       "deleted_at": null,
@@ -1202,6 +1247,7 @@
       "qr_code": "AGUA-2L",
       "sku": "BEB000001",
       "stock": 13,
+      "stock_version": 3,
       "unit": "unidad"
      },
      "server_updated_at": "<datetime>",
@@ -1273,6 +1319,7 @@
      "entity_id": "<uuid>",
      "operation": "upsert",
      "payload": {
+      "branch_id": "<uuid>",
       "category": null,
       "cost_price": null,
       "deleted_at": null,
@@ -1286,8 +1333,9 @@
       "photo_url": null,
       "price": "1.00",
       "qr_code": "PAN-1",
-      "sku": null,
+      "sku": "PRD000001",
       "stock": 46,
+      "stock_version": 3,
       "unit": "unidad"
      },
      "server_updated_at": "<datetime>",

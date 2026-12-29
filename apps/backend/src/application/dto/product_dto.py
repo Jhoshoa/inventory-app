@@ -234,3 +234,9 @@ class ImportJobResponseDTO(BaseModel):
 
 class ImportJobListResponseDTO(BaseModel):
     items: list[ImportJobResponseDTO]
+
+
+class NextSkuResponseDTO(BaseModel):
+    """El SKU que recibiria ahora un producto nuevo sin categoria (solo para mostrarlo)."""
+
+    sku: str
