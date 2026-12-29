@@ -51,7 +51,7 @@ export function VenderScreen() {
   const [lastAdded, setLastAdded] = useState<{ name: string; previous: typeof items } | null>(null);
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const debouncedQuery = useDebounced(query, 120);
-  const search = useCatalogSearch(debouncedQuery, "all");
+  const search = useCatalogSearch({ query: debouncedQuery });
   const products = useMemo(() => search.data?.pages.flat() ?? [], [search.data]);
   const summary = cartSummary(items);
 
