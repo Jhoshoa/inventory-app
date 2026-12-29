@@ -7,6 +7,7 @@ import { useSession } from "@/session/sessionStore";
 import { photoTargetSize } from "./photo";
 import { ProductDetailScreen } from "./ProductDetailScreen";
 import { ProductFormScreen } from "./ProductFormScreen";
+import { addLocation, pickedFromProduct, removeLocation, sameLocations, toggleLocationKind } from "./LocationPicker";
 import { fromApiProduct } from "./productView";
 import { StockAdjustScreen, stockAfter } from "./StockAdjustScreen";
 
@@ -63,6 +64,9 @@ const calls: { path: string; method?: string; body?: unknown }[] = [];
 let failNext: { status: number; message: string } | null = null;
 // Política de descuentos de la tienda (GET /store); null = el pedido falla y el formulario no filtra.
 let storeSettings: Record<string, unknown> | null = null;
+let categories: Record<string, unknown>[] = [];
+let storeLocations: Record<string, unknown>[] = [];
+let failLocations = false;
 
 function fakeApi(path: string, options: { method?: string; body?: unknown } = {}) {
   if (options.method && options.method !== "GET") {
@@ -74,6 +78,18 @@ function fakeApi(path: string, options: { method?: string; body?: unknown } = {}
       return Promise.reject(error);
     }
     if (path === "/products") return Promise.resolve({ ...product, id: "p-new" });
+    if (path === "/product-categories") {
+      const body = options.body as { name: string; sku_prefix: string };
+      return Promise.resolve({ id: "c-new", name: body.name, sku_prefix: body.sku_prefix, next_sku_number: 1, is_active: true });
+    }
+    if (path === "/store-locations") return Promise.resolve({ id: "l-new", zone: "Heladera", shelf: null, level: null, label: "Heladera", product_count: 0 });
+    if (path.endsWith("/locations")) {
+      if (failLocations) {
+        const { ApiError } = jest.requireActual("@/data/api/errors");
+        return Promise.reject(new ApiError("Lugar no encontrado", 404, "http"));
+      }
+      return Promise.resolve([]);
+    }
     return Promise.resolve(product);
   }
   if (path === "/products/p1") return Promise.resolve(product);
@@ -91,7 +107,8 @@ function fakeApi(path: string, options: { method?: string; body?: unknown } = {}
       offset: 0,
     });
   if (path === "/store" && storeSettings) return Promise.resolve(storeSettings);
-  if (path === "/product-categories") return Promise.resolve({ items: [{ id: "c1", name: "Comida", sku_prefix: null, next_sku_number: 1, is_active: true }] });
+  if (path === "/product-categories") return Promise.resolve({ items: categories });
+  if (path === "/store-locations") return Promise.resolve({ items: storeLocations });
   return Promise.reject(new Error(`sin respuesta para ${path}`));
 }
 
@@ -110,6 +127,9 @@ beforeEach(() => {
   calls.length = 0;
   failNext = null;
   storeSettings = null;
+  categories = [{ id: "c1", name: "Comida", sku_prefix: null, next_sku_number: 1, is_active: true }];
+  storeLocations = [];
+  failLocations = false;
   mockParams = {};
   jest.clearAllMocks();
   useIsOnline.mockReturnValue(true);
@@ -211,6 +231,172 @@ describe("crear y editar", () => {
     await renderWith(<ProductFormScreen />);
     expect(screen.getByText(/necesitas internet/)).toBeTruthy();
     expect(screen.getByTestId("product-save")).toBeDisabled();
+  });
+});
+
+describe("SKU automático, categoría nueva y dónde está (como la web)", () => {
+  const location = (id: string, label: string) => ({ id, zone: label, shelf: null, level: null, label, product_count: 0 });
+
+  async function fillBasics() {
+    await fireEvent.changeText(screen.getByTestId("product-name"), "Leche");
+    await fireEvent.changeText(screen.getByTestId("product-price"), "7");
+  }
+
+  it("con una categoría muestra el SKU que va a generar la API y lo manda vacío", async () => {
+    signIn("owner");
+    categories = [{ id: "c2", name: "Bebidas", sku_prefix: "BEB", next_sku_number: 3, is_active: true }];
+    await renderWith(<ProductFormScreen />);
+    await fillBasics();
+    expect(screen.getByTestId("product-sku")).toBeTruthy();
+    await waitFor(() => expect(screen.getByText("Bebidas")).toBeTruthy());
+    await fireEvent.press(screen.getByText("Bebidas"));
+    expect(screen.getByTestId("product-sku-auto")).toHaveTextContent(/BEB000003/);
+    expect(screen.queryByTestId("product-sku")).toBeNull();
+    await fireEvent.press(screen.getByTestId("product-save"));
+    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalled());
+    expect(calls[0]).toMatchObject({ path: "/products", body: { category_id: "c2", sku: null } });
+  });
+
+  it("'Escribir otro' deja poner el SKU a mano", async () => {
+    signIn("owner");
+    categories = [{ id: "c2", name: "Bebidas", sku_prefix: "BEB", next_sku_number: 3, is_active: true }];
+    await renderWith(<ProductFormScreen />);
+    await fillBasics();
+    await waitFor(() => expect(screen.getByText("Bebidas")).toBeTruthy());
+    await fireEvent.press(screen.getByText("Bebidas"));
+    await fireEvent.press(screen.getByTestId("product-sku-manual"));
+    await fireEvent.changeText(screen.getByTestId("product-sku"), "leche-1");
+    await fireEvent.press(screen.getByTestId("product-save"));
+    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalled());
+    expect(calls[0]).toMatchObject({ body: { sku: "LECHE-1" } });
+  });
+
+  it("un SKU escrito antes de elegir categoría no se pisa", async () => {
+    signIn("owner");
+    categories = [{ id: "c2", name: "Bebidas", sku_prefix: "BEB", next_sku_number: 3, is_active: true }];
+    await renderWith(<ProductFormScreen />);
+    await fireEvent.changeText(screen.getByTestId("product-sku"), "MIO");
+    await waitFor(() => expect(screen.getByText("Bebidas")).toBeTruthy());
+    await fireEvent.press(screen.getByText("Bebidas"));
+    expect(screen.queryByTestId("product-sku-auto")).toBeNull();
+    expect(screen.getByTestId("product-sku").props.value).toBe("MIO");
+  });
+
+  it("'+ Nueva' crea la categoría sin salir, la deja elegida y no borra lo escrito", async () => {
+    signIn("owner");
+    categories = [];
+    await renderWith(<ProductFormScreen />);
+    await fillBasics();
+    await waitFor(() => expect(screen.getByText(/Crea la primera con/)).toBeTruthy());
+    await fireEvent.press(screen.getByTestId("product-category-new"));
+    await fireEvent.changeText(screen.getByTestId("category-name"), "Lácteos");
+    expect(screen.getByTestId("category-prefix").props.value).toBe("LAC");
+    await fireEvent.press(screen.getByText("Crear y usar"));
+    await waitFor(() => expect(screen.getByTestId("product-sku-auto")).toHaveTextContent(/LAC000001/));
+    expect(calls[0]).toMatchObject({ path: "/product-categories", method: "POST", body: { name: "Lácteos", sku_prefix: "LAC" } });
+    expect(screen.getByTestId("product-name").props.value).toBe("Leche");
+    await fireEvent.press(screen.getByTestId("product-save"));
+    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalled());
+    expect(calls[1]).toMatchObject({ path: "/products", body: { category_id: "c-new", category: "Lácteos", sku: null } });
+  });
+
+  it("dónde está: el primero va como Exhibición, los demás Depósito, y se guarda después de crear", async () => {
+    signIn("owner");
+    storeLocations = [location("l1", "Pasillo 1"), location("l2", "Depósito A")];
+    await renderWith(<ProductFormScreen />);
+    await fillBasics();
+    await waitFor(() => expect(screen.getByTestId("product-location-l1")).toBeTruthy());
+    await fireEvent.press(screen.getByTestId("product-location-l1"));
+    await fireEvent.press(screen.getByTestId("product-location-l2"));
+    expect(screen.getByText("Pasillo 1 · Exhibición")).toBeTruthy();
+    expect(screen.getByText("Depósito A · Depósito")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("product-location-picked-l2"));
+    expect(screen.getByText("Depósito A · Exhibición")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("product-save"));
+    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: "/productos/[id]", params: { id: "p-new", creado: "1" } }));
+    expect(calls[1]).toMatchObject({
+      path: "/products/p-new/locations",
+      method: "PUT",
+      body: { items: [{ location_id: "l1", kind: "display" }, { location_id: "l2", kind: "display" }] },
+    });
+  });
+
+  it("'+ Nuevo lugar' lo crea y lo deja marcado", async () => {
+    signIn("owner");
+    await renderWith(<ProductFormScreen />);
+    await waitFor(() => expect(screen.getByText(/Todavía no hay lugares/)).toBeTruthy());
+    await fireEvent.press(screen.getByTestId("product-location-new"));
+    await fireEvent.changeText(screen.getByTestId("location-zone"), "Heladera");
+    await fireEvent.press(screen.getByText("Crear y marcar"));
+    await waitFor(() => expect(screen.getByText("Heladera · Exhibición")).toBeTruthy());
+    expect(calls[0]).toMatchObject({ path: "/store-locations", method: "POST", body: { zone: "Heladera" } });
+  });
+
+  it("sin lugares elegidos no hace el pedido extra", async () => {
+    signIn("owner");
+    await renderWith(<ProductFormScreen />);
+    await fillBasics();
+    await fireEvent.press(screen.getByTestId("product-save"));
+    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalled());
+    expect(calls.map((call) => call.path)).toEqual(["/products"]);
+  });
+
+  it("si los lugares fallan, el producto igual queda y el detalle lo avisa", async () => {
+    signIn("owner");
+    failLocations = true;
+    storeLocations = [location("l1", "Pasillo 1")];
+    await renderWith(<ProductFormScreen />);
+    await fillBasics();
+    await waitFor(() => expect(screen.getByTestId("product-location-l1")).toBeTruthy());
+    await fireEvent.press(screen.getByTestId("product-location-l1"));
+    await fireEvent.press(screen.getByTestId("product-save"));
+    await waitFor(() =>
+      expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: "/productos/[id]", params: { id: "p-new", creado: "1", lugares: "error" } }),
+    );
+  });
+
+  it("al editar trae los lugares del producto y solo los guarda si cambian", async () => {
+    signIn("owner");
+    storeLocations = [location("l1", "Pasillo 1"), location("l2", "Depósito A")];
+    const placed = { ...product, locations: [{ ...location("l1", "Pasillo 1"), kind: "display" as const }] };
+    await renderWith(<ProductFormScreen product={placed} />);
+    await waitFor(() => expect(screen.getByText("Pasillo 1 · Exhibición")).toBeTruthy());
+    await fireEvent.press(screen.getByTestId("product-save"));
+    await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
+    expect(calls.map((call) => call.path)).toEqual(["/products/p1"]);
+
+    calls.length = 0;
+    mockRouter.back.mockClear();
+    await fireEvent.press(screen.getByTestId("product-location-l2"));
+    await fireEvent.press(screen.getByTestId("product-save"));
+    await waitFor(() => expect(mockRouter.back).toHaveBeenCalled());
+    expect(calls[1]).toMatchObject({
+      path: "/products/p1/locations",
+      body: { items: [{ location_id: "l1", kind: "display" }, { location_id: "l2", kind: "storage" }] },
+    });
+  });
+
+  it("al editar, el SKU se escribe a mano (no se regenera)", async () => {
+    signIn("owner");
+    categories = [{ id: "c2", name: "Bebidas", sku_prefix: "BEB", next_sku_number: 3, is_active: true }];
+    await renderWith(<ProductFormScreen product={{ ...product, category_id: "c2", category: "Bebidas" }} />);
+    await waitFor(() => expect(screen.getByText("Bebidas")).toBeTruthy());
+    expect(screen.queryByTestId("product-sku-auto")).toBeNull();
+    expect(screen.getByTestId("product-sku").props.value).toBe("SAL");
+  });
+
+  it("reglas de los lugares", () => {
+    let value = addLocation([], "a");
+    value = addLocation(value, "b");
+    expect(value).toEqual([{ location_id: "a", kind: "display" }, { location_id: "b", kind: "storage" }]);
+    expect(addLocation(value, "a")).toBe(value);
+    const full = ["1", "2", "3", "4", "5", "6"].reduce((acc, id) => addLocation(acc, id), [] as ReturnType<typeof addLocation>);
+    expect(addLocation(full, "7")).toHaveLength(6);
+    expect(toggleLocationKind(value, "a")[0].kind).toBe("storage");
+    expect(removeLocation(value, "a")).toEqual([{ location_id: "b", kind: "storage" }]);
+    expect(sameLocations(value, [...value])).toBe(true);
+    expect(sameLocations(value, toggleLocationKind(value, "b"))).toBe(false);
+    expect(pickedFromProduct(undefined)).toEqual([]);
   });
 });
 

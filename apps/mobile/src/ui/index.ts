@@ -13,3 +13,4 @@ export { theme } from "./theme";
 export { QuantityStepper } from "./QuantityStepper";
 export { BrandMark } from "./BrandMark";
 export { SwitchRow } from "./SwitchRow";
+export { Sheet } from "./Sheet";

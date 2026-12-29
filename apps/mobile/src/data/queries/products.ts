@@ -118,6 +118,22 @@ export function useSaveProduct() {
   });
 }
 
+/** Un lugar elegido para el producto: el primero suele ir como Exhibición. */
+export interface PickedLocation {
+  location_id: string;
+  kind: "display" | "storage";
+}
+
+/** "Dónde está": PUT /products/{id}/locations reemplaza los lugares (hasta 6), como en la web. */
+export function useSetProductLocations() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ productId, items }: { productId: string; items: PickedLocation[] }) =>
+      api.request<unknown>(`/products/${productId}/locations`, { method: "PUT", body: { items } }),
+    onSuccess: (_data, { productId }) => afterProductChange(client, productId),
+  });
+}
+
 export interface StockAdjustmentInput {
   productId: string;
   quantity: string;
