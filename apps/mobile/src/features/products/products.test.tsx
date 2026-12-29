@@ -442,35 +442,124 @@ describe("ajustar stock", () => {
   });
 });
 
-describe("detalle", () => {
-  it("el dueño ve costo, lotes, historial y las acciones; la foto se sube con la versión", async () => {
+describe("detalle (como la web: foto chica, cuatro tarjetas, Ajustar stock y Editar)", () => {
+  it("el dueño ve precio, stock, costo y margen, vencimiento, lotes, movimientos y dónde está", async () => {
     signIn("owner");
     mockParams = { id: "p1" };
-    pickProductPhoto.mockResolvedValue({ status: "ok", photo: { uri: "file:///x.jpg", mimeType: "image/jpeg", name: "producto.jpg" } });
-    jest.spyOn(Alert, "alert").mockImplementation((_title, _message, buttons) => {
-      buttons?.find((button) => button.text === "Elegir de la galería")?.onPress?.();
-    });
     await renderWith(<ProductDetailScreen />);
-    await waitFor(() => expect(screen.getByText("Costo")).toBeTruthy());
+    await waitFor(() => expect(screen.getByText("Costo y margen")).toBeTruthy());
+    expect(screen.getByTestId("product-thumb-initials")).toBeTruthy();
+    expect(screen.getByText("SAL")).toBeTruthy();
+    expect(screen.getByText("8 u.")).toBeTruthy();
+    expect(screen.getByText("Disponible")).toBeTruthy();
+    expect(screen.getByText("Avisa si baja de 2")).toBeTruthy();
     expect(screen.getByText(/Ganas/)).toBeTruthy();
-    await waitFor(() => expect(screen.getByText("Vence 10/01")).toBeTruthy());
-    expect(screen.getByText("Además 3 unidades sin vencimiento.")).toBeTruthy();
+    await waitFor(() => expect(screen.getByText("10/01")).toBeTruthy());
+    expect(screen.getByText("Vence 10/01 · quedan 5")).toBeTruthy();
+    expect(screen.getByText(/sin fecha: 3 u\./)).toBeTruthy();
     await waitFor(() => expect(screen.getByText("Ajuste: Roto o dañado")).toBeTruthy());
+    expect(screen.getByText("Sin lugar asignado. Márcalo para que los cajeros lo encuentren al vender.")).toBeTruthy();
+    expect(screen.getByTestId("product-stock-adjust")).toBeTruthy();
     expect(screen.getByTestId("product-edit")).toBeTruthy();
-    await fireEvent.press(screen.getByTestId("product-photo"));
-    await waitFor(() => expect(screen.getByText("Foto guardada.")).toBeTruthy());
-    expect(calls[0].path).toBe("/products/p1/photo");
-    expect(calls[0].method).toBe("POST");
+    // La foto ya no ocupa la pantalla: se cambia en Editar.
+    expect(screen.queryByTestId("product-photo")).toBeNull();
+    // Pocos movimientos: no hace falta "Ver todos".
+    expect(screen.queryByTestId("product-movements-all")).toBeNull();
   });
 
-  it("el cajero no ve acciones ni costo", async () => {
+  it("Ajustar stock abre la pantalla de stock y Editar el formulario", async () => {
+    signIn("owner");
+    mockParams = { id: "p1" };
+    await renderWith(<ProductDetailScreen />);
+    await waitFor(() => expect(screen.getByTestId("product-stock-adjust")).toBeEnabled());
+    await fireEvent.press(screen.getByTestId("product-stock-adjust"));
+    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: "/productos/stock/[id]", params: { id: "p1" } });
+    await fireEvent.press(screen.getByTestId("product-edit"));
+    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: "/productos/editar/[id]", params: { id: "p1" } });
+  });
+
+  it("sin costo ofrece agregarlo; con descuento muestra el precio rebajado y el original tachado", async () => {
+    signIn("owner");
+    mockParams = { id: "p1" };
+    api.request.mockImplementation((path: string, options?: { method?: string }) =>
+      path === "/products/p1" && !options?.method
+        ? Promise.resolve({ ...product, cost_price: null, discount_type: "percentage", discount_value: "10", effective_price: "13.05" })
+        : fakeApi(path, options),
+    );
+    await renderWith(<ProductDetailScreen />);
+    await waitFor(() => expect(screen.getByTestId("product-add-cost")).toBeTruthy());
+    expect(screen.getByText(/−10%/)).toBeTruthy();
+    expect(screen.getByText(/13,05/)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("product-add-cost"));
+    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: "/productos/editar/[id]", params: { id: "p1" } });
+  });
+
+  it("con más de 5 movimientos muestra 5 y 'Ver todos' trae el resto", async () => {
+    signIn("owner");
+    mockParams = { id: "p1" };
+    const many = Array.from({ length: 8 }, (_, n) => ({
+      id: `m${n}`,
+      product_id: "p1",
+      sale_id: null,
+      movement_type: "manual_adjustment",
+      quantity_delta: -1,
+      stock_after: 8 - n,
+      reason: `Razón ${n}`,
+      device_id: null,
+      created_at: "2026-12-25T15:00:00Z",
+    }));
+    const limits: unknown[] = [];
+    api.request.mockImplementation((path: string, options?: { method?: string; query?: { limit?: number } }) => {
+      if (path === "/products/p1/stock-movements") {
+        limits.push(options?.query?.limit);
+        return Promise.resolve({ items: many, total: 8, limit: 10, offset: 0 });
+      }
+      return fakeApi(path, options);
+    });
+    await renderWith(<ProductDetailScreen />);
+    await waitFor(() => expect(screen.getByText("Ajuste: Razón 4")).toBeTruthy());
+    expect(screen.queryByText("Ajuste: Razón 5")).toBeNull();
+    await fireEvent.press(screen.getByTestId("product-movements-all"));
+    await waitFor(() => expect(screen.getByText("Ajuste: Razón 7")).toBeTruthy());
+    expect(limits).toContain(50);
+    expect(screen.queryByTestId("product-movements-all")).toBeNull();
+  });
+
+  it("'Elegir lugares' guarda dónde está sin salir del detalle", async () => {
+    signIn("owner");
+    mockParams = { id: "p1" };
+    storeLocations = [{ id: "l1", zone: "Pasillo 1", shelf: null, level: null, label: "Pasillo 1", product_count: 0 }];
+    await renderWith(<ProductDetailScreen />);
+    await waitFor(() => expect(screen.getByTestId("product-places-edit")).toBeEnabled());
+    await fireEvent.press(screen.getByTestId("product-places-edit"));
+    await waitFor(() => expect(screen.getByText("Pasillo 1")).toBeTruthy());
+    await fireEvent.press(screen.getByText("Pasillo 1"));
+    await fireEvent.press(screen.getByTestId("product-places-save"));
+    await waitFor(() => expect(screen.getByText("Lugares guardados.")).toBeTruthy());
+    const put = calls.find((call) => call.path === "/products/p1/locations");
+    expect(put?.method).toBe("PUT");
+    expect(put?.body).toEqual({ items: [{ location_id: "l1", kind: "display" }] });
+  });
+
+  it("el ⋯ del dueño tiene Imprimir etiqueta", async () => {
+    signIn("owner");
+    mockParams = { id: "p1" };
+    await renderWith(<ProductDetailScreen />);
+    await waitFor(() => expect(screen.getByText("Costo y margen")).toBeTruthy());
+    await fireEvent.press(screen.getByTestId("product-more"));
+    await fireEvent.press(screen.getByTestId("product-more-label"));
+    expect(mockRouter.push).toHaveBeenCalledWith({ pathname: "/ajustes/etiquetas", params: { producto: "p1" } });
+  });
+
+  it("el cajero no ve acciones, costo ni para cambiar lugares", async () => {
     signIn("cashier");
     mockParams = { id: "p1" };
     await renderWith(<ProductDetailScreen />);
     await waitFor(() => expect(screen.getByText("Salteña")).toBeTruthy());
     expect(screen.queryByTestId("product-edit")).toBeNull();
-    expect(screen.queryByTestId("product-stock-add")).toBeNull();
-    expect(screen.queryByText("Costo")).toBeNull();
+    expect(screen.queryByTestId("product-stock-adjust")).toBeNull();
+    expect(screen.queryByText("Costo y margen")).toBeNull();
+    expect(screen.queryByTestId("product-places-edit")).toBeNull();
   });
 
   it("sin conexión muestra lo del teléfono y apaga los cambios", async () => {
@@ -481,8 +570,99 @@ describe("detalle", () => {
     await renderWith(<ProductDetailScreen />);
     expect(screen.getByText(/Ves lo guardado en el teléfono/)).toBeTruthy();
     expect(screen.getByTestId("product-edit")).toBeDisabled();
-    expect(screen.getByTestId("product-stock-add")).toBeDisabled();
+    expect(screen.getByTestId("product-stock-adjust")).toBeDisabled();
+    expect(screen.getByTestId("product-places-edit")).toBeDisabled();
     expect(api.request).not.toHaveBeenCalled();
+  });
+});
+
+describe("foto en el formulario (Reemplazar foto / Quitar foto, como la web)", () => {
+  const picked = { uri: "file:///x.jpg", mimeType: "image/jpeg", name: "producto.jpg" };
+  // El menú de la foto (y el "¿Quitar la foto?") se responde tocando el botón con ese texto.
+  function answer(...texts: string[]) {
+    jest.spyOn(Alert, "alert").mockImplementation((_title, _message, buttons) => {
+      buttons?.find((button) => texts.includes(button.text ?? ""))?.onPress?.();
+    });
+  }
+
+  it("al editar, Reemplazar foto la sube enseguida con la versión del producto", async () => {
+    signIn("owner");
+    pickProductPhoto.mockResolvedValue({ status: "ok", photo: picked });
+    answer("Elegir de la galería");
+    api.request.mockImplementation((path: string, options?: { method?: string; body?: unknown }) => {
+      if (path === "/products/p1/photo") {
+        calls.push({ path, method: options?.method, body: options?.body });
+        return Promise.resolve({ ...product, photo_url: "https://img/x.jpg", version: 4 });
+      }
+      return fakeApi(path, options);
+    });
+    await renderWith(<ProductFormScreen product={{ ...product, photo_url: "https://img/old.jpg" }} />);
+    expect(screen.getByTestId("product-photo-image")).toBeTruthy();
+    expect(screen.getByText("Reemplazar foto")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("product-photo-pick"));
+    await waitFor(() => expect(calls.some((call) => call.path === "/products/p1/photo")).toBe(true));
+    const upload = calls.find((call) => call.path === "/products/p1/photo");
+    expect(upload?.method).toBe("POST");
+    expect((upload?.body as FormData).get("version")).toBe("3");
+  });
+
+  it("Quitar foto pregunta y la borra", async () => {
+    signIn("owner");
+    answer("Quitar");
+    await renderWith(<ProductFormScreen product={{ ...product, photo_url: "https://img/old.jpg" }} />);
+    await fireEvent.press(screen.getByTestId("product-photo-remove"));
+    await waitFor(() => expect(screen.getByTestId("product-photo-empty")).toBeTruthy());
+    expect(calls[0]).toMatchObject({ path: "/products/p1/photo", method: "DELETE" });
+    expect(screen.getByText("Agregar foto")).toBeTruthy();
+  });
+
+  it("al crear, la foto elegida se sube después de crear el producto", async () => {
+    signIn("owner");
+    pickProductPhoto.mockResolvedValue({ status: "ok", photo: picked });
+    answer("Sacar foto");
+    await renderWith(<ProductFormScreen />);
+    await fireEvent.press(screen.getByTestId("product-photo-pick"));
+    await waitFor(() => expect(screen.getByTestId("product-photo-image")).toBeTruthy());
+    expect(calls).toHaveLength(0);
+    await fireEvent.changeText(screen.getByTestId("product-name"), "Empanada");
+    await fireEvent.changeText(screen.getByTestId("product-price"), "5");
+    await fireEvent.changeText(screen.getByTestId("product-stock"), "3");
+    await fireEvent.press(screen.getByTestId("product-save"));
+    await waitFor(() => expect(mockRouter.replace).toHaveBeenCalled());
+    expect(calls.map((call) => call.path)).toEqual(["/products", "/products/p-new/photo"]);
+    expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: "/productos/[id]", params: { id: "p-new", creado: "1" } });
+  });
+
+  it("si la foto falla al crear, el producto queda y el detalle lo avisa", async () => {
+    signIn("owner");
+    pickProductPhoto.mockResolvedValue({ status: "ok", photo: picked });
+    answer("Sacar foto");
+    api.request.mockImplementation((path: string, options?: { method?: string; body?: unknown }) => {
+      if (path.endsWith("/photo")) {
+        const { ApiError } = jest.requireActual("@/data/api/errors");
+        return Promise.reject(new ApiError("Muy grande", 413, "http"));
+      }
+      return fakeApi(path, options);
+    });
+    await renderWith(<ProductFormScreen />);
+    await fireEvent.press(screen.getByTestId("product-photo-pick"));
+    await fireEvent.changeText(screen.getByTestId("product-name"), "Empanada");
+    await fireEvent.changeText(screen.getByTestId("product-price"), "5");
+    await fireEvent.changeText(screen.getByTestId("product-stock"), "3");
+    await fireEvent.press(screen.getByTestId("product-save"));
+    await waitFor(() =>
+      expect(mockRouter.replace).toHaveBeenCalledWith({ pathname: "/productos/[id]", params: { id: "p-new", creado: "1", foto: "error" } }),
+    );
+  });
+
+  it("las secciones van en el orden de la web: Foto, Datos, Precio, Stock, Descuento", async () => {
+    signIn("owner");
+    await renderWith(<ProductFormScreen />);
+    const titles = ["Foto", "Datos", "Precio", "Stock", "Descuento"];
+    titles.forEach((title) => expect(screen.getByText(title)).toBeTruthy());
+    const json = JSON.stringify(screen.toJSON());
+    const positions = titles.map((title) => json.indexOf(`"${title}"`));
+    expect(positions).toEqual([...positions].sort((a, b) => a - b));
   });
 });
 

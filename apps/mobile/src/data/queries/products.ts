@@ -61,12 +61,12 @@ export function useProductBatches(id: string | undefined, enabled: boolean) {
   });
 }
 
-export function useProductMovements(id: string | undefined, enabled: boolean) {
+export function useProductMovements(id: string | undefined, enabled: boolean, limit = 10) {
   const scope = useScopeKey();
   return useQuery({
-    queryKey: ["product-movements", id, ...scope],
+    queryKey: ["product-movements", id, limit, ...scope],
     queryFn: ({ signal }) =>
-      api.request<StockMovementListResponse>(`/products/${id}/stock-movements`, { query: { limit: 10, offset: 0 }, signal }),
+      api.request<StockMovementListResponse>(`/products/${id}/stock-movements`, { query: { limit, offset: 0 }, signal }),
     enabled: enabled && !!id && !!scope[0],
     retry: false,
   });

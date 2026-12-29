@@ -57,6 +57,14 @@ export function ProductDetailActions({
       <Sheet visible={visible && view === "menu"} title="Más acciones" subtitle={product.name} onClose={close} testID="product-more-sheet">
         <View>
           {code ? <ActionRow title="Ver QR" hint="Para escanear o imprimir" onPress={() => setView("qr")} testID="product-more-qr" first /> : null}
+          {code && canPrintLabel ? (
+            <ActionRow
+              title="Imprimir etiqueta"
+              hint="Con el precio y el código"
+              onPress={() => go({ pathname: "/ajustes/etiquetas", params: { producto: product.id } })}
+              testID="product-more-label"
+            />
+          ) : null}
           {canDuplicate ? (
             <ActionRow
               title="Duplicar"

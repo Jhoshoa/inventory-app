@@ -1,31 +1,34 @@
 import { canAdjustStock, canDeleteProduct, canManageProducts } from "@inventory/core/auth";
-import { daysLeftText, liveBatches, movementLabel, profitLine, shortDate } from "@inventory/core/products";
-import { Image } from "expo-image";
+import { daysLeftText, discountSummary, liveBatches, movementLabel, profitLine, shortDate, stockState, unitShort } from "@inventory/core/products";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
-import { Camera, Minus, MoreHorizontal, Package, Pencil, Plus, Tag } from "lucide-react-native";
-import { useCallback, useState } from "react";
-import { Alert, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
+import { MoreHorizontal } from "lucide-react-native";
+import { useCallback, useState, type ReactNode } from "react";
+import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { ApiError } from "@/data/api/errors";
-import { useProduct, useProductBatches, useProductMovements, useProductPhoto } from "@/data/queries/products";
+import { useStoreLocations } from "@/data/queries/catalogAdmin";
+import { useProduct, useProductBatches, useProductMovements, useSetProductLocations, type PickedLocation } from "@/data/queries/products";
 import { useIsOnline } from "@/features/sync/useConnection";
 import { useStoreFormat } from "@/lib/format";
 import { useSession } from "@/session/sessionStore";
 import { accessLevel } from "@/session/types";
-import { AppText, Badge, Banner, Button, Card, EmptyState, Skeleton, theme } from "@/ui";
-import { pickProductPhoto, type PhotoSource } from "./photo";
+import { AppText, Badge, Banner, Button, Card, EmptyState, Sheet, Skeleton, theme } from "@/ui";
+import { LocationPicker, pickedFromProduct } from "./LocationPicker";
 import { ProductDetailActions } from "./ProductDetailActions";
+import { ProductThumb } from "./ProductThumb";
 import { fromApiProduct } from "./productView";
-import { quantity, stockBadge } from "./stock";
 import { useCatalogProduct } from "./useCatalog";
 
 const LOCATION_KIND: Record<string, string> = { display: "Exhibición", storage: "Depósito" };
+/** Movimientos que se ven sin tocar "Ver todos" (como la web). */
+const FEW_MOVEMENTS = 5;
 
 /**
- * Detalle de un producto. Con conexión muestra lo del servidor (costo, lotes, historial) y
- * deja editar, ajustar el stock y cambiar la foto; sin conexión, lo guardado en el teléfono.
+ * Detalle de un producto, como la web en el celular: la foto chica junto al nombre, cuatro
+ * tarjetas (precio, stock, costo, vencimiento), Ajustar stock y Editar, y abajo lotes,
+ * movimientos y dónde está. La foto se cambia en Editar. Sin conexión, lo del teléfono.
  */
 export function ProductDetailScreen() {
-  const { id, creado, lugares } = useLocalSearchParams<{ id: string; creado?: string; lugares?: string }>();
+  const { id, creado, lugares, foto } = useLocalSearchParams<{ id: string; creado?: string; lugares?: string; foto?: string }>();
   const router = useRouter();
   const fmt = useStoreFormat();
   const user = useSession((state) => state.user);
@@ -34,19 +37,25 @@ export function ProductDetailScreen() {
   const local = useCatalogProduct(id);
   const remote = useProduct(id, !offline);
   const batches = useProductBatches(id, !offline);
-  const movements = useProductMovements(id, !offline);
-  const photo = useProductPhoto();
+  const [allMovements, setAllMovements] = useState(false);
+  const movements = useProductMovements(id, !offline, allMovements ? 50 : 10);
   const [moreOpen, setMoreOpen] = useState(false);
-  const [notice, setNotice] = useState<{ tone: "success" | "danger"; text: string } | null>(
-    creado
-      ? lugares === "error"
-        ? { tone: "danger", text: "Producto creado, pero no se guardó dónde está. Edítalo para elegir los lugares." }
-        : { tone: "success", text: "Producto creado. Ya aparece en Vender." }
-      : null,
-  );
+  // "Ahora" fijo al abrir: si un descuento sigue vigente no cambia entre renders.
+  const [now] = useState(() => Date.now());
+  const [placesOpen, setPlacesOpen] = useState(false);
+  const [places, setPlaces] = useState<PickedLocation[]>([]);
+  const [placesError, setPlacesError] = useState<string | null>(null);
+  const setLocations = useSetProductLocations();
+  const owner = canManageProducts(user?.role);
+  const [notice, setNotice] = useState<{ tone: "success" | "danger"; text: string } | null>(() => {
+    if (!creado) return null;
+    if (lugares === "error") return { tone: "danger", text: "Producto creado, pero no se guardó dónde está. Márcalo con Elegir lugares." };
+    if (foto === "error") return { tone: "danger", text: "Producto creado, pero la foto no se pudo subir. Agrégala desde Editar." };
+    return { tone: "success", text: "Producto creado. Ya aparece en Vender." };
+  });
 
   const readOnly = accessLevel(user) !== "full";
-  const canEdit = canManageProducts(user?.role) && !readOnly;
+  const canEdit = owner && !readOnly;
   const canStock = canAdjustStock(user?.role) && !readOnly;
   const canDelete = canEdit && canDeleteProduct(user?.role);
   const writesDisabled = offline || !remote.data;
@@ -62,9 +71,15 @@ export function ProductDetailScreen() {
   if (!product && (local.isPending || (remote.isPending && !offline))) {
     return (
       <View style={styles.content}>
-        <Skeleton height={180} radius={theme.radius.card} />
-        <Skeleton width="70%" height={24} />
-        <Skeleton width="40%" height={18} />
+        <View style={styles.header}>
+          <Skeleton width={64} height={64} radius={theme.radius.control} />
+          <View style={[styles.flex, styles.headerText]}>
+            <Skeleton width="70%" height={24} />
+            <Skeleton width="40%" height={16} />
+          </View>
+        </View>
+        <Skeleton height={96} radius={theme.radius.card} />
+        <Skeleton height={96} radius={theme.radius.card} />
       </View>
     );
   }
@@ -72,69 +87,45 @@ export function ProductDetailScreen() {
     return <EmptyState title="Este producto ya no está" body="Puede que lo hayan borrado. Actualiza el catálogo." />;
   }
 
-  // Un aviso viejo (foto subida, error) no debe seguir arriba al volver de otra acción.
+  // Un aviso viejo (creado, error) no debe seguir arriba al volver de otra acción.
   function openAction(href: Parameters<typeof router.push>[0]) {
     setNotice(null);
     router.push(href);
   }
 
-  async function changePhoto(source: PhotoSource) {
+  function openPlaces() {
+    setNotice(null);
+    setPlacesError(null);
+    setPlaces(pickedFromProduct(remote.data?.locations));
+    setPlacesOpen(true);
+  }
+
+  async function savePlaces() {
+    setPlacesError(null);
     try {
-      setNotice(null);
-      const picked = await pickProductPhoto(source);
-      if (picked.status === "cancelled") return;
-      if (picked.status === "denied") {
-        Alert.alert(
-          source === "camera" ? "Sin permiso de cámara" : "Sin permiso para tus fotos",
-          "Actívalo en los ajustes del teléfono para agregar la foto.",
-          picked.canAskAgain ? [{ text: "Entendido" }] : [{ text: "Cancelar", style: "cancel" }, { text: "Abrir ajustes", onPress: () => void Linking.openSettings() }],
-        );
-        return;
-      }
-      await photo.mutateAsync({ productId: id, version: remote.data?.version, photo: picked.photo });
-      setNotice({ tone: "success", text: "Foto guardada." });
+      await setLocations.mutateAsync({ productId: id, items: places });
+      setPlacesOpen(false);
+      setNotice({ tone: "success", text: "Lugares guardados." });
     } catch (error) {
-      setNotice({ tone: "danger", text: error instanceof ApiError ? error.message : "No se pudo subir la foto. Intenta de nuevo." });
+      setPlacesError(error instanceof ApiError ? error.message : "No se pudieron guardar los lugares. Intenta de nuevo.");
     }
   }
 
-  async function removePhoto() {
-    try {
-      setNotice(null);
-      await photo.mutateAsync({ productId: id, photo: null });
-      setNotice({ tone: "success", text: "Foto quitada." });
-    } catch (error) {
-      setNotice({ tone: "danger", text: error instanceof ApiError ? error.message : "No se pudo quitar la foto." });
-    }
-  }
-
-  function photoMenu() {
-    const buttons: Parameters<typeof Alert.alert>[2] = [
-      { text: "Sacar foto", onPress: () => void changePhoto("camera") },
-      { text: "Elegir de la galería", onPress: () => void changePhoto("library") },
-    ];
-    if (product?.photoUrl) {
-      buttons.push({
-        text: "Quitar foto",
-        style: "destructive",
-        onPress: () =>
-          Alert.alert("¿Quitar la foto?", "El producto queda sin foto en Vender y en el catálogo.", [
-            { text: "Cancelar", style: "cancel" },
-            { text: "Quitar", style: "destructive", onPress: () => void removePhoto() },
-          ]),
-      });
-    }
-    buttons.push({ text: "Cancelar", style: "cancel" });
-    Alert.alert("Foto del producto", undefined, buttons);
-  }
-
-  const badge = stockBadge(product);
-  const discounted = Number(product.effectivePrice) < Number(product.price);
-  const profit = remote.data && canEdit ? profitLine(remote.data, fmt.formatCurrency) : null;
+  const units = unitShort(product.unit);
+  const state = stockState({ stock: product.stock, min_stock: product.minStock });
+  const discount = discountSummary(
+    { discount_type: product.discountType, discount_value: product.discountValue, discount_ends_at: product.discountEndsAt },
+    now,
+    fmt.formatCurrency,
+  );
+  const profit = remote.data && owner ? profitLine(remote.data, fmt.formatCurrency) : null;
   const lots = liveBatches(batches.data?.items ?? []);
-  const untracked = batches.data?.untracked_quantity ?? 0;
+  const nextLot = lots[0];
   const history = movements.data?.items ?? [];
-  // "⋯" (como la web): Ver QR para todos si hay código; Duplicar y Eliminar del dueño.
+  const totalMovements = movements.data?.total ?? history.length;
+  const shownMovements = allMovements ? history : history.slice(0, FEW_MOVEMENTS);
+  const subtitle = [product.category, product.sku].filter(Boolean).join(" · ") || "Sin categoría";
+  // "⋯" (como la web): Ver QR para todos si hay código; etiqueta, duplicar y eliminar del dueño.
   const hasMore = !!product.qrCode?.trim() || canEdit;
 
   return (
@@ -144,7 +135,7 @@ export function ProductDetailScreen() {
     >
       <Stack.Screen
         options={{
-          title: product.name,
+          title: "Producto",
           headerRight: hasMore
             ? () => (
                 <Pressable
@@ -169,151 +160,234 @@ export function ProductDetailScreen() {
           Ves lo guardado en el teléfono. Para editar o cambiar el stock necesitas internet.
         </Banner>
       ) : null}
-      {notice ? (
-        <Banner variant={notice.tone} title={notice.text} />
-      ) : null}
+      {notice ? <Banner variant={notice.tone} title={notice.text} /> : null}
 
-      <Pressable
-        style={styles.photo}
-        onPress={canEdit && !writesDisabled ? photoMenu : undefined}
-        disabled={!canEdit || writesDisabled || photo.isPending}
-        accessibilityRole={canEdit ? "button" : "image"}
-        accessibilityLabel={product.photoUrl ? `Foto de ${product.name}` : "Sin foto"}
-        accessibilityHint={canEdit ? "Cambiar la foto" : undefined}
-        testID="product-photo"
-      >
-        {product.photoUrl ? (
-          <Image source={product.photoUrl} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} cachePolicy="disk" />
-        ) : (
-          <Package size={48} color={theme.colors.text.disabled} />
-        )}
-        {canEdit ? (
-          <View style={styles.photoBadge}>
-            <Camera size={16} color={theme.colors.text.inverse} />
-            <AppText variant="caption" tone="inverse">
-              {photo.isPending ? "Subiendo…" : product.photoUrl ? "Cambiar foto" : "Agregar foto"}
-            </AppText>
-          </View>
-        ) : null}
-      </Pressable>
-
-      <View style={styles.titleBlock}>
-        <AppText variant="title">{product.name}</AppText>
-        <View style={styles.priceRow}>
-          <AppText variant="display" tone="brand" style={styles.money}>
-            {fmt.formatCurrency(product.effectivePrice)}
+      <View style={styles.header} testID="product-header">
+        <ProductThumb name={product.name} photoUrl={product.photoUrl} size={64} />
+        <View style={[styles.flex, styles.headerText]}>
+          <AppText variant="title" accessibilityRole="header">
+            {product.name}
           </AppText>
-          {discounted ? (
-            <AppText variant="body" tone="muted" style={styles.strike}>
-              {fmt.formatCurrency(product.price)}
-            </AppText>
-          ) : null}
+          <AppText variant="body" tone="muted" numberOfLines={1}>
+            {subtitle}
+          </AppText>
         </View>
-        {discounted && product.discountEndsAt ? (
-          <AppText variant="caption">Descuento hasta el {fmt.formatDateLong(product.discountEndsAt)}</AppText>
-        ) : null}
-        {profit ? <AppText variant="caption" tone="success">{profit}</AppText> : null}
-        <Badge label={badge.label} tone={badge.tone} />
+      </View>
+
+      <View style={styles.grid}>
+        <View style={styles.gridRow}>
+          <Kpi label="Precio" testID="product-kpi-price">
+            <AppText variant="heading" style={styles.kpiValue}>
+              {fmt.formatCurrency(discount ? product.effectivePrice : product.price)}
+            </AppText>
+            {discount ? (
+              <AppText variant="caption">
+                <AppText variant="caption" style={styles.strike}>
+                  {fmt.formatCurrency(product.price)}
+                </AppText>{" "}
+                · {discount}
+              </AppText>
+            ) : product.discountType ? (
+              <AppText variant="caption">Descuento vencido</AppText>
+            ) : null}
+          </Kpi>
+          <Kpi label="Stock" testID="product-kpi-stock">
+            <AppText variant="heading" style={styles.kpiValue}>
+              {product.stock} {units}
+            </AppText>
+            <View style={styles.stockLine}>
+              <Badge label={state.label} tone={state.tone} />
+              <AppText variant="caption">Avisa si baja de {product.minStock}</AppText>
+            </View>
+          </Kpi>
+        </View>
+        <View style={styles.gridRow}>
+          {owner ? (
+            <Kpi label="Costo y margen" testID="product-kpi-cost">
+              {remote.data?.cost_price ? (
+                <>
+                  <AppText variant="heading" style={styles.kpiValue}>
+                    {fmt.formatCurrency(remote.data.cost_price)}
+                  </AppText>
+                  {profit ? (
+                    <AppText variant="caption" tone={profit.startsWith("Pierdes") ? "danger" : "muted"}>
+                      {profit}
+                    </AppText>
+                  ) : null}
+                </>
+              ) : (
+                <>
+                  <AppText variant="heading" tone="muted" style={styles.kpiValue}>
+                    —
+                  </AppText>
+                  {canEdit && !writesDisabled ? (
+                    <Pressable
+                      onPress={() => openAction({ pathname: "/productos/editar/[id]", params: { id } })}
+                      accessibilityRole="link"
+                      hitSlop={8}
+                      testID="product-add-cost"
+                    >
+                      <AppText variant="caption" tone="brand" style={styles.link}>
+                        Agregar el costo
+                      </AppText>
+                    </Pressable>
+                  ) : remote.data ? (
+                    <AppText variant="caption">Sin costo</AppText>
+                  ) : (
+                    <AppText variant="caption">Se ve con conexión</AppText>
+                  )}
+                </>
+              )}
+            </Kpi>
+          ) : null}
+          <Kpi label="Próximo vencimiento" testID="product-kpi-expiry">
+            {nextLot ? (
+              <>
+                <AppText variant="heading" tone={nextLot.status === "ok" ? "strong" : "warning"} style={styles.kpiValue}>
+                  {shortDate(nextLot.expires_on)}
+                </AppText>
+                <AppText variant="caption">
+                  {nextLot.quantity_remaining} {units} {daysLeftText(nextLot.days_left)}
+                </AppText>
+              </>
+            ) : (
+              <>
+                <AppText variant="heading" tone="muted" style={styles.kpiValue}>
+                  —
+                </AppText>
+                <AppText variant="caption">{batches.data ? "Sin lotes con fecha" : offline ? "Se ve con conexión" : " "}</AppText>
+              </>
+            )}
+          </Kpi>
+        </View>
       </View>
 
       {canStock || canEdit ? (
         <View style={styles.actions}>
           {canStock ? (
-            <>
-              <Button
-                title="Agregar"
-                icon={<Plus size={18} color={theme.colors.text.inverse} />}
-                onPress={() => openAction({ pathname: "/productos/stock/[id]", params: { id } })}
-                disabled={writesDisabled}
-                style={styles.flex}
-                testID="product-stock-add"
-              />
-              <Button
-                title="Descontar"
-                variant="secondary"
-                icon={<Minus size={18} color={theme.colors.text.strong} />}
-                onPress={() => openAction({ pathname: "/productos/stock/[id]", params: { id, modo: "descontar" } })}
-                disabled={writesDisabled || product.stock <= 0}
-                style={styles.flex}
-                testID="product-stock-remove"
-              />
-            </>
+            <Button
+              title="Ajustar stock"
+              onPress={() => openAction({ pathname: "/productos/stock/[id]", params: { id } })}
+              disabled={writesDisabled}
+              style={styles.flex}
+              testID="product-stock-adjust"
+            />
           ) : null}
           {canEdit ? (
             <Button
               title="Editar"
               variant="secondary"
-              icon={<Pencil size={18} color={theme.colors.text.strong} />}
               onPress={() => openAction({ pathname: "/productos/editar/[id]", params: { id } })}
               disabled={writesDisabled}
-              style={canStock ? undefined : styles.flex}
+              style={styles.flex}
               testID="product-edit"
             />
           ) : null}
         </View>
       ) : null}
 
-      {canManageProducts(user?.role) && product.qrCode ? (
-        <Button
-          title="Imprimir etiqueta"
-          variant="ghost"
-          icon={<Tag size={18} color={theme.colors.brand[600]} />}
-          onPress={() => openAction({ pathname: "/ajustes/etiquetas", params: { producto: id } })}
-          testID="product-label"
-        />
+      {batches.data ? (
+        <Card style={styles.section} testID="product-lots">
+          <View>
+            <AppText variant="heading">Lotes y vencimientos</AppText>
+            <AppText variant="caption">
+              Sale primero el que vence antes · sin fecha: {batches.data.untracked_quantity} {units}
+            </AppText>
+          </View>
+          {lots.length === 0 ? (
+            <AppText variant="body" tone="muted">
+              Sin lotes con fecha.{canStock ? " Al agregar stock puedes poner cuándo vence y entra como un lote." : ""}
+            </AppText>
+          ) : (
+            lots.map((lot) => (
+              <View key={lot.id} style={styles.boxLine} accessible>
+                <View style={styles.flex}>
+                  <AppText variant="bodyStrong">
+                    Vence {shortDate(lot.expires_on)} · quedan {lot.quantity_remaining}
+                  </AppText>
+                  <AppText variant="caption" tone={lot.status === "ok" ? "muted" : "danger"}>
+                    {daysLeftText(lot.days_left)}
+                  </AppText>
+                </View>
+              </View>
+            ))
+          )}
+        </Card>
       ) : null}
 
-      <Card padded={false}>
-        <Detail label="Stock en esta sucursal" value={quantity(product.stock, product.unit)} />
-        <Detail label="Avisar desde" value={quantity(product.minStock, product.unit)} />
-        {remote.data?.cost_price && canEdit ? <Detail label="Costo" value={fmt.formatCurrency(remote.data.cost_price)} /> : null}
-        <Detail label="SKU" value={product.sku} />
-        <Detail label="Código de barras" value={product.qrCode} />
-        <Detail label="Categoría" value={product.category} />
-        {product.locations.map((location, index) => (
-          <Detail key={index} label={LOCATION_KIND[location.kind] ?? "Ubicación"} value={location.label} />
-        ))}
+      {movements.data ? (
+        <Card style={styles.section} testID="product-movements">
+          <View style={styles.sectionHead}>
+            <AppText variant="heading">Movimientos</AppText>
+            {totalMovements > FEW_MOVEMENTS && !allMovements ? (
+              <Pressable onPress={() => setAllMovements(true)} accessibilityRole="button" hitSlop={8} testID="product-movements-all">
+                <AppText variant="bodyStrong" tone="brand">
+                  Ver todos
+                </AppText>
+              </Pressable>
+            ) : null}
+          </View>
+          {history.length === 0 ? (
+            <AppText variant="body" tone="muted">
+              Todavía no hay movimientos.
+            </AppText>
+          ) : (
+            shownMovements.map((movement) => (
+              <View key={movement.id} style={styles.line} accessible>
+                <View style={styles.flex}>
+                  <AppText variant="body" numberOfLines={2}>
+                    {movementLabel(movement)}
+                  </AppText>
+                  <AppText variant="caption">{fmt.formatDateTimeShort(movement.created_at)}</AppText>
+                </View>
+                <View style={styles.right}>
+                  <AppText variant="bodyStrong" tone={movement.quantity_delta < 0 ? "danger" : "success"}>
+                    {movement.quantity_delta > 0 ? `+${movement.quantity_delta}` : String(movement.quantity_delta)}
+                  </AppText>
+                  <AppText variant="caption">quedan {movement.stock_after}</AppText>
+                </View>
+              </View>
+            ))
+          )}
+        </Card>
+      ) : null}
+
+      <Card style={styles.section} testID="product-places">
+        <View style={styles.sectionHead}>
+          <AppText variant="heading">Dónde está</AppText>
+          {canEdit ? (
+            <Button
+              title={product.locations.length ? "Cambiar" : "Elegir lugares"}
+              variant="secondary"
+              onPress={openPlaces}
+              disabled={writesDisabled}
+              style={styles.smallButton}
+              testID="product-places-edit"
+            />
+          ) : null}
+        </View>
+        {product.locations.length === 0 ? (
+          <AppText variant="body" tone="muted">
+            Sin lugar asignado.{canEdit ? " Márcalo para que los cajeros lo encuentren al vender." : ""}
+          </AppText>
+        ) : (
+          product.locations.map((location, index) => (
+            <View key={index} style={styles.line} accessible>
+              <AppText variant="bodyStrong" style={styles.flex}>
+                {location.label}
+              </AppText>
+              <Badge label={LOCATION_KIND[location.kind] ?? "Ubicación"} tone={location.kind === "display" ? "brand" : "neutral"} />
+            </View>
+          ))
+        )}
       </Card>
 
-      {lots.length > 0 ? (
-        <Card style={styles.section}>
-          <AppText variant="label">Lotes con vencimiento</AppText>
-          {lots.map((lot) => (
-            <View key={lot.id} style={styles.line} accessible>
-              <View style={styles.flex}>
-                <AppText variant="bodyStrong">Vence {shortDate(lot.expires_on)}</AppText>
-                <AppText variant="caption" tone={lot.status === "ok" ? "muted" : "danger"}>
-                  {daysLeftText(lot.days_left)}
-                </AppText>
-              </View>
-              <AppText variant="bodyStrong">{quantity(lot.quantity_remaining, product.unit)}</AppText>
-            </View>
-          ))}
-          {untracked > 0 ? <AppText variant="caption">Además {quantity(untracked, product.unit)} sin vencimiento.</AppText> : null}
-        </Card>
+      {product.qrCode ? (
+        <AppText variant="caption" style={styles.center}>
+          Código de barras: {product.qrCode}
+        </AppText>
       ) : null}
 
-      {history.length > 0 ? (
-        <Card style={styles.section}>
-          <AppText variant="label">Últimos movimientos</AppText>
-          {history.map((movement) => (
-            <View key={movement.id} style={styles.line} accessible>
-              <View style={styles.flex}>
-                <AppText variant="body" numberOfLines={2}>
-                  {movementLabel(movement)}
-                </AppText>
-                <AppText variant="caption">{fmt.formatDateTimeShort(movement.created_at)}</AppText>
-              </View>
-              <View style={styles.right}>
-                <AppText variant="bodyStrong" tone={movement.quantity_delta < 0 ? "danger" : "success"}>
-                  {movement.quantity_delta > 0 ? `+${movement.quantity_delta}` : String(movement.quantity_delta)}
-                </AppText>
-                <AppText variant="caption">quedan {movement.stock_after}</AppText>
-              </View>
-            </View>
-          ))}
-        </Card>
-      ) : null}
       {hasMore ? (
         <ProductDetailActions
           visible={moreOpen}
@@ -322,25 +396,39 @@ export function ProductDetailScreen() {
           online={!offline}
           canDuplicate={canEdit}
           canDelete={canDelete}
-          canPrintLabel={canManageProducts(user?.role)}
+          canPrintLabel={owner}
           onDeleted={(name) => {
             setMoreOpen(false);
             router.dismissTo({ pathname: "/productos", params: { eliminado: name } });
           }}
         />
       ) : null}
+      {canEdit ? (
+        <Sheet visible={placesOpen} title="Elegir lugares" subtitle={product.name} onClose={() => setPlacesOpen(false)} testID="product-places-sheet">
+          <View style={styles.section}>
+            {placesOpen ? <PlacesPicker value={places} onChange={setPlaces} /> : null}
+            {placesError ? <Banner variant="danger" title={placesError} /> : null}
+            <Button title="Guardar lugares" onPress={() => void savePlaces()} loading={setLocations.isPending} testID="product-places-save" />
+          </View>
+        </Sheet>
+      ) : null}
     </ScrollView>
   );
 }
 
-function Detail({ label, value }: { label: string; value: string | null | undefined }) {
-  if (!value) return null;
+/** Los lugares de la tienda se piden recién al abrir "Elegir lugares". */
+function PlacesPicker({ value, onChange }: { value: PickedLocation[]; onChange: (next: PickedLocation[]) => void }) {
+  const storeLocations = useStoreLocations();
+  return <LocationPicker locations={storeLocations.data?.items ?? []} value={value} onChange={onChange} loading={storeLocations.isPending} />;
+}
+
+function Kpi({ label, children, testID }: { label: string; children: ReactNode; testID?: string }) {
   return (
-    <View style={styles.detail} accessible accessibilityLabel={`${label}: ${value}`}>
-      <AppText variant="caption">{label}</AppText>
-      <AppText variant="bodyStrong" style={styles.detailValue}>
-        {value}
+    <View style={styles.kpi} testID={testID}>
+      <AppText variant="caption" tone="strong" style={styles.kpiLabel}>
+        {label}
       </AppText>
+      {children}
     </View>
   );
 }
@@ -350,44 +438,39 @@ const styles = StyleSheet.create({
   more: { width: 44, height: 44, alignItems: "center", justifyContent: "center", borderRadius: 22 },
   pressed: { opacity: 0.6 },
   content: { padding: theme.space.lg, gap: theme.space.lg, paddingBottom: theme.space.xl * 2 },
-  photo: {
-    height: 200,
+  header: { flexDirection: "row", alignItems: "center", gap: theme.space.md },
+  headerText: { gap: 2 },
+  grid: { gap: theme.space.md },
+  gridRow: { flexDirection: "row", gap: theme.space.md },
+  kpi: {
+    flex: 1,
+    gap: 4,
+    padding: theme.space.md,
     borderRadius: theme.radius.card,
-    backgroundColor: theme.colors.app.surfaceMuted,
     borderWidth: 1,
     borderColor: theme.colors.app.border,
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
+    backgroundColor: theme.colors.app.surface,
   },
-  photoBadge: {
-    position: "absolute",
-    right: theme.space.sm,
-    bottom: theme.space.sm,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: theme.space.md,
-    paddingVertical: 6,
-    borderRadius: 999,
-    backgroundColor: "rgba(15, 23, 42, 0.72)",
-  },
-  titleBlock: { gap: theme.space.sm },
-  priceRow: { flexDirection: "row", alignItems: "baseline", gap: theme.space.sm },
-  money: { fontVariant: ["tabular-nums"] },
+  kpiLabel: { fontFamily: theme.fonts.semibold },
+  kpiValue: { fontFamily: theme.fonts.extrabold, fontSize: 22, lineHeight: 28, fontVariant: ["tabular-nums"] },
+  stockLine: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 6 },
   strike: { textDecorationLine: "line-through" },
+  link: { fontFamily: theme.fonts.bold },
   actions: { flexDirection: "row", gap: theme.space.sm },
   section: { gap: theme.space.md },
+  sectionHead: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: theme.space.sm },
+  smallButton: { minHeight: 40, paddingHorizontal: theme.space.md },
   line: { flexDirection: "row", alignItems: "center", gap: theme.space.md },
-  right: { alignItems: "flex-end" },
-  detail: {
+  boxLine: {
     flexDirection: "row",
-    justifyContent: "space-between",
-    gap: theme.space.lg,
-    paddingHorizontal: theme.space.lg,
-    paddingVertical: theme.space.md,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: theme.colors.app.border,
+    alignItems: "center",
+    gap: theme.space.md,
+    paddingHorizontal: theme.space.md,
+    paddingVertical: theme.space.sm,
+    borderRadius: theme.radius.control,
+    borderWidth: 1,
+    borderColor: theme.colors.app.border,
   },
-  detailValue: { flexShrink: 1, textAlign: "right" },
+  right: { alignItems: "flex-end" },
+  center: { textAlign: "center" },
 });
