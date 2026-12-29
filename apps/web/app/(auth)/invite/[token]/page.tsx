@@ -7,6 +7,7 @@ import { AcceptInvitationForm } from "@/features/users/components/AcceptInvitati
 import { InviteGoogleButton } from "@/features/users/components/InviteGoogleButton";
 import { JoinWithAccountForm } from "@/features/users/components/JoinWithAccountForm";
 import { getInvitationPreview } from "@/features/users/api";
+import { mayUseGoogle } from "@/features/users/googleEmail";
 import { getSession } from "@/lib/auth/session";
 
 export const metadata: Metadata = {
@@ -84,6 +85,8 @@ export default async function AcceptInvitationPage({
 
   const problem = googleProblem(google, email);
   const notice = problem ? <AuthNotice tone="error">{problem}</AuthNotice> : null;
+  // Hotmail, Outlook, Yahoo… nunca son de Google: ahí el botón solo confundiría.
+  const googleButton = mayUseGoogle(email) ? <InviteGoogleButton token={token} /> : null;
 
   // El correo ya tiene cuenta (Fase 2): se une con ella, sin crear otra. Con su contraseña
   // o con Google (quien entra con Google no tiene contraseña).
@@ -95,7 +98,7 @@ export default async function AcceptInvitationPage({
         <div className="flex flex-col gap-4">
           {notice}
           <JoinWithAccountForm token={token} email={email} storeName={store_name} sessionEmail={session?.email ?? null} />
-          {signedInAsInvited ? null : <InviteGoogleButton token={token} />}
+          {signedInAsInvited ? null : googleButton}
         </div>
       </AuthShell>
     );
@@ -107,7 +110,7 @@ export default async function AcceptInvitationPage({
       <div className="flex flex-col gap-4">
         {notice}
         <AcceptInvitationForm token={token} email={email} role={role} />
-        <InviteGoogleButton token={token} />
+        {googleButton}
       </div>
     </AuthShell>
   );
