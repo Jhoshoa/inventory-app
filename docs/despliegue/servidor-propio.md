@@ -140,3 +140,8 @@ bájala al volumen y usa el archivo `.dump.enc` (se descifra con `BACKUP_PASSPHR
 - **Vigilar el disco del VPS** y el estado del backup.
 - **El workflow `daily-keepalive.yml`** era para que Supabase no pausara el proyecto. Con
   servidor propio no hace falta.
+
+## Fotos en Cloudflare R2
+
+Para servir las fotos de algunas tiendas desde R2 en vez de Cloudinary, sigue
+[cloudflare-r2-fotos.md](cloudflare-r2-fotos.md) (lo que hay que hacer en Cloudflare).
