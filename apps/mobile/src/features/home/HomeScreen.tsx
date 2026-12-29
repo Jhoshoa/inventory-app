@@ -1,45 +1,70 @@
-import { canOpenCloseStore } from "@inventory/core/auth";
-import { useRouter } from "expo-router";
-import { AlertTriangle, ArrowRightLeft, ChevronRight, PackageX, Receipt, ShoppingBag, Wallet } from "lucide-react-native";
-import { useCallback, useState } from "react";
+import { canManageProducts } from "@inventory/core/auth";
+import {
+  HOME_PERIODS,
+  HOME_SALES_LABEL,
+  attentionItems,
+  comparisonRange,
+  longDate,
+  percentChange,
+  periodRange,
+  saleProducts,
+  storeToday,
+  timeAgo,
+  type AttentionKey,
+  type HomePeriod,
+} from "@inventory/core/reports/home";
+import type { SalesReport } from "@inventory/core/reports/types";
+import { type Href, useRouter } from "expo-router";
+import { ArrowRight, ArrowRightLeft, CalendarClock, ChevronRight, PackageMinus, PackagePlus, ShoppingBag, type LucideIcon } from "lucide-react-native";
+import { useCallback, useMemo, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { useDashboardSummary, useStoreDay } from "@/data/queries/home";
-import { usePendingOrders } from "@/data/queries/orders";
+import { useDashboardSummary, usePendingOrdersAge, useSalesTotals, useStoreDay, type DashboardSummary } from "@/data/queries/home";
 import { useTransferSummary } from "@/data/queries/transfers";
 import { SessionBanners } from "@/features/sync/SessionBanners";
-import { greeting, PAYMENT_LABELS, useStoreFormat, zoneCity } from "@/lib/format";
+import { greeting, PAYMENT_LABELS, useStoreFormat } from "@/lib/format";
 import { useSession } from "@/session/sessionStore";
-import { AppText, Badge, Banner, Card, Skeleton, theme } from "@/ui";
+import { AppText, Banner, Card, EmptyState, Skeleton, theme } from "@/ui";
 
-/** Inicio: caja, ventas de hoy, lo que espera (pedidos, transferencias), alertas de stock y últimas ventas. */
+const ATTENTION_ROUTE: Record<AttentionKey, Href> = {
+  lotes: { pathname: "/(app)/(tabs)/productos", params: { stock: "expiring" } },
+  stock: { pathname: "/(app)/(tabs)/productos", params: { stock: "low" } },
+  pedidos: "/pedidos",
+};
+const ATTENTION_ICON: Record<AttentionKey, LucideIcon> = { lotes: CalendarClock, stock: PackageMinus, pedidos: ShoppingBag };
+
+/**
+ * Inicio, como la web en el celular: caja y pedidos arriba, el periodo (Hoy, 7 días, Mes),
+ * lo vendido con su comparación, cómo te pagaron, lo que necesita atención y las últimas ventas.
+ */
 export function HomeScreen() {
   const user = useSession((state) => state.user);
   const fmt = useStoreFormat();
   const router = useRouter();
-  const summary = useDashboardSummary();
+  const [period, setPeriod] = useState<HomePeriod>("today");
+  const today = storeToday(new Date(), fmt.timeZone);
+  const range = useMemo(() => periodRange(period, today), [period, today]);
+  const comparison = useMemo(() => comparisonRange(period, today), [period, today]);
+  const summary = useDashboardSummary(period, today);
+  const sales = useSalesTotals(range);
+  const previous = useSalesTotals(comparison);
   const storeDay = useStoreDay();
-  const [refreshing, setRefreshing] = useState(false);
   const transfers = useTransferSummary();
-  const orders = usePendingOrders();
-  const owner = canOpenCloseStore(user?.role);
+  const orders = usePendingOrdersAge();
+  const [refreshing, setRefreshing] = useState(false);
   const firstName = (user?.full_name || "").split(" ")[0];
-  const today = new Date().toISOString();
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
-    await Promise.allSettled([summary.refetch(), storeDay.refetch(), transfers.refetch(), orders.refetch()]);
+    await Promise.allSettled([summary.refetch(), sales.refetch(), previous.refetch(), storeDay.refetch(), transfers.refetch(), orders.refetch()]);
     setRefreshing(false);
-  }, [summary, storeDay, transfers, orders]);
+  }, [summary, sales, previous, storeDay, transfers, orders]);
 
   const data = summary.data;
-  // El backend cuenta "poco stock" como stock <= mínimo (incluye los agotados): acá van aparte, como en el filtro.
-  const outCount = data?.out_of_stock_count ?? 0;
-  const lowCount = Math.max(0, (data?.low_stock_count ?? 0) - outCount);
   const day = storeDay.data;
-  const error = summary.error ?? storeDay.error;
   const incoming = transfers.data?.incoming ?? 0;
-  const pendingOrders = orders.data ?? 0;
+  const pending = orders.data ?? null;
+  const open = day?.status === "open";
 
   return (
     <SafeAreaView style={styles.safe} edges={["top"]}>
@@ -47,228 +72,407 @@ export function HomeScreen() {
         contentContainerStyle={styles.content}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={[theme.colors.brand[600]]} tintColor={theme.colors.brand[600]} />}
       >
+        {/* Como la web en el celular: la caja y los pedidos en dos fichas arriba. */}
+        <View style={styles.chips}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityHint="Abre la caja"
+            onPress={() => router.push("/caja")}
+            style={[styles.chip, open ? styles.chipOpen : styles.chipClosed]}
+            testID="home-cash"
+          >
+            <View style={[styles.dot, { backgroundColor: open ? theme.colors.status.success : theme.colors.app.borderStrong }]} />
+            <AppText variant="label" style={{ color: open ? theme.colors.status.success : theme.colors.text.body }}>
+              {storeDay.isPending ? "Caja…" : open ? `Caja abierta${day?.opened_at ? ` desde ${fmt.formatTimeShort(day.opened_at)}` : ""}` : "Caja cerrada"}
+            </AppText>
+          </Pressable>
+          {pending?.count ? (
+            <Pressable accessibilityRole="button" onPress={() => router.push("/pedidos")} style={[styles.chip, styles.chipWarn]} testID="home-orders">
+              <AppText variant="label" style={{ color: theme.colors.status.warning }}>
+                {pending.count} {pending.count === 1 ? "pedido" : "pedidos"}
+              </AppText>
+            </Pressable>
+          ) : null}
+        </View>
+
         <View>
-          <AppText variant="caption">{fmt.formatDateLong(today)}</AppText>
+          <AppText variant="caption">{longDate(today)}</AppText>
           <AppText variant="title" accessibilityRole="header">
             Inicio
           </AppText>
           <AppText variant="body" tone="muted">
             {greeting(new Date(), fmt.timeZone)}
-            {firstName ? `, ${firstName}` : ""}. {user?.store_name ?? ""}
-            {user?.branch_name && (user?.branches_count ?? 0) > 1 ? ` · ${user.branch_name}` : ""}
+            {firstName ? `, ${firstName}` : ""}.{user?.branch_name && (user?.branches_count ?? 0) > 1 ? ` ${user.branch_name}.` : ""}
           </AppText>
         </View>
 
+        <PeriodTabs period={period} onChange={setPeriod} />
+
         <SessionBanners />
 
-        {error && !data ? (
-          <Banner variant="danger" title="No se pudo cargar el Inicio" actionLabel="Reintentar" onAction={onRefresh}>
-            {error.message}
-          </Banner>
-        ) : null}
-
-        <Pressable
-          accessibilityRole="button"
-          accessibilityHint={owner ? "Abre la caja: abrir, movimientos y cierre" : "Abre la caja"}
-          onPress={() => router.push("/caja")}
-          style={({ pressed }) => pressed && styles.pressed}
-          testID="home-cash"
-        >
-        <Card style={styles.row}>
-          <View style={[styles.icon, { backgroundColor: day?.status === "open" ? theme.colors.status.successBg : theme.colors.app.surfaceMuted }]}>
-            <Wallet size={22} color={day?.status === "open" ? theme.colors.status.success : theme.colors.text.muted} />
-          </View>
-          <View style={styles.flex}>
-            {storeDay.isPending ? (
-              <>
-                <Skeleton width="50%" height={18} />
-                <Skeleton width="70%" height={13} style={styles.gapTop} />
-              </>
-            ) : (
-              <>
-                <AppText variant="heading">{day?.status === "open" ? "Caja abierta" : "Caja cerrada"}</AppText>
-                <AppText variant="caption">
-                  {day?.status === "open" && day.opened_at
-                    ? `Desde ${fmt.formatTimeShort(day.opened_at)} · ${zoneCity(fmt.timeZone)}`
-                    : owner
-                      ? "Tócala para abrirla y empezar a vender."
-                      : "Pídele al dueño o encargado que la abra."}
-                </AppText>
-              </>
-            )}
-          </View>
-          <ChevronRight size={20} color={theme.colors.text.muted} />
-        </Card>
-        </Pressable>
-
-        <Card>
-          <AppText variant="label">Ventas de hoy</AppText>
-          {summary.isPending ? (
-            <>
-              <Skeleton width="60%" height={30} style={styles.gapTop} />
-              <Skeleton width="30%" height={14} style={styles.gapTop} />
-            </>
-          ) : (
-            <>
-              <AppText variant="display" style={[styles.gapTop, styles.money]} accessibilityLabel={`Ventas de hoy: ${fmt.formatCurrency(data?.sales_today_total ?? 0)}`}>
-                {fmt.formatCurrency(data?.sales_today_total ?? 0)}
-              </AppText>
-              <AppText variant="caption">
-                {data?.sales_today_count === 1 ? "1 venta" : `${data?.sales_today_count ?? 0} ventas`}
-              </AppText>
-            </>
-          )}
-          <Pressable
-            accessibilityRole="link"
-            onPress={() => router.push("/reportes")}
-            style={styles.reportLink}
-            hitSlop={8}
-            testID="home-report"
-          >
-            <AppText variant="bodyStrong" tone="brand">
-              Ver reporte
-            </AppText>
-          </Pressable>
-        </Card>
-
-        {pendingOrders > 0 ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityHint="Abre los pedidos pendientes"
-            onPress={() => router.push("/pedidos")}
-            style={({ pressed }) => pressed && styles.pressed}
-            testID="home-orders"
-          >
-            <Card style={styles.row}>
-              <View style={[styles.icon, { backgroundColor: theme.colors.status.warningBg }]}>
-                <ShoppingBag size={22} color={theme.colors.status.warning} />
-              </View>
-              <View style={styles.flex}>
-                <AppText variant="heading">{pendingOrders === 1 ? "1 pedido pendiente" : `${pendingOrders} pedidos pendientes`}</AppText>
-                <AppText variant="caption">De tu vitrina en línea: escríbele al cliente.</AppText>
-              </View>
-              <ChevronRight size={20} color={theme.colors.text.muted} />
-            </Card>
-          </Pressable>
-        ) : null}
-
         {incoming > 0 ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityHint="Abre las transferencias por recibir"
-            onPress={() => router.push("/transferencias")}
-            style={({ pressed }) => pressed && styles.pressed}
-            testID="home-transfers"
-          >
-            <Card style={styles.row}>
-              <View style={[styles.icon, { backgroundColor: theme.colors.status.warningBg }]}>
-                <ArrowRightLeft size={22} color={theme.colors.status.warning} />
-              </View>
-              <View style={styles.flex}>
-                <AppText variant="heading">{incoming === 1 ? "1 transferencia por recibir" : `${incoming} transferencias por recibir`}</AppText>
-                <AppText variant="caption">Revisa lo que llegó y confírmalo.</AppText>
-              </View>
-              <ChevronRight size={20} color={theme.colors.text.muted} />
-            </Card>
+          <Pressable accessibilityRole="button" onPress={() => router.push("/transferencias")} style={({ pressed }) => [styles.incoming, pressed && styles.pressed]} testID="home-transfers">
+            <ArrowRightLeft size={20} color={theme.colors.status.warning} />
+            <View style={styles.flex}>
+              <AppText variant="bodyStrong">{incoming === 1 ? "Tienes 1 transferencia por recibir" : `Tienes ${incoming} transferencias por recibir`}</AppText>
+              <AppText variant="caption" tone="body">
+                Cuando llegue, confírmala para que el stock entre a esta sucursal.
+              </AppText>
+            </View>
+            <ArrowRight size={16} color={theme.colors.text.muted} />
           </Pressable>
         ) : null}
 
-        {data && (lowCount > 0 || outCount > 0) ? (
-          <View style={styles.alerts}>
-            {outCount > 0 ? (
-              <Pressable
-                style={styles.flex}
-                accessibilityRole="button"
-                accessibilityHint="Abre Productos con este filtro"
-                onPress={() => router.push({ pathname: "/(app)/(tabs)/productos", params: { stock: "out" } })}
-              >
-                <Card style={styles.alert}>
-                  <PackageX size={20} color={theme.colors.status.danger} />
-                  <AppText variant="bodyStrong">
-                    {outCount === 1 ? "1 agotado" : `${outCount} agotados`}
-                  </AppText>
-                </Card>
-              </Pressable>
-            ) : null}
-            {lowCount > 0 ? (
-              <Pressable
-                style={styles.flex}
-                accessibilityRole="button"
-                accessibilityHint="Abre Productos con este filtro"
-                onPress={() => router.push({ pathname: "/(app)/(tabs)/productos", params: { stock: "low" } })}
-              >
-                <Card style={styles.alert}>
-                  <AlertTriangle size={20} color={theme.colors.status.warning} />
-                  <AppText variant="bodyStrong">
-                    {lowCount} con poco stock
-                  </AppText>
-                </Card>
-              </Pressable>
-            ) : null}
-          </View>
+        {summary.error && !data ? (
+          <Banner variant="danger" title="No se pudo cargar el Inicio" actionLabel="Reintentar" onAction={onRefresh}>
+            {summary.error.message}
+          </Banner>
+        ) : summary.isPending ? (
+          <Card>
+            <Skeleton width="50%" height={14} />
+            <Skeleton width="70%" height={30} style={styles.gapTop} />
+          </Card>
+        ) : data ? (
+          <HomeContent
+            data={data}
+            period={period}
+            sales={sales.data ?? null}
+            salesLoaded={!sales.isPending}
+            previous={previous.data ?? null}
+            comparisonLabel={comparison.label}
+            pending={orders.isError ? null : pending}
+            canAddProducts={canManageProducts(user?.role)}
+          />
         ) : null}
-
-        <Card padded={false}>
-          <View style={styles.sectionHeader}>
-            <Receipt size={18} color={theme.colors.text.muted} />
-            <AppText variant="heading">Últimas ventas</AppText>
-          </View>
-          {summary.isPending ? (
-            <View style={styles.listPad}>
-              <Skeleton height={16} />
-              <Skeleton height={16} width="80%" />
-            </View>
-          ) : data?.latest_sales.length ? (
-            data.latest_sales.slice(0, 5).map((sale) => (
-              <Pressable
-                key={sale.id}
-                style={({ pressed }) => [styles.saleRow, pressed && styles.pressed]}
-                accessibilityRole="button"
-                accessibilityLabel={`Venta de ${fmt.formatCurrency(sale.total)} a las ${fmt.formatTimeShort(sale.created_at)}`}
-                onPress={() => router.push(`/ventas/${sale.id}`)}
-                testID={`home-sale-${sale.id}`}
-              >
-                <View style={styles.flex}>
-                  <AppText variant="bodyStrong">{fmt.formatTimeShort(sale.created_at)}</AppText>
-                  <AppText variant="caption">{PAYMENT_LABELS[sale.payment_method] ?? sale.payment_method}</AppText>
-                </View>
-                {sale.status === "voided" ? <Badge label="Anulada" tone="danger" /> : null}
-                <AppText variant="money">{fmt.formatCurrency(sale.total)}</AppText>
-              </Pressable>
-            ))
-          ) : (
-            <AppText variant="body" tone="muted" style={styles.listPad}>
-              Todavía no hay ventas hoy.
-            </AppText>
-          )}
-          {data?.latest_sales.length ? (
-            <Pressable accessibilityRole="button" onPress={() => router.navigate("/ventas")} style={({ pressed }) => [styles.seeAll, pressed && styles.pressed]} testID="home-all-sales">
-              <AppText variant="bodyStrong" tone="brand">
-                Ver todas las ventas
-              </AppText>
-            </Pressable>
-          ) : null}
-        </Card>
       </ScrollView>
     </SafeAreaView>
   );
 }
 
+function PeriodTabs({ period, onChange }: { period: HomePeriod; onChange: (period: HomePeriod) => void }) {
+  return (
+    <View style={styles.tabs} accessibilityRole="tablist" accessibilityLabel="Periodo">
+      {HOME_PERIODS.map((option) => {
+        const active = option.value === period;
+        return (
+          <Pressable
+            key={option.value}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active }}
+            onPress={() => onChange(option.value)}
+            style={[styles.tab, active && styles.tabActive]}
+            testID={`home-period-${option.value}`}
+          >
+            <AppText variant="label" style={{ color: active ? theme.colors.text.strong : theme.colors.text.muted }}>
+              {option.label}
+            </AppText>
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
+
+function HomeContent({
+  data,
+  period,
+  sales,
+  salesLoaded,
+  previous,
+  comparisonLabel,
+  pending,
+  canAddProducts,
+}: {
+  data: DashboardSummary;
+  period: HomePeriod;
+  sales: SalesReport | null;
+  salesLoaded: boolean;
+  previous: SalesReport | null;
+  comparisonLabel: string;
+  pending: { count: number; oldestAt: string | null } | null;
+  canAddProducts: boolean;
+}) {
+  const fmt = useStoreFormat();
+  const router = useRouter();
+
+  if (data.products_total === 0 && data.sales_today_count === 0 && data.latest_sales.length === 0) {
+    return canAddProducts ? (
+      <EmptyState
+        icon={<PackagePlus size={40} color={theme.colors.text.muted} />}
+        title="Tu tienda todavía no tiene productos"
+        body="Agrega tu primer producto (o impórtalos desde un CSV) para empezar a vender."
+        actionLabel="Agregar productos"
+        onAction={() => router.push("/productos/nuevo")}
+      />
+    ) : (
+      <EmptyState icon={<PackagePlus size={40} color={theme.colors.text.muted} />} title="La tienda todavía no tiene productos" body="Cuando el dueño los agregue, aquí verás las ventas del día." />
+    );
+  }
+
+  const count = data.sales_today_count;
+  const total = data.sales_today_total;
+  const average = count > 0 ? (Number(total) / count).toFixed(2) : null;
+  const change = previous ? percentChange(total, previous.total_sales) : null;
+  const attention = attentionItems(data, pending);
+
+  return (
+    <>
+      <View style={styles.hero} testID="home-total" accessible accessibilityLabel={`${HOME_SALES_LABEL[period]}: ${fmt.formatCurrency(total)}`}>
+        <AppText variant="caption" style={styles.heroLabel}>
+          {HOME_SALES_LABEL[period]}
+        </AppText>
+        <AppText variant="display" style={styles.heroAmount}>
+          {fmt.formatCurrency(total)}
+        </AppText>
+        <AppText variant="caption" style={{ color: change?.direction === "down" ? "#FECDCA" : "#A6F4C5" }} testID="home-change">
+          {change
+            ? `${change.direction === "up" ? "↑" : change.direction === "down" ? "↓" : "="} ${change.percent}% vs. ${comparisonLabel}`
+            : `Sin ventas para comparar con ${comparisonLabel}`}
+        </AppText>
+      </View>
+
+      <View style={styles.kpis}>
+        <Kpi label="Tickets" value={String(count)} hint={average ? `Promedio ${fmt.formatCurrency(average)}` : "Sin ventas todavía"} testID="home-kpi-tickets" />
+        {/* items_count cuenta productos distintos por venta, no unidades (como la web). */}
+        <Kpi
+          label="Productos vendidos"
+          value={sales ? String(sales.items_count) : "—"}
+          hint={sales ? `Distintos, en ${count} ${count === 1 ? "venta" : "ventas"}` : salesLoaded ? "No se pudo cargar" : "…"}
+          testID="home-kpi-items"
+        />
+      </View>
+      <Kpi
+        label="Pedidos sin responder"
+        value={pending ? String(pending.count) : "—"}
+        hint={pending?.count && pending.oldestAt ? `El más antiguo ${timeAgo(pending.oldestAt)}` : pending ? "Nada pendiente" : "No se pudo cargar"}
+        warn={!!pending?.count}
+        onPress={() => router.push("/pedidos")}
+        testID="home-kpi-orders"
+      />
+
+      <PaymentBreakdown sales={sales} loaded={salesLoaded} />
+
+      <Card style={styles.section} testID="home-attention">
+        <AppText variant="heading" accessibilityRole="header">
+          Necesita atención
+        </AppText>
+        {attention.length === 0 ? (
+          <AppText variant="body" tone="muted">
+            Todo en orden: sin lotes por vencer, sin stock bajo y sin pedidos pendientes.
+          </AppText>
+        ) : (
+          attention.map((item) => {
+            const Icon = ATTENTION_ICON[item.key];
+            return (
+              <Pressable
+                key={item.key}
+                accessibilityRole="button"
+                onPress={() => router.push(ATTENTION_ROUTE[item.key])}
+                style={({ pressed }) => [styles.attention, item.warn && styles.attentionWarn, pressed && styles.pressed]}
+                testID={`home-attention-${item.key}`}
+              >
+                <Icon size={20} color={item.warn ? theme.colors.status.warning : theme.colors.text.muted} />
+                <View style={styles.flex}>
+                  <AppText variant="bodyStrong">{item.title}</AppText>
+                  <AppText variant="caption" numberOfLines={1}>
+                    {item.detail}
+                  </AppText>
+                </View>
+                <AppText variant="label" tone="brand">
+                  {item.action}
+                </AppText>
+              </Pressable>
+            );
+          })
+        )}
+      </Card>
+
+      <Card padded={false}>
+        <View style={styles.salesHeader}>
+          <AppText variant="heading" accessibilityRole="header">
+            Últimas ventas
+          </AppText>
+          <Pressable accessibilityRole="link" onPress={() => router.navigate("/ventas")} hitSlop={10} style={styles.seeAll} testID="home-all-sales">
+            <AppText variant="label" tone="brand">
+              Ver todas
+            </AppText>
+            <ArrowRight size={14} color={theme.colors.brand[700]} />
+          </Pressable>
+        </View>
+        {data.latest_sales.length === 0 ? (
+          <AppText variant="body" tone="muted" style={styles.listPad}>
+            Todavía no hay ventas. Las que hagas en Vender aparecen aquí.
+          </AppText>
+        ) : (
+          data.latest_sales.map((sale) => {
+            const voided = sale.status === "voided";
+            return (
+              <Pressable
+                key={sale.id}
+                style={({ pressed }) => [styles.saleRow, pressed && styles.pressed]}
+                accessibilityRole="button"
+                onPress={() => router.push(`/ventas/${sale.id}`)}
+                testID={`home-sale-${sale.id}`}
+              >
+                <View style={styles.flex}>
+                  <AppText variant="bodyStrong" numberOfLines={1}>
+                    {saleProducts(sale)}
+                  </AppText>
+                  <AppText variant="caption">
+                    {sale.created_at ? fmt.formatTimeShort(sale.created_at) : ""}
+                    {sale.payment_method ? ` · ${PAYMENT_LABELS[sale.payment_method] ?? sale.payment_method}` : ""}
+                    {voided ? " · Anulada" : ""}
+                  </AppText>
+                </View>
+                <AppText variant="bodyStrong" style={voided ? styles.voided : undefined}>
+                  {fmt.formatCurrency(sale.total)}
+                </AppText>
+              </Pressable>
+            );
+          })
+        )}
+      </Card>
+
+      {data.exchange_rates?.length ? (
+        <Card style={styles.section} testID="home-rates">
+          <AppText variant="heading" accessibilityRole="header">
+            Tipo de cambio
+          </AppText>
+          {data.exchange_rates.map((rate, index) => (
+            <View key={`${rate.source}-${index}`} style={styles.rate}>
+              <AppText variant="body" tone="muted">
+                {rate.source}
+              </AppText>
+              <AppText variant="bodyStrong">
+                {[rate.buy_price ? `Compra ${rate.buy_price}` : null, rate.sell_price ? `Venta ${rate.sell_price}` : null].filter(Boolean).join(" · ")}
+              </AppText>
+            </View>
+          ))}
+        </Card>
+      ) : null}
+    </>
+  );
+}
+
+function Kpi({ label, value, hint, warn = false, onPress, testID }: { label: string; value: string; hint: string; warn?: boolean; onPress?: () => void; testID?: string }) {
+  const body = (
+    <>
+      <AppText variant="caption">{label}</AppText>
+      <AppText variant="title" style={warn ? { color: theme.colors.status.warning } : undefined}>
+        {value}
+      </AppText>
+      <AppText variant="caption" numberOfLines={1}>
+        {hint}
+      </AppText>
+    </>
+  );
+  return onPress ? (
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [styles.kpi, warn && styles.kpiWarn, pressed && styles.pressed]} testID={testID}>
+      <View style={styles.flex}>{body}</View>
+      <ChevronRight size={18} color={theme.colors.text.muted} />
+    </Pressable>
+  ) : (
+    <View style={[styles.kpi, styles.flex]} testID={testID}>
+      <View style={styles.flex}>{body}</View>
+    </View>
+  );
+}
+
+function PaymentBreakdown({ sales, loaded }: { sales: SalesReport | null; loaded: boolean }) {
+  const fmt = useStoreFormat();
+  const methods = sales?.by_payment_method.filter((method) => Number(method.total) > 0) ?? [];
+  const max = Math.max(...methods.map((method) => Number(method.total)), 0);
+  return (
+    <Card style={styles.section} testID="home-payments">
+      <AppText variant="heading" accessibilityRole="header">
+        Cómo te pagaron
+      </AppText>
+      {!sales ? (
+        <AppText variant="body" tone="muted">
+          {loaded ? "No se pudo cargar. Desliza hacia abajo para intentar de nuevo." : "Cargando…"}
+        </AppText>
+      ) : methods.length === 0 ? (
+        <AppText variant="body" tone="muted">
+          Todavía no hay ventas en este periodo.
+        </AppText>
+      ) : (
+        methods.map((method) => (
+          <View key={method.payment_method} style={styles.method}>
+            <View style={styles.methodLine}>
+              <AppText variant="body">
+                {PAYMENT_LABELS[method.payment_method] ?? method.payment_method}
+                <AppText variant="caption"> · {method.count} {method.count === 1 ? "venta" : "ventas"}</AppText>
+              </AppText>
+              <AppText variant="bodyStrong">{fmt.formatCurrency(method.total)}</AppText>
+            </View>
+            <View style={styles.bar}>
+              <View style={[styles.barFill, { width: `${max > 0 ? Math.max(4, (Number(method.total) / max) * 100) : 0}%` }]} />
+            </View>
+          </View>
+        ))
+      )}
+    </Card>
+  );
+}
+
 const styles = StyleSheet.create({
-  reportLink: { alignSelf: "flex-start", marginTop: theme.space.sm, minHeight: 44, justifyContent: "center" },
   safe: { flex: 1, backgroundColor: theme.colors.app.background },
-  seeAll: { minHeight: 48, alignItems: "center", justifyContent: "center", borderTopWidth: 1, borderTopColor: theme.colors.app.border },
   content: { padding: theme.space.lg, gap: theme.space.lg, paddingBottom: theme.space.xxl },
-  row: { flexDirection: "row", alignItems: "center", gap: theme.space.md },
-  icon: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
-  flex: { flex: 1 },
+  flex: { flex: 1, minWidth: 0 },
   pressed: { opacity: 0.7 },
-  gapTop: { marginTop: theme.space.xs },
-  money: { fontVariant: ["tabular-nums"] },
-  alerts: { flexDirection: "row", gap: theme.space.md },
-  alert: { flexDirection: "row", alignItems: "center", gap: theme.space.sm },
-  sectionHeader: { flexDirection: "row", alignItems: "center", gap: theme.space.sm, padding: theme.space.lg, paddingBottom: theme.space.sm },
-  listPad: { padding: theme.space.lg, gap: theme.space.sm },
+  gapTop: { marginTop: theme.space.sm },
+  chips: { flexDirection: "row", flexWrap: "wrap", gap: theme.space.sm },
+  chip: { minHeight: 36, flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: theme.space.md, borderRadius: 999, borderWidth: 1 },
+  chipOpen: { backgroundColor: theme.colors.status.successBg, borderColor: theme.colors.status.successBorder },
+  chipClosed: { backgroundColor: theme.colors.app.surface, borderColor: theme.colors.app.borderStrong },
+  chipWarn: { backgroundColor: theme.colors.status.warningBg, borderColor: theme.colors.status.warningBorder },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  tabs: { flexDirection: "row", alignSelf: "flex-start", backgroundColor: "#EEF0F4", borderRadius: 10, padding: 3 },
+  tab: { minHeight: 36, paddingHorizontal: theme.space.lg, borderRadius: 8, alignItems: "center", justifyContent: "center" },
+  tabActive: { backgroundColor: theme.colors.app.surface, elevation: 1, shadowColor: "#101828", shadowOpacity: 0.08, shadowRadius: 2, shadowOffset: { width: 0, height: 1 } },
+  incoming: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.space.md,
+    padding: theme.space.lg,
+    borderRadius: theme.radius.card,
+    borderWidth: 1,
+    borderColor: theme.colors.status.warningBorder,
+    backgroundColor: theme.colors.status.warningBg,
+  },
+  hero: { gap: 4, borderRadius: theme.radius.card, backgroundColor: theme.colors.text.strong, padding: 18 },
+  heroLabel: { color: "#D0D5DD" },
+  heroAmount: { color: theme.colors.text.inverse, fontVariant: ["tabular-nums"] },
+  kpis: { flexDirection: "row", gap: theme.space.md },
+  kpi: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.space.sm,
+    padding: theme.space.lg,
+    borderRadius: theme.radius.card,
+    borderWidth: 1,
+    borderColor: theme.colors.app.border,
+    backgroundColor: theme.colors.app.surface,
+  },
+  kpiWarn: { borderColor: theme.colors.status.warningBorder },
+  section: { gap: theme.space.md },
+  method: { gap: 6 },
+  methodLine: { flexDirection: "row", justifyContent: "space-between", gap: theme.space.md },
+  bar: { height: 8, borderRadius: 4, backgroundColor: theme.colors.app.surfaceMuted, overflow: "hidden" },
+  barFill: { height: 8, borderRadius: 4, backgroundColor: theme.colors.brand[600] },
+  attention: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: theme.space.md,
+    padding: theme.space.md,
+    borderRadius: theme.radius.control,
+    borderWidth: 1,
+    borderColor: theme.colors.app.border,
+  },
+  attentionWarn: { borderColor: theme.colors.status.warningBorder, backgroundColor: theme.colors.status.warningBg },
+  salesHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: theme.space.lg, paddingBottom: theme.space.sm },
+  seeAll: { flexDirection: "row", alignItems: "center", gap: 4, minHeight: 36 },
+  listPad: { paddingHorizontal: theme.space.lg, paddingBottom: theme.space.lg },
   saleRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -278,4 +482,6 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: theme.colors.app.border,
   },
+  voided: { color: theme.colors.text.disabled, textDecorationLine: "line-through" },
+  rate: { flexDirection: "row", justifyContent: "space-between", gap: theme.space.md },
 });
