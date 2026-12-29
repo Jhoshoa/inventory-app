@@ -4,7 +4,7 @@ import { ScrollView, StyleSheet, View } from "react-native";
 import { useIsOnline } from "@/features/sync/useConnection";
 import { useSession } from "@/session/sessionStore";
 import { accessLevel } from "@/session/types";
-import { Banner, EmptyState, Skeleton, theme } from "@/ui";
+import { AppText, Banner, EmptyState, Skeleton, theme } from "@/ui";
 
 /** Lo que comparten las pantallas de Ajustes: solo el dueño, con internet, y el plan al día para cambiar. */
 export function SettingsGate({ children }: { children: ReactNode }) {
@@ -23,6 +23,11 @@ export function useCanSave() {
 
 export function ReadOnlyNotice() {
   return useCanSave() ? null : <Banner variant="warning" title="Solo lectura">Con el plan vencido puedes ver los ajustes, pero no cambiarlos.</Banner>;
+}
+
+/** La frase de arriba de cada sección (la descripción de SettingsHeader en la web). */
+export function SettingsIntro({ children }: { children: ReactNode }) {
+  return <AppText variant="body" tone="muted">{children}</AppText>;
 }
 
 export function SettingsScroll({ children }: { children: ReactNode }) {

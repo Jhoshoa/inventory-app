@@ -180,6 +180,28 @@ describe("Datos de la tienda", () => {
     expect(useSession.getState().user?.store_name).toBe("Kiosco Ana 2");
   });
 
+  it("como la web: sin cambios no hay barra; Descartar vuelve a lo guardado", async () => {
+    await renderWith(<StoreDataForm store={STORE} />);
+    expect(screen.queryByTestId("store-unsaved")).toBeNull();
+    await fireEvent.changeText(screen.getByTestId("store-name"), "Otro nombre");
+    expect(screen.getByText("Cambios sin guardar")).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("store-discard"));
+    expect(screen.getByTestId("store-name").props.value).toBe("Kiosco Ana");
+    expect(screen.queryByTestId("store-unsaved")).toBeNull();
+  });
+
+  it("muestra el logo, la zona horaria, el recibo de ejemplo y lleva al catálogo", async () => {
+    await renderWith(<StoreDataForm store={STORE} />);
+    expect(screen.getByText("Logo de la tienda")).toBeTruthy();
+    expect(screen.getByTestId("image-storefront-logo")).toBeTruthy();
+    expect(screen.getByTestId("store-timezone").props.value).toBe("Bolivia (La Paz) · GMT−4");
+    expect(screen.getByTestId("store-timezone").props.editable).toBe(false);
+    await fireEvent.press(screen.getByTestId("store-receipt-preview"));
+    expect(screen.getByTestId("store-receipt-text")).toHaveTextContent(/Kiosco Ana[\s\S]*2 × Coca Cola 2l — Bs 28,00[\s\S]*Total: Bs 33,00 · Efectivo/);
+    await fireEvent.press(screen.getByTestId("store-storefront"));
+    expect(mockRouter.push).toHaveBeenCalledWith("/ajustes/vitrina");
+  });
+
   it("con el plan vencido no deja guardar", async () => {
     signIn("owner", { access_level: "read_only" });
     await renderWith(<StoreDataForm store={STORE} />);
@@ -188,6 +210,18 @@ describe("Datos de la tienda", () => {
 });
 
 describe("Precios y descuentos", () => {
+  it("como la web: los dos topes a la vista, el apagado sin poder escribirse y los textos de ejemplo", async () => {
+    await renderWith(<DiscountPolicyForm store={STORE} />);
+    expect(screen.getByText("Límites para los descuentos al cobrar y en los productos.")).toBeTruthy();
+    expect(screen.getByText("Ej. 10% de la venta")).toBeTruthy();
+    expect(screen.getByText("Rebaja en bolivianos")).toBeTruthy();
+    expect(screen.getByText("Ej. Bs 5 menos")).toBeTruthy();
+    expect(screen.getByTestId("discount-percentage-max").props.editable).toBe(true);
+    expect(screen.getByTestId("discount-amount-max").props.editable).toBe(false);
+    expect(screen.getByText("Hasta (%)")).toBeTruthy();
+    expect(screen.getByText("Hasta (Bs)")).toBeTruthy();
+  });
+
   it("manda los topes como la web (punto decimal, 0 si se apaga)", async () => {
     api.request.mockResolvedValue(STORE);
     await renderWith(<DiscountPolicyForm store={STORE} />);
@@ -225,6 +259,21 @@ describe("País y moneda", () => {
     expect(screen.getByText(/La moneda quedó fija/)).toBeTruthy();
     expect(screen.getByText("Cierra la caja antes de cambiar la zona horaria.")).toBeTruthy();
     expect(screen.queryByTestId("locale-country-PE")).toBeNull();
+    // Como la web: se ve cuál quedó fija.
+    expect(screen.getByTestId("locale-currency-locked")).toHaveTextContent("Boliviano (BOB)");
+  });
+
+  it("como la web: zonas con su hora, aviso al cambiarla, la hora de ejemplo y Descartar", async () => {
+    const settings = { ...LOCALE, countries: [{ ...LOCALE.countries[0], timezones: ["America/La_Paz", "America/Lima"] }, LOCALE.countries[1]] };
+    await renderWith(<StoreLocaleForm settings={settings} />);
+    expect(screen.getByText("Bolivia (La Paz) · GMT−4")).toBeTruthy();
+    expect(screen.getByTestId("locale-time").props.children).toMatch(/^\d{2}:\d{2}$/);
+    expect(screen.queryByTestId("locale-discard")).toBeNull();
+    await fireEvent.press(screen.getByTestId("locale-timezone-America/Lima"));
+    expect(screen.getByText(/las ventas de días anteriores pueden pasar a otro día/)).toBeTruthy();
+    await fireEvent.press(screen.getByTestId("locale-discard"));
+    expect(screen.getByTestId("locale-save").props.accessibilityState.disabled).toBe(true);
+    expect(screen.queryByText(/las ventas de días anteriores/)).toBeNull();
   });
 
   it("los decimales de la moneda pasan a la sesión", () => {
@@ -256,18 +305,43 @@ describe("Vitrina", () => {
     expect(withHours.storefront_settings.hours?.[0]).toEqual({ is_open: true, opens_at: "08:00", closes_at: "20:00" });
   });
 
-  it("encendida sin link avisa en el campo, y una hora mal escrita también", async () => {
+  it("encendida sin link avisa en el campo, y una hora mal escrita también (abre la parte del error)", async () => {
     await renderWith(<StorefrontForm store={STORE} />);
     await fireEvent.press(screen.getByTestId("storefront-enabled"));
+    await fireEvent.press(screen.getByTestId("storefront-part-contacto"));
     await fireEvent.press(screen.getByTestId("storefront-hours"));
     await fireEvent.changeText(screen.getByTestId("hours-0-opens"), "8");
     await fireEvent.press(screen.getByTestId("storefront-save"));
+    // Como la web: salta a la primera parte con error (Estado y link).
     expect(screen.getByText("Elige el link antes de encender el catálogo")).toBeTruthy();
-    expect(screen.getByText("Lunes: escribe la hora como 08:30")).toBeTruthy();
     expect(api.request).not.toHaveBeenCalled();
+    await fireEvent.press(screen.getByTestId("storefront-back"));
+    await fireEvent.press(screen.getByTestId("storefront-part-contacto"));
+    expect(screen.getByText("Lunes: escribe la hora como 08:30")).toBeTruthy();
   });
 
-  it("un 422 del backend se muestra en su campo", async () => {
+  it("como la web en el celular: estado arriba y las partes con su resumen", async () => {
+    const store = {
+      ...STORE,
+      storefront_enabled: true,
+      storefront_slug: "kiosco-ana",
+      storefront_whatsapp: "+59170000000",
+      storefront_settings: { ...DEFAULT_STOREFRONT_SETTINGS, show_featured: true, featured_product_ids: ["a", "b"], show_contact: true, pickup_enabled: true, delivery_enabled: true },
+    };
+    await renderWith(<StorefrontForm store={store} />);
+    expect(screen.getByText("Catálogo encendido")).toBeTruthy();
+    expect(screen.getByText("Cualquiera con el link lo puede ver")).toBeTruthy();
+    expect(screen.getByTestId("storefront-part-secciones")).toHaveTextContent(/Destacados \(2\), contacto/);
+    expect(screen.getByTestId("storefront-part-whatsapp")).toHaveTextContent(/recojo y envío/);
+    expect(screen.getByTestId("storefront-part-identidad")).toHaveTextContent(/Logo, portada, colores, descripción/);
+    await fireEvent.press(screen.getByTestId("storefront-part-identidad"));
+    expect(screen.getByText("Color de acento")).toBeTruthy();
+    expect(screen.queryByTestId("storefront-part-secciones")).toBeNull();
+    await fireEvent.press(screen.getByTestId("storefront-back"));
+    expect(screen.getByTestId("storefront-part-secciones")).toBeTruthy();
+  });
+
+  it("un 422 del backend se muestra en su campo (en su parte)", async () => {
     api.request.mockRejectedValue(
       new ApiError("Datos inválidos", 422, "validation_error", [{ loc: ["body", "storefront_settings", "maps_url"], msg: "Value error, Link de Maps inválido" }]),
     );

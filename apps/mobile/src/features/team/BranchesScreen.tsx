@@ -1,12 +1,13 @@
 import { branchTodayText, branchUsageText, canAddBranch, type Branch } from "@inventory/core/team/branches";
 import { useRouter } from "expo-router";
-import { Plus } from "lucide-react-native";
+import { MapPin, Plus } from "lucide-react-native";
 import { useState } from "react";
-import { Alert } from "react-native";
+import { Alert, StyleSheet, View } from "react-native";
 import { useBranchActive, useBranchList } from "@/data/queries/team";
-import { ReadOnlyNotice, SettingsGate, SettingsLoading, SettingsScroll, useCanSave } from "@/features/store-settings/common";
+import { ReadOnlyNotice, SettingsGate, SettingsIntro, SettingsLoading, SettingsScroll, useCanSave } from "@/features/store-settings/common";
 import { useStoreFormat } from "@/lib/format";
-import { AppText, Badge, Banner, Button, Card, EmptyState, ListRow, theme } from "@/ui";
+import { useSession } from "@/session/sessionStore";
+import { AppText, Badge, Banner, Button, Card, EmptyState, ListRow, Separator, theme } from "@/ui";
 
 /** Sucursales: ver cómo va cada una hoy, agregar, editar y desactivar (la Principal no se desactiva). */
 export function BranchesScreen() {
@@ -23,6 +24,7 @@ function Branches() {
   const toggle = useBranchActive();
   const canSave = useCanSave();
   const fmt = useStoreFormat();
+  const here = useSession((state) => state.user?.branch_id ?? null);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
   if (list.isPending) return <SettingsLoading />;
@@ -30,67 +32,114 @@ function Branches() {
   const data = list.data;
   const canAdd = canSave && canAddBranch(data);
 
+  function setActive(branch: Branch, active: boolean) {
+    // Como la web: se confirma antes, con lo que pasa.
+    Alert.alert(
+      active ? `¿Activar ${branch.name}?` : `¿Desactivar ${branch.name}?`,
+      active ? "Vuelve a aparecer para vender, con su stock y su caja." : "Nadie podrá vender ni abrir caja ahí. Sus ventas y reportes se conservan y puedes volver a activarla.",
+      [
+        { text: "Cancelar", style: "cancel" },
+        {
+          text: active ? "Activar" : "Desactivar",
+          style: active ? "default" : "destructive",
+          onPress: () =>
+            toggle.mutate(
+              { id: branch.id, active },
+              {
+                onSuccess: () => setMessage({ ok: true, text: active ? `${branch.name} está activa otra vez` : `${branch.name} quedó desactivada` }),
+                onError: (error) => setMessage({ ok: false, text: error.message }),
+              },
+            ),
+        },
+      ],
+    );
+  }
+
   function menu(branch: Branch) {
     Alert.alert(branch.name, branchTodayText(branch, fmt.formatCurrency) || undefined, [
       { text: "Editar", onPress: () => router.push({ pathname: "/ajustes/sucursales/[id]", params: { id: branch.id } }) },
       ...(branch.is_primary
         ? []
-        : [
-            {
-              text: branch.is_active ? "Desactivar" : "Activar",
-              style: branch.is_active ? ("destructive" as const) : ("default" as const),
-              onPress: () =>
-                toggle.mutate(
-                  { id: branch.id, active: !branch.is_active },
-                  {
-                    onSuccess: () => setMessage({ ok: true, text: branch.is_active ? "Sucursal desactivada" : "Sucursal activada" }),
-                    onError: (error) => setMessage({ ok: false, text: error.message }),
-                  },
-                ),
-            },
-          ]),
+        : branch.is_active
+          ? [{ text: "Desactivar", style: "destructive" as const, onPress: () => setActive(branch, false) }]
+          : canAddBranch(data)
+            ? [{ text: "Activar", onPress: () => setActive(branch, true) }]
+            : []),
       { text: "Cancelar", style: "cancel" as const },
     ]);
   }
 
+  const atLimit = data.multi_branch.active && !canAddBranch(data);
+
   return (
     <SettingsScroll>
+      <SettingsIntro>Tus locales: cada uno con su stock, su caja y sus ventas.</SettingsIntro>
       <ReadOnlyNotice />
       {message ? <Banner variant={message.ok ? "success" : "danger"}>{message.text}</Banner> : null}
-      {!data.multi_branch.active ? (
-        <Banner variant="info">Tu plan no incluye varias sucursales. Puedes editar la que tienes.</Banner>
-      ) : null}
       <AppText variant="caption" tone="muted" testID="branches-usage">
         {branchUsageText(data)}
       </AppText>
       <Card padded={false}>
-        {data.items.map((branch) => (
-          <ListRow
-            key={branch.id}
-            title={branch.name}
-            subtitle={branchTodayText(branch, fmt.formatCurrency) || null}
-            subtitleLines={2}
-            right={branch.is_primary && branch.name.trim().toLowerCase() !== "principal" ? <Badge label="Principal" tone="brand" /> : !branch.is_active ? <Badge label="Desactivada" tone="warning" /> : undefined}
-            onPress={canSave && data.can_manage ? () => menu(branch) : undefined}
-            testID={`branch-${branch.id}`}
-          />
-        ))}
+        {data.items.map((branch, index) => {
+          const tags = [
+            branch.is_primary && branch.name.trim().toLowerCase() !== "principal" ? "Principal" : null,
+            branch.id === here ? "Estás aquí" : null,
+          ].filter(Boolean);
+          return (
+            <View key={branch.id} style={!branch.is_active && styles.inactive}>
+              {index > 0 ? <Separator /> : null}
+              <ListRow
+                left={<PlaceIcon />}
+                title={branch.name}
+                subtitle={[branchTodayText(branch, fmt.formatCurrency), branch.address && branch.is_active ? branch.address : null].filter(Boolean).join("\n") || null}
+                subtitleLines={2}
+                right={
+                  tags.length ? (
+                    <View style={styles.tags}>
+                      {tags.map((tag) => (
+                        <Badge key={tag} label={tag!} tone={tag === "Estás aquí" ? "brand" : "neutral"} />
+                      ))}
+                    </View>
+                  ) : undefined
+                }
+                onPress={canSave && data.can_manage ? () => menu(branch) : undefined}
+                testID={`branch-${branch.id}`}
+              />
+            </View>
+          );
+        })}
       </Card>
-      {data.multi_branch.active ? (
-        <Button
-          title="Agregar sucursal"
-          variant="secondary"
-          icon={<Plus size={18} color={theme.colors.brand[600]} />}
-          disabled={!canAdd}
-          onPress={() => router.push("/ajustes/sucursales/nueva")}
-          testID="branches-add"
-        />
+      {canAdd ? (
+        <Button title="Agregar sucursal" icon={<Plus size={18} color={theme.colors.text.inverse} />} onPress={() => router.push("/ajustes/sucursales/nueva")} testID="branches-add" />
       ) : null}
-      {data.multi_branch.active && !canAddBranch(data) && data.can_manage ? (
-        <AppText variant="caption" tone="muted">
-          Llegaste al límite de sucursales de tu plan.
-        </AppText>
+      {atLimit && data.multi_branch.limit !== null ? (
+        <Card>
+          <AppText variant="body" tone="muted" testID="branches-limit">
+            Tu plan permite hasta {data.multi_branch.limit} sucursales activas. Para agregar otra, desactiva una o escríbenos para ampliarlo.
+          </AppText>
+        </Card>
+      ) : null}
+      {!data.multi_branch.active ? (
+        <Card>
+          <AppText variant="body" tone="muted" testID="branches-no-plan">
+            Tu plan no incluye Multi-sucursal: puedes ver y editar tus sucursales, pero no agregar ni activar otras.
+          </AppText>
+        </Card>
       ) : null}
     </SettingsScroll>
   );
 }
+
+function PlaceIcon() {
+  return (
+    <View style={styles.icon} importantForAccessibility="no-hide-descendants" accessibilityElementsHidden>
+      <MapPin size={20} color={theme.colors.brand[700]} />
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  inactive: { opacity: 0.7 },
+  tags: { gap: 4, alignItems: "flex-end" },
+  icon: { width: 40, height: 40, borderRadius: 12, alignItems: "center", justifyContent: "center", backgroundColor: theme.colors.brand[50] },
+});

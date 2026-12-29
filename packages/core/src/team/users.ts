@@ -148,3 +148,64 @@ export function validateInviteCashierForm(values: InviteCashierFormValues): Reco
 
   return errors;
 }
+
+/** Un cambio sobre una persona o una invitación que se confirma antes (web y app). */
+export type TeamChange =
+  | { kind: "role"; user: UserResponse; role: UserRoleValue }
+  | { kind: "status"; user: UserResponse; active: boolean }
+  | { kind: "revoke"; invitation: UserInvitationResponse };
+
+/** El texto de la confirmación de cada cambio: título, explicación, botón y aviso al terminar. */
+export function teamChangeCopy(change: TeamChange) {
+  if (change.kind === "role") {
+    const name = displayName(change.user);
+    if (change.role === "owner") {
+      return { title: `¿Hacer dueño a ${name}?`, description: "Podrá hacer todo, incluida la caja, la configuración y las personas.", label: "Hacer dueño", done: `${name} ahora es dueño`, danger: false };
+    }
+    if (change.role === "manager") {
+      return { title: `¿Hacer encargado a ${name}?`, description: "Llevará sus sucursales: caja, stock, anulaciones y reportes. No cambia precios, personas ni la configuración.", label: "Hacer encargado", done: `${name} ahora es encargado`, danger: false };
+    }
+    return change.user.role === "owner"
+      ? { title: `¿Quitar dueño a ${name}?`, description: "Pasa a cajero: vende y consulta, pero no toca caja, precios, stock ni personas.", label: "Quitar dueño", done: `${name} ahora es cajero`, danger: true }
+      : { title: `¿Hacer cajero a ${name}?`, description: "Vende y consulta, pero no toca caja, stock ni reportes de la sucursal.", label: "Hacer cajero", done: `${name} ahora es cajero`, danger: true };
+  }
+  if (change.kind === "status") {
+    const name = displayName(change.user);
+    return change.active
+      ? { title: `¿Activar a ${name}?`, description: "Podrá volver a entrar a la tienda.", label: "Activar", done: `${name} puede volver a entrar`, danger: false }
+      : { title: `¿Desactivar a ${name}?`, description: "No podrá entrar a la tienda. Sus ventas y cierres se conservan. Puedes activarlo de nuevo.", label: "Desactivar", done: `${name} ya no puede entrar`, danger: true };
+  }
+  return {
+    title: `¿Revocar la invitación a ${change.invitation.email}?`,
+    description: "El enlace deja de funcionar. Puedes invitar de nuevo cuando quieras.",
+    label: "Revocar",
+    done: "Invitación revocada",
+    danger: true,
+  };
+}
+
+/** Las opciones del ⋯ de una persona, en el orden de la web ("Quitar dueño", "Hacer encargado"…). */
+export function teamRoleOptions(user: Pick<UserResponse, "role" | "is_active">, managerRole: boolean): Array<{ role: UserRoleValue; label: string }> {
+  if (!user.is_active) return [];
+  const options: Array<{ role: UserRoleValue; label: string }> = [];
+  if (user.role === "owner") options.push({ role: "cashier", label: "Quitar dueño" });
+  if (user.role === "cashier" && managerRole) options.push({ role: "manager", label: "Hacer encargado" });
+  if (user.role === "manager") options.push({ role: "cashier", label: "Hacer cajero" });
+  if (user.role !== "owner") options.push({ role: "owner", label: "Hacer dueño" });
+  return options;
+}
+
+/** Tú primero, luego los activos, y por nombre. */
+export function sortTeam<T extends Pick<UserResponse, "id" | "is_active" | "full_name" | "email">>(users: T[], currentUserId: string | null | undefined): T[] {
+  return [...users].sort((a, b) => {
+    if (a.id === currentUserId) return -1;
+    if (b.id === currentUserId) return 1;
+    if (a.is_active !== b.is_active) return a.is_active ? -1 : 1;
+    return displayName(a).localeCompare(displayName(b), "es");
+  });
+}
+
+/** Las invitaciones que se muestran en la lista (pendientes o vencidas, para reenviarlas). */
+export function listedInvitations<T extends Pick<UserInvitationResponse, "status">>(invitations: T[]): T[] {
+  return invitations.filter((invitation) => invitation.status === "pending" || invitation.status === "expired");
+}

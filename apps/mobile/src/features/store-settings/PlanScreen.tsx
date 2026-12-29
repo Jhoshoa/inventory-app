@@ -1,8 +1,8 @@
-import { accountSummary, historyLine, planCard, planFacts, priceRows } from "@inventory/core/settings/billing";
+import { accountSummary, historyLine, planCard, planFacts, priceRows, type PlanTone } from "@inventory/core/settings/billing";
 import { RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { useBillingHistory, useBillingStatus } from "@/data/queries/billing";
 import { useStoreFormat } from "@/lib/format";
-import { AppText, Banner, Card, EmptyState, Separator, theme } from "@/ui";
+import { AppText, Card, EmptyState, Separator, theme } from "@/ui";
 import { SettingsGate, SettingsLoading } from "./common";
 
 /**
@@ -42,9 +42,14 @@ function Plan() {
         />
       }
     >
-      <Banner variant={card.tone} title={card.title}>
-        {`${card.headline}. ${card.detail}`}
-      </Banner>
+      {/* Como la web: el estado arriba con el titular grande. Sin botón de pago en la app (Google Play). */}
+      <View style={[styles.status, TONE[card.tone]]} testID="plan-status" accessibilityLabel={`${card.title}. ${card.headline}. ${card.detail}`}>
+        <AppText variant="bodyStrong" style={{ color: TONE_TEXT[card.tone] }}>
+          {card.title}
+        </AppText>
+        <AppText variant="title">{card.headline}</AppText>
+        <AppText variant="body">{card.detail}</AppText>
+      </View>
 
       {price ? (
         <Card>
@@ -66,6 +71,7 @@ function Plan() {
         <Card>
           <View style={styles.gap}>
             <AppText variant="bodyStrong">Tu cuenta</AppText>
+            <AppText variant="caption">Lo que pagaste menos lo que se cobró. Un saldo a favor se usa en el próximo pago.</AppText>
             {account.balance ? (
               <AppText variant="title" tone={account.owes ? "danger" : "success"} testID="plan-balance">
                 {account.balance}
@@ -90,6 +96,7 @@ function Plan() {
       <Card>
         <View style={styles.gap}>
           <AppText variant="bodyStrong">Historial</AppText>
+          <AppText variant="caption">Aquí aparecen pagos registrados, renovaciones y cambios de estado.</AppText>
           {history.isPending ? (
             <AppText tone="muted">Cargando…</AppText>
           ) : items.length === 0 ? (
@@ -118,7 +125,22 @@ function Line({ label, value, hint, strong = false, muted = false }: { label: st
   );
 }
 
+const TONE: Record<PlanTone, { backgroundColor: string; borderColor: string }> = {
+  info: { backgroundColor: theme.colors.status.infoBg, borderColor: theme.colors.status.infoBorder },
+  success: { backgroundColor: theme.colors.status.successBg, borderColor: theme.colors.status.successBorder },
+  warning: { backgroundColor: theme.colors.status.warningBg, borderColor: theme.colors.status.warningBorder },
+  danger: { backgroundColor: theme.colors.status.dangerBg, borderColor: theme.colors.status.dangerBorder },
+};
+
+const TONE_TEXT: Record<PlanTone, string> = {
+  info: theme.colors.status.info,
+  success: theme.colors.status.success,
+  warning: theme.colors.status.warning,
+  danger: theme.colors.status.danger,
+};
+
 const styles = StyleSheet.create({
+  status: { gap: theme.space.xs, borderWidth: 1, borderRadius: theme.radius.card, padding: theme.space.lg },
   content: { padding: theme.space.lg, gap: theme.space.lg, paddingBottom: theme.space.xxl },
   gap: { gap: theme.space.sm },
   line: { flexDirection: "row", gap: theme.space.md, alignItems: "flex-start" },

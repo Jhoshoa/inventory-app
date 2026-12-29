@@ -1,8 +1,11 @@
 import type { StoreLocaleSettings } from "@inventory/core/settings";
+import { timezoneText } from "@inventory/core/settings/sections";
+import { Lock } from "lucide-react-native";
 import { useMemo, useState } from "react";
+import { StyleSheet, View } from "react-native";
 import { useStoreLocale, useUpdateStoreLocale } from "@/data/queries/store";
-import { AppText, Banner, Button, Card, Chip, ChipRow, EmptyState } from "@/ui";
-import { ReadOnlyNotice, SettingsGate, SettingsLoading, SettingsScroll, settingsStyles, useCanSave } from "./common";
+import { AppText, Banner, Button, Card, Chip, ChipRow, EmptyState, theme } from "@/ui";
+import { ReadOnlyNotice, SettingsGate, SettingsIntro, SettingsLoading, SettingsScroll, settingsStyles, useCanSave } from "./common";
 
 /** "Bs 1.250,00": cómo se verá un monto con esa moneda y ese país (igual que la web). */
 export function sampleAmount(locale: string, currency: string) {
@@ -13,9 +16,13 @@ export function sampleAmount(locale: string, currency: string) {
   }
 }
 
-/** "America/La_Paz" → "La Paz". */
-export function timezoneCity(timezone: string) {
-  return timezone.split("/").pop()!.replace(/_/g, " ");
+/** "21:15": la hora de ahora en esa zona (igual que la web). */
+export function timeIn(timezone: string, now = new Date()) {
+  try {
+    return new Intl.DateTimeFormat("es", { timeZone: timezone, hour: "2-digit", minute: "2-digit", hour12: false }).format(now);
+  } catch {
+    return "";
+  }
 }
 
 /** País y moneda (plan Internacional I1). La API bloquea la moneda tras la primera caja y la zona con la caja abierta. */
@@ -34,8 +41,10 @@ function Loader() {
   return <StoreLocaleForm settings={locale.data} />;
 }
 
-export function StoreLocaleForm({ settings }: { settings: StoreLocaleSettings }) {
+export function StoreLocaleForm({ settings: initial }: { settings: StoreLocaleSettings }) {
   const save = useUpdateStoreLocale();
+  // Lo guardado: después de guardar, lo que devolvió la API (así "Descartar" vuelve a eso).
+  const [settings, setSettings] = useState(initial);
   const canSave = useCanSave();
   const [country, setCountry] = useState(settings.country);
   const [currency, setCurrency] = useState(settings.currency);
@@ -58,6 +67,7 @@ export function StoreLocaleForm({ settings }: { settings: StoreLocaleSettings })
 
   return (
     <SettingsScroll>
+      <SettingsIntro>Con qué moneda cobras y en qué hora trabaja tu negocio.</SettingsIntro>
       <ReadOnlyNotice />
       <Card style={settingsStyles.gap}>
         <AppText variant="heading">País</AppText>
@@ -71,7 +81,15 @@ export function StoreLocaleForm({ settings }: { settings: StoreLocaleSettings })
       <Card style={settingsStyles.gap}>
         <AppText variant="heading">Moneda</AppText>
         {settings.currency_locked ? (
-          <Banner variant="info">La moneda quedó fija al abrir la primera caja: las ventas ya registradas se leerían en otra moneda.</Banner>
+          <>
+            <View style={styles.locked}>
+              <Lock size={16} color={theme.colors.text.muted} />
+              <AppText variant="bodyStrong" testID="locale-currency-locked">
+                {currencyName(settings.currency)} ({settings.currency})
+              </AppText>
+            </View>
+            <Banner variant="info">La moneda quedó fija al abrir la primera caja: las ventas ya registradas se leerían en otra moneda.</Banner>
+          </>
         ) : (
           <>
             <AppText variant="caption">Queda fija al abrir la primera caja. Los precios ya cargados no se convierten.</AppText>
@@ -96,7 +114,13 @@ export function StoreLocaleForm({ settings }: { settings: StoreLocaleSettings })
       <Card style={settingsStyles.gap}>
         <AppText variant="heading">Zona horaria</AppText>
         {settings.timezone_locked ? (
-          <Banner variant="info">Cierra la caja antes de cambiar la zona horaria.</Banner>
+          <>
+            <View style={styles.locked}>
+              <Lock size={16} color={theme.colors.text.muted} />
+              <AppText variant="bodyStrong">{timezoneText(settings.timezone)}</AppText>
+            </View>
+            <Banner variant="info">Cierra la caja antes de cambiar la zona horaria.</Banner>
+          </>
         ) : (
           <>
             <AppText variant="caption">Marca cuándo empieza y termina el día para ventas, cierres y reportes.</AppText>
@@ -105,7 +129,7 @@ export function StoreLocaleForm({ settings }: { settings: StoreLocaleSettings })
                 <Chip
                   key={zone}
                   radio
-                  label={timezoneCity(zone)}
+                  label={timezoneText(zone)}
                   active={zone === timezone}
                   onPress={() => {
                     setTimezone(zone);
@@ -115,25 +139,75 @@ export function StoreLocaleForm({ settings }: { settings: StoreLocaleSettings })
                 />
               ))}
             </ChipRow>
-            {timezone !== settings.timezone ? <AppText variant="caption">Al cambiar la zona, las ventas de días anteriores pueden pasar a otro día en los reportes.</AppText> : null}
+            {timezone !== settings.timezone ? (
+              <Banner variant="warning">Al cambiar la zona, las ventas de días anteriores pueden pasar a otro día en los reportes.</Banner>
+            ) : null}
           </>
         )}
       </Card>
       <Card style={settingsStyles.gap}>
-        <AppText variant="label">Así se verá un monto</AppText>
-        <AppText variant="money" testID="locale-sample">
-          {sampleAmount(option.locale, currency)}
-        </AppText>
+        <AppText variant="heading">Así se verá</AppText>
+        <View style={styles.samples}>
+          <View style={styles.flex}>
+            <AppText variant="caption">Un monto</AppText>
+            <AppText variant="heading" testID="locale-sample">
+              {sampleAmount(option.locale, currency)}
+            </AppText>
+          </View>
+          <View style={styles.flex}>
+            <AppText variant="caption">Hora en tu negocio</AppText>
+            <AppText variant="heading" testID="locale-time">
+              {timeIn(timezone) || "—"}
+            </AppText>
+          </View>
+        </View>
       </Card>
       {save.error ? <Banner variant="danger">{save.error.message || "No se pudo guardar. Revisa tu conexión."}</Banner> : null}
       {saved ? <Banner variant="success">Guardado. Los montos ya se ven con el formato nuevo.</Banner> : null}
-      <Button
-        title="Guardar"
-        onPress={() => save.mutate({ country, currency, timezone }, { onSuccess: () => setSaved(true) })}
-        loading={save.isPending}
-        disabled={!canSave || !dirty}
-        testID="locale-save"
-      />
+      <View style={styles.actions}>
+        {dirty ? (
+          <Button
+            title="Descartar"
+            variant="secondary"
+            disabled={save.isPending}
+            onPress={() => {
+              setCountry(settings.country);
+              setCurrency(settings.currency);
+              setTimezone(settings.timezone);
+            }}
+            style={styles.flex}
+            testID="locale-discard"
+          />
+        ) : null}
+        <Button
+          title="Guardar"
+          onPress={() =>
+            save.mutate(
+              { country, currency, timezone },
+              {
+                onSuccess: (fresh) => {
+                  setSettings(fresh);
+                  setCountry(fresh.country);
+                  setCurrency(fresh.currency);
+                  setTimezone(fresh.timezone);
+                  setSaved(true);
+                },
+              },
+            )
+          }
+          loading={save.isPending}
+          disabled={!canSave || !dirty}
+          style={styles.flex}
+          testID="locale-save"
+        />
+      </View>
     </SettingsScroll>
   );
 }
+
+const styles = StyleSheet.create({
+  flex: { flex: 1 },
+  locked: { flexDirection: "row", alignItems: "center", gap: theme.space.sm },
+  samples: { flexDirection: "row", gap: theme.space.md },
+  actions: { flexDirection: "row", gap: theme.space.sm },
+});

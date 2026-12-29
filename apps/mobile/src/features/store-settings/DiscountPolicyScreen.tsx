@@ -3,8 +3,8 @@ import { parseMoney } from "@inventory/core/format/currency";
 import { useState } from "react";
 import { useStore, useUpdateStore } from "@/data/queries/store";
 import { useStoreFormat } from "@/lib/format";
-import { Banner, Button, Card, EmptyState, SwitchRow, TextField } from "@/ui";
-import { ReadOnlyNotice, SettingsGate, SettingsLoading, SettingsScroll, settingsStyles, useCanSave } from "./common";
+import { Banner, Button, Card, EmptyState, Separator, SwitchRow, TextField } from "@/ui";
+import { ReadOnlyNotice, SettingsGate, SettingsIntro, SettingsLoading, SettingsScroll, settingsStyles, useCanSave } from "./common";
 
 /** Precios y descuentos: qué descuentos se dan al vender y sus topes (como la web). */
 export function DiscountPolicyScreen() {
@@ -69,46 +69,45 @@ export function DiscountPolicyForm({ store }: { store: StoreResponse }) {
 
   return (
     <SettingsScroll>
+      <SettingsIntro>Límites para los descuentos al cobrar y en los productos.</SettingsIntro>
       <ReadOnlyNotice />
       <Card style={settingsStyles.gap}>
         <SwitchRow
           label="Descuento en porcentaje"
-          hint="Al cobrar, y en el precio de un producto"
+          hint="Ej. 10% de la venta"
           value={values.allowPercentageDiscount}
           onChange={(v) => set("allowPercentageDiscount", v)}
           testID="discount-percentage"
         />
-        {values.allowPercentageDiscount ? (
-          <TextField
-            label="Máximo (%)"
-            value={values.maxPercentageDiscount}
-            onChangeText={(v) => set("maxPercentageDiscount", v)}
-            keyboardType="decimal-pad"
-            error={errors.maxPercentageDiscount || undefined}
-            placeholder="Ej. 10"
-            testID="discount-percentage-max"
-          />
-        ) : null}
-      </Card>
-      <Card style={settingsStyles.gap}>
+        <TextField
+          label="Hasta (%)"
+          value={values.maxPercentageDiscount}
+          onChangeText={(v) => set("maxPercentageDiscount", v.replace(/[^\d.,]/g, ""))}
+          keyboardType="decimal-pad"
+          editable={values.allowPercentageDiscount}
+          error={errors.maxPercentageDiscount || undefined}
+          placeholder="15"
+          testID="discount-percentage-max"
+        />
+        <Separator />
         <SwitchRow
-          label={`Rebaja en ${fmt.currencySymbol}`}
-          hint="Restar un monto fijo"
+          label={fmt.locale.currency === "BOB" ? "Rebaja en bolivianos" : "Rebaja en monto fijo"}
+          hint={`Ej. ${fmt.formatCurrency(decimals === 0 ? 500 : 5).replace(/[.,]00$/, "")} menos`}
           value={values.allowManualDiscount}
           onChange={(v) => set("allowManualDiscount", v)}
           testID="discount-amount"
         />
-        {values.allowManualDiscount ? (
-          <TextField
-            label={`Rebaja máxima (${fmt.currencySymbol})`}
-            value={values.maxManualDiscountAmount}
-            onChangeText={(v) => set("maxManualDiscountAmount", v)}
-            keyboardType="decimal-pad"
-            error={errors.maxManualDiscountAmount || undefined}
-            placeholder={fmt.moneyPlaceholder}
-            testID="discount-amount-max"
-          />
-        ) : null}
+        <TextField
+          label={`Hasta (${fmt.currencySymbol})`}
+          value={values.maxManualDiscountAmount}
+          onChangeText={(v) => set("maxManualDiscountAmount", v)}
+          keyboardType="decimal-pad"
+          editable={values.allowManualDiscount}
+          error={errors.maxManualDiscountAmount || undefined}
+          hint={values.allowManualDiscount ? undefined : "Define un monto máximo mayor a 0 para habilitar esta opción."}
+          placeholder={decimals === 0 ? "500" : "5,00"}
+          testID="discount-amount-max"
+        />
       </Card>
       <Card style={settingsStyles.gap}>
         <SwitchRow
