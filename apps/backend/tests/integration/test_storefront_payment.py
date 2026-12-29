@@ -132,7 +132,7 @@ async def test_upload_and_delete_storefront_logo_and_banner(client):
             files={"file": ("banner.png", _PNG_BYTES, "image/png")},
         )
         assert banner.status_code == 200, banner.text
-        assert fake_storage.uploaded[-1].endswith("/storefront-banner")
+        assert "/storefront-banner_" in fake_storage.uploaded[-1]
 
         public = await client.get("/api/v1/public/storefront/ferreteria-lopez")
         assert public.json()["logo_url"].startswith("https://res.cloudinary.com/")

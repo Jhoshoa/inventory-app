@@ -1,6 +1,7 @@
 import { apiRequest, type ApiResult } from "@/lib/api/client";
 import { getAuthToken } from "@/lib/auth/session";
 import type {
+  StorePhotoProvider,
   CapabilityCatalog,
   FeatureCatalogItem,
   PaymentRequestItem,
@@ -96,6 +97,9 @@ export const listFeatures = () => get<{ items: FeatureCatalogItem[] }>("/platfor
 
 export const getStoreFeatures = (storeId: string) =>
   get<StoreFeatures>(`/platform/stores/${encodeURIComponent(storeId)}/features`);
+
+export const getStorePhotoProvider = (storeId: string) =>
+  get<StorePhotoProvider>(`/platform/stores/${encodeURIComponent(storeId)}/photo-provider`);
 
 export const listTeam = () => get<{ items: TeamMember[] }>("/platform/team");
 

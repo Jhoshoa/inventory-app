@@ -45,6 +45,7 @@ class PlatformAction(StrEnum):
     ACCOUNT_DELETION_EXPORTED = "account_deletion.exported"
     ACCOUNT_DELETION_REJECTED = "account_deletion.rejected"
     ACCOUNT_DELETION_EXECUTED = "account_deletion.executed"
+    PHOTO_PROVIDER_CHANGED = "store.photo_provider_changed"
 
 
 def _json(value):

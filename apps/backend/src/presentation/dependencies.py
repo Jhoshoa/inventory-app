@@ -100,6 +100,9 @@ from src.infrastructure.database.session import get_session
 from src.infrastructure.services.cloudinary.photo_storage import (
     CloudinaryPhotoStorage,
 )
+from src.infrastructure.services.photo_storages import PhotoStorages
+from src.infrastructure.services.r2.photo_storage import R2PhotoStorage
+from src.infrastructure.database.repositories.photo_provider_repository import PhotoProviderRepository
 from src.infrastructure.services.email.factory import build_email_sender
 from src.presentation.subscription_policy import enforce_subscription_policy
 
@@ -515,6 +518,36 @@ def require_platform_permission(*permissions: PlatformPermission):
 
 def get_photo_storage() -> IPhotoStorage:
     return CloudinaryPhotoStorage()
+
+
+_r2_storage: R2PhotoStorage | None = None
+
+
+def get_r2_storage() -> R2PhotoStorage | None:
+    """R2 si las cinco variables están; si no, None (todo va a Cloudinary)."""
+    global _r2_storage
+    if not settings.R2_ENABLED:
+        return None
+    if _r2_storage is None:
+        _r2_storage = R2PhotoStorage(
+            endpoint=settings.R2_ENDPOINT,
+            bucket=settings.R2_BUCKET,
+            access_key_id=settings.R2_ACCESS_KEY_ID,
+            secret_access_key=settings.R2_SECRET_ACCESS_KEY,
+            public_url=settings.R2_PUBLIC_URL,
+        )
+    return _r2_storage
+
+
+def get_photo_storages(
+    cloudinary: IPhotoStorage = Depends(get_photo_storage),
+    r2: R2PhotoStorage | None = Depends(get_r2_storage),
+) -> PhotoStorages:
+    return PhotoStorages(cloudinary, r2)
+
+
+def get_photo_provider_repo(session: AsyncSession = Depends(get_db_session, scope="function")) -> PhotoProviderRepository:
+    return PhotoProviderRepository(session)
 
 
 def get_user_invitation_repo(session: AsyncSession = Depends(get_db_session, scope="function")) -> UserInvitationRepository:

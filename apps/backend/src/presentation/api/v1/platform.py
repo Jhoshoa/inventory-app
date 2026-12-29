@@ -16,6 +16,7 @@ from typing import Literal
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
+from src.config.settings import settings
 from src.application.dto.billing_dto import (
     ExtendGraceRequest,
     ExtendGraceResponse,
@@ -113,7 +114,11 @@ from src.application.use_cases.billing.account import (
     store_ledger,
     suggested_with_balance,
 )
+from src.infrastructure.database.repositories.photo_provider_repository import PhotoProviderRepository
+from src.infrastructure.services.photo_storages import PhotoStorages
 from src.presentation.dependencies import (
+    get_photo_provider_repo,
+    get_photo_storages,
     get_branch_repo,
     get_billing_audit_log_repo,
     get_billing_notifier,
@@ -2100,6 +2105,78 @@ async def _set_blocked(
     else:
         await alerts.notify(actor, f"Tienda desbloqueada: {name}", [f"{name} vuelve a entrar."], dto.reason)
     return {"ok": True}
+
+
+# --- Dónde se guardan las fotos de la tienda: Cloudinary o Cloudflare R2. ---
+
+
+class PhotoProviderResponse(BaseModel):
+    # Lo elegido para la tienda; None = sigue el valor por defecto (PHOTO_PROVIDER_DEFAULT).
+    chosen: Literal["cloudinary", "r2"] | None = None
+    # A dónde van de verdad sus fotos nuevas (si R2 no está configurado, Cloudinary).
+    effective: Literal["cloudinary", "r2"]
+    default: Literal["cloudinary", "r2"]
+    r2_enabled: bool
+
+
+class SetPhotoProviderRequest(BaseModel):
+    provider: Literal["cloudinary", "r2", "default"]
+    reason: str = Field(min_length=3, max_length=500)
+
+
+def _photo_provider_response(chosen: str | None, storages: PhotoStorages) -> PhotoProviderResponse:
+    return PhotoProviderResponse(
+        chosen=chosen,
+        effective=storages.provider_for(chosen),
+        default=settings.PHOTO_PROVIDER_DEFAULT,
+        r2_enabled=storages.r2_enabled,
+    )
+
+
+@router.get("/stores/{store_id}/photo-provider", response_model=PhotoProviderResponse)
+async def get_photo_provider(
+    store_id: UUID,
+    _actor: PlatformActor = Depends(require_platform_permission(P.STORES_READ)),
+    store_repo: StoreRepository = Depends(get_store_repo),
+    providers: PhotoProviderRepository = Depends(get_photo_provider_repo),
+    storages: PhotoStorages = Depends(get_photo_storages),
+):
+    if not await store_repo.get_by_id(store_id):
+        raise HTTPException(status_code=404, detail="Tienda no encontrada")
+    return _photo_provider_response(await providers.get(store_id), storages)
+
+
+@router.put("/stores/{store_id}/photo-provider", response_model=PhotoProviderResponse)
+async def set_photo_provider(
+    store_id: UUID,
+    dto: SetPhotoProviderRequest,
+    actor: PlatformActor = Depends(require_platform_permission(P.FEATURES_MANAGE)),
+    store_repo: StoreRepository = Depends(get_store_repo),
+    providers: PhotoProviderRepository = Depends(get_photo_provider_repo),
+    storages: PhotoStorages = Depends(get_photo_storages),
+    platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
+):
+    """
+    Solo cambia a dónde van las fotos NUEVAS. Las que ya tiene se siguen viendo donde están
+    (para moverlas: scripts/move_store_photos.py).
+    """
+    if not await store_repo.get_by_id(store_id):
+        raise HTTPException(status_code=404, detail="Tienda no encontrada")
+    new = None if dto.provider == "default" else dto.provider
+    if new == "r2" and not storages.r2_enabled:
+        raise HTTPException(status_code=400, detail="R2 no está configurado en el servidor (faltan las variables R2_*).")
+    before = await providers.get(store_id)
+    if before != new:
+        await providers.set(store_id, new)
+        await PlatformAuditor(platform_log).record(
+            actor,
+            PlatformAction.PHOTO_PROVIDER_CHANGED,
+            store_id=store_id,
+            before={"photo_provider": before or "default"},
+            after={"photo_provider": new or "default"},
+            reason=dto.reason,
+        )
+    return _photo_provider_response(new, storages)
 
 
 @router.post("/stores/{store_id}/block")

@@ -21,6 +21,15 @@ services:
       CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:?CLOUDINARY_CLOUD_NAME is required}
       CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:?CLOUDINARY_API_KEY is required}
       CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:?CLOUDINARY_API_SECRET is required}
+      # Fotos en Cloudflare R2 (opcional, docs/despliegue/cloudflare-r2-fotos.md). Sin las
+      # cinco R2_*, todo sigue en Cloudinary. PHOTO_PROVIDER_DEFAULT decide a dónde van las
+      # tiendas nuevas; las que ya existían quedan en Cloudinary (migración 074).
+      R2_ENDPOINT: ${R2_ENDPOINT:-}
+      R2_BUCKET: ${R2_BUCKET:-}
+      R2_ACCESS_KEY_ID: ${R2_ACCESS_KEY_ID:-}
+      R2_SECRET_ACCESS_KEY: ${R2_SECRET_ACCESS_KEY:-}
+      R2_PUBLIC_URL: ${R2_PUBLIC_URL:-}
+      PHOTO_PROVIDER_DEFAULT: ${PHOTO_PROVIDER_DEFAULT:-cloudinary}
       JWT_SECRET: ${JWT_SECRET:?JWT_SECRET is required (generate it, see .env.example)}
       # Por defecto las dos valen APP_URL (el dominio publico): solo se definen
       # aparte si alguna vez tienen que ser distintas.
@@ -81,6 +90,8 @@ services:
         # Se graban en el build; vacios usan los valores de relleno de src/lib/brand.ts.
         NEXT_PUBLIC_BRAND_NAME: ${BRAND_NAME:-}
         NEXT_PUBLIC_SITE_DOMAIN: ${SITE_DOMAIN:-}
+        # Dominio de las fotos en R2: la CSP de la web lo deja cargar. El mismo que R2_PUBLIC_URL.
+        NEXT_PUBLIC_PHOTOS_URL: ${R2_PUBLIC_URL:-}
         NEXT_PUBLIC_SUPPORT_EMAIL: ${SUPPORT_EMAIL:-}
         NEXT_PUBLIC_WHATSAPP_NUMBER: ${WHATSAPP_NUMBER:-}
         BACKEND_API_URL: ${BACKEND_API_URL:-http://api:8001}

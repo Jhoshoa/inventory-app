@@ -9,6 +9,7 @@ from sentry_sdk import init as sentry_init
 from src.config.settings import settings
 from src.infrastructure.scheduler import start_scheduler, stop_scheduler
 from src.infrastructure.services.cloudinary.photo_storage import close_cloudinary_client
+from src.infrastructure.services.r2.photo_storage import close_r2_client
 from src.presentation.api.health import router as health_router
 from src.presentation.api.v1.router import api_v1_router
 from src.presentation.middleware.client_version import add_client_version_middleware
@@ -56,6 +57,7 @@ async def lifespan(app: FastAPI):
     if settings.ENABLE_SCHEDULER:
         stop_scheduler()
     await close_cloudinary_client()
+    await close_r2_client()
 
 
 def custom_openapi():

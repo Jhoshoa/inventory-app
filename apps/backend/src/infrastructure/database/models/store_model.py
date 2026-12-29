@@ -67,5 +67,7 @@ class StoreModel(Base):
     storefront_payment_qr_url = Column(String(500), nullable=True)
     storefront_payment_instructions = Column(String(280), nullable=True)
     storefront_settings = Column(JSON, nullable=True)
+    # Dónde van las fotos nuevas: "cloudinary", "r2" o NULL (PHOTO_PROVIDER_DEFAULT). Migración 074.
+    photo_provider = Column(String(20), nullable=True)
     created_at = Column(DateTime(timezone=True), default=lambda: datetime.now(UTC))
     updated_at = Column(DateTime(timezone=True), default=lambda: datetime.now(UTC), onupdate=lambda: datetime.now(UTC))

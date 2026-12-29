@@ -141,6 +141,7 @@ const ACTION: Record<string, string> = {
   "store.created": "Negocio creado",
   "store_request.decided": "Solicitud respondida",
   "store.feature_changed": "Función de tienda",
+  "store.photo_provider_changed": "Dónde van las fotos",
   "store.access_link_sent": "Enlace de acceso enviado",
   "store.due_date_changed": "Vencimiento corregido",
   "plan.created": "Plan creado",
@@ -211,6 +212,7 @@ const CHANGE_FIELDS: [string, string][] = [
   ["limit", "límite"],
   ["expires_at", "hasta"],
   ["platform_role", "rol"],
+  ["photo_provider", "fotos"],
 ];
 
 /** Clave → nombre, armado con el catálogo de la API (Fase 5e: la web no repite la lista). */
@@ -235,6 +237,9 @@ const VALUE_TEXT: Record<string, string> = {
   admin: "Administrador",
   billing: "Cobros",
   support: "Soporte",
+  cloudinary: "Cloudinary",
+  r2: "Cloudflare R2",
+  default: "valor general",
 };
 
 function show(value: unknown, names: FeatureNames = {}): string {

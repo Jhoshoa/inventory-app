@@ -31,6 +31,19 @@ describe("photoUrl", () => {
     expect(photoUrl("https://res.cloudinary.com/demo/video/upload/v1/a.mp4", "thumb")).toBe("https://res.cloudinary.com/demo/video/upload/v1/a.mp4");
   });
 
+  it("en R2 cambia a la versión guardada de ese tamaño", () => {
+    const large = "https://fotos.mitienda.bo/products/s1/p1_1712345678901/large.webp";
+    expect(photoUrl(large, "thumb")).toBe("https://fotos.mitienda.bo/products/s1/p1_1712345678901/thumb.webp");
+    expect(photoUrl(large, "card")).toBe("https://fotos.mitienda.bo/products/s1/p1_1712345678901/card.webp");
+    expect(photoUrl(large, "large")).toBe(large);
+    expect(photoUrl("https://fotos.mitienda.bo/products/s1/p1/thumb.webp", "large")).toBe("https://fotos.mitienda.bo/products/s1/p1/large.webp");
+  });
+
+  it("no toca otros .webp ni direcciones http", () => {
+    expect(photoUrl("https://ejemplo.com/fotos/portada.webp", "thumb")).toBe("https://ejemplo.com/fotos/portada.webp");
+    expect(photoUrl("http://fotos.x/p/large.webp", "thumb")).toBe("http://fotos.x/p/large.webp");
+  });
+
   it("sin foto devuelve null", () => {
     expect(photoUrl(null, "thumb")).toBeNull();
     expect(photoUrl(undefined, "card")).toBeNull();

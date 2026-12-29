@@ -46,7 +46,7 @@ from src.infrastructure.database.repositories.membership_repository import Membe
 from src.infrastructure.database.repositories.platform_audit_log_repository import PlatformAuditLogRepository
 from src.infrastructure.database.repositories.store_repository import StoreRepository
 from src.infrastructure.database.repositories.user_repository import UserRepository
-from src.infrastructure.services.cloudinary.photo_storage import parse_public_id_from_url
+from src.infrastructure.services.photo_storages import PhotoStorages
 from src.presentation.dependencies import (
     get_auth_account_remover,
     get_cash_movement_repo,
@@ -54,7 +54,7 @@ from src.presentation.dependencies import (
     get_db_session,
     get_email_sender,
     get_membership_repo,
-    get_photo_storage,
+    get_photo_storages,
     get_platform_audit_log_repo,
     get_product_repo,
     get_sale_repo,
@@ -329,15 +329,11 @@ async def _remove_auth(request_id: UUID, user_id: UUID, remover, service, sessio
     return True
 
 
-async def _delete_photos(urls: list[str], storage) -> None:
+async def _delete_photos(urls: list[str], storages: PhotoStorages) -> None:
+    # Cada foto donde esté (Cloudinary o R2). delete_url nunca lanza: deja aviso en el log.
     for url in urls:
-        public_id = parse_public_id_from_url(url)
-        if not public_id:
-            continue
-        try:
-            await storage.delete(public_id)
-        except Exception:
-            logger.warning("account_deletion.photo_not_deleted", extra={"public_id": public_id})
+        if not await storages.delete_url(url):
+            logger.warning("account_deletion.photo_not_deleted", extra={"url": url[:200]})
 
 
 @router.post("/platform/account-deletions/{request_id}/execute", response_model=ExecuteResultDTO)
@@ -353,7 +349,7 @@ async def execute_account_deletion(
     user_repo: UserRepository = Depends(get_user_repo),
     platform_log: PlatformAuditLogRepository = Depends(get_platform_audit_log_repo),
     email_sender=Depends(get_email_sender),
-    photo_storage=Depends(get_photo_storage),
+    photo_storage: PhotoStorages = Depends(get_photo_storages),
     auth_remover=Depends(get_auth_account_remover),
 ):
     """Borra de verdad. Primero se guarda todo lo de la base (una transacción); recién después

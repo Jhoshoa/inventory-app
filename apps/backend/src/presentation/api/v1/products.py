@@ -35,7 +35,7 @@ from src.application.ports.image_validator import (
     ALLOWED_MIME_TYPES,
     validate_image_magic_bytes,
 )
-from src.application.ports.photo_storage import IPhotoStorage
+from src.application.ports.photo_storage import InvalidImageError
 from src.application.use_cases.products.create_product import (
     CreateProductInput,
     CreateProductUseCase,
@@ -93,9 +93,8 @@ from src.infrastructure.database.repositories.store_location_repository import (
     StoreLocationRepository,
 )
 from src.infrastructure.database.repositories.store_repository import StoreRepository
-from src.infrastructure.services.cloudinary.photo_storage import (
-    parse_public_id_from_url,
-)
+from src.infrastructure.database.repositories.photo_provider_repository import PhotoProviderRepository
+from src.infrastructure.services.photo_storages import PhotoStorages
 from src.infrastructure.database.repositories.plan_repository import PlanRepository
 from src.infrastructure.database.repositories.store_feature_repository import StoreFeatureRepository
 from src.presentation.branch_guard import BRANCH_READ_ONLY, BranchReadOnlyError, branch_read_only, require_branch_writable
@@ -104,7 +103,8 @@ from src.presentation.dependencies import (
     get_store_feature_repo,
     get_db_session,
     get_import_job_repo,
-    get_photo_storage,
+    get_photo_provider_repo,
+    get_photo_storages,
     get_product_batch_repo,
     get_product_category_repo,
     get_product_repo,
@@ -475,7 +475,8 @@ async def upload_product_photo(
     version: int | None = Form(default=None),
     user=Depends(require_permission(StorePermission.CATALOG_EDIT)),
     repo: ProductRepository = Depends(get_product_repo),
-    storage: IPhotoStorage = Depends(get_photo_storage),
+    storages: PhotoStorages = Depends(get_photo_storages),
+    providers: PhotoProviderRepository = Depends(get_photo_provider_repo),
 ):
     product = await repo.get_by_id(user.store_id, product_id)
     if not product:
@@ -511,12 +512,16 @@ async def upload_product_photo(
         )
 
     old_url = product.photo_url
-    timestamp = int(time.time())
-    public_id = f"products/{user.store_id}/{product_id}_{timestamp}"
+    # En milisegundos: dos cambios seguidos no comparten nombre (en R2 cada foto se guarda
+    # en caché un año, así que nunca se pisa una dirección).
+    public_id = f"products/{user.store_id}/{product_id}_{int(time.time() * 1000)}"
+    provider = storages.provider_for(await providers.get(user.store_id))
 
     # Primero la foto nueva: si la subida falla, el producto se queda con la que tenía.
     try:
-        secure_url = await storage.upload(image_bytes, public_id)
+        secure_url = await storages.upload(provider, image_bytes, public_id)
+    except InvalidImageError as exc:
+        raise HTTPException(status_code=415, detail=str(exc)) from exc
     except Exception as exc:
         logger.warning("products.photo_upload_failed", extra={"product_id": str(product_id), "error": str(exc)[:200]})
         raise HTTPException(
@@ -528,17 +533,11 @@ async def upload_product_photo(
     product.version += 1
     updated = await repo.save(product)
 
-    if old_url:
-        old_public_id = parse_public_id_from_url(old_url)
-        # `photo_url` puede venir de un import CSV o de un PATCH con una URL
-        # cualquiera (no necesariamente subida por esta tienda) — solo
-        # intentamos borrar en Cloudinary si el public_id es realmente uno
-        # de los nuestros, para no destruir un asset de otra tienda.
-        if old_public_id and old_public_id.startswith(f"products/{user.store_id}/") and old_public_id != public_id:
-            try:
-                await storage.delete(old_public_id)
-            except Exception:
-                logger.warning("products.old_photo_not_deleted", extra={"public_id": old_public_id})
+    # `photo_url` puede venir de un import CSV o de un PATCH con una URL cualquiera (no
+    # necesariamente subida por esta tienda): solo se borra si es de esta tienda, para no
+    # destruir la foto de otra. Se borra donde esté (Cloudinary o R2), no donde va la nueva.
+    if old_url and old_url != secure_url:
+        await storages.delete_url(old_url, owned_prefix=f"products/{user.store_id}/")
 
     return updated
 
@@ -548,31 +547,19 @@ async def delete_product_photo(
     product_id: UUID,
     user=Depends(require_permission(StorePermission.CATALOG_EDIT)),
     repo: ProductRepository = Depends(get_product_repo),
-    storage: IPhotoStorage = Depends(get_photo_storage),
+    storages: PhotoStorages = Depends(get_photo_storages),
 ):
     product = await repo.get_by_id(user.store_id, product_id)
     if not product:
         raise HTTPException(status_code=404, detail="Producto no encontrado")
 
-    if not product.photo_url:
-        product.version += 1
-        return await repo.save(product)
-
-    if not product.photo_url.startswith("https://res.cloudinary.com/"):
-        product.photo_url = None
-        product.version += 1
-        return await repo.save(product)
-
-    public_id = parse_public_id_from_url(product.photo_url)
-    if public_id and public_id.startswith(f"products/{user.store_id}/"):
-        try:
-            await storage.delete(public_id)
-        except Exception:
-            pass
-
+    old_url = product.photo_url
     product.photo_url = None
     product.version += 1
     updated = await repo.save(product)
+
+    if old_url:
+        await storages.delete_url(old_url, owned_prefix=f"products/{user.store_id}/")
 
     return updated
 
