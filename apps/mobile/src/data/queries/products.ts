@@ -1,4 +1,4 @@
-import type { Product, ProductBatchListResponse, ProductFormValues, StockMovementListResponse } from "@inventory/core/products";
+import type { ImportJob, Product, ProductBatchListResponse, ProductFormValues, ProductListResponse, StockMovementListResponse } from "@inventory/core/products";
 import { productCreatePayload, productUpdatePayload, stockAdjustmentPayload } from "@inventory/core/products/payload";
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { api } from "@/data/api";
@@ -198,5 +198,71 @@ export function useProductPhoto() {
           })
         : api.request<Product>(`/products/${input.productId}/photo`, { method: "DELETE" }),
     onSuccess: (product) => afterProductChange(client, product.id),
+  });
+}
+
+const EXPIRING_PAGE = 100;
+const EXPIRING_MAX_PAGES = 5;
+
+/**
+ * "Por vencer" (vencidos o dentro del aviso, con unidades): lo sabe la API, no el catálogo del
+ * teléfono. Trae los ids (hasta 500) para filtrar la lista local y el total para el chip.
+ */
+export function useExpiringProducts(enabled: boolean) {
+  const scope = useScopeKey();
+  return useQuery({
+    queryKey: ["products-expiring", ...scope],
+    enabled: enabled && !!scope[0],
+    staleTime: 60_000,
+    queryFn: async ({ signal }) => {
+      const ids: string[] = [];
+      let total = 0;
+      for (let page = 0; page < EXPIRING_MAX_PAGES; page += 1) {
+        const data = await api.request<ProductListResponse>("/products", {
+          signal,
+          query: { stock: "expiring", limit: EXPIRING_PAGE, offset: page * EXPIRING_PAGE },
+        });
+        total = data.total;
+        ids.push(...data.items.map((item) => item.id));
+        if (ids.length >= total || data.items.length < EXPIRING_PAGE) break;
+      }
+      return { ids, total };
+    },
+  });
+}
+
+/** Subir la planilla (tablero P05): todo o nada; si una fila falla vuelve con los errores. */
+/**
+ * El CSV elegido como parte del multipart, con tipo text/csv (el servidor solo acepta CSV).
+ * El archivo del selector de documentos no siempre se deja leer como File: en Expo Go falla con
+ * "Missing 'READ' permission", aunque fetch sí lo lee. Se mandan los bytes tal cual (no el
+ * texto) para no dañar un CSV que Excel guardó en otra codificación. El fetch de Expo acepta
+ * cualquier parte con name, type y bytes().
+ */
+export async function csvUploadPart(uri: string, name: string) {
+  let bytes: Uint8Array;
+  try {
+    bytes = await new File(uri).bytes();
+  } catch {
+    const response = await fetch(uri);
+    bytes = new Uint8Array(await response.arrayBuffer());
+  }
+  return { name, type: "text/csv", bytes: async () => bytes };
+}
+
+export function useImportProducts() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (file: { uri: string; name: string }) => {
+      const form = new FormData();
+      form.append("file", (await csvUploadPart(file.uri, file.name)) as unknown as Blob);
+      return api.request<ImportJob>("/products/import", { method: "POST", body: form, timeoutMs: 120_000 });
+    },
+    onSuccess: async (job) => {
+      if (job.imported_count > 0) {
+        await client.invalidateQueries({ queryKey: ["products-expiring"] });
+        await syncNow();
+      }
+    },
   });
 }

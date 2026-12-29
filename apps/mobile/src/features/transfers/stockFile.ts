@@ -34,7 +34,7 @@ export async function pickStockFile(): Promise<PickedStockFile> {
  * En Expo Go la copia del selector queda fuera de la carpeta de la app y `File.text()` la
  * rechaza ("Missing 'READ' permission"); en el APK sí es de la app. `fetch` la lee en ambos.
  */
-async function readText(uri: string): Promise<string> {
+export async function readText(uri: string): Promise<string> {
   try {
     return await new File(uri).text();
   } catch (error) {

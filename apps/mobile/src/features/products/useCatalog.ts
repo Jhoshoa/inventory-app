@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { databaseName, openCatalog } from "@/data/db/database";
-import type { StockFilter } from "@/data/db/catalogRepository";
+import type { CatalogSearch } from "@/data/db/catalogRepository";
 import { useSyncStatus } from "@/data/sync/syncEngine";
 import { sessionScope, useSession } from "@/session/sessionStore";
 
@@ -12,16 +12,16 @@ function useScope() {
 }
 
 /** Búsqueda en el catálogo local (sin red, instantánea). Se vuelve a leer cuando el sync cambia algo. */
-export function useCatalogSearch(query: string, stock: StockFilter) {
+export function useCatalogSearch(filters: Omit<CatalogSearch, "limit" | "offset">) {
   const scope = useScope();
   const version = useSyncStatus((state) => state.version);
   return useInfiniteQuery({
-    queryKey: ["catalog", scope ? databaseName(scope) : "", query, stock, version],
+    queryKey: ["catalog", scope ? databaseName(scope) : "", filters, version],
     enabled: !!scope,
     initialPageParam: 0,
     networkMode: "always",
     staleTime: Infinity,
-    queryFn: async ({ pageParam }) => (await openCatalog(scope!)).search({ query, stock, limit: PAGE, offset: pageParam }),
+    queryFn: async ({ pageParam }) => (await openCatalog(scope!)).search({ ...filters, limit: PAGE, offset: pageParam }),
     getNextPageParam: (last, pages) => (last.length < PAGE ? undefined : pages.length * PAGE),
     placeholderData: (previous) => previous,
   });
@@ -48,5 +48,18 @@ export function useCatalogProduct(id: string) {
     networkMode: "always",
     staleTime: Infinity,
     queryFn: async () => (await openCatalog(scope!)).getById(id),
+  });
+}
+
+/** Categorías con productos en el catálogo del teléfono (filtro sin conexión). */
+export function useCatalogCategories() {
+  const scope = useScope();
+  const version = useSyncStatus((state) => state.version);
+  return useQuery({
+    queryKey: ["catalog-categories", scope ? databaseName(scope) : "", version],
+    enabled: !!scope,
+    networkMode: "always",
+    staleTime: Infinity,
+    queryFn: async () => (await openCatalog(scope!)).categories(),
   });
 }

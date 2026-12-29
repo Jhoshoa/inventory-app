@@ -113,6 +113,49 @@ describe("catálogo local", () => {
     expect(await repo.counts()).toEqual({ total: 4, low: 1, out: 2 });
   });
 
+  it("Disponible, Por vencer (con los ids de la API) y categoría, como la web", async () => {
+    const { repo, applyPull } = await setup();
+    await applyPull(
+      [
+        product("leche", { name: "Leche", stock: 4, category: "Lácteos" }),
+        product("yogur", { name: "Yogur", stock: 0, category: "Lácteos" }),
+        product("pan", { name: "Pan", stock: 9, category: "Panadería" }),
+      ],
+      "t",
+      true,
+    );
+    expect((await repo.search({ stock: "available" })).map((p) => p.id)).toEqual(["leche", "pan"]);
+    expect((await repo.search({ stock: "expiring", ids: ["yogur", "pan"] })).map((p) => p.id)).toEqual(["pan", "yogur"]);
+    // Sin ids (sin internet o sin vencimientos) no muestra todo por error.
+    expect(await repo.search({ stock: "expiring" })).toEqual([]);
+    expect((await repo.search({ category: "Lácteos" })).map((p) => p.id)).toEqual(["leche", "yogur"]);
+    expect((await repo.search({ category: "Lácteos", stock: "available" })).map((p) => p.id)).toEqual(["leche"]);
+    expect(await repo.categories()).toEqual(["Lácteos", "Panadería"]);
+  });
+
+  it("ordena por nombre, stock, precio y actualizado, en los dos sentidos", async () => {
+    const { repo, applyPull } = await setup();
+    await applyPull(
+      [
+        { ...product("a", { name: "Arroz", stock: 5, price: "9.50" }), server_updated_at: "2026-12-20T10:00:00Z" },
+        { ...product("b", { name: "Café", stock: 1, price: "30.00" }), server_updated_at: "2026-12-24T10:00:00Z" },
+        { ...product("c", { name: "Banana", stock: 5, price: "100.00" }), server_updated_at: "2026-12-22T10:00:00Z" },
+      ],
+      "t",
+      true,
+    );
+    const ids = async (sort: "name" | "stock" | "price" | "updated_at", direction: "asc" | "desc") =>
+      (await repo.search({ sort, direction })).map((p) => p.id);
+    expect(await ids("name", "asc")).toEqual(["a", "c", "b"]);
+    expect(await ids("name", "desc")).toEqual(["b", "c", "a"]);
+    // El mismo stock se desempata por nombre.
+    expect(await ids("stock", "asc")).toEqual(["b", "a", "c"]);
+    expect(await ids("stock", "desc")).toEqual(["a", "c", "b"]);
+    // Precio como número: 100 va después de 30, no antes.
+    expect(await ids("price", "asc")).toEqual(["a", "b", "c"]);
+    expect(await ids("updated_at", "desc")).toEqual(["b", "c", "a"]);
+  });
+
   it("pagina de a pedazos", async () => {
     const { repo, applyPull } = await setup();
     await applyPull(

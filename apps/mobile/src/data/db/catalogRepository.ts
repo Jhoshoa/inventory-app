@@ -25,7 +25,30 @@ export interface CatalogProduct {
   locations: ProductLocation[];
 }
 
-export type StockFilter = "all" | "low" | "out";
+/** Los mismos filtros que la web (core STOCK_CHIPS). "expiring" se arma con ids que trae la API. */
+export type StockFilter = "all" | "available" | "low" | "out" | "expiring";
+export type CatalogSort = "name" | "stock" | "price" | "updated_at";
+export type SortDirection = "asc" | "desc";
+
+export interface CatalogSearch {
+  query?: string;
+  stock?: StockFilter;
+  /** Nombre de la categoría (el catálogo del teléfono la guarda por nombre); null = todas. */
+  category?: string | null;
+  sort?: CatalogSort;
+  direction?: SortDirection;
+  /** Solo para "Por vencer": los productos que la API marcó (vencidos o dentro del aviso). */
+  ids?: string[];
+  limit?: number;
+  offset?: number;
+}
+
+const ORDER: Record<CatalogSort, string> = {
+  name: "search",
+  stock: "stock",
+  price: "CAST(price AS REAL)",
+  updated_at: "server_updated_at",
+};
 
 interface ProductRow {
   id: string;
@@ -88,7 +111,7 @@ function likeTerm(term: string): string {
 export function createCatalogRepository(db: SqlDatabase, now: () => Date = () => new Date()) {
   return {
     /** Busca por nombre, código, código de barras o categoría, sin importar tildes. */
-    async search({ query = "", stock = "all", limit = 50, offset = 0 }: { query?: string; stock?: StockFilter; limit?: number; offset?: number }) {
+    async search({ query = "", stock = "all", category = null, sort = "name", direction = "asc", ids, limit = 50, offset = 0 }: CatalogSearch) {
       const where: string[] = [];
       const params: (string | number)[] = [];
       const term = searchText(query);
@@ -98,7 +121,21 @@ export function createCatalogRepository(db: SqlDatabase, now: () => Date = () =>
       }
       if (stock === "out") where.push("stock <= 0");
       if (stock === "low") where.push("stock > 0 AND stock <= min_stock");
-      const sql = `SELECT * FROM products ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY search ASC LIMIT ? OFFSET ?`;
+      if (stock === "available") where.push("stock > 0");
+      if (stock === "expiring") {
+        const list = ids ?? [];
+        if (list.length === 0) return [];
+        where.push(`id IN (${list.map(() => "?").join(", ")})`);
+        params.push(...list);
+      }
+      if (category) {
+        where.push("category = ?");
+        params.push(category);
+      }
+      // Desempate por nombre: con el mismo stock o precio el orden no salta entre páginas.
+      const dir = direction === "desc" ? "DESC" : "ASC";
+      const order = sort === "name" ? `search ${dir}` : `${ORDER[sort]} ${dir}, search ASC`;
+      const sql = `SELECT * FROM products ${where.length ? `WHERE ${where.join(" AND ")}` : ""} ORDER BY ${order}, id ASC LIMIT ? OFFSET ?`;
       const rows = await db.getAllAsync<ProductRow>(sql, [...params, limit, offset]);
       const clock = now();
       return rows.map((row) => toProduct(row, clock));
@@ -114,6 +151,15 @@ export function createCatalogRepository(db: SqlDatabase, now: () => Date = () =>
       if (!value) return null;
       const row = await db.getFirstAsync<ProductRow>("SELECT * FROM products WHERE qr_code = ? OR sku = ? LIMIT 1", [value, value]);
       return row ? toProduct(row, now()) : null;
+    },
+
+    /** Las categorías que tienen productos en el teléfono, para filtrar sin conexión. */
+    async categories(): Promise<string[]> {
+      const rows = await db.getAllAsync<{ category: string }>(
+        "SELECT DISTINCT category FROM products WHERE category IS NOT NULL AND category <> '' ORDER BY category ASC",
+        [],
+      );
+      return rows.map((row) => row.category);
     },
 
     async counts(): Promise<{ total: number; low: number; out: number }> {

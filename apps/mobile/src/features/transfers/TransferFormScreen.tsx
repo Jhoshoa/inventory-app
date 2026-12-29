@@ -107,7 +107,7 @@ export function TransferForm({
   const [savedId, setSavedId] = useState<string | null>(transfer?.id ?? null);
 
   const trimmed = query.trim();
-  const search = useCatalogSearch(trimmed.length >= MIN_QUERY ? trimmed : "", "all");
+  const search = useCatalogSearch({ query: trimmed.length >= MIN_QUERY ? trimmed : "" });
   const results = trimmed.length >= MIN_QUERY ? (search.data?.pages[0] ?? []).slice(0, RESULTS) : [];
   const short = shortLines(lines);
   const units = lines.reduce((sum, line) => sum + line.quantity, 0);
