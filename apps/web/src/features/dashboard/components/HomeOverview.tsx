@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { ArrowLeftRight, ArrowRight, CalendarClock, PackageMinus, PackagePlus, ShoppingBag } from "lucide-react";
+import { ArrowLeftRight, ArrowRight, CalendarClock, PackageMinus, PackagePlus, Percent, ShoppingBag } from "lucide-react";
 import { DataFetchError } from "@/components/ui/DataFetchError";
 import { EmptyState } from "@/components/ui/EmptyState";
 import type { ShellStatus } from "@/components/layout/shellStatus";
@@ -339,9 +339,15 @@ const ATTENTION_HREF: Record<AttentionKey, string> = {
   lotes: "/dashboard/products?stock=expiring",
   stock: "/dashboard/products?stock=low",
   pedidos: "/dashboard/solicitudes",
+  descuentos: "/dashboard/products?stock=discount",
 };
 
-const ATTENTION_ICON: Record<AttentionKey, typeof CalendarClock> = { lotes: CalendarClock, stock: PackageMinus, pedidos: ShoppingBag };
+const ATTENTION_ICON: Record<AttentionKey, typeof CalendarClock> = {
+  lotes: CalendarClock,
+  stock: PackageMinus,
+  pedidos: ShoppingBag,
+  descuentos: Percent,
+};
 
 function AttentionList({
   summary,

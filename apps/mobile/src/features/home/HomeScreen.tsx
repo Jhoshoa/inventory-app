@@ -16,7 +16,7 @@ import {
 } from "@inventory/core/reports/home";
 import type { SalesReport } from "@inventory/core/reports/types";
 import { type Href, useRouter } from "expo-router";
-import { ArrowRight, ArrowRightLeft, CalendarClock, ChevronRight, PackageMinus, PackagePlus, ShoppingBag, type LucideIcon } from "lucide-react-native";
+import { ArrowRight, ArrowRightLeft, CalendarClock, ChevronRight, PackageMinus, PackagePlus, Percent, ShoppingBag, type LucideIcon } from "lucide-react-native";
 import { useCallback, useMemo, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -32,8 +32,14 @@ const ATTENTION_ROUTE: Record<AttentionKey, Href> = {
   lotes: { pathname: "/(app)/(tabs)/productos", params: { stock: "expiring" } },
   stock: { pathname: "/(app)/(tabs)/productos", params: { stock: "low" } },
   pedidos: "/pedidos",
+  descuentos: { pathname: "/(app)/(tabs)/productos", params: { stock: "discount" } },
 };
-const ATTENTION_ICON: Record<AttentionKey, LucideIcon> = { lotes: CalendarClock, stock: PackageMinus, pedidos: ShoppingBag };
+const ATTENTION_ICON: Record<AttentionKey, LucideIcon> = {
+  lotes: CalendarClock,
+  stock: PackageMinus,
+  pedidos: ShoppingBag,
+  descuentos: Percent,
+};
 
 /**
  * Inicio, como la web en el celular: caja y pedidos arriba, el periodo (Hoy, 7 días, Mes),

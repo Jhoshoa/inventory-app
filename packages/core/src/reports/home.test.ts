@@ -29,6 +29,19 @@ describe("Inicio (web y app)", () => {
     expect(attentionItems({ low_stock_count: 0 }, { count: 0, oldestAt: null })).toEqual([]);
   });
 
+  it("Necesita atención: los descuentos que terminan pronto, al final", () => {
+    const one = attentionItems({ low_stock_count: 0, discounts_ending_count: 1, discounts_ending: [{ name: "Yogur" }] }, null);
+    expect(one.map((item) => [item.key, item.title, item.detail, item.action])).toEqual([["descuentos", "1 descuento termina pronto", "Yogur", "Ver"]]);
+    const many = attentionItems(
+      { low_stock_count: 1, low_stock_products: [{ name: "Pan" }], discounts_ending_count: 4, discounts_ending: [{ name: "Yogur" }, { name: "Leche" }, { name: "Queso" }] },
+      null,
+    );
+    expect(many.map((item) => [item.key, item.title, item.detail])).toEqual([
+      ["stock", "1 producto con stock bajo", "Pan"],
+      ["descuentos", "4 descuentos terminan pronto", "Yogur, Leche y 2 más"],
+    ]);
+  });
+
   it("lo vendido en una fila", () => {
     expect(saleProducts({ items: [{ product_name: "Coca Cola", quantity: 2 }, { product_name: "Pan", quantity: 1 }] })).toBe("Coca Cola × 2, Pan");
     expect(saleProducts({})).toBe("Venta");

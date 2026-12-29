@@ -1,4 +1,5 @@
 from datetime import datetime, timedelta, timezone
+from uuid import UUID
 
 from src.infrastructure.database.models import ProductModel, StoreModel
 from src.presentation import dependencies
@@ -508,3 +509,41 @@ async def test_owner_can_clear_discount_expiration_alone(client, db_session):
 
     assert response.status_code == 200
     assert response.json()["discount_ends_at"] is None
+
+
+async def _discounted(client, name, **discount):
+    response = await client.post("/api/v1/products", json={"name": name, "price": "100.00", "stock": 10, **discount})
+    assert response.status_code == 201, response.text
+    return response.json()["id"]
+
+
+async def test_products_filter_by_live_discount_and_dashboard_lists_the_ones_ending_soon(client, db_session):
+    await _enable_percentage_discount(db_session)
+    await _enable_manual_discount(db_session)
+    now = datetime.now(timezone.utc)
+    soon = await _discounted(
+        client, "Termina Mañana", discount_type="percentage", discount_value="10",
+        discount_ends_at=(now + timedelta(days=1)).isoformat(),
+    )
+    await _discounted(
+        client, "Termina En Un Mes", discount_type="percentage", discount_value="10",
+        discount_ends_at=(now + timedelta(days=30)).isoformat(),
+    )
+    await _discounted(client, "Sin Fin", discount_type="fixed", discount_value="5")
+    ended = await _discounted(client, "Ya Terminó", discount_type="percentage", discount_value="10")
+    await _discounted(client, "Sin Descuento")
+    # Un descuento que ya terminó no cuenta (el precio volvió solo al normal).
+    product = await db_session.get(ProductModel, UUID(ended))
+    product.discount_ends_at = now - timedelta(hours=1)
+    await db_session.commit()
+
+    listed = await client.get("/api/v1/products?stock=discount&limit=50")
+    assert listed.status_code == 200, listed.text
+    assert sorted(item["name"] for item in listed.json()["items"]) == ["Sin Fin", "Termina En Un Mes", "Termina Mañana"]
+    assert listed.json()["total"] == 3
+
+    summary = (await client.get("/api/v1/dashboard/summary")).json()
+    assert summary["discounts_ending_count"] == 1
+    assert [item["id"] for item in summary["discounts_ending"]] == [soon]
+    assert summary["discounts_ending"][0]["name"] == "Termina Mañana"
+    assert "cost_price" not in summary["discounts_ending"][0]

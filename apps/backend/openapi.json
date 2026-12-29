@@ -2590,6 +2590,19 @@
       },
       "DashboardSummaryDTO": {
         "properties": {
+          "discounts_ending": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/DiscountEndingDTO"
+            },
+            "title": "Discounts Ending",
+            "type": "array"
+          },
+          "discounts_ending_count": {
+            "default": 0,
+            "title": "Discounts Ending Count",
+            "type": "integer"
+          },
           "exchange_rates": {
             "items": {
               "$ref": "#/components/schemas/ExchangeRateResponseDTO"
@@ -2851,6 +2864,43 @@
           "items"
         ],
         "title": "DestinationListDTO",
+        "type": "object"
+      },
+      "DiscountEndingDTO": {
+        "description": "Un descuento que termina pronto: solo lo que muestra Inicio (sin costos).",
+        "properties": {
+          "discount_ends_at": {
+            "format": "date-time",
+            "title": "Discount Ends At",
+            "type": "string"
+          },
+          "discount_type": {
+            "title": "Discount Type",
+            "type": "string"
+          },
+          "discount_value": {
+            "pattern": "^(?!^[-+.]*$)[+-]?0*\\d*\\.?\\d*$",
+            "title": "Discount Value",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "title": "Id",
+            "type": "string"
+          },
+          "name": {
+            "title": "Name",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "discount_type",
+          "discount_value",
+          "discount_ends_at"
+        ],
+        "title": "DiscountEndingDTO",
         "type": "object"
       },
       "DiscountSourceOverrideDTO": {
@@ -6067,7 +6117,8 @@
           "available",
           "low",
           "out",
-          "expiring"
+          "expiring",
+          "discount"
         ],
         "title": "ProductStockFilter",
         "type": "string"

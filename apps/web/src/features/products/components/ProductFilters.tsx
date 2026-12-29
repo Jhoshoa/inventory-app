@@ -22,7 +22,7 @@ import { MIN_PRODUCT_SEARCH_LENGTH } from "../schemas";
 import type { ProductSearchParams, ProductSortField, ProductStockFilter, SortDirection } from "../types";
 
 /** En el celular solo van estos chips; el resto queda en "Filtros". */
-const PHONE_CHIPS = new Set<ProductStockFilter>(["all", "low", "expiring"]);
+const PHONE_CHIPS = new Set<ProductStockFilter>(["all", "low", "expiring", "discount"]);
 
 export function ProductFilters({
   params,

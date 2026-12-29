@@ -2,7 +2,7 @@ import { FlashList, type FlashListRef } from "@shopify/flash-list";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { canExport, canManageProducts } from "@inventory/core/auth";
 import { chipLabel, STOCK_CHIPS, type ProductListCounts } from "@inventory/core/products";
-import { Boxes, CalendarClock, MoreHorizontal, Plus, ScanLine, Search, SlidersHorizontal, WifiOff } from "lucide-react-native";
+import { Boxes, CalendarClock, MoreHorizontal, Percent, Plus, ScanLine, Search, SlidersHorizontal, WifiOff } from "lucide-react-native";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, StyleSheet, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -106,7 +106,12 @@ export function ProductsScreen() {
     direction: filters.direction,
     ids: stock === "expiring" ? expiring.data?.ids : undefined,
   });
-  const chipCounts: Partial<ProductListCounts> = { low: counts.data?.low, out: counts.data?.out, expiring: expiring.data?.total };
+  const chipCounts: Partial<ProductListCounts> = {
+    low: counts.data?.low,
+    out: counts.data?.out,
+    expiring: expiring.data?.total,
+    discount: counts.data?.discount,
+  };
   const extraFilters = sheetFilterCount(filters);
 
   const products = useMemo(() => search.data?.pages.flat() ?? [], [search.data]);
@@ -307,6 +312,14 @@ export function ProductsScreen() {
                 icon={<CalendarClock size={26} color={theme.colors.brand[600]} />}
                 title="Nada por vencer"
                 body="Ningún lote está vencido ni dentro del aviso."
+                actionLabel="Ver todos"
+                onAction={() => setStock("all")}
+              />
+            ) : stock === "discount" && !debouncedQuery && !filters.category && !neverSynced ? (
+              <EmptyState
+                icon={<Percent size={26} color={theme.colors.brand[600]} />}
+                title="Ningún producto con descuento"
+                body="Para ponerle uno, edita el producto y elige el descuento."
                 actionLabel="Ver todos"
                 onAction={() => setStock("all")}
               />

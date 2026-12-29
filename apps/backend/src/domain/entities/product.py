@@ -12,6 +12,11 @@ def is_discount_expired(discount_ends_at: datetime | None, now: datetime | None 
         return False
     if now is None:
         now = datetime.now(timezone.utc)
+    # SQLite devuelve la fecha sin zona: se lee como UTC (Postgres ya la trae con zona).
+    if discount_ends_at.tzinfo is None:
+        discount_ends_at = discount_ends_at.replace(tzinfo=timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
     return discount_ends_at <= now
 
 
