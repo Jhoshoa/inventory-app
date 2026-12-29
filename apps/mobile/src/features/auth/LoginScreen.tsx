@@ -8,6 +8,7 @@ import { ApiError } from "@/data/api";
 import { useIsOnline } from "@/features/sync/useConnection";
 import { login } from "@/session/auth";
 import { isNoStore, loginWithGoogle } from "@/session/googleLogin";
+import { GoogleMark } from "./GoogleMark";
 import { AppText, Banner, BrandMark, Button, TextField, theme } from "@/ui";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -141,6 +142,7 @@ export function LoginScreen() {
             <Button
               title="Entrar con Google"
               variant="secondary"
+              icon={<GoogleMark />}
               onPress={google}
               loading={googlePending}
               testID="login-google"
