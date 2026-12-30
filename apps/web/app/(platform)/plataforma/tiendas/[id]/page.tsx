@@ -8,6 +8,7 @@ import {
   getStoreAccount,
   getStoreFeatures,
   getStoreHistory,
+  getStorePhotoProvider,
   listFeatures,
   getStorePeople,
   listPlans,
@@ -15,6 +16,8 @@ import {
 } from "@/features/platform/api";
 import { StoreFeatureButton } from "@/features/platform/components/StoreFeatureDialog";
 import { expiredText, featureStatus, originLabel } from "@/features/platform/featureForm";
+import { StorePhotoProviderButton } from "@/features/platform/components/StorePhotoProviderButton";
+import { photoProviderSummary } from "@/features/platform/photoProvider";
 import { StorePlanButton } from "@/features/platform/components/StorePlanDialog";
 import { AddChargeButton, VoidChargeButton } from "@/features/platform/components/ChargeDialogs";
 import { CHARGE_STATUS, balanceText } from "@/features/platform/account";
@@ -124,6 +127,7 @@ export default async function PlatformStorePage({
           <PlanTab store={s} canEdit={can("platform.billing.manage")} />
           <AccountCard store={s} canEdit={can("platform.billing.manage")} />
           <FeaturesCard store={s} canEdit={can("platform.features.manage")} />
+          <PhotoProviderCard store={s} canEdit={can("platform.features.manage")} />
         </div>
       ) : null}
       {tab === "personas" ? <People storeId={s.id} /> : null}
@@ -486,6 +490,23 @@ const TONE = {
 } as const;
 
 /** Funciones de la tienda (PLAN §8, mockup P6 A): origen, límite y hasta cuándo. */
+/** Dónde se guardan sus fotos nuevas (Cloudinary o Cloudflare R2). */
+async function PhotoProviderCard({ store: s, canEdit }: { store: PlatformStoreDetail; canEdit: boolean }) {
+  const result = await getStorePhotoProvider(s.id);
+  if (!result.ok) return <DataFetchError resource="dónde van las fotos" error={result.error.message} />;
+  return (
+    <Card
+      title="Fotos"
+      action={canEdit ? <StorePhotoProviderButton storeId={s.id} storeName={s.name} current={result.data} /> : null}
+    >
+      <p className="text-[15px] font-semibold text-text-strong">{photoProviderSummary(result.data)}</p>
+      <p className="mt-1 text-xs text-text-muted">
+        Solo las fotos nuevas van ahí; las que ya tiene se siguen viendo donde están.
+      </p>
+    </Card>
+  );
+}
+
 async function FeaturesCard({ store: s, canEdit }: { store: PlatformStoreDetail; canEdit: boolean }) {
   const result = await getStoreFeatures(s.id);
   if (!result.ok) return <DataFetchError resource="las funciones" error={result.error.message} />;

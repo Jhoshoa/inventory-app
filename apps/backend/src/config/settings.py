@@ -26,6 +26,16 @@ class Settings(BaseSettings):
     CLOUDINARY_API_KEY: str = "local"
     CLOUDINARY_API_SECRET: str = "local"
 
+    # Fotos en Cloudflare R2 (docs/despliegue/cloudflare-r2-fotos.md). Sin las cinco, R2 queda
+    # apagado y todo va a Cloudinary aunque una tienda tenga R2 elegido.
+    R2_ENDPOINT: str = ""  # https://<ACCOUNT_ID>.r2.cloudflarestorage.com
+    R2_BUCKET: str = ""
+    R2_ACCESS_KEY_ID: str = ""
+    R2_SECRET_ACCESS_KEY: str = ""
+    R2_PUBLIC_URL: str = ""  # https://fotos.tu-dominio (sin / al final)
+    # A dónde van las fotos de las tiendas que no tienen uno elegido en Plataforma.
+    PHOTO_PROVIDER_DEFAULT: str = "cloudinary"
+
     JWT_SECRET: str = "local-jwt-secret"
 
     TRIAL_DAYS: int = 30
@@ -97,6 +107,25 @@ class Settings(BaseSettings):
         return self.MAX_IMAGE_SIZE_MB * 1024 * 1024
 
     EXPOSE_ERROR_DETAILS: bool | None = None
+
+    @field_validator("PHOTO_PROVIDER_DEFAULT")
+    @classmethod
+    def _known_photo_provider(cls, value: str) -> str:
+        value = (value or "cloudinary").strip().lower()
+        if value not in {"cloudinary", "r2"}:
+            raise ValueError("PHOTO_PROVIDER_DEFAULT debe ser 'cloudinary' o 'r2'")
+        return value
+
+    @field_validator("R2_PUBLIC_URL", "R2_ENDPOINT")
+    @classmethod
+    def _no_trailing_slash(cls, value: str) -> str:
+        return (value or "").strip().rstrip("/")
+
+    @property
+    def R2_ENABLED(self) -> bool:
+        return all(
+            (self.R2_ENDPOINT, self.R2_BUCKET, self.R2_ACCESS_KEY_ID, self.R2_SECRET_ACCESS_KEY, self.R2_PUBLIC_URL)
+        ) and self.R2_PUBLIC_URL.startswith("https://")
 
     @field_validator("FRONTEND_URL")
     @classmethod

@@ -3,6 +3,7 @@ import type { NextConfig } from "next";
 import withPWAInit from "@ducanh2912/next-pwa";
 import { authRewrites } from "./src/lib/auth/publicAuthRoutes";
 import { pwaRuntimeCaching } from "./src/lib/pwa/runtimeCaching";
+import { contentSecurityPolicy } from "./src/lib/security/csp";
 
 const withPWA = withPWAInit({
   dest: "public",
@@ -54,8 +55,8 @@ const nextConfig: NextConfig = {
         headers: [
           {
             key: "Content-Security-Policy",
-            value:
-              "default-src 'self'; script-src 'self' 'unsafe-eval' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://res.cloudinary.com; font-src 'self' data:; connect-src 'self'; form-action 'self'",
+            // Las fotos de las tiendas en R2 vienen de NEXT_PUBLIC_PHOTOS_URL (se graba en el build).
+            value: contentSecurityPolicy(process.env.NEXT_PUBLIC_PHOTOS_URL),
           },
         ],
       },

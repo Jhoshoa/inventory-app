@@ -60,6 +60,7 @@ from src.infrastructure.services.rate_limit.in_memory_rate_limiter import (
     storefront_request_rate_limiter,
     storefront_slug_rate_limiter,
 )
+from src.infrastructure.services.photo_storages import is_hosted_photo_url
 from src.presentation.dependencies import (
     get_branch_repo,
     get_db_session,
@@ -75,9 +76,9 @@ router = APIRouter(prefix="/public/storefront", tags=["public"])
 
 
 def _servable_image(url: str | None) -> str | None:
-    # La web solo carga imagenes de Cloudinary (CSP img-src). Un logo/banner
+    # La web solo carga imagenes de Cloudinary y de nuestro R2 (CSP img-src). Un logo/banner
     # guardado como URL externa antes de que se subieran se veria roto: se omite.
-    return url if url and url.startswith("https://res.cloudinary.com/") else None
+    return url if is_hosted_photo_url(url) else None
 
 
 def _client_ip(request: Request) -> str:

@@ -4603,6 +4603,52 @@
         "title": "PersonStepDTO",
         "type": "object"
       },
+      "PhotoProviderResponse": {
+        "properties": {
+          "chosen": {
+            "anyOf": [
+              {
+                "enum": [
+                  "cloudinary",
+                  "r2"
+                ],
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Chosen"
+          },
+          "default": {
+            "enum": [
+              "cloudinary",
+              "r2"
+            ],
+            "title": "Default",
+            "type": "string"
+          },
+          "effective": {
+            "enum": [
+              "cloudinary",
+              "r2"
+            ],
+            "title": "Effective",
+            "type": "string"
+          },
+          "r2_enabled": {
+            "title": "R2 Enabled",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "effective",
+          "default",
+          "r2_enabled"
+        ],
+        "title": "PhotoProviderResponse",
+        "type": "object"
+      },
       "PlanItemResponse": {
         "properties": {
           "branches_included": {
@@ -7608,6 +7654,31 @@
           "reactivated"
         ],
         "title": "SetDueDateResponse",
+        "type": "object"
+      },
+      "SetPhotoProviderRequest": {
+        "properties": {
+          "provider": {
+            "enum": [
+              "cloudinary",
+              "r2",
+              "default"
+            ],
+            "title": "Provider",
+            "type": "string"
+          },
+          "reason": {
+            "maxLength": 500,
+            "minLength": 3,
+            "title": "Reason",
+            "type": "string"
+          }
+        },
+        "required": [
+          "provider",
+          "reason"
+        ],
+        "title": "SetPhotoProviderRequest",
         "type": "object"
       },
       "SetProductLocationsDTO": {
@@ -17968,6 +18039,111 @@
           }
         ],
         "summary": "Send Access Link",
+        "tags": [
+          "platform"
+        ]
+      }
+    },
+    "/api/v1/platform/stores/{store_id}/photo-provider": {
+      "get": {
+        "operationId": "get_photo_provider_api_v1_platform_stores__store_id__photo_provider_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoProviderResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Get Photo Provider",
+        "tags": [
+          "platform"
+        ]
+      },
+      "put": {
+        "description": "Solo cambia a dónde van las fotos NUEVAS. Las que ya tiene se siguen viendo donde están\n(para moverlas: scripts/move_store_photos.py).",
+        "operationId": "set_photo_provider_api_v1_platform_stores__store_id__photo_provider_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "store_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Store Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetPhotoProviderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PhotoProviderResponse"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Set Photo Provider",
         "tags": [
           "platform"
         ]

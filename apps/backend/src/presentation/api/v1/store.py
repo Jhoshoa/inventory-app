@@ -1,3 +1,4 @@
+import time
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
@@ -15,7 +16,7 @@ from src.application.ports.image_validator import (
     ALLOWED_MIME_TYPES,
     validate_image_magic_bytes,
 )
-from src.application.ports.photo_storage import IPhotoStorage
+from src.application.ports.photo_storage import InvalidImageError
 from src.application.use_cases.store.get_store import GetStoreUseCase
 from src.application.use_cases.store.update_store import (
     UpdateStoreInput,
@@ -31,13 +32,13 @@ from src.config.settings import settings
 from src.domain.entities.countries import COUNTRIES, CURRENCIES
 from src.infrastructure.database.repositories.store_business_day_repository import StoreBusinessDayRepository
 from src.infrastructure.database.repositories.store_repository import StoreRepository
-from src.infrastructure.services.cloudinary.photo_storage import (
-    parse_public_id_from_url,
-)
+from src.infrastructure.database.repositories.photo_provider_repository import PhotoProviderRepository
+from src.infrastructure.services.photo_storages import PhotoStorages
 from src.application.use_cases.auth.get_current_user_context import CurrentUserContext
 from src.presentation.dependencies import (
     require_active_user,
-    get_photo_storage,
+    get_photo_provider_repo,
+    get_photo_storages,
     get_store_business_day_repo,
     get_store_repo,
     require_permission,
@@ -163,7 +164,7 @@ async def update_store_locale(
 
 
 _STOREFRONT_IMAGES = {
-    # ruta -> (campo de la tienda, public_id en Cloudinary)
+    # ruta -> (campo de la tienda, nombre de la imagen)
     "payment-qr": ("storefront_payment_qr_url", "payment-qr"),
     "storefront-logo": ("storefront_logo_url", "storefront-logo"),
     "storefront-banner": ("storefront_banner_url", "storefront-banner"),
@@ -196,17 +197,7 @@ async def _read_valid_image(file: UploadFile) -> bytes:
     return image_bytes
 
 
-async def _delete_cloudinary_image(url: str | None, storage: IPhotoStorage) -> None:
-    if url and url.startswith("https://res.cloudinary.com/"):
-        public_id = parse_public_id_from_url(url)
-        if public_id:
-            try:
-                await storage.delete(public_id)
-            except Exception:
-                pass
-
-
-async def _upload_storefront_image(kind, file, user, repo, storage):
+async def _upload_storefront_image(kind, file, user, repo, storages: PhotoStorages, providers: PhotoProviderRepository):
     field, name = _STOREFRONT_IMAGES[kind]
     store = await repo.get_by_id(UUID(str(user.store_id)))
     if not store:
@@ -214,51 +205,59 @@ async def _upload_storefront_image(kind, file, user, repo, storage):
 
     image_bytes = await _read_valid_image(file)
     old_url = getattr(store, field)
+    # Un nombre nuevo cada vez: en R2 cada imagen se guarda en caché un año.
+    public_id = f"stores/{store.id}/{name}_{int(time.time() * 1000)}"
+    provider = storages.provider_for(await providers.get(store.id))
     # Primero la nueva: si la subida falla, la tienda conserva la que tenía.
     try:
-        new_url = await storage.upload(image_bytes, f"stores/{store.id}/{name}")
+        new_url = await storages.upload(provider, image_bytes, public_id)
+    except InvalidImageError as exc:
+        raise HTTPException(status_code=415, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=502, detail="No se pudo subir la imagen. Intenta de nuevo en unos minutos.") from exc
     setattr(store, field, new_url)
     refresh_storefront_tier(store)
     saved = await repo.save(store)
-    # Mismo public_id: Cloudinary ya la reemplazó; borrarla ahora borraría la nueva.
-    if old_url and parse_public_id_from_url(old_url) != f"stores/{store.id}/{name}":
-        await _delete_cloudinary_image(old_url, storage)
+    if old_url and old_url != new_url:
+        await storages.delete_url(old_url, owned_prefix=f"stores/{store.id}/")
     return saved
 
 
-async def _delete_storefront_image(kind, user, repo, storage):
+async def _delete_storefront_image(kind, user, repo, storages: PhotoStorages):
     field, _ = _STOREFRONT_IMAGES[kind]
     store = await repo.get_by_id(UUID(str(user.store_id)))
     if not store:
         raise HTTPException(status_code=404, detail="Tienda no encontrada")
 
-    await _delete_cloudinary_image(getattr(store, field), storage)
+    old_url = getattr(store, field)
     setattr(store, field, None)
     refresh_storefront_tier(store)
-    return await repo.save(store)
+    saved = await repo.save(store)
+    if old_url:
+        await storages.delete_url(old_url, owned_prefix=f"stores/{store.id}/")
+    return saved
 
 
 def _register_storefront_image_routes(kind: str) -> None:
-    # Las imagenes del catalogo se suben a Cloudinary: el CSP de la web solo
-    # permite imagenes propias y de res.cloudinary.com, una URL externa no se veria.
+    # Las imagenes del catalogo se suben a Cloudinary o R2: el CSP de la web solo
+    # permite imagenes propias, de res.cloudinary.com y de R2_PUBLIC_URL.
     async def upload(
         file: UploadFile = File(...),
         user: CurrentUserContext = Depends(require_active_user),
         _owner=Depends(require_permission(StorePermission.STORE_MANAGE)),
         repo: StoreRepository = Depends(get_store_repo),
-        storage: IPhotoStorage = Depends(get_photo_storage),
+        storages: PhotoStorages = Depends(get_photo_storages),
+        providers: PhotoProviderRepository = Depends(get_photo_provider_repo),
     ):
-        return await _upload_storefront_image(kind, file, user, repo, storage)
+        return await _upload_storefront_image(kind, file, user, repo, storages, providers)
 
     async def delete(
         user: CurrentUserContext = Depends(require_active_user),
         _owner=Depends(require_permission(StorePermission.STORE_MANAGE)),
         repo: StoreRepository = Depends(get_store_repo),
-        storage: IPhotoStorage = Depends(get_photo_storage),
+        storages: PhotoStorages = Depends(get_photo_storages),
     ):
-        return await _delete_storefront_image(kind, user, repo, storage)
+        return await _delete_storefront_image(kind, user, repo, storages)
 
     name = kind.replace("-", "_")
     router.add_api_route(

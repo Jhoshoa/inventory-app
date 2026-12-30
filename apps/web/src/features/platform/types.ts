@@ -398,6 +398,17 @@ export interface FeatureCatalogItem {
   addon_price: string | null;
 }
 
+/** Dónde se guardan las fotos de una tienda (Cloudinary o Cloudflare R2). */
+export type PhotoProvider = "cloudinary" | "r2";
+export interface StorePhotoProvider {
+  /** Lo elegido para la tienda; null = sigue el valor general. */
+  chosen: PhotoProvider | null;
+  /** A dónde van de verdad sus fotos nuevas (sin R2 configurado, Cloudinary). */
+  effective: PhotoProvider;
+  default: PhotoProvider;
+  r2_enabled: boolean;
+}
+
 export interface StoreFeature {
   key: string;
   name: string;

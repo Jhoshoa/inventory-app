@@ -1386,6 +1386,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/platform/stores/{store_id}/photo-provider": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get Photo Provider */
+        get: operations["get_photo_provider_api_v1_platform_stores__store_id__photo_provider_get"];
+        /**
+         * Set Photo Provider
+         * @description Solo cambia a dónde van las fotos NUEVAS. Las que ya tiene se siguen viendo donde están
+         *     (para moverlas: scripts/move_store_photos.py).
+         */
+        put: operations["set_photo_provider_api_v1_platform_stores__store_id__photo_provider_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/platform/stores/{store_id}/plan": {
         parameters: {
             query?: never;
@@ -4341,6 +4363,23 @@ export interface components {
             /** Name */
             name?: string | null;
         };
+        /** PhotoProviderResponse */
+        PhotoProviderResponse: {
+            /** Chosen */
+            chosen?: ("cloudinary" | "r2") | null;
+            /**
+             * Default
+             * @enum {string}
+             */
+            default: "cloudinary" | "r2";
+            /**
+             * Effective
+             * @enum {string}
+             */
+            effective: "cloudinary" | "r2";
+            /** R2 Enabled */
+            r2_enabled: boolean;
+        };
         /** PlanItemResponse */
         PlanItemResponse: {
             /**
@@ -5426,6 +5465,16 @@ export interface components {
             held_sales_applied: number;
             /** Reactivated */
             reactivated: boolean;
+        };
+        /** SetPhotoProviderRequest */
+        SetPhotoProviderRequest: {
+            /**
+             * Provider
+             * @enum {string}
+             */
+            provider: "cloudinary" | "r2" | "default";
+            /** Reason */
+            reason: string;
         };
         /** SetProductLocationsDTO */
         SetProductLocationsDTO: {
@@ -9871,6 +9920,72 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_photo_provider_api_v1_platform_stores__store_id__photo_provider_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                store_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoProviderResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    set_photo_provider_api_v1_platform_stores__store_id__photo_provider_put: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                store_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetPhotoProviderRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PhotoProviderResponse"];
+                };
             };
             /** @description Validation Error */
             422: {

@@ -1,6 +1,14 @@
 "use client";
 
-import type { AccountStore, PaymentPreview, PlanChangePreview, Proration, StoreCharge } from "./types";
+import type {
+  AccountStore,
+  PaymentPreview,
+  PhotoProvider,
+  PlanChangePreview,
+  Proration,
+  StoreCharge,
+  StorePhotoProvider,
+} from "./types";
 
 // Acciones del panel desde el navegador, por el proxy /api/platform/* (cookie de sesión).
 // La API decide permisos y escribe el registro; aquí solo se manda y se muestra el error.
@@ -185,6 +193,10 @@ export interface SetStoreFeatureInput {
 
 export const setStoreFeature = (storeId: string, key: string, input: SetStoreFeatureInput) =>
   call<{ changed: boolean; charge_amount: string | null }>("PUT", `stores/${id(storeId)}/features/${id(key)}`, input);
+
+/** A dónde van las fotos nuevas de la tienda; "default" vuelve al valor general. */
+export const setStorePhotoProvider = (storeId: string, provider: PhotoProvider | "default", reason: string) =>
+  call<StorePhotoProvider>("PUT", `stores/${id(storeId)}/photo-provider`, { provider, reason });
 
 /** Fase 5d: precio al mes de una función como complemento; null la deja sin precio. */
 export const setAddonPrice = (key: string, monthlyPrice: string | null, reason: string) =>
