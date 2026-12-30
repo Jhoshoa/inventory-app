@@ -5,6 +5,7 @@ import { Loader2 } from "lucide-react";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
 import { errorFromResponse } from "@/lib/api/errors";
+import { photoUrl } from "@inventory/core/images";
 
 const ALLOWED_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const MAX_SIZE = 5 * 1024 * 1024;
@@ -179,7 +180,7 @@ export function StoreImageUploader({
         <div className="space-y-2">
           {/* eslint-disable-next-line @next/next/no-img-element -- imagen remota (Cloudinary), sin loader configurado */}
           <img
-            src={imageUrl}
+            src={photoUrl(imageUrl, "card")!}
             alt={kind.alt}
             className={`${kind.frameClassName} rounded-lg border border-app-border ${kind.imageFit}`}
           />

@@ -39,6 +39,7 @@ import type { Product, ProductBatch, StockMovement } from "../types";
 import { ProductDeleteDialog } from "./ProductDeleteDialog";
 import { ProductStockDialog } from "./ProductStockDialog";
 import { QrPreviewDialog } from "./QrPreviewDialog";
+import { photoUrl } from "@inventory/core/images";
 
 type Removal = { quantity: number; batchId: string; reason?: string };
 
@@ -118,7 +119,7 @@ export function ProductDetail({
 
   const color = thumbColor(product.name);
   const thumb = product.photo_url ? (
-    <img src={product.photo_url} alt="" className="h-16 w-16 shrink-0 rounded-card object-cover sm:h-20 sm:w-20" />
+    <img src={photoUrl(product.photo_url, "thumb")!} alt="" decoding="async" className="h-16 w-16 shrink-0 rounded-card object-cover sm:h-20 sm:w-20" />
   ) : (
     <span
       aria-hidden="true"

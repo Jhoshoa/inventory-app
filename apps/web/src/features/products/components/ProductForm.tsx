@@ -36,6 +36,7 @@ import {
 import type { Product, ProductActionState, ProductBatchListResponse, ProductFormValues } from "../types";
 import { ImageUploader } from "./ImageUploader";
 import { QrPreviewDialog } from "./QrPreviewDialog";
+import { photoUrl } from "@inventory/core/images";
 
 const initialState: ProductActionState = { ok: false, fieldErrors: {} };
 const FORM_ID = "product-form";
@@ -688,7 +689,7 @@ function SalePreview({
       </h2>
       <div className="flex items-center gap-3 rounded-[14px] border border-app-border p-2.5">
         {product?.photo_url ? (
-          <img src={product.photo_url} alt="" className="h-11 w-11 shrink-0 rounded-[10px] object-cover" />
+          <img src={photoUrl(product.photo_url, "thumb")!} alt="" loading="lazy" decoding="async" className="h-11 w-11 shrink-0 rounded-[10px] object-cover" />
         ) : (
           <span
             aria-hidden="true"

@@ -17,6 +17,7 @@
     "./design-tokens": "./src/design-tokens/index.ts",
     "./format": "./src/format/index.ts",
     "./format/*": "./src/format/*.ts",
+    "./images": "./src/images/index.ts",
     "./orders": "./src/orders/index.ts",
     "./orders/*": "./src/orders/*.ts",
     "./pos": "./src/pos/index.ts",

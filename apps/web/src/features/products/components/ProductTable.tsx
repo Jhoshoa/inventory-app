@@ -27,6 +27,7 @@ import type { Product } from "../types";
 import { ProductDeleteDialog } from "./ProductDeleteDialog";
 import { ProductStockDialog } from "./ProductStockDialog";
 import { QrPreviewDialog } from "./QrPreviewDialog";
+import { photoUrl } from "@inventory/core/images";
 
 const TONE_CLASS: Record<StockTone, string> = {
   ok: "bg-status-successBg text-status-success",
@@ -214,7 +215,7 @@ function ProductCard({ product, today }: { product: Product; today: string | nul
 function ProductThumb({ product, size }: { product: Product; size: "sm" | "lg" }) {
   const box = size === "lg" ? "h-[52px] w-[52px]" : "h-10 w-10";
   if (product.photo_url) {
-    return <img src={product.photo_url} alt="" loading="lazy" className={`${box} shrink-0 rounded-[10px] object-cover`} />;
+    return <img src={photoUrl(product.photo_url, "thumb")!} alt="" loading="lazy" decoding="async" className={`${box} shrink-0 rounded-[10px] object-cover`} />;
   }
   const color = thumbColor(product.name);
   return (

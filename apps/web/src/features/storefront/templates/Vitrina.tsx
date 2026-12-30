@@ -17,6 +17,7 @@ import { CategoryPicker } from "./CategoryPicker";
 import { PickupBar } from "./PickupBar";
 import { boletaStoreOf, type CatalogPageData, catalogHref, catalogSections } from "./catalogData";
 import { DiscountTag, DottedRow, PriceSticker, ProductVisual, ReceiptEdge, StoreLogo, WhatsappIcon, discountPercent } from "./shared";
+import { photoUrl } from "@inventory/core/images";
 
 const container = "mx-auto max-w-[1240px] px-4 sm:px-6";
 
@@ -32,7 +33,7 @@ export function VitrinaCatalog(data: CatalogPageData) {
       {store.banner_url ? (
         <div className="h-40 overflow-hidden border-b-2 border-sf-ink sm:h-56">
           {/* eslint-disable-next-line @next/next/no-img-element -- imagen remota de la tienda, sin loader configurado */}
-          <img src={store.banner_url} alt="" className="h-full w-full object-cover" />
+          <img src={photoUrl(store.banner_url, "large")!} alt="" className="h-full w-full object-cover" />
         </div>
       ) : null}
       <VitrinaTabs data={data} showPayment={sections.payment} showContact={sections.contact} />

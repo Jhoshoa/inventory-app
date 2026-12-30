@@ -3,6 +3,7 @@ import { BrandMark } from "@/features/marketing/components/BrandLogo";
 import { BRAND } from "@/lib/brand";
 import { categoryTint, initials } from "../settings";
 import type { PublicStorefront, PublicStorefrontProduct } from "../types";
+import { photoUrl } from "@inventory/core/images";
 
 export function StoreLogo({
   store,
@@ -21,7 +22,7 @@ export function StoreLogo({
     >
       {store.logo_url ? (
         // eslint-disable-next-line @next/next/no-img-element -- imagen remota de la tienda, sin loader configurado
-        <img src={store.logo_url} alt="" className="h-full w-full object-cover" />
+        <img src={photoUrl(store.logo_url, "thumb")!} alt="" className="h-full w-full object-cover" />
       ) : (
         <span className={`font-display ${textClassName}`}>{initials(store.name)}</span>
       )}
@@ -44,9 +45,10 @@ export function ProductVisual({
     return (
       // eslint-disable-next-line @next/next/no-img-element -- imagen remota de producto, sin loader configurado
       <img
-        src={product.photo_url}
+        src={photoUrl(product.photo_url, fit === "contain" ? "large" : "card")!}
         alt={product.name}
         loading="lazy"
+        decoding="async"
         className={`h-full w-full bg-white ${fit === "contain" ? "object-contain" : "object-cover"} ${product.available ? "" : "opacity-60 grayscale"}`}
       />
     );

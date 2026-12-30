@@ -1,3 +1,4 @@
+import { photoUrl } from "@inventory/core/images";
 import { Image } from "expo-image";
 import { Camera } from "lucide-react-native";
 import { Alert, Linking, StyleSheet, View } from "react-native";
@@ -59,7 +60,7 @@ export function ProductPhotoField({
       <View style={styles.row}>
         <View style={styles.box} testID={uri ? "product-photo-image" : "product-photo-empty"}>
           {uri ? (
-            <Image source={uri} style={StyleSheet.absoluteFill} contentFit="cover" transition={120} accessibilityLabel="Foto del producto" />
+            <Image source={photoUrl(uri, "card")} style={StyleSheet.absoluteFill} contentFit="cover" transition={120} accessibilityLabel="Foto del producto" />
           ) : (
             <Camera size={32} color={theme.colors.text.muted} />
           )}

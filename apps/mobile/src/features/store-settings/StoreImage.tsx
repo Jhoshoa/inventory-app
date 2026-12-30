@@ -1,3 +1,4 @@
+import { photoUrl } from "@inventory/core/images";
 import { Image } from "expo-image";
 import { Alert, StyleSheet, View } from "react-native";
 import { useStoreImage, type StoreImageKind } from "@/data/queries/store";
@@ -28,7 +29,7 @@ export function StoreImage({ kind, label, url, disabled }: { kind: StoreImageKin
 
   return (
     <View style={styles.image}>
-      {url ? <Image source={{ uri: url }} style={styles.thumb} contentFit="cover" accessibilityLabel={label} /> : <View style={[styles.thumb, styles.empty]} />}
+      {url ? <Image source={{ uri: photoUrl(url, "card")! }} style={styles.thumb} contentFit="cover" accessibilityLabel={label} /> : <View style={[styles.thumb, styles.empty]} />}
       <View style={styles.flex}>
         <AppText variant="bodyStrong">{label}</AppText>
         {upload.error ? (

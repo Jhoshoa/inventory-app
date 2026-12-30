@@ -5,6 +5,7 @@ import { useStoreFormat } from "@/lib/format/StoreFormatProvider";
 import { paymentLabel, saleDateTime, shortSaleId } from "../list";
 import { discountLabel } from "../schemas";
 import type { Sale } from "../types";
+import { photoUrl } from "@inventory/core/images";
 
 export interface ReceiptStoreInfo {
   name: string;
@@ -33,7 +34,7 @@ export function SaleReceipt({ sale, store }: { sale: Sale; store: ReceiptStoreIn
     >
       {store.logoUrl ? (
         // eslint-disable-next-line @next/next/no-img-element -- imagen de Cloudinary en un ticket para imprimir
-        <img src={store.logoUrl} alt="" className="mx-auto mb-1 h-12 w-auto max-w-[160px] object-contain grayscale" />
+        <img src={photoUrl(store.logoUrl, "card")!} alt="" className="mx-auto mb-1 h-12 w-auto max-w-[160px] object-contain grayscale" />
       ) : null}
       <p className="text-center text-sm font-bold uppercase">{store.name}</p>
       {contact ? <p className="text-center">{contact}</p> : null}
