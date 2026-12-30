@@ -61,7 +61,7 @@ En la app `inventory-app` → *Environment*, con `.env.example` como guía:
   - `AUTH_RATE_LIMIT_EMAIL_SENT`;
   - `BACKUP_*`.
 - **Correo:** las `SMTP_*` de Brevo, que ahora son **obligatorias**, porque Auth envía la confirmación de cuenta con ellas.
-- **Sin cambios:** `APP_URL`, `CLOUDINARY_*`, la marca y el contacto.
+- **Sin cambios:** `APP_URL` (para cambiar de dominio, ver [cambiar-de-dominio.md](cambiar-de-dominio.md)), `CLOUDINARY_*`, la marca y el contacto.
 
 ### 3. Google Cloud
 
