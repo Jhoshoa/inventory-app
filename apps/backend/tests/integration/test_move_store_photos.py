@@ -99,7 +99,7 @@ async def test_moves_products_and_store_images_to_r2(shop):
 
     assert report.as_dict() | {"failed_ids": []} == {
         "store_id": str(STORE), "target": "r2", "dry_run": False, "pending": 3, "moved": 3,
-        "already_there": 0, "not_ours": 2, "changed_meanwhile": 0, "failed": 0, "failed_ids": [],
+        "already_there": 0, "not_ours": 2, "changed_meanwhile": 0, "failed": 0, "failed_ids": [], "errors": [],
     }
     session.expire_all()
     url, version = await _url(session, P1)
@@ -125,6 +125,7 @@ async def test_a_failed_download_keeps_the_photo_and_a_rerun_finishes(shop):
     report = await move_store_photos(session, storages, STORE, "r2", client=_downloads(fail={broken}))
     assert (report.moved, len(report.failed)) == (2, 1)
     assert report.failed == [str(P2)]
+    assert report.errors == [f"{P2}: PhotoMoveError: descarga 503"]
     session.expire_all()
     assert (await _url(session, P2)) == (broken, 1)
     assert f"products/{STORE}/{P2}_1" not in cloud.deleted

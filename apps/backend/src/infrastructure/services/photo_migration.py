@@ -56,6 +56,12 @@ class MoveReport:
     not_ours: int = 0
     changed_meanwhile: int = 0
     failed: list[str] = field(default_factory=list)
+    # Por qué falló cada una (sin datos de personas: códigos y tipos de error).
+    errors: list[str] = field(default_factory=list)
+
+    def fail(self, row_id: UUID, reason: str) -> None:
+        self.failed.append(str(row_id))
+        self.errors.append(f"{row_id}: {reason[:160]}")
 
     def as_dict(self) -> dict:
         return {
@@ -70,6 +76,7 @@ class MoveReport:
             "failed": len(self.failed),
             # Solo ids: nada de datos de personas.
             "failed_ids": self.failed[:20],
+            "errors": self.errors[:10],
         }
 
 
@@ -157,7 +164,7 @@ async def move_store_photos(
                 new_url = await storages.upload(target, data, f"{photo.new_public_id}_{_stamp()}")
             except Exception as exc:  # noqa: BLE001 - se sigue con las demás
                 logger.warning("photo_move.failed", extra={"row_id": str(photo.row_id), "error": str(exc)[:200]})
-                report.failed.append(str(photo.row_id))
+                report.fail(photo.row_id, f"{type(exc).__name__}: {exc}")
                 return
 
             async with db_lock:
@@ -180,7 +187,7 @@ async def move_store_photos(
                 except Exception as exc:  # noqa: BLE001
                     await session.rollback()
                     logger.warning("photo_move.db_failed", extra={"row_id": str(photo.row_id), "error": str(exc)[:200]})
-                    report.failed.append(str(photo.row_id))
+                    report.fail(photo.row_id, f"base de datos: {type(exc).__name__}")
                     await storages.delete_url(new_url)
                     return
 
