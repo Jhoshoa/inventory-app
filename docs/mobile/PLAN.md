@@ -430,6 +430,8 @@ Para armar el APK (una vez, con tu cuenta gratis de expo.dev): `cd apps/mobile`,
 
 ### Publicar cambios en el APK instalado
 
+Paso a paso, con los errores típicos: [ACTUALIZAR-APP.md](ACTUALIZAR-APP.md).
+
 - **Cambios de JS** (pantallas, textos, arreglos): `cd apps/mobile` y `pnpm run update:preview --message "qué cambió"`. Sube en 1–2 minutos; el APK lo baja al abrirse y se ve **la próxima vez** que se abre.
 - **Cambios nativos** (librería nueva con código nativo, permisos, ícono, nombre): `pnpm dlx eas-cli build -p android --profile preview` e instalar el APK nuevo. Si `update` dice que no hay builds compatibles, es esto.
 - Los scripts ponen la API de producción (como `eas.json`); `eas update` a mano sin ellos armaría la app contra el backend local.
