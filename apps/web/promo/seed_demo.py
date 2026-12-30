@@ -3,8 +3,10 @@
 Uso (con el stack de docker-compose.local.yml levantado):
 
     python3 apps/web/promo/seed_demo.py [--sales N] [--order]
+    python3 apps/web/promo/seed_demo.py --profile farmacia [--sales N]   # un rubro de verticals.json
 
-Lee las credenciales de demo-account.local.json (no se versiona). Solo apunta a
+Lee las credenciales de demo-account.local.json, o demo-account-<rubro>.local.json con
+--profile (no se versionan; las crea new_demo_account.py). Solo apunta a
 localhost: no correr contra produccion.
 """
 
@@ -18,7 +20,16 @@ from pathlib import Path
 
 API = "http://localhost:8001/api/v1"
 HERE = Path(__file__).resolve().parent
-ACCOUNT = json.loads((HERE / "demo-account.local.json").read_text(encoding="utf-8"))
+VERTICALS = json.loads((HERE / "verticals.json").read_text(encoding="utf-8"))["verticals"]
+
+
+def arg(name: str) -> str | None:
+    return sys.argv[sys.argv.index(name) + 1] if name in sys.argv else None
+
+
+def account_path(profile: str | None) -> Path:
+    return HERE / (f"demo-account-{profile}.local.json" if profile else "demo-account.local.json")
+
 
 # nombre, categoria, precio, costo, stock, stock minimo, unidad, extra
 PRODUCTS = [
@@ -60,7 +71,12 @@ def call(method: str, path: str, body=None, token: str | None = None):
 
 
 def main() -> None:
-    login = call("POST", "/auth/login", {"email": ACCOUNT["email"], "password": ACCOUNT["password"]})
+    profile = arg("--profile")
+    vertical = VERTICALS[profile] if profile else None
+    products_spec = vertical["products"] if vertical else PRODUCTS
+    sku_prefix = profile[:2].upper() if profile else "DR"
+    account = json.loads(account_path(profile).read_text(encoding="utf-8"))
+    login = call("POST", "/auth/login", {"email": account["email"], "password": account["password"]})
     token = login["access_token"]
 
     existing = call("GET", "/products?limit=100", token=token)
@@ -68,8 +84,8 @@ def main() -> None:
     by_sku = {p["sku"]: p for p in existing.get("items", [])}
 
     created = []
-    for index, (name, category, price, cost, stock, min_stock, unit, extra) in enumerate(PRODUCTS, start=1):
-        sku = f"DR-{index:03d}"
+    for index, (name, category, price, cost, stock, min_stock, unit, extra) in enumerate(products_spec, start=1):
+        sku = f"{sku_prefix}-{index:03d}"
         if sku in by_sku:
             call("PATCH", f"/products/{by_sku[sku]['id']}", {"name": name}, token=token)
             continue
@@ -82,7 +98,7 @@ def main() -> None:
             "min_stock": min_stock,
             "unit": unit,
             "sku": sku,
-            "qr_code": f"DR{index:05d}",
+            "qr_code": f"{sku_prefix}{index:05d}",
         }
         if "discount" in extra:
             body["discount_type"] = "percentage"
@@ -93,15 +109,20 @@ def main() -> None:
         created.append(call("POST", "/products", body, token=token))
     print(f"productos creados: {len(created)} (ya existian {len(by_sku)})")
 
+    store = vertical["store"] if vertical else {
+        "address": "Calle Sagárnaga 214, La Paz",
+        "slug": "minimarket-dona-rosa",
+        "description": "Abarrotes, lácteos y bebidas de tu barrio. Arma tu pedido y pásalo a recoger.",
+    }
     call(
         "PATCH",
         "/store",
         {
-            "address": "Calle Sagárnaga 214, La Paz",
+            "address": store["address"],
             "phone": "70000000",
             "storefront_enabled": True,
-            "storefront_slug": "minimarket-dona-rosa",
-            "storefront_description": "Abarrotes, lácteos y bebidas de tu barrio. Arma tu pedido y pásalo a recoger.",
+            "storefront_slug": store["slug"],
+            "storefront_description": store["description"],
             "storefront_whatsapp": "59170000000",
         },
         token=token,
@@ -119,6 +140,13 @@ def main() -> None:
         products = call("GET", "/products?limit=100", token=token)["items"]
         # Las ventas del dia antes de grabar: el inicio y el cierre muestran cifras reales.
         rng = random.Random(28)
+        if vertical:
+            # Los productos que el video toca quedan primeros en "Más vendidos" de Vender.
+            featured = {name.lower() for name in vertical["app"]["taps"]}
+            for product in [p for p in products if p["name"].lower() in featured and p["stock"] >= 10]:
+                for _ in range(3):
+                    item = {"product_id": product["id"], "quantity": rng.randint(1, 2)}
+                    call("POST", "/sales", {"items": [item], "payment_method": "efectivo"}, token=token)
         popular = [p for p in products if p["stock"] > 15]
         methods = ["efectivo"] * 5 + ["qr"] * 3 + ["tarjeta"]
         for _ in range(int(sys.argv[sys.argv.index("--sales") + 1])):
@@ -127,7 +155,7 @@ def main() -> None:
             call("POST", "/sales", {"items": items, "payment_method": rng.choice(methods)}, token=token)
         print("ventas registradas")
 
-    if "--order" in sys.argv:
+    if "--order" in sys.argv and not vertical:
         # Un pedido del catalogo ya pendiente, como si un cliente hubiera escrito antes.
         public = call("GET", "/public/storefront/minimarket-dona-rosa/products?limit=100")
         by_name = {p["name"]: p["id"] for p in (public["items"] if isinstance(public, dict) else public)}

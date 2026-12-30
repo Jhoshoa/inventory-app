@@ -43,6 +43,58 @@ Cada uno abre con una portada de la sección, muestra la app en acción y cierra
 | 05 Equipo | Configuración, invitar a un cajero, permisos, catálogo público |
 | 06 Vender | Más vendidos, búsqueda, carrito, cobro en efectivo con cambio |
 | 07 Caja | Caja en vivo, registrar un gasto, cierre con conteo y diferencia, reporte del día |
+| 08 Escaneo | La cámara lee el QR de una etiqueta y suma el producto; lector USB (código + Enter); cobro con QR |
+| 09 Etiquetas | Elegir productos y cantidades, tamaño de hoja y etiqueta, vista previa lista para imprimir |
+| 10 Sin internet | Se corta la conexión, se sigue vendiendo, "2 por enviar", vuelve internet y se envían solas |
+| 11 Sucursales | Agregar una sucursal, transferir mercadería, cambiar de sucursal y confirmar la recepción |
+
+Los videos 08 a 11 los graba `record-extra.mjs` (ver su cabecera):
+
+```bash
+python3 promo/seed_demo.py
+node promo/fake-camera.mjs DR00011 "Gaseosa Cola 2 Litros" "Bs 12,00" promo/output/fake-camera.y4m
+node promo/record-extra.mjs promo/output/secciones            # o: escaneo etiquetas sinred sucursales
+```
+
+- **Escaneo:** Chromium usa como cámara el video de `fake-camera.mjs`: una etiqueta con el QR
+  del producto que empieza desenfocada y se acerca. El escáner real de la app (ZXing) la lee.
+- **Sin internet:** `context.setOffline(true)` en plena venta, sin recargar la página.
+- **Sucursales:** la tienda necesita Multi-sucursal (Plataforma › Tiendas › Funciones; en local
+  basta una fila manual en `store_features` con límite de 10). Cada corrida crea la primera
+  ciudad de ejemplo que falte (El Alto, Cochabamba, Santa Cruz…), para que se vea el alta.
+
+## Videos por rubro (con tomas de Higgsfield)
+
+Un video por tipo de negocio, pensado para el mercado boliviano: tienda de barrio (la
+casera), supermercado, farmacia, ferretería y librería. Todo sale de `verticals.json`:
+la tienda demo de cada rubro con sus productos, el guion de la app y las dos tomas de
+Higgsfield (gancho y cierre) con su texto encima.
+
+```bash
+cd apps/web
+python3 promo/new_demo_account.py farmacia@tienda-demo.test --profile farmacia   # una vez por rubro
+python3 promo/seed_demo.py --profile farmacia --sales 10                          # también reabre la caja
+PROMO_PROFILE=farmacia node promo/record-vertical.mjs promo/output/rubros/farmacia               # solo la app
+python3 promo/seed_demo.py --profile farmacia
+PROMO_PROFILE=farmacia node promo/record-vertical.mjs promo/output/rubros/farmacia --standalone  # con portada y cierre, sin Higgsfield
+python3 promo/higgsfield_shots.py              # qué tomas faltan, con modelo, prompt y nombre de archivo
+python3 promo/assemble.py farmacia             # MP4 final: toma → app → toma → llamado
+```
+
+- **Tomas de Higgsfield:** `higgsfield_shots.py --json` da cada pedido completo (MAGI-2,
+  9:16, 5 s, 1080p, sin audio). Se genera con el conector completo de Higgsfield o en
+  higgsfield.ai y el MP4 se guarda con el nombre que indica, por ejemplo
+  `promo/output/rubros/farmacia/farmacia-hook.mp4`.
+- **Sin tomas todavía:** `assemble.py` pone un marcador con la escena descrita, para
+  revisar el armado antes de gastar créditos.
+- **El video final:** `tiendamiga-<rubro>-9x16.mp4` (H.264, sin audio; la música se pone
+  en TikTok o CapCut). Unos 40 s.
+- **ffmpeg:** `assemble.py` necesita un ffmpeg completo: `pip install imageio-ffmpeg` o el
+  del sistema. El de Playwright no lee MP4.
+- **Las tomas no muestran la pantalla del celular de cerca:** la IA inventa la interfaz.
+  La app real la pone la grabación.
+- **Nuevo rubro:** se agrega una entrada en `verticals.json` (tienda, productos, guion,
+  tomas) y se corren los mismos comandos con `--profile <rubro>`.
 
 ## Guion (versión completa)
 
@@ -59,7 +111,7 @@ Cada uno abre con una portada de la sección, muestra la app en acción y cierra
 
 ## Tomas de Higgsfield para combinar con `--app-only`
 
-Generar en 9:16, 720p, 5 s y sin audio (la música se pone en TikTok o CapCut). Primero un
+Generar en 9:16, 1080p, 5 s y sin audio con MAGI-2 (12,5 créditos por toma) (la música se pone en TikTok o CapCut). Primero un
 borrador barato; solo se termina la toma que funcione.
 
 1. **Gancho (0–3 s).** *"Vertical 9:16 handheld shot inside a small neighborhood grocery
