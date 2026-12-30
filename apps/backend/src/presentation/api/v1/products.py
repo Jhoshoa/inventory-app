@@ -1,3 +1,4 @@
+import logging
 import time
 from uuid import UUID
 
@@ -115,6 +116,7 @@ from src.presentation.dependencies import (
 )
 
 router = APIRouter(prefix="/products", tags=["products"])
+logger = logging.getLogger(__name__)
 
 
 def _location_dtos(links: list[ProductLocation]) -> list[ProductLocationResponseDTO]:
@@ -508,32 +510,35 @@ async def upload_product_photo(
             detail="El archivo no es una imagen válida (JPEG, PNG o WebP)",
         )
 
-    if product.photo_url:
-        old_public_id = parse_public_id_from_url(product.photo_url)
-        # `photo_url` puede venir de un import CSV o de un PATCH con una URL
-        # cualquiera (no necesariamente subida por esta tienda) — solo
-        # intentamos borrar en Cloudinary si el public_id es realmente uno
-        # de los nuestros, para no destruir un asset de otra tienda.
-        if old_public_id and old_public_id.startswith(f"products/{user.store_id}/"):
-            try:
-                await storage.delete(old_public_id)
-            except Exception:
-                pass
-
+    old_url = product.photo_url
     timestamp = int(time.time())
     public_id = f"products/{user.store_id}/{product_id}_{timestamp}"
 
+    # Primero la foto nueva: si la subida falla, el producto se queda con la que tenía.
     try:
         secure_url = await storage.upload(image_bytes, public_id)
     except Exception as exc:
+        logger.warning("products.photo_upload_failed", extra={"product_id": str(product_id), "error": str(exc)[:200]})
         raise HTTPException(
             status_code=502,
-            detail=f"Error al subir imagen a Cloudinary: {exc}",
+            detail="No se pudo subir la foto. Intenta de nuevo en unos minutos.",
         ) from exc
 
     product.photo_url = secure_url
     product.version += 1
     updated = await repo.save(product)
+
+    if old_url:
+        old_public_id = parse_public_id_from_url(old_url)
+        # `photo_url` puede venir de un import CSV o de un PATCH con una URL
+        # cualquiera (no necesariamente subida por esta tienda) — solo
+        # intentamos borrar en Cloudinary si el public_id es realmente uno
+        # de los nuestros, para no destruir un asset de otra tienda.
+        if old_public_id and old_public_id.startswith(f"products/{user.store_id}/") and old_public_id != public_id:
+            try:
+                await storage.delete(old_public_id)
+            except Exception:
+                logger.warning("products.old_photo_not_deleted", extra={"public_id": old_public_id})
 
     return updated
 

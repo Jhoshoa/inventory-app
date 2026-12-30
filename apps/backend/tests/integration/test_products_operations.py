@@ -407,3 +407,62 @@ async def test_generic_sku_counter_is_per_store_and_category_counter_is_untouche
 
     assert with_category.json()["sku"] == "PAN000001"
     assert without.json()["sku"] == "PRD000001"
+
+
+async def test_photo_replace_uploads_first_then_deletes_the_old_one(client):
+    fake_storage = _FakePhotoStorage()
+    app.dependency_overrides[dependencies.get_photo_storage] = lambda: fake_storage
+    try:
+        product_id = (await client.post("/api/v1/products", json={"name": "Té", "price": "4.00", "stock": 5})).json()["id"]
+        first = await client.post(f"/api/v1/products/{product_id}/photo", files={"file": ("a.png", _PNG_BYTES, "image/png")})
+        assert first.status_code == 200
+        old_public_id = fake_storage.uploaded[0]
+
+        events: list[str] = []
+        original_upload, original_delete = fake_storage.upload, fake_storage.delete
+
+        async def upload(image_bytes, public_id):
+            events.append("upload")
+            return await original_upload(image_bytes, public_id)
+
+        async def delete(public_id):
+            events.append("delete")
+            await original_delete(public_id)
+
+        fake_storage.upload, fake_storage.delete = upload, delete
+        # Otro segundo, otro public_id (la API lo arma con la hora).
+        import time as _time
+
+        real_time = _time.time
+        _time.time = lambda: real_time() + 5
+        try:
+            second = await client.post(f"/api/v1/products/{product_id}/photo", files={"file": ("b.png", _PNG_BYTES, "image/png")})
+        finally:
+            _time.time = real_time
+        assert second.status_code == 200
+        assert events == ["upload", "delete"]
+        assert fake_storage.deleted == [old_public_id]
+    finally:
+        app.dependency_overrides.pop(dependencies.get_photo_storage, None)
+
+
+async def test_failed_upload_keeps_the_current_photo(client):
+    fake_storage = _FakePhotoStorage()
+    app.dependency_overrides[dependencies.get_photo_storage] = lambda: fake_storage
+    try:
+        product_id = (await client.post("/api/v1/products", json={"name": "Café", "price": "6.00", "stock": 5})).json()["id"]
+        first = await client.post(f"/api/v1/products/{product_id}/photo", files={"file": ("a.png", _PNG_BYTES, "image/png")})
+        current_url = first.json()["photo_url"]
+
+        async def failing_upload(image_bytes, public_id):
+            raise RuntimeError("cloudinary down api_secret=never-shown")
+
+        fake_storage.upload = failing_upload
+        failed = await client.post(f"/api/v1/products/{product_id}/photo", files={"file": ("b.png", _PNG_BYTES, "image/png")})
+
+        assert failed.status_code == 502
+        assert "never-shown" not in failed.text
+        assert fake_storage.deleted == []
+        assert (await client.get(f"/api/v1/products/{product_id}")).json()["photo_url"] == current_url
+    finally:
+        app.dependency_overrides.pop(dependencies.get_photo_storage, None)
