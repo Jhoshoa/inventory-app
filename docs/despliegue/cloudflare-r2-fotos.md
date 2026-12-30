@@ -1,8 +1,7 @@
 # Fotos en Cloudflare R2: lo que hay que hacer en Cloudflare
 
-Guía paso a paso para dejar listo R2 antes de desplegar el PR que lo usa (el "PR 2" del plan
-de fotos). Mientras ese PR no esté desplegado, nada de esto cambia la app: las fotos siguen
-yendo a Cloudinary.
+Guía paso a paso para dejar listo R2 antes de desplegar el PR que lo usa (#123). Mientras ese
+PR no esté desplegado, nada de esto cambia la app: las fotos siguen yendo a Cloudinary.
 
 Ejemplo en toda la guía: el dominio es `tutiendamiga.digital` y las fotos se sirven desde
 `fotos.tutiendamiga.digital`. Cámbialo por el tuyo si es otro.
@@ -22,7 +21,7 @@ Ejemplo en toda la guía: el dominio es `tutiendamiga.digital` y las fotos se si
 | 6 | Llave de acceso solo para ese bucket | R2 → Manage API tokens | 5 min |
 | 7 | Probar | Navegador o `curl` | 5 min |
 | 8 | Aviso de gastos | Cloudflare → Notifications | 3 min |
-| 9 | Variables en Dokploy (cuando esté el PR 2) | Dokploy | 5 min |
+| 9 | Variables en Dokploy (con #123 desplegado) | Dokploy | 5 min |
 
 ---
 
@@ -149,28 +148,53 @@ La API sube y borra fotos con esta llave. Que solo sirva para el bucket de fotos
    pase de los 10 GB guardados o de lo gratis en operaciones.
 3. Que te llegue al correo.
 
-## 9. Variables en Dokploy (cuando esté el PR 2)
+## 9. Variables en Dokploy (con el PR #123 desplegado)
 
-**No las agregues todavía**: la versión actual de la API no las lee. Cuando el PR 2 esté
-mergeado, en Dokploy → servicio de la app → *Environment*. Los nombres finales los
-confirma ese PR; la idea es esta:
+Se agregan en Dokploy → servicio de la app → *Environment*. Antes de desplegar #123 no hacen
+nada: la API de hoy no las lee. Todas son opcionales; sin ellas todo sigue en Cloudinary.
 
 | Variable | Valor | Secreto |
 |---|---|---|
-| `R2_ENDPOINT` | `https://<ACCOUNT_ID>.r2.cloudflarestorage.com` | no |
+| `R2_ENDPOINT` | `https://<ACCOUNT_ID>.r2.cloudflarestorage.com` (el endpoint S3 del paso 6) | no |
 | `R2_BUCKET` | `tutiendamiga-fotos` | no |
 | `R2_ACCESS_KEY_ID` | la *Access Key ID* del paso 6 | **sí** |
 | `R2_SECRET_ACCESS_KEY` | la *Secret Access Key* del paso 6 | **sí** |
-| `R2_PUBLIC_URL` | `https://fotos.tutiendamiga.digital` | no |
-| `PHOTO_PROVIDER_DEFAULT` | `cloudinary` al principio; `r2` cuando quieras que las tiendas nuevas usen R2 | no |
+| `R2_PUBLIC_URL` | `https://fotos.tutiendamiga.digital` (con `https://`, sin `/` al final) | no |
+| `PHOTO_PROVIDER_DEFAULT` | `cloudinary` o `r2` (texto, no `true`/`false`) | no |
+
+### `PHOTO_PROVIDER_DEFAULT`
+
+| Valor | Qué hace |
+|---|---|
+| `cloudinary` (o sin poner) | Las fotos de las tiendas **nuevas** van a Cloudinary. |
+| `r2` | Las fotos de las tiendas **nuevas** van a R2. |
+
+- Solo vale para las tiendas que **no tienen una elección propia**. Las que existían antes de
+  #123 quedan fijas en `cloudinary` (migración 074): esta variable no las cambia.
+- `r2` solo funciona si están las cinco `R2_*`. Si falta alguna, las fotos van a Cloudinary
+  (la app no falla y lo deja en el log).
+- Cualquier otro valor (`true`, `1`, `s3`…) hace que la API **no arranque**, para que un
+  error de escritura no pase de largo. Mayúsculas o minúsculas da igual.
+
+### La web
+
+No hay que agregar nada para la web: `docker-compose.yml` le pasa `R2_PUBLIC_URL` como
+`NEXT_PUBLIC_PHOTOS_URL` al construirla, y la web deja cargar imágenes de ese dominio.
+**Si cambias `R2_PUBLIC_URL`, vuelve a construir la web** (queda grabado en el build).
+
+### Orden recomendado
+
+1. Desplegar con las cinco `R2_*` y `PHOTO_PROVIDER_DEFAULT=cloudinary`: no cambia nada para nadie.
+2. Plataforma → una tienda de prueba → *Plan y funciones* → **Fotos** → *Cambiar* → Cloudflare R2.
+3. Subir una foto en esa tienda y verla en la web y en la app. Su dirección empieza con
+   `https://fotos.tutiendamiga.digital/…/large.webp`.
+4. Si todo se ve bien, `PHOTO_PROVIDER_DEFAULT=r2` para que las tiendas nuevas usen R2.
 
 Qué pasa con cada tienda:
 
-- Las 2 tiendas de hoy se quedan en **Cloudinary**: sus fotos no se mueven.
-- Las tiendas nuevas usan `PHOTO_PROVIDER_DEFAULT`.
-- Desde *Plataforma* se puede cambiar una tienda a mano. Las fotos que ya tenía se siguen
-  viendo (la app sabe dónde está cada una por su dirección); solo las nuevas van al otro lado.
-- La web permitirá cargar imágenes de `R2_PUBLIC_URL` (hoy solo deja `res.cloudinary.com`).
+- Cambiar una tienda en *Plataforma* solo afecta a sus fotos **nuevas**. Las que ya tenía se
+  siguen viendo (la app sabe dónde está cada una por su dirección) y se borran donde están.
+- Para mover también las que ya tiene: `docs/despliegue/mover-fotos-de-tienda.md` (PR #124).
 
 ## Checklist
 
@@ -181,4 +205,5 @@ Qué pasa con cada tienda:
 - [ ] La regla de caché da `cf-cache-status: HIT` en la segunda petición.
 - [ ] La llave es *Object Read & Write* solo para ese bucket y está en tu gestor de contraseñas.
 - [ ] Hay un aviso de gastos.
-- [ ] (Después del PR 2) Variables cargadas en Dokploy y una foto de prueba subida desde la app.
+- [ ] (Con #123 desplegado) Variables cargadas en Dokploy, `PHOTO_PROVIDER_DEFAULT=cloudinary`, y una
+      tienda de prueba en R2 con una foto que se ve en la web y en la app.
