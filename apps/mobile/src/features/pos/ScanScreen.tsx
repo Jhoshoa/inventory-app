@@ -1,4 +1,4 @@
-import { CameraView, useCameraPermissions, type BarcodeType } from "expo-camera";
+import { useCameraPermissions } from "expo-camera";
 import { useRouter } from "expo-router";
 import { Camera, Check } from "lucide-react-native";
 import { useCallback, useRef, useState } from "react";
@@ -6,11 +6,11 @@ import { Linking, StyleSheet, Vibration, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { openCatalog } from "@/data/db/database";
 import { useStoreFormat } from "@/lib/format";
+import { ScannerCamera } from "@/features/scanner/ScannerCamera";
 import { sessionScope, useSession } from "@/session/sessionStore";
 import { AppText, Button, theme } from "@/ui";
 import { cartSummary, toPosProduct, usePosCart } from "./cartStore";
 
-const BARCODES: BarcodeType[] = ["ean13", "ean8", "upc_a", "upc_e", "code128", "code39", "qr"];
 /** El mismo código seguido (la cámara lo lee varias veces por segundo) se ignora este tiempo. */
 const SAME_CODE_MS = 1500;
 
@@ -75,15 +75,7 @@ export function ScanScreen() {
   const summary = cartSummary(items);
   return (
     <View style={styles.dark}>
-      <CameraView
-        style={StyleSheet.absoluteFill}
-        facing="back"
-        barcodeScannerSettings={{ barcodeTypes: BARCODES }}
-        onBarcodeScanned={({ data }) => void onCode(data)}
-      />
-      <View style={styles.frame} pointerEvents="none" accessibilityElementsHidden>
-        <View style={styles.window} />
-      </View>
+      <ScannerCamera onCode={(data) => void onCode(data)} />
       <SafeAreaView style={styles.overlay} edges={["top", "bottom"]} pointerEvents="box-none">
         <AppText variant="bodyStrong" tone="inverse" style={styles.center}>
           Apunta al código de barras
@@ -142,8 +134,6 @@ const styles = StyleSheet.create({
     backgroundColor: theme.colors.brand[50],
   },
   center: { textAlign: "center" },
-  frame: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center" },
-  window: { width: "78%", height: 180, borderRadius: theme.radius.card, borderWidth: 3, borderColor: theme.colors.text.inverse },
   overlay: { flex: 1, justifyContent: "space-between", padding: theme.space.lg },
   bottom: { gap: theme.space.md },
   feedback: {

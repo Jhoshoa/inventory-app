@@ -1,5 +1,6 @@
 "use client";
 
+import { scannedCodeCandidates } from "@inventory/core/pos/scanCode";
 import { matchesPosQuery } from "@inventory/core/pos/search";
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { Camera, MapPin, Search } from "lucide-react";
@@ -10,6 +11,7 @@ import { openOfflineDb } from "@/lib/offline/db";
 import { toPosProduct } from "../catalog";
 import type { PosProduct, PosProductListResponse } from "../types";
 import { PosCameraScanner } from "./PosCameraScanner";
+import { useHardwareScanner } from "../useHardwareScanner";
 
 export interface PosSearchHandle {
   focus: () => void;
@@ -104,19 +106,32 @@ export const PosSearch = forwardRef<
     const controller = new AbortController();
     lookupRef.current = controller;
     try {
+      // Tal cual, en mayúsculas ("pan-01" → "PAN-01", p. ej. con Bloq Mayús) y con el guion
+      // que un lector con otro idioma de teclado escribe como ' o / (scanCode.ts).
+      const candidates = scannedCodeCandidates(code);
       let product: PosProduct | null = null;
       if (isOnline) {
-        const response = await fetch(`/api/products/qr/${encodeURIComponent(code)}`, { signal: controller.signal });
-        if (response.ok) product = compact((await response.json()) as PosProduct);
-        else if (response.status !== 404) throw new Error("lookup");
+        for (const candidate of candidates) {
+          // La API ya prueba en mayúsculas: además de lo leído, solo se pregunta por el código
+          // con el guion corregido (y solo si tiene forma de código: A-Z, 0-9 y guion).
+          if (candidate !== candidates[0] && (candidate.toUpperCase() === candidates[0].toUpperCase() || !/^[A-Z0-9-]+$/.test(candidate))) continue;
+          const response = await fetch(`/api/products/qr/${encodeURIComponent(candidate)}`, { signal: controller.signal });
+          if (response.ok) {
+            product = compact((await response.json()) as PosProduct);
+            break;
+          }
+          if (response.status !== 404) throw new Error("lookup");
+        }
       }
       if (!product) {
-        // Los códigos se guardan en mayúsculas: "pan-01" escrito a mano encuentra "PAN-01".
         const db = await openOfflineDb();
-        const local =
-          (await db.products.where("qr_code").equals(code).first()) ??
-          (code.toUpperCase() !== code ? await db.products.where("qr_code").equals(code.toUpperCase()).first() : undefined);
-        product = local && !local.deleted ? toPosProduct(local) : null;
+        for (const candidate of candidates) {
+          const local = await db.products.where("qr_code").equals(candidate).first();
+          if (local && !local.deleted) {
+            product = toPosProduct(local);
+            break;
+          }
+        }
       }
       if (controller.signal.aborted) return;
       if (!product) {
@@ -135,6 +150,9 @@ export const PosSearch = forwardRef<
       if (refocus) window.setTimeout(() => inputRef.current?.focus(), 0);
     }
   }
+
+  // Lector USB/Bluetooth con el cursor fuera del buscador (tocaron un botón o la venta).
+  useHardwareScanner((code) => void lookup(code));
 
   const showingTop = results === null && topProducts.length > 0 && trimmed.length < MIN_PRODUCT_SEARCH_LENGTH;
   const list = results ?? (showingTop ? topProducts : []);

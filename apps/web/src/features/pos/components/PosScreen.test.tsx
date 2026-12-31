@@ -109,6 +109,28 @@ describe("PosScreen", () => {
     expect(screen.getByText("Todavía no hay productos")).toBeInTheDocument();
   });
 
+  it("a USB scanner still adds the product when the cursor is outside the search box", async () => {
+    renderScreen();
+    const button = screen.getAllByRole("button")[0];
+    button.focus();
+    for (const key of "7751234") fireEvent.keyDown(button, { key });
+    fireEvent.keyDown(button, { key: "Enter" });
+
+    const sale = await screen.findByRole("list", { name: "Productos de la venta" });
+    expect(within(sale).getByText("Coca Cola 2l")).toBeInTheDocument();
+  });
+
+  it("a scanner with another keyboard language (dash typed as ') still finds the code", async () => {
+    fetchMock.mockImplementation(async (url: string) =>
+      url === "/api/products/qr/ARR-5" ? json({ ...coca, id: "p-9", name: "Arroz", qr_code: "ARR-5" }) : json({ detail: "no" }, 404),
+    );
+    renderScreen();
+    await scan("arr'5");
+
+    const sale = await screen.findByRole("list", { name: "Productos de la venta" });
+    expect(within(sale).getByText("Arroz")).toBeInTheDocument();
+  });
+
   it("an unknown code says so", async () => {
     renderScreen();
     await scan("999999");
