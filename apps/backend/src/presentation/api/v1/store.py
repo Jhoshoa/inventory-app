@@ -178,7 +178,8 @@ async def _read_valid_image(file: UploadFile) -> bytes:
             detail=f"Formato no soportado. Usar: {', '.join(sorted(ALLOWED_MIME_TYPES))}",
         )
 
-    image_bytes = await file.read()
+    # A lo sumo un byte más que el máximo: no se carga en memoria lo que igual se rechaza.
+    image_bytes = await file.read(settings.MAX_IMAGE_SIZE_BYTES + 1)
 
     if len(image_bytes) == 0:
         raise HTTPException(status_code=400, detail="El archivo está vacío")
