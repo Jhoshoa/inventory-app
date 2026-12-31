@@ -1,4 +1,5 @@
 import { computeEffectivePrice, type DiscountType } from "@inventory/core/pos";
+import { scannedCodeCandidates } from "@inventory/core/pos/scanCode";
 import { searchText } from "@inventory/core/text";
 import type { SqlDatabase } from "./sql";
 
@@ -154,11 +155,13 @@ export function createCatalogRepository(db: SqlDatabase, now: () => Date = () =>
       return row ? toProduct(row, now()) : null;
     },
 
+    /** Tolera Bloq Mayús y el guion de un lector con otro idioma de teclado (scanCode.ts). */
     async findByCode(code: string): Promise<CatalogProduct | null> {
-      const value = code.trim();
-      if (!value) return null;
-      const row = await db.getFirstAsync<ProductRow>("SELECT * FROM products WHERE qr_code = ? OR sku = ? LIMIT 1", [value, value]);
-      return row ? toProduct(row, now()) : null;
+      for (const value of scannedCodeCandidates(code)) {
+        const row = await db.getFirstAsync<ProductRow>("SELECT * FROM products WHERE qr_code = ? OR sku = ? LIMIT 1", [value, value]);
+        if (row) return toProduct(row, now());
+      }
+      return null;
     },
 
     /** Las categorías que tienen productos en el teléfono, para filtrar sin conexión. */

@@ -1,5 +1,6 @@
 "use client";
 
+import { normalizeScannedCode } from "@inventory/core/pos/scanCode";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -9,6 +10,7 @@ import { DataFetchError } from "@/components/ui/DataFetchError";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Pagination } from "@/components/ui/Pagination";
 import { PosCameraScanner } from "@/features/pos/components/PosCameraScanner";
+import { useHardwareScanner } from "@/features/pos/useHardwareScanner";
 import type { ProductCategory } from "@/features/product-categories/types";
 import { readErrorMessage } from "@/lib/api/errors";
 import { canManageProducts } from "@/lib/auth/permissions";
@@ -126,15 +128,22 @@ export function ProductBrowser({
     setParams((current) => ({ ...current, q: undefined, category: undefined, category_id: undefined, stock: "all", offset: 0 }));
   }
 
-  /** Un código exacto (QR o código de barras) abre el producto. */
+  /**
+   * Un código exacto (QR o código de barras) abre el producto. Tolera Bloq Mayús (la API
+   * prueba en mayúsculas) y el guion que un lector con otro idioma de teclado escribe distinto.
+   */
   async function openByCode(code: string) {
     openingRef.current = true;
+    const fixed = normalizeScannedCode(code);
+    const tries = [code, ...(fixed !== code.trim().toUpperCase() && /^[A-Z0-9-]+$/.test(fixed) ? [fixed] : [])];
     try {
-      const response = await fetch(`/api/products/qr/${encodeURIComponent(code)}`);
-      if (response.ok) {
-        const product = (await response.json()) as Pick<Product, "id">;
-        router.push(`${LIST_PATH}/${product.id}`);
-        return true;
+      for (const value of tries) {
+        const response = await fetch(`/api/products/qr/${encodeURIComponent(value)}`);
+        if (response.ok) {
+          const product = (await response.json()) as Pick<Product, "id">;
+          router.push(`${LIST_PATH}/${product.id}`);
+          return true;
+        }
       }
     } catch {
       // Sin conexión o error: se busca como texto.
@@ -158,6 +167,9 @@ export function ProductBrowser({
     setQuery(code);
     if (!(await openByCode(code))) setSearchMessage("Ese código no es de ningún producto.");
   }
+
+  // Lector USB/Bluetooth con el cursor fuera del buscador: abre el producto igual.
+  useHardwareScanner((code) => void onScanned(code));
 
   const owner = canManageProducts(role);
   const showEmptyInventory = products.total === 0 && !hasActiveFilters(params) && !isLoading;

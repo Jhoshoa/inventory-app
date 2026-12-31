@@ -68,6 +68,16 @@ describe("catálogo local", () => {
     expect(await lastPulledAt()).toBe("2026-12-25T14:30:00Z");
   });
 
+  it("un código leído con Bloq Mayús o con el teclado en otro idioma igual se encuentra", async () => {
+    const { repo, applyPull } = await setup();
+    await applyPull([product("a", { name: "Pan", sku: "PAN-01", qr_code: "PAN-01" })], "2026-12-25T14:30:00Z", true);
+
+    expect((await repo.findByCode("pan-01"))?.id).toBe("a");
+    expect((await repo.findByCode("PAN'01"))?.id).toBe("a");
+    expect((await repo.findByCode(" pan/01\r"))?.id).toBe("a");
+    expect(await repo.findByCode("PAN-02")).toBeNull();
+  });
+
   it("% y _ se buscan como texto, no como comodines", async () => {
     const { repo, applyPull } = await setup();
     await applyPull([product("a", { name: "Descuento 10%" }), product("b", { name: "Descuento 100" })], "t", true);

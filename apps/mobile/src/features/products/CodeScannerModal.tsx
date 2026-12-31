@@ -1,11 +1,10 @@
-import { CameraView, useCameraPermissions, type BarcodeType } from "expo-camera";
+import { useCameraPermissions } from "expo-camera";
 import { Camera } from "lucide-react-native";
 import { useRef } from "react";
 import { Linking, Modal, StyleSheet, Vibration, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
+import { ScannerCamera } from "@/features/scanner/ScannerCamera";
 import { AppText, Button, theme } from "@/ui";
-
-const BARCODES: BarcodeType[] = ["ean13", "ean8", "upc_a", "upc_e", "code128", "code39", "qr"];
 
 /**
  * Lee UN código con la cámara y lo devuelve (para el código de barras al crear o editar un
@@ -49,21 +48,15 @@ export function CodeScannerModal({ visible, onCode, onClose }: { visible: boolea
         </SafeAreaView>
       ) : (
         <View style={styles.dark}>
-          <CameraView
-            style={StyleSheet.absoluteFill}
-            facing="back"
-            barcodeScannerSettings={{ barcodeTypes: BARCODES }}
-            onBarcodeScanned={({ data }) => {
+          <ScannerCamera
+            onCode={(data) => {
               // La cámara lee el mismo código varias veces por segundo: solo vale la primera.
-              if (done.current || !data) return;
+              if (done.current) return;
               done.current = true;
               Vibration.vibrate(60);
               onCode(data);
             }}
           />
-          <View style={styles.frame} pointerEvents="none" accessibilityElementsHidden>
-            <View style={styles.window} />
-          </View>
           <SafeAreaView style={styles.overlay} edges={["top", "bottom"]} pointerEvents="box-none">
             <AppText variant="bodyStrong" tone="inverse" style={styles.center}>
               Apunta al código de barras del producto
@@ -90,7 +83,5 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   center: { textAlign: "center" },
-  frame: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center" },
-  window: { width: "78%", height: 180, borderRadius: theme.radius.card, borderWidth: 3, borderColor: theme.colors.text.inverse },
   overlay: { flex: 1, justifyContent: "space-between", padding: theme.space.lg },
 });

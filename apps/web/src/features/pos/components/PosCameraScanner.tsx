@@ -1,5 +1,6 @@
 "use client";
 
+import { Flashlight, FlashlightOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Alert } from "@/components/ui/Alert";
 import { Button } from "@/components/ui/Button";
@@ -11,9 +12,31 @@ import {
   DialogTitle,
 } from "@/components/ui/Dialog";
 import { usePageVisible } from "@/lib/hooks/usePageVisible";
+import { openScannerCamera, zoomOptions, type ScannerCameraControls } from "../scanner/camera";
+import { createFrameDecoder } from "../scanner/decoder";
+import { startScanLoop } from "../scanner/scanLoop";
 
 type ScannerStatus = "starting" | "scanning" | "error";
 
+/** Sin leer nada en este tiempo se muestra cómo ayudar al lector. */
+const TIP_AFTER_MS = 5000;
+/** El último acercamiento elegido (en esta app, no en la cámara del equipo). */
+const ZOOM_KEY = "inv.scanner_zoom";
+
+function savedZoom(): string | null {
+  try {
+    return window.localStorage.getItem(ZOOM_KEY);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Lee un código con la cámara. Pide 1280×720 con enfoque continuo, decodifica con el lector
+ * nativo del navegador si existe (si no, ZXing), solo el centro de la imagen y alternando con
+ * el canal rojo (códigos azules o claros). Si el equipo lo permite, ofrece acercar (para
+ * códigos chicos) y linterna. Al cerrar, la cámara se libera y queda como estaba.
+ */
 export function PosCameraScanner({
   open,
   onOpenChange,
@@ -28,8 +51,14 @@ export function PosCameraScanner({
 }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const onDetectedRef = useRef(onDetected);
+  const cameraRef = useRef<ScannerCameraControls | null>(null);
   const [status, setStatus] = useState<ScannerStatus>("starting");
   const [error, setError] = useState<string | null>(null);
+  const [zooms, setZooms] = useState<{ id: string; label: string; value: number }[]>([]);
+  const [zoom, setZoom] = useState("normal");
+  const [hasTorch, setHasTorch] = useState(false);
+  const [torch, setTorch] = useState(false);
+  const [showTip, setShowTip] = useState(false);
   // Con la app en segundo plano la cámara se apaga (se libera, no solo se pausa) y
   // vuelve a encenderse al regresar, si la ventana sigue abierta.
   const pageVisible = usePageVisible();
@@ -45,53 +74,43 @@ export function PosCameraScanner({
     if (!active) return;
 
     let cancelled = false;
-    let detected = false;
-    let controls: { stop: () => void } | null = null;
+    let camera: ScannerCameraControls | null = null;
+    let stopLoop: (() => void) | null = null;
+    const tipTimer = window.setTimeout(() => {
+      if (!cancelled) setShowTip(true);
+    }, TIP_AFTER_MS);
     setStatus("starting");
     setError(null);
+    setShowTip(false);
+    setTorch(false);
 
     async function start() {
       try {
-        // Loaded on demand so the decoder stays out of the POS bundle until the camera is used.
-        const [{ BrowserMultiFormatReader }, { BarcodeFormat, DecodeHintType }] = await Promise.all([
-          import("@zxing/browser"),
-          import("@zxing/library"),
-        ]);
-        if (cancelled || !videoRef.current) return;
-
-        const hints = new Map([
-          [
-            DecodeHintType.POSSIBLE_FORMATS,
-            [
-              BarcodeFormat.QR_CODE,
-              BarcodeFormat.EAN_13,
-              BarcodeFormat.EAN_8,
-              BarcodeFormat.UPC_A,
-              BarcodeFormat.UPC_E,
-              BarcodeFormat.CODE_128,
-              BarcodeFormat.CODE_39,
-            ],
-          ],
-        ]);
-        const reader = new BrowserMultiFormatReader(hints, { delayBetweenScanAttempts: 150 });
-        const scannerControls = await reader.decodeFromConstraints(
-          { audio: false, video: { facingMode: { ideal: "environment" } } },
-          videoRef.current,
-          (result, _decodeError, activeControls) => {
-            if (!result || detected) return;
-            const code = result.getText().trim();
-            if (!code) return;
-            detected = true;
-            activeControls.stop();
-            onDetectedRef.current(code);
-          },
-        );
-
+        const video = videoRef.current;
+        // usePageVisible empieza en true (por el servidor): no abrir si ya está oculta.
+        if (!video || document.visibilityState === "hidden") return;
+        const [opened, decoder] = await Promise.all([openScannerCamera(video), createFrameDecoder()]);
         if (cancelled) {
-          scannerControls.stop();
+          opened.stop();
           return;
         }
-        controls = scannerControls;
+        camera = opened;
+        cameraRef.current = opened;
+        const options = zoomOptions(opened.zoom);
+        const remembered = options.find((option) => option.id === savedZoom());
+        setZooms(options);
+        setZoom(remembered?.id ?? "normal");
+        setHasTorch(opened.hasTorch);
+        if (remembered && remembered.id !== "normal") void opened.setZoom(remembered.value);
+        stopLoop = startScanLoop({
+          video,
+          decoder,
+          onCode: (code) => {
+            if (cancelled) return;
+            opened.stop();
+            onDetectedRef.current(code);
+          },
+        });
         setStatus("scanning");
       } catch (startError) {
         if (cancelled) return;
@@ -105,10 +124,30 @@ export function PosCameraScanner({
     return () => {
       // Si la cámara todavía está abriendo, `cancelled` hace que start() la cierre apenas abra.
       cancelled = true;
-      controls?.stop();
+      window.clearTimeout(tipTimer);
+      stopLoop?.();
+      camera?.stop();
+      cameraRef.current = null;
     };
   }, [active]);
 
+  function chooseZoom(option: { id: string; value: number }) {
+    setZoom(option.id);
+    void cameraRef.current?.setZoom(option.value);
+    try {
+      window.localStorage.setItem(ZOOM_KEY, option.id);
+    } catch {
+      // Sin almacenamiento: no se recuerda, nada más.
+    }
+  }
+
+  function toggleTorch() {
+    const next = !torch;
+    setTorch(next);
+    void cameraRef.current?.setTorch(next);
+  }
+
+  const scanning = status === "scanning";
   return (
     <Dialog open={open} onOpenChange={onOpenChange} size="md" position="sheet">
       <DialogTitle close>Escanear código</DialogTitle>
@@ -123,9 +162,9 @@ export function PosCameraScanner({
             playsInline
             aria-label="Vista de la cámara"
           />
-          {status === "scanning" ? (
+          {scanning ? (
             <div
-              className="pointer-events-none absolute inset-[15%] rounded-lg border-2 border-white/80"
+              className="pointer-events-none absolute inset-[10%] rounded-lg border-2 border-white/80"
               aria-hidden
             />
           ) : null}
@@ -134,7 +173,45 @@ export function PosCameraScanner({
               Iniciando cámara…
             </p>
           ) : null}
+          {scanning && (zooms.length > 0 || hasTorch) ? (
+            <div className="absolute inset-x-0 bottom-3 flex items-center justify-center gap-2">
+              {zooms.length > 0 ? (
+                <div role="radiogroup" aria-label="Acercar la imagen" className="flex rounded-full bg-black/70 p-1">
+                  {zooms.map((option) => (
+                    <button
+                      key={option.id}
+                      type="button"
+                      role="radio"
+                      aria-checked={zoom === option.id}
+                      onClick={() => chooseZoom(option)}
+                      className={`min-h-9 rounded-full px-3 text-sm font-bold ${zoom === option.id ? "bg-white text-slate-900" : "text-white"}`}
+                    >
+                      {option.label}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+              {hasTorch ? (
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={torch}
+                  aria-label="Linterna"
+                  onClick={toggleTorch}
+                  className={`inline-flex h-11 w-11 items-center justify-center rounded-full ${torch ? "bg-white text-slate-900" : "bg-black/70 text-white"}`}
+                >
+                  {torch ? <Flashlight className="h-5 w-5" aria-hidden /> : <FlashlightOff className="h-5 w-5" aria-hidden />}
+                </button>
+              ) : null}
+            </div>
+          ) : null}
         </div>
+        {scanning && showTip ? (
+          <p className="mt-3 text-sm text-text-muted" role="status">
+            ¿No lo lee? Aleja un poco el equipo{zooms.length > 0 ? " y toca «2×»" : ""}
+            {hasTorch ? "; con poca luz, prende la linterna" : ""}. En bolsas brillantes, inclínalo para evitar el reflejo.
+          </p>
+        ) : null}
         {error ? (
           <Alert variant="error" className="mt-4">
             {error}
