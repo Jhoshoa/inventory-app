@@ -1,6 +1,7 @@
 import type { ProductLocationSummary } from "../products/locations";
 import { computeEffectivePrice } from "../pos/pricing";
 import type { SyncEngineDeps, SyncStore } from "./ports";
+import { SYNC_PUSH_BATCH } from "./types";
 import type {
   CatalogProduct,
   FlushResult,
@@ -191,10 +192,13 @@ export function createSyncEngine(deps: SyncEngineDeps): SyncEngine {
 
     const total: FlushResult = { synced: 0, conflicts: 0, held: 0 };
     for (const [branchId, sales] of groups) {
-      const result = await pushGroup(store, sales, branchId || null);
-      total.synced += result.synced;
-      total.conflicts += result.conflicts;
-      total.held += result.held;
+      // En lotes: un equipo que estuvo días sin internet no manda cientos de ventas juntas.
+      for (let start = 0; start < sales.length; start += SYNC_PUSH_BATCH) {
+        const result = await pushGroup(store, sales.slice(start, start + SYNC_PUSH_BATCH), branchId || null);
+        total.synced += result.synced;
+        total.conflicts += result.conflicts;
+        total.held += result.held;
+      }
     }
     return total;
   }

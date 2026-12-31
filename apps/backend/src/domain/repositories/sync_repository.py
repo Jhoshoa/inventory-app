@@ -13,6 +13,7 @@ class ISyncRepository(ABC):
         *,
         include_cost: bool = True,
         branch_id: UUID | None = None,
+        entities: frozenset[str] | None = None,
     ) -> list[Any]: ...
 
     @abstractmethod

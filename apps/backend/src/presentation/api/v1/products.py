@@ -115,6 +115,9 @@ from src.presentation.dependencies import (
     require_permission,
 )
 
+# Un CSV de 5000 filas (el máximo del importador) pesa bastante menos que esto.
+MAX_CSV_BYTES = 5 * 1024 * 1024
+
 router = APIRouter(prefix="/products", tags=["products"])
 logger = logging.getLogger(__name__)
 
@@ -494,7 +497,8 @@ async def upload_product_photo(
             detail=f"Formato no soportado. Usar: {', '.join(sorted(ALLOWED_MIME_TYPES))}",
         )
 
-    image_bytes = await file.read()
+    # A lo sumo un byte más que el máximo: no se carga en memoria lo que igual se rechaza.
+    image_bytes = await file.read(settings.MAX_IMAGE_SIZE_BYTES + 1)
 
     if len(image_bytes) == 0:
         raise HTTPException(status_code=400, detail="El archivo está vacío")
@@ -582,7 +586,10 @@ async def import_products_csv(
     if file.content_type not in {"text/csv", "application/vnd.ms-excel", "application/octet-stream"}:
         raise HTTPException(status_code=415, detail="Solo se aceptan archivos CSV")
 
-    content = (await file.read()).decode("utf-8", errors="replace")
+    raw = await file.read(MAX_CSV_BYTES + 1)
+    if len(raw) > MAX_CSV_BYTES:
+        raise HTTPException(status_code=413, detail=f"El archivo no debe superar los {MAX_CSV_BYTES // (1024 * 1024)} MB")
+    content = raw.decode("utf-8", errors="replace")
 
     product_repo = ProductRepository(session)
     category_repo = ProductCategoryRepository(session)

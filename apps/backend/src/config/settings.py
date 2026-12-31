@@ -139,6 +139,12 @@ class Settings(BaseSettings):
         return self.MAX_IMAGE_SIZE_MB * 1024 * 1024
 
     EXPOSE_ERROR_DETAILS: bool | None = None
+    # /docs, /redoc y /openapi.json. Por defecto apagados en production: muestran el mapa
+    # completo de la API a cualquiera. El openapi.json del repo se genera igual (CI).
+    API_DOCS_ENABLED: bool | None = None
+    # Tamaño máximo de una petición (middleware/body_limit.py). Las fotos y el CSV usan
+    # además su propio máximo; este es el techo para todo.
+    MAX_REQUEST_BODY_MB: int = 6
 
     @field_validator("PHOTO_PROVIDER_DEFAULT")
     @classmethod
@@ -178,6 +184,17 @@ class Settings(BaseSettings):
     @property
     def email_logo_url(self) -> str:
         return self.EMAIL_LOGO_URL.strip() or f"{self.FRONTEND_URL}/email/logo.png"
+
+    @property
+    def api_docs_enabled(self) -> bool:
+        if self.API_DOCS_ENABLED is not None:
+            return self.API_DOCS_ENABLED
+        return self.ENVIRONMENT.lower() != "production"
+
+    @property
+    def max_request_body_bytes(self) -> int:
+        # Nunca menos que una foto permitida más el resto del formulario.
+        return max(self.MAX_REQUEST_BODY_MB, self.MAX_IMAGE_SIZE_MB + 1) * 1024 * 1024
 
     @property
     def expose_error_details(self) -> bool:

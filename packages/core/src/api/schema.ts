@@ -6808,6 +6808,8 @@ export interface components {
         SyncPullDTO: {
             /** Device Id */
             device_id: string;
+            /** Entities */
+            entities?: components["schemas"]["SyncEntity"][] | null;
             /**
              * Since
              * Format: date-time

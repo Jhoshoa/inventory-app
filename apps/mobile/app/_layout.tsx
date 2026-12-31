@@ -9,7 +9,9 @@ import { StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { queryClient, watchAppFocus } from "@/data/queryClient";
+import { UpdateRequiredScreen } from "@/features/settings/UpdateRequiredScreen";
 import { restoreSession } from "@/session/auth";
+import { useSession } from "@/session/sessionStore";
 import { AppText, Button, theme } from "@/ui";
 
 void SplashScreen.preventAutoHideAsync();
@@ -25,6 +27,8 @@ export default function RootLayout() {
     ArchivoBlack_400Regular,
   });
   const [sessionReady, setSessionReady] = useState(false);
+  // La API pidió actualizar (426): en cualquier pantalla, también en "Entrar".
+  const updateRequired = useSession((state) => state.updateRequired);
 
   useEffect(() => watchAppFocus(), []);
   useEffect(() => {
@@ -43,7 +47,11 @@ export default function RootLayout() {
       <SafeAreaProvider>
         <QueryClientProvider client={queryClient}>
           <StatusBar style="dark" />
-          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.app.background } }} />
+          {updateRequired ? (
+            <UpdateRequiredScreen />
+          ) : (
+            <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: theme.colors.app.background } }} />
+          )}
         </QueryClientProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

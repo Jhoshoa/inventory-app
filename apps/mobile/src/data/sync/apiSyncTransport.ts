@@ -1,4 +1,4 @@
-import type { SyncPullResponse, SyncPushResponse, SyncTransport } from "@inventory/core/sync";
+import { SYNC_PULL_ENTITIES, type SyncPullResponse, type SyncPushResponse, type SyncTransport } from "@inventory/core/sync";
 import { ApiError } from "@/data/api/errors";
 
 type Request = <T>(path: string, options: Record<string, unknown>) => Promise<T>;
@@ -26,7 +26,7 @@ export function createApiSyncTransport(request: Request): SyncTransport {
       try {
         const data = await request<SyncPullResponse>("/sync/pull", {
           method: "POST",
-          body: { device_id: deviceId, since },
+          body: { device_id: deviceId, since, entities: SYNC_PULL_ENTITIES },
           headers: { "X-Store-Id": storeId ?? null, "X-Branch-Id": branchId ?? null },
           // La primera descarga puede ser grande.
           timeoutMs: since === EPOCH ? 60000 : 20000,

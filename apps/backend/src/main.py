@@ -14,6 +14,7 @@ from src.presentation.api.health import router as health_router
 from src.presentation.api.v1.router import api_v1_router
 from src.presentation.middleware.client_version import add_client_version_middleware
 from src.presentation.middleware.error_handler import add_error_handlers
+from src.presentation.middleware.body_limit import BodySizeLimitMiddleware
 from src.presentation.middleware.rate_limit import add_rate_limit_middleware
 from src.presentation.middleware.request_context import add_request_context_middleware
 
@@ -84,14 +85,24 @@ def custom_openapi():
     return app.openapi_schema
 
 
+def docs_urls(enabled: bool) -> dict:
+    """La documentación de la API solo donde está habilitada (en production, apagada)."""
+    if enabled:
+        return {"docs_url": "/docs", "redoc_url": "/redoc", "openapi_url": "/openapi.json"}
+    return {"docs_url": None, "redoc_url": None, "openapi_url": None}
+
+
 app = FastAPI(
     title=settings.APP_NAME,
     version=settings.APP_VERSION,
     lifespan=lifespan,
+    **docs_urls(settings.api_docs_enabled),
 )
 
 app.openapi = custom_openapi
 
+# Dentro de CORS (se agrega antes): un 413 también lleva las cabeceras de CORS.
+app.add_middleware(BodySizeLimitMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.cors_allowed_origins,

@@ -54,6 +54,10 @@ services:
       READ_ONLY_MODE_ENABLED: ${READ_ONLY_MODE_ENABLED:-false}
       # Versión mínima de la app móvil (vacío = no se exige). Ver client_version.py.
       MOBILE_MIN_VERSION: ${MOBILE_MIN_VERSION:-}
+      # /docs y /openapi.json: vacío = apagados en production, prendidos en lo demás.
+      API_DOCS_ENABLED: ${API_DOCS_ENABLED:-}
+      # Tamaño máximo de una petición, en MB (fotos, CSV, sync). Ver body_limit.py.
+      MAX_REQUEST_BODY_MB: ${MAX_REQUEST_BODY_MB:-6}
       # Correo por SMTP (ver .env.example): la misma cuenta que usa Auth.
       EMAIL_ENABLED: ${EMAIL_ENABLED:-true}
       SMTP_HOST: ${SMTP_HOST:-}
