@@ -9,7 +9,8 @@ prueba de estrés o un bug en bucle, para que no tumbe el servicio de los demás
 - **Sin sesión**: por IP (`RATE_LIMIT_GLOBAL_*`).
 - **Techo por IP** para todo (`RATE_LIMIT_IP_MAX`): frena inundaciones desde una IP.
 - **Tokens rechazados** por IP (`RATE_LIMIT_BAD_TOKEN_MAX`): quien inventa un token por
-  petición (para tener cupo nuevo cada vez) queda frenado igual.
+  petición (para tener cupo nuevo cada vez) queda frenado igual. Las sesiones vencidas
+  no cuentan (docs/despliegue/limites-de-peticiones.md, "Sesiones vencidas").
 - Las llamadas internas de la web (catálogo público armado en el servidor) no cuentan por
   IP: tienen sus propios límites por tienda.
 
@@ -26,6 +27,7 @@ from starlette.responses import JSONResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from src.config.settings import settings
+from src.infrastructure.auth.jwt_utils import is_expired
 from src.infrastructure.services.rate_limit.in_memory_rate_limiter import (
     RateDecision,
     bad_token_rate_limiter,
@@ -106,7 +108,11 @@ class RateLimitMiddleware:
             return
 
         async def send_counting_rejected_tokens(message: Message) -> None:
-            if message["type"] == "http.response.start" and message["status"] == 401:
+            # Una sesión vencida no es un token inventado: es lo normal cada hora y el
+            # cliente la renueva. Si contara, muchas personas detrás de una misma IP
+            # (WiFi de la tienda, CGNAT de la operadora) se bloquearían entre ellas.
+            # Rechazarla no cuesta nada (no va a Supabase), así que no hace falta frenarla.
+            if message["type"] == "http.response.start" and message["status"] == 401 and not is_expired(token):
                 bad_token_rate_limiter.hit(ip)
             await send(message)
 

@@ -1,5 +1,9 @@
 """Limitadores en memoria, IP del cliente y middleware general (sin base de datos)."""
 
+import base64
+import json
+import time
+
 import pytest
 from httpx import ASGITransport, AsyncClient
 from starlette.applications import Starlette
@@ -7,6 +11,7 @@ from starlette.requests import Request
 from starlette.responses import JSONResponse
 from starlette.routing import Route
 
+from src.infrastructure.auth.jwt_utils import is_expired
 from src.infrastructure.services.rate_limit import in_memory_rate_limiter as limits
 from src.infrastructure.services.rate_limit.in_memory_rate_limiter import (
     InMemoryRateLimiter,
@@ -184,6 +189,19 @@ def test_internal_call_is_a_private_address_without_forwarded_header():
     assert not is_internal_call(_request(client=("200.87.1.2", 1)))
 
 
+def test_is_expired_reads_exp_without_trusting_anything_else():
+    now = 1_000_000.0
+    assert is_expired(_jwt(now - 1), now=now)
+    assert is_expired(_jwt(now), now=now)
+    assert not is_expired(_jwt(now + 60), now=now)
+    assert not is_expired("no-es-un-jwt", now=now)
+    assert not is_expired("a.b.c", now=now)
+    no_exp = base64.urlsafe_b64encode(json.dumps({"sub": "x"}).encode()).decode().rstrip("=")
+    assert not is_expired(f"h.{no_exp}.s", now=now)
+    weird = base64.urlsafe_b64encode(json.dumps({"exp": True}).encode()).decode().rstrip("=")
+    assert not is_expired(f"h.{weird}.s", now=now)
+
+
 def test_wait_text():
     assert wait_text(5) == "unos segundos"
     assert wait_text(60) == "1 minuto"
@@ -196,8 +214,16 @@ def test_wait_text():
 # --- Middleware ---
 
 
+def _jwt(exp: float) -> str:
+    def b64(data: dict) -> str:
+        return base64.urlsafe_b64encode(json.dumps(data).encode()).decode().rstrip("=")
+
+    return f"{b64({'alg': 'HS256'})}.{b64({'exp': exp})}.firma"
+
+
 async def _endpoint(request: Request):
-    if request.headers.get("authorization") == "Bearer inventado":
+    token = request.headers.get("authorization", "").removeprefix("Bearer ")
+    if token == "inventado" or is_expired(token):
         return JSONResponse({"detail": "Token inválido"}, status_code=401)
     return JSONResponse({"ok": True})
 
@@ -229,6 +255,16 @@ async def test_invented_tokens_are_cut_after_a_few_rejections(app):
     assert blocked.status_code == 429
     assert "sesión que no es válida" in blocked.json()["detail"]
     assert other_ip.status_code == 200
+
+
+async def test_expired_sessions_are_not_counted_as_invented_tokens(app):
+    async with _client(app) as client:
+        # 5 > cupo de tokens rechazados (3) y < techo por IP (8).
+        for i in range(5):
+            expired = _jwt(time.time() - 60 - i)
+            assert (await client.get("/x", headers={"authorization": f"Bearer {expired}", "x-forwarded-for": "200.1.1.7"})).status_code == 401
+        fresh = await client.get("/x", headers={"authorization": f"Bearer {_jwt(time.time() + 3600)}", "x-forwarded-for": "200.1.1.7"})
+    assert fresh.status_code == 200
 
 
 async def test_ip_ceiling_applies_to_everyone_behind_one_ip(app):

@@ -35,6 +35,7 @@ from src.application.use_cases.sales.void_rights import VoidRights
 from src.domain.entities.store_permissions import StorePermission, can_with_grants
 from src.domain.entities.store import Store
 from src.infrastructure.auth.supabase_auth import verify_jwt
+from src.infrastructure.auth.jwt_utils import is_expired
 from src.infrastructure.auth.token_cache import access_token_cache
 from src.infrastructure.database.repositories.billing_audit_log_repository import (
     BillingAuditLogRepository,
@@ -187,6 +188,10 @@ async def _verify_jwt_cached(token: str) -> dict:
     cached = access_token_cache.get(token)
     if cached is not None:
         return cached
+    # Una sesión vencida es lo normal cada hora: se rechaza sin ir a Supabase (no la
+    # salva ninguna firma) y el cliente la renueva. Ahorra una llamada de red por token.
+    if is_expired(token):
+        raise PermissionError("Token vencido")
     payload = await run_in_threadpool(verify_jwt, token)
     access_token_cache.set(token, payload)
     return payload

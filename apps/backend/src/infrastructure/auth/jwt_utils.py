@@ -1,5 +1,6 @@
 import base64
 import json
+import time
 
 
 def unverified_claims(token: str) -> dict | None:
@@ -19,3 +20,17 @@ def unverified_claims(token: str) -> dict | None:
     except (ValueError, UnicodeError):
         return None
     return data if isinstance(data, dict) else None
+
+
+def is_expired(token: str, now: float | None = None) -> bool:
+    """¿El token dice que ya venció (`exp` en el pasado)?
+
+    Sin verificar la firma, pero sirve para **rechazar**: un token vencido no es válido
+    tenga la firma que tenga, así que no hace falta preguntarle a Supabase. Un token sin
+    `exp` legible devuelve False (lo decide Supabase).
+    """
+    claims = unverified_claims(token)
+    exp = claims.get("exp") if claims else None
+    if not isinstance(exp, (int, float)) or isinstance(exp, bool):
+        return False
+    return exp <= (time.time() if now is None else now)

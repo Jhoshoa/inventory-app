@@ -23,7 +23,8 @@ Hay dos capas en la API:
    - **Techo por IP:** solo lo alcanza una inundación. Un WiFi con 20 personas trabajando a
      la vez no llega a 1200.
    - **Tokens rechazados:** frena a quien inventa un token nuevo en cada petición para tener
-     cupo nuevo cada vez.
+     cupo nuevo cada vez. Las **sesiones vencidas no cuentan** (ver
+     [Sesiones vencidas](#sesiones-vencidas-no-son-tokens-inventados)).
    - **Llamadas internas de la web** (el catálogo público armado en el servidor) no cuentan
      por IP: tienen su límite por tienda.
 
@@ -62,6 +63,51 @@ Lo rechazado no llega a ejecutarse, así que reintentar es seguro para cualquier
 | Web (servidor) | Hasta 3 s: espera y reintenta una vez, sin mostrar nada | Muestra el mensaje de la API |
 
 Con uso normal nadie llega a esto.
+
+## Sesiones vencidas no son tokens inventados
+
+**El problema.** El límite de tokens rechazados cuenta los 401 por IP. Pero un 401 no
+siempre es un ataque: la sesión de cada persona vence cada hora y lo normal es que la
+web o la app reciba un 401, renueve la sesión y repita. Si eso contara, **muchas personas
+detrás de una misma IP** se bloquearían entre ellas sin haber hecho nada raro:
+
+- el WiFi de una tienda o un centro comercial,
+- el **CGNAT** de las operadoras móviles: miles de celulares salen a internet por la
+  misma IP pública,
+- una oficina o universidad con un solo router.
+
+Con pocos usuarios no pasa. Con cientos o miles, en la misma operadora, sí: basta que
+30 sesiones venzan en el mismo minuto.
+
+**La solución.**
+
+1. Al validar un token, si su `exp` ya pasó se rechaza **sin preguntarle a Supabase**
+   (`is_expired` en `src/infrastructure/auth/jwt_utils.py`). Un token vencido no es
+   válido tenga la firma que tenga, así que se puede leer `exp` sin verificar la firma:
+   solo se usa para **rechazar**, nunca para dejar pasar.
+2. Ese 401 **no suma** al límite de tokens rechazados. Ya no hace falta frenarlo: cuesta
+   lo mismo que un diccionario, sin llamada de red.
+3. Lo que sí suma: tokens que no vencieron y aun así no valen (firma falsa, inventados,
+   revocados). Esos son los que obligan a llamar a Supabase y los que usa quien quiere
+   un cupo nuevo en cada petición.
+
+¿Y si alguien inventa tokens con un `exp` en el pasado para no contar? Recibe 401 al
+instante, no gasta nada del servidor ni de Supabase y no obtiene nada: cada petición
+sigue pasando por el techo por IP (3000 por minuto), igual que una inundación cualquiera.
+
+**Para tus próximas apps (la regla general):**
+
+- **Separa lo normal de lo sospechoso antes de contarlo.** Un error que los clientes
+  legítimos producen solos (sesión vencida, versión vieja de la app, reintento tras
+  cortarse la señal) no debe sumar al mismo contador que un ataque.
+- **No asumas una IP = una persona.** WiFi compartidos, CGNAT y proxies corporativos
+  juntan a muchas personas. Cuenta por persona (token, cuenta) cuando puedas y deja por
+  IP solo techos altos o lo anónimo.
+- **Rechaza barato lo que es seguro rechazar.** Si algo se puede descartar sin ir a la
+  base o a un servicio externo, hazlo primero: el ataque cuesta menos que tu defensa.
+- **Leer sin verificar sirve para rechazar, nunca para aceptar.** Los claims de un JWT
+  sin verificar la firma pueden decirte "ya venció" (rechazo seguro), pero jamás "es
+  válido" o "es tal usuario".
 
 ## La IP del cliente
 
@@ -113,7 +159,7 @@ rate_limited kind=user key=t:331f461483d5 path=/api/v1/products/pos retry_after=
 | `user` | Por persona |
 | `anon` | Sin sesión, por IP |
 | `ip` | Techo por IP |
-| `bad_token` | Tokens rechazados |
+| `bad_token` | Tokens rechazados (no vencidos) |
 | `login_ip`, `login_account` | Login |
 
 Si es una persona real, sube ese límite. Si es un script, el límite hizo su trabajo.
