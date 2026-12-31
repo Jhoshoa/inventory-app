@@ -22,11 +22,16 @@ def _from(ip: str, **extra) -> dict:
 
 @pytest.fixture
 def small_limits(monkeypatch):
-    """Cupos chicos para no hacer cientos de peticiones en cada prueba."""
+    """Cupos chicos para no hacer cientos de peticiones en cada prueba.
+
+    Con un reloj fijo: la ventana aproximada se alinea con el reloj y, si la prueba
+    cruzara justo el borde entre dos ventanas, dejaría pasar alguna de más.
+    """
+    frozen = lambda: 1030.0  # noqa: E731 - mitad de una ventana de 60 s
     limits = {
-        "user": SlidingWindowCounter(max_requests=3, window_seconds=60),
-        "anon": SlidingWindowCounter(max_requests=3, window_seconds=60),
-        "ip": SlidingWindowCounter(max_requests=1000, window_seconds=60),
+        "user": SlidingWindowCounter(max_requests=3, window_seconds=60, clock=frozen),
+        "anon": SlidingWindowCounter(max_requests=3, window_seconds=60, clock=frozen),
+        "ip": SlidingWindowCounter(max_requests=1000, window_seconds=60, clock=frozen),
     }
     monkeypatch.setattr(middleware, "user_rate_limiter", limits["user"])
     monkeypatch.setattr(middleware, "global_rate_limiter", limits["anon"])

@@ -248,8 +248,9 @@ lead_rate_limiter = InMemoryRateLimiter(max_requests=5, window_seconds=600)
 # Catálogo público (storefront): dos límites independientes. Por IP, para frenar un
 # scraper; por tienda, para que ninguna consuma la cuota de las demás ni sea tumbada por
 # tráfico dirigido solo a ella. Generosos: es navegación legítima de clientes finales.
-storefront_ip_rate_limiter = SlidingWindowCounter(max_requests=120, window_seconds=60)
-storefront_slug_rate_limiter = SlidingWindowCounter(max_requests=600, window_seconds=60)
+# Exactos: son pocos por IP y pocas tiendas, y así el tope es justo el número.
+storefront_ip_rate_limiter = InMemoryRateLimiter(max_requests=120, window_seconds=60)
+storefront_slug_rate_limiter = InMemoryRateLimiter(max_requests=600, window_seconds=60)
 # Pedidos y "Solicitar" del catálogo público, por IP.
 storefront_request_rate_limiter = InMemoryRateLimiter(max_requests=10, window_seconds=600)
 

@@ -204,9 +204,10 @@ async def _endpoint(request: Request):
 
 @pytest.fixture
 def app(monkeypatch):
-    monkeypatch.setattr(middleware, "user_rate_limiter", SlidingWindowCounter(max_requests=5, window_seconds=60))
-    monkeypatch.setattr(middleware, "global_rate_limiter", SlidingWindowCounter(max_requests=5, window_seconds=60))
-    monkeypatch.setattr(middleware, "ip_rate_limiter", SlidingWindowCounter(max_requests=8, window_seconds=60))
+    frozen = Clock(1030.0)  # reloj fijo: la prueba no depende del borde de la ventana
+    monkeypatch.setattr(middleware, "user_rate_limiter", SlidingWindowCounter(max_requests=5, window_seconds=60, clock=frozen))
+    monkeypatch.setattr(middleware, "global_rate_limiter", SlidingWindowCounter(max_requests=5, window_seconds=60, clock=frozen))
+    monkeypatch.setattr(middleware, "ip_rate_limiter", SlidingWindowCounter(max_requests=8, window_seconds=60, clock=frozen))
     monkeypatch.setattr(middleware, "bad_token_rate_limiter", InMemoryRateLimiter(max_requests=3, window_seconds=60))
     starlette = Starlette(routes=[Route("/x", _endpoint, methods=["GET", "POST", "OPTIONS"])])
     starlette.add_middleware(middleware.RateLimitMiddleware)
