@@ -10,6 +10,11 @@ La idea: primero se **prepara todo el dominio nuevo en paralelo** (el viejo sigu
 funcionando), después se hace **un solo cambio de variables y un deploy**, y al final el viejo
 **redirige** al nuevo durante un buen tiempo. Nada se borra al principio.
 
+**Cuándo empezar:** al menos **3 meses antes de que venza el dominio viejo**
+(`tutiendamiga.digital` vence en septiembre, así que a más tardar en junio). Y aun así
+**renueva el viejo un año más** (Fase 4): sostiene las redirecciones del SEO, los enlaces ya
+compartidos y las apps que todavía no se actualizaron.
+
 ## Resumen de lugares
 
 | Lugar | Qué se cambia | Fase |
@@ -25,6 +30,7 @@ funcionando), después se hace **un solo cambio de variables y un deploy**, y al
 | Código (PR) | `apps/mobile/eas.json`, scripts de `apps/mobile/package.json`, ejemplos y textos | 2 |
 | App del celular | `update:preview` / `update:production` | 2 |
 | Cloudflare (viejo) | Redirección 301 de `@` y `www` al nuevo | 3 |
+| Google Search Console | Verificar el nuevo y usar "Cambio de dirección" | 3 |
 | Google Play, redes, tarjetas | Sitio web, política de privacidad, correo de soporte | 3 |
 | Limpieza | Quitar lo viejo de Dokploy, Google y Brevo | 4 (meses después) |
 
@@ -242,6 +248,23 @@ pnpm run update:preview --message "dominio nuevo"
 
 Y `update:production` para la de Play Store. No hace falta un build: las direcciones son JS.
 
+### 2.3 Quién recibe el cambio (y quién no)
+
+- **Update (OTA, `update:production`):** no pasa por la Play Store. La app lo descarga sola
+  al abrirse con internet, **aunque la persona tenga desactivadas las actualizaciones
+  automáticas** de la Play Store. El cambio de dirección de la API va por aquí, así que les
+  llega igual.
+- **Build nuevo en la Play Store:** solo hace falta si cambias algo nativo, como el **nombre
+  que se ve bajo el ícono** o el ícono. Ese sí depende de que la persona actualice. Si no lo
+  hace, la app sigue funcionando: solo ve el nombre viejo.
+- **Quien no abra la app** en todo el periodo no recibe el update. Por eso
+  `api.tutiendamiga.digital` sigue funcionando en la Fase 3 y no se quita hasta la Fase 4.
+- **Las reseñas, estrellas y descargas no se pierden:** van atadas al id
+  `digital.tutiendamiga.app`, que no cambia, ni con el dominio ni con el nombre.
+- **La sesión en el celular sigue abierta:** el refresh token está guardado en el teléfono y
+  no depende del dominio. En la **web**, en cambio, cada persona tiene que **iniciar sesión
+  una vez más**, porque las cookies son de cada dominio.
+
 ---
 
 ## Fase 3 — El dominio viejo redirige
@@ -269,6 +292,30 @@ curl -sI https://tutiendamiga.digital/t/mi-tienda | grep -iE "^HTTP|^location"
 
 Debe dar `301` con `location: https://NUEVO.com/t/mi-tienda`.
 
+### 3.1 SEO: que Google pase el posicionamiento al dominio nuevo
+
+El SEO de la web no se pierde del todo si se hace bien:
+
+- **Redirecciones permanentes (301)** del dominio viejo al nuevo, **página por página**:
+  `tutiendamiga.digital/x` → `NUEVO.com/x`. La regla del punto 2 ya conserva la ruta y la
+  query. No redirijas todo a la portada: Google lo toma como páginas que desaparecieron.
+- **En Google Search Console, usa la herramienta "Cambio de dirección"**, que le avisa a
+  Google que te mudaste:
+  1. Agrega y verifica `NUEVO.com` como propiedad de **dominio** (registro TXT en Cloudflare).
+  2. El viejo (`tutiendamiga.digital`) también tiene que estar verificado.
+  3. En la propiedad vieja: *Configuración* → *Cambio de dirección* → elige `NUEVO.com` →
+     *Validar y actualizar*. Si avisa de páginas sin redirigir, arregla la regla de 301
+     antes.
+  4. Envía el sitemap del dominio nuevo (`https://NUEVO.com/sitemap.xml`) en la propiedad
+     nueva.
+- **Mantén las redirecciones al menos 6 meses, mejor un año.** Es otra razón para renovar el
+  dominio viejo.
+
+Lo normal es una baja temporal de algunas semanas en las búsquedas, y después Google pasa el
+posicionamiento al nuevo.
+
+### 3.2 Fuera del sistema
+
 Actualiza también lo que está fuera del sistema:
 - Google Play Console: sitio web, correo de contacto y política de privacidad.
 - Redes sociales, Google Business, tarjetas, firmas de correo, videos promo.
@@ -278,7 +325,8 @@ Actualiza también lo que está fuera del sistema:
 ## Fase 4 — Limpieza (meses después)
 
 Cuando ya nadie use lo viejo (por ejemplo, 6 meses y los registros de Dokploy no muestran
-tráfico en `api.tutiendamiga.digital`):
+tráfico en `api.tutiendamiga.digital`). **La redirección del dominio viejo (Fase 3) no se
+quita:** sigue mientras lo renueves, por el SEO y los enlaces compartidos.
 
 - Dokploy: quitar `api.tutiendamiga.digital`.
 - Google Cloud: quitar el origen y el redirect viejos.
@@ -299,3 +347,5 @@ las fotos de R2 viven en `fotos.tutiendamiga.digital`.
 | Las fotos de R2 no se ven en la web | Cambiaste `R2_PUBLIC_URL` sin 1.2, o la web no se reconstruyó | 1.2 y 1.3 |
 | El celular no conecta | La app nueva apunta a `api.NUEVO.com` y ese dominio no está en el servicio `api` | 0.4 |
 | La app vieja no conecta | Se quitó o redirigió `api.tutiendamiga.digital` | Fase 3, punto 3 |
+| Las visitas desde Google bajaron mucho y no se recuperan | Redirección a la portada en vez de página por página, o falta "Cambio de dirección" | 3.1 |
+| En la web todos tienen que volver a entrar | Normal: las cookies son de cada dominio (una sola vez) | 2.3 |
