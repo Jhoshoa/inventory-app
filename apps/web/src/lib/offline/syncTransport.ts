@@ -1,4 +1,4 @@
-import type { SyncPullResponse, SyncPushResponse, SyncTransport } from "@inventory/core/sync";
+import { SYNC_PULL_ENTITIES, type SyncPullResponse, type SyncPushResponse, type SyncTransport } from "@inventory/core/sync";
 
 /** El negocio viaja en cada envío y descarga: si la sesión ya es de otro negocio (otra
  * pestaña), la API lo rechaza en vez de mezclar datos. La sucursal (Fase 1d): en la
@@ -27,7 +27,7 @@ export const fetchSyncTransport: SyncTransport = {
       response = await fetch("/api/sync/pull", {
         method: "POST",
         headers: syncHeaders(storeId, branchId),
-        body: JSON.stringify({ device_id: deviceId, since }),
+        body: JSON.stringify({ device_id: deviceId, since, entities: SYNC_PULL_ENTITIES }),
       });
     } catch {
       return { ok: false };

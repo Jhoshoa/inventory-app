@@ -39,6 +39,8 @@ describe("transporte del sync (cliente de la app)", () => {
     await transport.pull({ deviceId: "d1", since: "2026-12-25T00:00:00Z", storeId: "s1", branchId: "b1" });
     expect(request.mock.calls[0][1].timeoutMs).toBe(60000);
     expect(request.mock.calls[1][1].timeoutMs).toBe(20000);
+    // Solo el catálogo: sin ventas ni movimientos (la primera descarga baja mucho menos).
+    expect(request.mock.calls[0][1].body).toEqual({ device_id: "d1", since: "1970-01-01T00:00:00.000Z", entities: ["product"] });
     const failing = createApiSyncTransport(jest.fn().mockRejectedValue(new Error("x")));
     expect(await failing.pull({ deviceId: "d1", since: "t" })).toEqual({ ok: false });
   });

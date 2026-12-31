@@ -217,6 +217,20 @@ export function defineSyncContract(t: ContractTestApi, name: string, makeHarness
         expect((await (await store()).getSale("sale-001"))?.status).toBe("synced");
       });
 
+      it("muchas ventas sin enviar van en lotes; si un lote falla, ese queda pendiente y los demás se envían", async () => {
+        for (let i = 0; i < 410; i += 1) await engine.queueSale(saleInput([["p1", 1]]));
+        let calls = 0;
+        api.respondToPush((request) => (++calls === 2 ? { kind: "network" } : accept(request)));
+
+        expect(await engine.flushPendingSales()).toEqual({ synced: 210, conflicts: 0, held: 0 });
+
+        expect(api.pushes.map((push) => push.changes.length)).toEqual([200, 200, 10]);
+        const db = await store();
+        expect(await db.countSalesWithStatus("pending")).toBe(200);
+        expect(await db.countSalesWithStatus("syncing")).toBe(0);
+        expect(await engine.flushPendingSales()).toEqual({ synced: 200, conflicts: 0, held: 0 });
+      });
+
       it("un conflicto queda por revisar, sin borrarse", async () => {
         await engine.queueSale(saleInput([["p1", 1]]));
         api.respondToPush((request) => ({

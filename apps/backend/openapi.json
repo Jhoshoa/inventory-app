@@ -11664,6 +11664,21 @@
             "title": "Device Id",
             "type": "string"
           },
+          "entities": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/components/schemas/SyncEntity"
+                },
+                "maxItems": 3,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Entities"
+          },
           "since": {
             "format": "date-time",
             "title": "Since",
@@ -11705,6 +11720,7 @@
             "items": {
               "$ref": "#/components/schemas/SyncChangeDTO"
             },
+            "maxItems": 1000,
             "minItems": 1,
             "title": "Changes",
             "type": "array"

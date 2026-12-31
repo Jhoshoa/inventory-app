@@ -113,8 +113,24 @@ class SyncRepository(ISyncRepository):
         *,
         include_cost: bool = True,
         branch_id: UUID | None = None,
+        entities: frozenset[str] | None = None,
     ) -> list[SyncPullChangeDTO]:
         changes: list[SyncPullChangeDTO] = []
+
+        def wanted(entity: SyncEntity) -> bool:
+            return entities is None or entity.value in entities
+
+        if wanted(SyncEntity.PRODUCT):
+            await self._append_products(changes, store_id, since, include_cost=include_cost, branch_id=branch_id)
+        if wanted(SyncEntity.SALE):
+            await self._append_sales(changes, store_id, since, branch_id=branch_id)
+        if wanted(SyncEntity.STOCK_MOVEMENT):
+            await self._append_movements(changes, store_id, since, branch_id=branch_id)
+        return sorted(changes, key=lambda item: self._datetime_sort_key(item.server_updated_at))
+
+    async def _append_products(
+        self, changes: list[SyncPullChangeDTO], store_id: UUID, since: datetime, *, include_cost: bool, branch_id: UUID | None
+    ) -> None:
         scope = BranchScope(branch_id, await self._is_primary(store_id, branch_id)) if branch_id else None
 
         # Fase 1d: el stock es el de la sucursal de la petición, y un producto llega también
@@ -176,6 +192,9 @@ class SyncRepository(ISyncRepository):
                 )
             )
 
+    async def _append_sales(
+        self, changes: list[SyncPullChangeDTO], store_id: UUID, since: datetime, *, branch_id: UUID | None
+    ) -> None:
         sale_result = await self._session.execute(
             select(SaleModel)
             .where(
@@ -216,6 +235,9 @@ class SyncRepository(ISyncRepository):
                 )
             )
 
+    async def _append_movements(
+        self, changes: list[SyncPullChangeDTO], store_id: UUID, since: datetime, *, branch_id: UUID | None
+    ) -> None:
         movement_result = await self._session.execute(
             select(StockMovementModel).where(
                 StockMovementModel.store_id == store_id,
@@ -244,8 +266,6 @@ class SyncRepository(ISyncRepository):
                     },
                 )
             )
-
-        return sorted(changes, key=lambda item: self._datetime_sort_key(item.server_updated_at))
 
     async def push_changes(
         self,

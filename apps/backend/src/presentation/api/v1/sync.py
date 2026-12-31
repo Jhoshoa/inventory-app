@@ -70,6 +70,7 @@ async def sync_pull(
             # El costo es solo del dueno.
             include_cost=user.can(StorePermission.CATALOG_VIEW_COST),
             branch_id=user.branch_id,
+            entities=frozenset(entity.value for entity in dto.entities) if dto.entities else None,
         )
     )
     # Nunca antes de lo que pidió el equipo (no retrocede si el reloj del servidor salta).

@@ -95,6 +95,15 @@ export interface UnsentSales {
 
 // --- Lo que viaja por /sync/push y /sync/pull (backend: presentation/schemas/sync).
 
+/**
+ * Lo que se pide a /sync/pull. El motor solo usa el catálogo: sin ventas ni movimientos de
+ * stock, la primera descarga de un equipo baja mucho menos (antes, todo el historial).
+ */
+export const SYNC_PULL_ENTITIES = ["product"] as const;
+
+/** Ventas por envío a /sync/push (la API acepta hasta 1000). */
+export const SYNC_PUSH_BATCH = 200;
+
 export interface SyncChangePayload {
   client_change_id: string;
   entity: "product" | "sale" | "stock_movement";

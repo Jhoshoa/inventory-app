@@ -43,9 +43,14 @@ class SyncChangeDTO(BaseModel):
     payload: dict[str, Any] = Field(default_factory=dict)
 
 
+# Por envío. Los clientes mandan de a 200 (engine.ts); 1000 deja margen a versiones viejas
+# de la app, que mandaban todo junto, sin aceptar lotes sin fin.
+MAX_PUSH_CHANGES = 1000
+
+
 class SyncPushDTO(BaseModel):
     device_id: str = Field(..., min_length=1, max_length=100)
-    changes: list[SyncChangeDTO] = Field(..., min_length=1)
+    changes: list[SyncChangeDTO] = Field(..., min_length=1, max_length=MAX_PUSH_CHANGES)
 
 
 class SyncChangeResultDTO(BaseModel):
@@ -67,6 +72,9 @@ class SyncPushResponseDTO(BaseModel):
 class SyncPullDTO(BaseModel):
     device_id: str = Field(..., min_length=1, max_length=100)
     since: datetime
+    # Qué bajar. La web y la app solo usan el catálogo (`["product"]`): sin ventas ni
+    # movimientos, la primera descarga es mucho más chica. Sin el campo (apps viejas), todo.
+    entities: list[SyncEntity] | None = Field(default=None, max_length=3)
 
 
 class SyncPullChangeDTO(BaseModel):
