@@ -70,3 +70,18 @@ Lo mismo con el canal `production`:
 
 - Actualización: `pnpm run update:production --message "…"`.
 - Build: `pnpm dlx eas-cli build -p android --profile production` (genera un `.aab` para Play, no un APK).
+
+## Obligar a actualizar (versión mínima)
+
+Si una versión vieja ya no puede seguir (un bug grave, o antes de apagar un dominio viejo),
+en Dokploy → *Environment* de la API pon `MOBILE_MIN_VERSION=1.2.0` y redespliega. Las
+apps con una versión menor muestran **"Actualiza la app"** con un botón a Google Play, en
+cualquier pantalla, también antes de entrar. Las ventas guardadas en el teléfono no se
+pierden: se envían al actualizar. La web nunca se bloquea.
+
+- La versión que cuenta es la de `version` en `apps/mobile/app.config.ts`, la del **build**.
+  Un update (OTA) no la cambia, así que **sube `version` en cada build** que vayas a exigir.
+- Pon el mínimo **después** de que el build nuevo esté aprobado y publicado en Google Play.
+  Si no, la gente queda sin forma de actualizar.
+- Vacío = no se exige nada (lo normal).
+

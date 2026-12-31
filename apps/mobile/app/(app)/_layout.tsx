@@ -1,7 +1,6 @@
 import { Redirect, Stack } from "expo-router";
 import { View } from "react-native";
 import { StackTabBar } from "@/features/navigation/StackTabBar";
-import { UpdateRequiredScreen } from "@/features/settings/UpdateRequiredScreen";
 import { useSyncTriggers } from "@/features/sync/useSyncTriggers";
 import { useSession } from "@/session/sessionStore";
 import { theme } from "@/ui";
@@ -9,11 +8,9 @@ import { theme } from "@/ui";
 /** Todo lo que necesita sesión. Sin sesión se vuelve a "Entrar". */
 export default function AppLayout() {
   const status = useSession((state) => state.status);
-  const updateRequired = useSession((state) => state.updateRequired);
   useSyncTriggers();
 
   if (status !== "signedIn") return <Redirect href="/entrar" />;
-  if (updateRequired) return <UpdateRequiredScreen />;
   return (
     <View style={{ flex: 1, backgroundColor: theme.colors.app.background }}>
       <Stack
