@@ -23,8 +23,9 @@ cuenta al comprar o configurar un lector.
   inclinar para evitar el reflejo en bolsas brillantes).
 - **Lector:** el del sistema (ML Kit en Android, AVFoundation en iOS), con enfoque continuo.
 
-El zoom y la linterna son nativos: llegan al teléfono con un **build nuevo**, no con un
-update.
+El zoom y la linterna ya vienen en la cámara que tiene la app (`expo-camera`), así que
+llegan al teléfono con un **update** (`update:preview` / `update:production`), sin build
+nuevo.
 
 ### Web (Vender → Cámara, Productos, formulario de producto)
 
