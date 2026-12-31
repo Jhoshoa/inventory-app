@@ -22,6 +22,9 @@ export type ApiRequestOptions = Omit<RequestInit, "body"> & {
   clientIp?: string | null;
 };
 
+/** Hasta cuántos segundos espera el servidor web ante un 429 antes de mostrar el aviso. */
+export const MAX_SILENT_WAIT_SECONDS = 3;
+
 export async function apiRequest<T>(
   path: string,
   options: ApiRequestOptions = {},
@@ -96,7 +99,16 @@ export async function apiRequest<T>(
     }
   };
 
-  const result = await doFetch();
+  let result = await doFetch();
+
+  // Límite de peticiones con una espera corta: la API no ejecutó nada, así que se espera
+  // y se reintenta una vez (cualquier método) antes de mostrar el aviso. Más que eso
+  // dejaría la página colgada: se muestra el mensaje de la API, que dice cuánto falta.
+  const wait = !result.ok && result.error.status === 429 ? result.error.retryAfter : undefined;
+  if (wait !== undefined && wait <= MAX_SILENT_WAIT_SECONDS && !callerSignal?.aborted) {
+    await new Promise((resolve) => setTimeout(resolve, wait * 1000));
+    result = await doFetch();
+  }
 
   // La renovacion de la sesion la hace el middleware antes de que la peticion
   // llegue aca (aqui no se pueden guardar cookies). Si aun asi hay 401 con token,

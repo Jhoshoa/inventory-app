@@ -1,6 +1,6 @@
 from datetime import date, datetime
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import Response
 
 from src.application.use_cases.date_ranges import local_day_bounds
@@ -39,6 +39,7 @@ from src.presentation.dependencies import (
     require_permission,
 )
 from src.presentation.subscription_policy import allow_in_archived
+from src.presentation.rate_limiting import enforce
 
 router = APIRouter(prefix="/exports", tags=["exports"])
 
@@ -50,11 +51,12 @@ async def restricted_export_quota(request: Request, user=Depends(require_permiss
     """
     if user.access_level != "full":
         key = f"{user.store_id}:{request.url.path}"
-        if not restricted_export_rate_limiter.is_allowed(key):
-            raise HTTPException(
-                status_code=429,
-                detail="Ya exportaste este archivo hoy. Podras volver a hacerlo mañana o al renovar tu plan.",
-            )
+        enforce(
+            restricted_export_rate_limiter,
+            key,
+            "Ya exportaste este archivo hoy. Podrás volver a hacerlo en {wait} o al renovar tu plan.",
+            kind="restricted_export",
+        )
     return user
 
 

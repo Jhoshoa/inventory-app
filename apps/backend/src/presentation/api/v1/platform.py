@@ -86,7 +86,7 @@ from src.application.use_cases.platform.payment_requests import (
     DismissPaymentRequestUseCase,
     ListPaymentRequestsUseCase,
 )
-from src.infrastructure.services.rate_limit.in_memory_rate_limiter import password_reset_rate_limiter
+from src.infrastructure.services.rate_limit.in_memory_rate_limiter import password_reset_email_rate_limiter
 from src.presentation.api.v1.auth_recovery import send_password_reset_email
 from src.domain.entities.capabilities import AREAS as CAPABILITY_AREAS
 from src.domain.entities.capabilities import CAPABILITIES
@@ -139,6 +139,7 @@ from src.presentation.dependencies import (
     get_sync_repo,
     require_platform_permission,
 )
+from src.presentation.rate_limiting import enforce, private_key
 
 P = PlatformPermission
 BILLING_TZ = ZoneInfo("America/La_Paz")
@@ -1905,8 +1906,13 @@ async def send_access_link(
     people, _ = await queries.store_people(store_id)
     if not any(p.email.lower() == email for p in people):
         raise HTTPException(status_code=404, detail="Esa persona no es de esta tienda")
-    if not password_reset_rate_limiter.is_allowed(f"platform:{email}"):
-        raise HTTPException(status_code=429, detail="Ya se enviaron varios enlaces: espera unos minutos")
+    enforce(
+        password_reset_email_rate_limiter,
+        email,
+        "Ya se enviaron varios enlaces a esta persona. Intenta de nuevo en {wait}.",
+        kind="platform_access_link",
+        log_key=private_key(email),
+    )
     await send_password_reset_email(email)
     await PlatformAuditor(platform_log).record(
         actor, PlatformAction.ACCESS_LINK_SENT, store_id=store_id, after={"email": email}, reason=body.reason.strip()

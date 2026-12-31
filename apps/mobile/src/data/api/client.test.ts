@@ -1,4 +1,4 @@
-import { createApiClient, type SessionContext } from "./client";
+import { createApiClient, retryAfterSeconds, type SessionContext } from "./client";
 import { ApiError } from "./errors";
 
 const json = (status: number, body: unknown) =>
@@ -119,5 +119,67 @@ describe("cliente de la API", () => {
     await expect(client.request("/a")).rejects.toThrow("La moneda no se puede cambiar");
     await expect(client.request("/a")).rejects.toThrow("Email inválido");
     await expect(client.request("/a")).rejects.toThrow("El servidor tuvo un problema");
+  });
+});
+
+describe("límite de peticiones (429)", () => {
+  const limited = (seconds: string | null, body: unknown = { error: "rate_limited", detail: "Hay demasiadas solicitudes desde tu conexión. Intenta de nuevo en unos segundos." }) =>
+    new Response(JSON.stringify(body), {
+      status: 429,
+      headers: { "content-type": "application/json", ...(seconds === null ? {} : { "retry-after": seconds }) },
+    });
+
+  it("si la espera es corta, espera lo que pide el servidor y reintenta sin avisar (también un POST)", async () => {
+    const fetchImpl = jest.fn().mockResolvedValueOnce(limited("3")).mockResolvedValueOnce(json(201, { id: "venta-1" }));
+    const sleep = jest.fn(async () => undefined);
+    const { client } = setup(fetchImpl, { sleep });
+
+    await expect(client.request("/sales", { method: "POST", body: { items: [] } })).resolves.toEqual({ id: "venta-1" });
+    expect(sleep).toHaveBeenCalledWith(3000, undefined);
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it("si la espera es larga, no se queda colgado: avisa con el mensaje y los segundos", async () => {
+    const fetchImpl = jest.fn().mockResolvedValue(limited("120", { error: "rate_limited", detail: "Intenta de nuevo en 2 minutos." }));
+    const sleep = jest.fn(async () => undefined);
+    const { client } = setup(fetchImpl, { sleep });
+
+    const error = await client.request("/products").catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ApiError);
+    expect(error).toMatchObject({ status: 429, code: "rate_limited", retryAfter: 120, message: "Intenta de nuevo en 2 minutos." });
+    expect(sleep).not.toHaveBeenCalled();
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it("reintenta una sola vez: si sigue limitado, avisa", async () => {
+    const fetchImpl = jest.fn().mockResolvedValue(limited("1"));
+    const { client } = setup(fetchImpl, { sleep: async () => undefined });
+
+    await expect(client.request("/products")).rejects.toMatchObject({ status: 429, retryAfter: 1 });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
+  it("sin Retry-After no espera y usa el mensaje del servidor", async () => {
+    const fetchImpl = jest.fn().mockResolvedValue(limited(null));
+    const { client } = setup(fetchImpl, { sleep: jest.fn() });
+
+    await expect(client.request("/products")).rejects.toMatchObject({
+      status: 429,
+      message: "Hay demasiadas solicitudes desde tu conexión. Intenta de nuevo en unos segundos.",
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("retryAfterSeconds", () => {
+  it("entiende segundos y fechas HTTP", () => {
+    expect(retryAfterSeconds("7")).toBe(7);
+    expect(retryAfterSeconds(" 0 ")).toBe(0);
+    const now = Date.parse("2026-12-31T10:00:00Z");
+    expect(retryAfterSeconds("Thu, 31 Dec 2026 10:00:30 GMT", now)).toBe(30);
+    expect(retryAfterSeconds("Thu, 31 Dec 2026 09:00:00 GMT", now)).toBe(0);
+    expect(retryAfterSeconds("pronto")).toBeNull();
+    expect(retryAfterSeconds(null)).toBeNull();
   });
 });

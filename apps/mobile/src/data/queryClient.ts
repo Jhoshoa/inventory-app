@@ -26,6 +26,11 @@ export const queryClient = new QueryClient({
       gcTime: 30 * 60_000,
       // Errores de permiso, plan o sesión no se arreglan reintentando.
       retry: (failures, error) => !(error instanceof ApiError && [401, 402, 403, 404, 426].includes(error.status)) && failures < 2,
+      // Con 429 se espera lo que pide el servidor (el cliente ya reintentó si era poco).
+      retryDelay: (attempt, error) =>
+        error instanceof ApiError && error.status === 429 && error.retryAfter !== undefined
+          ? Math.min(error.retryAfter, 60) * 1000
+          : Math.min(1000 * 2 ** attempt, 30_000),
     },
   },
 });

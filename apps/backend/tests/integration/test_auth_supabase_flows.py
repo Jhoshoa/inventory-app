@@ -5,6 +5,7 @@ desarrollo: sin estos tests los caminos reales (login, refresh, recuperar
 contrasena, logout, validacion de tokens) no tenian ninguna cobertura.
 """
 
+
 import base64
 import json
 import time
@@ -18,6 +19,10 @@ from src.config.settings import settings
 from src.infrastructure.auth.token_cache import access_token_cache
 from src.main import app
 from src.presentation import dependencies
+from src.infrastructure.services.rate_limit.in_memory_rate_limiter import (
+    password_reset_email_rate_limiter,
+    password_reset_rate_limiter,
+)
 
 
 def make_jwt(*, exp_in: int = 3600, iat_ago: int = 0) -> str:
@@ -235,11 +240,25 @@ async def test_forgot_password_reports_outage_as_503(client, supabase):
     assert response.status_code == 503
 
 
-async def test_forgot_password_is_rate_limited_per_ip(client, supabase):
-    for _ in range(5):
+async def test_forgot_password_is_rate_limited_per_email(client, supabase):
+    for _ in range(password_reset_email_rate_limiter.max_requests):
         assert (await client.post("/api/v1/auth/forgot-password", json={"email": "a@b.com"})).status_code == 200
 
-    response = await client.post("/api/v1/auth/forgot-password", json={"email": "a@b.com"})
+    response = await client.post("/api/v1/auth/forgot-password", json={"email": "A@B.com"})
+
+    assert response.status_code == 429
+    assert "Ya te enviamos varios enlaces" in response.json()["detail"]
+    assert int(response.headers["retry-after"]) > 0
+    # Otra persona desde la misma conexión sí puede pedir su enlace.
+    assert (await client.post("/api/v1/auth/forgot-password", json={"email": "otra@b.com"})).status_code == 200
+
+
+async def test_forgot_password_is_rate_limited_per_ip(client, supabase):
+    for i in range(password_reset_rate_limiter.max_requests):
+        response = await client.post("/api/v1/auth/forgot-password", json={"email": f"p{i}@b.com"})
+        assert response.status_code == 200
+
+    response = await client.post("/api/v1/auth/forgot-password", json={"email": "nueva@b.com"})
 
     assert response.status_code == 429
 

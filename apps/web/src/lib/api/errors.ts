@@ -9,29 +9,36 @@ export type ApiErrorCode =
   | "validation_error"
   | "server_error"
   | "network_error"
-  | "import_error";
+  | "import_error"
+  /** 429: límite de peticiones (`retryAfter` dice cuántos segundos esperar). */
+  | "rate_limited";
 
 export class ApiError extends Error {
   readonly status: number;
   readonly code: ApiErrorCode;
   readonly details: unknown;
+  /** Con 429: segundos hasta que la API vuelva a aceptar (`Retry-After`). */
+  readonly retryAfter?: number;
 
   constructor({
     status,
     code,
     message,
     details,
+    retryAfter,
   }: {
     status: number;
     code: ApiErrorCode;
     message: string;
     details?: unknown;
+    retryAfter?: number;
   }) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.code = code;
     this.details = details;
+    this.retryAfter = retryAfter;
   }
 }
 
@@ -42,6 +49,7 @@ export function codeFromStatus(status: number): ApiErrorCode {
   if (status === 404) return "not_found";
   if (status === 409) return "conflict";
   if (status === 422) return "validation_error";
+  if (status === 429) return "rate_limited";
   if (status >= 500) return "server_error";
   return "bad_request";
 }
@@ -55,7 +63,18 @@ export async function errorFromResponse(response: Response): Promise<ApiError> {
     code: codeFromStatus(response.status),
     message,
     details,
+    retryAfter: retryAfterSeconds(response.headers.get("retry-after")) ?? undefined,
   });
+}
+
+/** `Retry-After` en segundos (número o fecha HTTP); null si no viene o no se entiende. */
+export function retryAfterSeconds(header: string | null, now: number = Date.now()): number | null {
+  if (!header) return null;
+  const value = header.trim();
+  if (/^\d+$/.test(value)) return Number(value);
+  const date = Date.parse(value);
+  if (Number.isNaN(date)) return null;
+  return Math.max(0, Math.ceil((date - now) / 1000));
 }
 
 async function readBody(response: Response): Promise<unknown> {

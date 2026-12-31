@@ -13,21 +13,7 @@ from src.infrastructure.auth.token_cache import access_token_cache
 from src.infrastructure.database import models as _models
 from src.infrastructure.database.models import StoreModel
 from src.infrastructure.database.models.product_model import Base
-from src.infrastructure.services.rate_limit.in_memory_rate_limiter import (
-    global_rate_limiter,
-    invitation_accept_rate_limiter,
-    lead_rate_limiter,
-    login_rate_limiter,
-    password_reset_rate_limiter,
-    restricted_export_rate_limiter,
-    storefront_ip_rate_limiter,
-    storefront_request_rate_limiter,
-    storefront_slug_rate_limiter,
-)
-from src.infrastructure.services.rate_limit.in_memory_rate_limiter import (
-    platform_read_rate_limiter,
-    platform_write_rate_limiter,
-)
+from src.infrastructure.services.rate_limit.in_memory_rate_limiter import reset_all as reset_all_rate_limiters
 from src.main import app
 from src.presentation import dependencies
 from tests.people import person
@@ -140,18 +126,8 @@ async def client(db_session: AsyncSession) -> AsyncGenerator[AsyncClient, None]:
     # El estado de los rate limiters es un singleton por proceso: sin este
     # reset, tests que no tienen nada que ver con rate limiting empiezan a
     # fallar con 429 apenas la suite acumula suficientes requests.
-    global_rate_limiter.reset()
-    login_rate_limiter.reset()
-    password_reset_rate_limiter.reset()
+    reset_all_rate_limiters()
     access_token_cache.clear()
-    lead_rate_limiter.reset()
-    invitation_accept_rate_limiter.reset()
-    storefront_ip_rate_limiter.reset()
-    storefront_slug_rate_limiter.reset()
-    storefront_request_rate_limiter.reset()
-    restricted_export_rate_limiter.reset()
-    platform_read_rate_limiter.reset()
-    platform_write_rate_limiter.reset()
 
     async def override_db_session():
         # Los tests comparten una sesión entre peticiones; en producción cada petición

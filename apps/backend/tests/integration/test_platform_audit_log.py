@@ -13,7 +13,8 @@ from tests.people import person
 
 STAFF_ID = UUID(int=901)
 STORE = dependencies.DEV_STORE_ID
-HEADERS = {"user-agent": "PruebaNavegador/1.0", "x-forwarded-for": "200.87.1.2, 10.0.0.5"}
+HEADERS = {"user-agent": "PruebaNavegador/1.0", "x-forwarded-for": "1.1.1.1, 200.87.1.2"}
+# Lo primero lo escribe el cliente (puede inventarlo); lo último lo agregó Traefik.
 
 
 async def _as(db_session, role: str | None):

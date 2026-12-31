@@ -1,4 +1,3 @@
-import ipaddress
 from contextlib import AbstractContextManager, nullcontext
 from typing import Literal
 from uuid import UUID
@@ -71,6 +70,8 @@ from src.presentation.dependencies import (
     get_storefront_request_repo,
     get_store_repo,
 )
+from src.presentation.client_ip import ip_key, is_internal_call
+from src.presentation.rate_limiting import enforce
 
 router = APIRouter(prefix="/public/storefront", tags=["public"])
 
@@ -82,35 +83,24 @@ def _servable_image(url: str | None) -> str | None:
 
 
 def _client_ip(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.client.host if request.client else "unknown"
-
-
-def _is_internal_call(request: Request) -> bool:
-    """El servidor web pidiendo por la red interna, no un visitante.
-
-    Las paginas del catalogo se arman en el servidor de Next, que llama a la
-    API sin X-Forwarded-For (sus fetch se cachean por URL, no pueden llevar la
-    IP de cada visitante). Limitar esas llamadas por IP sumaba a todos los
-    visitantes de todas las tiendas en un solo cupo. Lo que llega de internet
-    pasa por el proxy, que agrega X-Forwarded-For, y sigue limitado por IP.
-    """
-    if request.headers.get("x-forwarded-for") or request.client is None:
-        return False
-    try:
-        address = ipaddress.ip_address(request.client.host)
-    except ValueError:
-        return False
-    return address.is_private or address.is_loopback
+    """La IP real del cliente, lista para contar límites (ver presentation/client_ip.py)."""
+    return ip_key(request)
 
 
 def _check_rate_limit(request: Request, slug: str) -> None:
-    if not _is_internal_call(request) and not storefront_ip_rate_limiter.is_allowed(_client_ip(request)):
-        raise HTTPException(status_code=429, detail="Demasiadas solicitudes. Intenta nuevamente en unos minutos.")
-    if not storefront_slug_rate_limiter.is_allowed(slug):
-        raise HTTPException(status_code=429, detail="Este catálogo está recibiendo mucho tráfico. Intenta nuevamente en unos minutos.")
+    if not is_internal_call(request):
+        enforce(
+            storefront_ip_rate_limiter,
+            _client_ip(request),
+            "Demasiadas solicitudes seguidas. Intenta de nuevo en {wait}.",
+            kind="storefront_ip",
+        )
+    enforce(
+        storefront_slug_rate_limiter,
+        slug,
+        "Este catálogo está recibiendo mucho tráfico. Intenta de nuevo en {wait}.",
+        kind="storefront_slug",
+    )
 
 
 PICKUP_GONE = "Esa sucursal ya no recibe pedidos. Elige otra."
@@ -305,8 +295,12 @@ async def create_storefront_request(
     pickup: Pickup = Depends(),
 ):
     _check_rate_limit(request, slug)
-    if not storefront_request_rate_limiter.is_allowed(_client_ip(request)):
-        raise HTTPException(status_code=429, detail="Demasiadas solicitudes. Intenta nuevamente en unos minutos.")
+    enforce(
+        storefront_request_rate_limiter,
+        _client_ip(request),
+        "Ya enviaste varios pedidos seguidos. Intenta de nuevo en {wait}.",
+        kind="storefront_request",
+    )
 
     try:
         with await pickup.scope(slug, dto.branch_id, strict=True):
@@ -336,8 +330,12 @@ async def create_storefront_order(
     pickup: Pickup = Depends(),
 ):
     _check_rate_limit(request, slug)
-    if not storefront_request_rate_limiter.is_allowed(_client_ip(request)):
-        raise HTTPException(status_code=429, detail="Demasiadas solicitudes. Intenta nuevamente en unos minutos.")
+    enforce(
+        storefront_request_rate_limiter,
+        _client_ip(request),
+        "Ya enviaste varios pedidos seguidos. Intenta de nuevo en {wait}.",
+        kind="storefront_request",
+    )
 
     try:
         # Fase 3d: disponibilidad y pedido en la sucursal elegida (sin ella, la Principal).

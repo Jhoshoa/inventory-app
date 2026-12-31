@@ -10,7 +10,7 @@ import { clientIpFromHeaders, forwardedForHeaders } from "@/lib/http/clientIp";
 // x-branch-id: la sucursal de una venta sin conexión o de la descarga (Fase 1d); igual.
 const FORWARDED_REQUEST_HEADERS = ["accept", "content-type", "user-agent", "x-store-id", "x-branch-id"] as const;
 // content-disposition: para descargar archivos (p. ej. CSV de pagos de Plataforma) con su nombre.
-const FORWARDED_RESPONSE_HEADERS = ["content-type", "content-disposition"] as const;
+const FORWARDED_RESPONSE_HEADERS = ["content-type", "content-disposition", "retry-after"] as const;
 
 // La renovacion de tokens vencidos la hace el middleware antes de llegar aca
 // (es el unico lugar que puede reescribir las cookies). Un 401 del backend se
