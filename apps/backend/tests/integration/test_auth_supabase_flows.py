@@ -461,6 +461,37 @@ async def test_forged_tokens_from_one_ip_are_cut(client, real_token_auth):
     assert real_token_auth.calls == bad_token_rate_limiter.max_requests  # el bloqueado no llegó a Supabase
 
 
+@pytest.mark.parametrize("provider", ["email", "google"])
+async def test_a_team_behind_one_ip_renews_expired_sessions_every_hour(client, supabase, real_token_auth, provider):
+    """Lo que pasa cada hora: la sesión vence → 401 → refresh → sigue trabajando. Con
+    correo y con Google (sin store_id en los metadatos), 40 personas desde la misma IP
+    y con el token vencido aún puesto en el refresh: nadie queda fuera ni recibe 429."""
+    await client.post("/api/v1/auth/login", json=LOGIN)
+    user = supabase.sign_in_result.user
+    if provider == "google":
+        user = SimpleNamespace(id=user.id, email=user.email, user_metadata={"full_name": "Owner"})
+    same_ip = {"x-forwarded-for": "200.30.0.1"}
+
+    for person in range(40):
+        expired = {**same_ip, "Authorization": f"Bearer {make_jwt(exp_in=-1, iat_ago=person)}"}
+        assert (await client.get("/api/v1/auth/me", headers=expired)).status_code == 401
+
+        new_access = make_jwt(iat_ago=-person)
+        supabase.refresh_result = SimpleNamespace(
+            session=SimpleNamespace(access_token=new_access, refresh_token=f"refresh-{person}"),
+            user=user,
+        )
+        renewed = await client.post("/api/v1/auth/refresh", headers=expired, json={"refresh_token": f"viejo-{person}"})
+        assert renewed.status_code == 200, renewed.text
+        assert renewed.json()["access_token"] == new_access
+
+        working = await client.get("/api/v1/auth/me", headers={**same_ip, "Authorization": f"Bearer {new_access}"})
+        assert working.status_code == 200
+
+    assert len(supabase.called("refresh_session")) == 40
+    assert real_token_auth.calls == 40  # solo los tokens nuevos; los vencidos no fueron a Supabase
+
+
 async def test_auth_outage_is_503_not_a_forced_logout(client, real_token_auth):
     real_token_auth.error = AuthRetryableError("Unable to reach server", 0)
 
