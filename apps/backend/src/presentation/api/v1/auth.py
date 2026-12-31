@@ -59,7 +59,9 @@ from src.infrastructure.database.repositories.store_repository import StoreRepos
 from src.infrastructure.database.repositories.user_invitation_repository import UserInvitationRepository
 from src.infrastructure.database.repositories.user_repository import UserRepository
 from src.infrastructure.services.rate_limit.in_memory_rate_limiter import (
+    login_account_rate_limiter,
     login_rate_limiter,
+    register_rate_limiter,
 )
 from src.presentation.api.v1._auth_errors import translate_auth_error
 from src.presentation.api.v1.session_payload import (
@@ -82,6 +84,8 @@ from src.presentation.dependencies import (
     get_user_repo,
 )
 from src.presentation.subscription_policy import allow_in_archived
+from src.presentation.client_ip import ip_key
+from src.presentation.rate_limiting import enforce, private_key
 
 logger = logging.getLogger(__name__)
 
@@ -91,10 +95,8 @@ _PKCE_VERIFIER_TTL = timedelta(minutes=10)
 
 
 def _client_ip(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.client.host if request.client else "unknown"
+    """La IP real del cliente, lista para contar límites (ver presentation/client_ip.py)."""
+    return ip_key(request)
 
 
 def _auth_response_from_supabase(response) -> AuthResponseDTO:
@@ -166,8 +168,22 @@ async def login(
     store_repo: StoreRepository = Depends(get_store_repo),
     membership_repo: MembershipRepository = Depends(get_membership_repo),
 ):
-    if not login_rate_limiter.is_allowed(_client_ip(request)):
-        raise HTTPException(status_code=429, detail="Demasiados intentos. Intenta nuevamente en unos minutos.")
+    enforce(
+        login_rate_limiter,
+        _client_ip(request),
+        "Demasiados intentos de inicio de sesión desde tu conexión. Intenta de nuevo en {wait}.",
+        kind="login_ip",
+        path="/auth/login",
+    )
+    account = dto.email.strip().lower()
+    enforce(
+        login_account_rate_limiter,
+        account,
+        "Demasiados intentos para esta cuenta. Intenta de nuevo en {wait} o recupera tu contraseña.",
+        kind="login_account",
+        path="/auth/login",
+        log_key=private_key(account),
+    )
 
     if settings.DEBUG:
         existing_with_pw = await user_repo.get_by_email_with_password(dto.email)
@@ -257,8 +273,13 @@ async def register(
     store_repo: StoreRepository = Depends(get_store_repo),
     membership_repo: MembershipRepository = Depends(get_membership_repo),
 ):
-    if not login_rate_limiter.is_allowed(_client_ip(request)):
-        raise HTTPException(status_code=429, detail="Demasiados intentos. Intenta nuevamente en unos minutos.")
+    enforce(
+        register_rate_limiter,
+        _client_ip(request),
+        "Ya se crearon varias tiendas desde tu conexión. Intenta de nuevo en {wait}.",
+        kind="register",
+        path="/auth/register",
+    )
 
     if settings.DEBUG:
         await RegisterStoreOwnerUseCase(store_repo, user_repo).execute(

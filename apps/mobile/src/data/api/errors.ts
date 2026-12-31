@@ -3,9 +3,11 @@ export class ApiError extends Error {
   constructor(
     message: string,
     readonly status: number,
-    /** network | timeout | unauthorized | update_required | read_only | http */
+    /** network | timeout | unauthorized | update_required | read_only | rate_limited | http */
     readonly code: string,
     readonly detail?: unknown,
+    /** Con 429: segundos hasta que el servidor vuelva a aceptar (Retry-After). */
+    readonly retryAfter?: number,
   ) {
     super(message);
     this.name = "ApiError";
@@ -25,7 +27,7 @@ const GENERIC: Record<number, string> = {
   409: "Alguien cambió esto al mismo tiempo. Actualiza e intenta de nuevo.",
   422: "Revisa los datos e intenta de nuevo.",
   426: "Hay una versión nueva de la app. Actualízala desde la tienda.",
-  429: "Demasiados intentos. Espera unos minutos.",
+  429: "Hay muchas solicitudes seguidas. Intenta de nuevo en unos segundos.",
 };
 
 /** FastAPI responde {detail: "texto"} o {detail: [{msg}]}; algunos endpoints {error, detail}. */

@@ -88,6 +88,8 @@ from src.presentation.dependencies import (
     get_user_repo,
     require_permission,
 )
+from src.presentation.client_ip import ip_key
+from src.presentation.rate_limiting import enforce
 
 logger = logging.getLogger(__name__)
 
@@ -95,10 +97,11 @@ router = APIRouter(prefix="/user-invitations", tags=["user-invitations"])
 
 
 def _client_ip(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.client.host if request.client else "unknown"
+    """La IP real del cliente, lista para contar límites (ver presentation/client_ip.py)."""
+    return ip_key(request)
+
+
+MSG_TOO_MANY = "Demasiados intentos. Intenta de nuevo en {wait}."
 
 
 @router.post("", response_model=UserInvitationCreatedDTO, status_code=201)
@@ -201,8 +204,7 @@ async def preview_user_invitation(
     store_repo: StoreRepository = Depends(get_store_repo),
     user_repo: UserRepository = Depends(get_user_repo),
 ):
-    if not invitation_accept_rate_limiter.is_allowed(_client_ip(request)):
-        raise HTTPException(status_code=429, detail="Demasiados intentos. Intenta nuevamente en unos minutos.")
+    enforce(invitation_accept_rate_limiter, _client_ip(request), MSG_TOO_MANY, kind="invitation")
 
     result = await PreviewUserInvitationUseCase(invitation_repo, store_repo, user_repo).execute(
         PreviewUserInvitationInput(token=token)
@@ -269,8 +271,7 @@ async def accept_user_invitation_as_member(
 ):
     """Aceptar con la sesión ya iniciada (p. ej. quien entra con Google). Los tokens no
     cambian: devuelve solo el `user` de la sesión en la tienda nueva."""
-    if not invitation_accept_rate_limiter.is_allowed(_client_ip(request)):
-        raise HTTPException(status_code=429, detail="Demasiados intentos. Intenta nuevamente en unos minutos.")
+    enforce(invitation_accept_rate_limiter, _client_ip(request), MSG_TOO_MANY, kind="invitation")
     response = await _join_store(
         dto.token, UUID(str(raw_user["id"])), "", "", invitation_repo, user_repo, store_repo, membership_repo
     )
@@ -289,8 +290,7 @@ async def accept_user_invitation_with_password(
     """Aceptar con la contraseña de la cuenta que ya tiene, sin entrar antes (Fase 2). La
     cuenta es siempre la del correo invitado: nunca otra. Sirve también a quien ya no
     trabaja en ninguna tienda (no podría entrar para aceptar)."""
-    if not invitation_accept_rate_limiter.is_allowed(_client_ip(request)):
-        raise HTTPException(status_code=429, detail="Demasiados intentos. Intenta nuevamente en unos minutos.")
+    enforce(invitation_accept_rate_limiter, _client_ip(request), MSG_TOO_MANY, kind="invitation")
     invitation = await pending_invitation(invitation_repo, dto.token, datetime.now(UTC))
 
     if settings.DEBUG:
@@ -323,8 +323,7 @@ async def accept_user_invitation(
     store_repo: StoreRepository = Depends(get_store_repo),
     membership_repo: MembershipRepository = Depends(get_membership_repo),
 ):
-    if not invitation_accept_rate_limiter.is_allowed(_client_ip(request)):
-        raise HTTPException(status_code=429, detail="Demasiados intentos. Intenta nuevamente en unos minutos.")
+    enforce(invitation_accept_rate_limiter, _client_ip(request), MSG_TOO_MANY, kind="invitation")
 
     invitation = await invitation_repo.get_by_token_hash(hash_token(dto.token))
     user = await AcceptUserInvitationUseCase(invitation_repo, user_repo).execute(

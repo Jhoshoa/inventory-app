@@ -72,7 +72,7 @@ describe("apiRequest", () => {
   });
 
   it("reenvía al backend la IP real del visitante de la petición en curso", async () => {
-    requestHeadersMock.mockResolvedValue(new Headers({ "x-forwarded-for": "203.0.113.7, 10.0.0.2" }));
+    requestHeadersMock.mockResolvedValue(new Headers({ "x-forwarded-for": "1.2.3.4, 203.0.113.7" }));
     fetchMock.mockResolvedValueOnce(new Response("{}", { status: 200 }));
 
     await apiRequest("/auth/login", { method: "POST", body: {} });
@@ -190,3 +190,40 @@ describe("apiRequest", () => {
   });
 });
 
+
+describe("apiRequest con límite de peticiones (429)", () => {
+  afterEach(() => {
+    fetchMock.mockReset();
+    vi.useRealTimers();
+  });
+
+  const limited = (retryAfter: string, detail = "Intenta de nuevo en unos segundos.") =>
+    new Response(JSON.stringify({ error: "rate_limited", detail, retry_after: Number(retryAfter) }), {
+      status: 429,
+      headers: { "content-type": "application/json", "retry-after": retryAfter },
+    });
+
+  it("espera lo que pide la API y reintenta una vez, sin mostrar error", async () => {
+    vi.useFakeTimers();
+    fetchMock
+      .mockResolvedValueOnce(limited("2"))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ id: 1 }), { status: 200, headers: { "content-type": "application/json" } }));
+
+    const pending = apiRequest<{ id: number }>("/products", { clientIp: null });
+    await vi.advanceTimersByTimeAsync(2000);
+
+    await expect(pending).resolves.toEqual({ ok: true, data: { id: 1 } });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("con una espera larga no deja la página colgada: devuelve el aviso con los segundos", async () => {
+    fetchMock.mockResolvedValueOnce(limited("120", "Intenta de nuevo en 2 minutos."));
+
+    const result = await apiRequest("/products", { clientIp: null });
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error).toMatchObject({ status: 429, code: "rate_limited", retryAfter: 120, message: "Intenta de nuevo en 2 minutos." });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});

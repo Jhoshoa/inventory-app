@@ -68,11 +68,11 @@ async def test_create_lead_honeypot_does_not_persist(client, db_session):
 
 
 async def test_create_lead_is_rate_limited_per_ip(client):
-    lead_rate_limiter._hits.clear()
-    ip = "10.0.0.5"
+    lead_rate_limiter.reset()
+    ip = "200.87.1.9"
     payload = {"name": "Repetido", "phone": "70000000"}
 
-    for _ in range(3):
+    for _ in range(lead_rate_limiter.max_requests):
         response = await client.post(
             "/api/v1/public/leads",
             json=payload,

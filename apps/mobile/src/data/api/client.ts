@@ -23,6 +23,8 @@ export interface ApiClientOptions {
   onSessionExpired: () => void;
   onUpdateRequired: () => void;
   fetchImpl?: typeof fetch;
+  /** Para las pruebas: esperar sin reloj real. */
+  sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
   timeoutMs?: number;
 }
 
@@ -41,6 +43,7 @@ export interface RequestOptions {
 export function createApiClient(options: ApiClientOptions) {
   // Se busca `fetch` en cada llamada (no al crear el cliente): así se puede reemplazar en las pruebas.
   const fetchImpl: typeof fetch = options.fetchImpl ?? ((input, init) => fetch(input, init));
+  const sleep = options.sleep ?? sleepFor;
   let refreshing: Promise<boolean> | null = null;
 
   function refreshOnce(): Promise<boolean> {
@@ -112,6 +115,16 @@ export function createApiClient(options: ApiClientOptions) {
       response = await send(path, request);
     }
 
+    // Límite de peticiones: el servidor no ejecutó nada, así que reintentar es seguro para
+    // cualquier método. Si la espera es corta se espera y se reintenta una vez, sin avisar.
+    if (response.status === 429) {
+      const wait = retryAfterSeconds(response.headers.get("retry-after"));
+      if (wait !== null && wait <= MAX_SILENT_WAIT_SECONDS && !request.signal?.aborted) {
+        await sleep(wait * 1000, request.signal);
+        response = await send(path, request);
+      }
+    }
+
     const body = await readBody(response);
     if (response.ok) return body as T;
 
@@ -120,11 +133,40 @@ export function createApiClient(options: ApiClientOptions) {
       throw new ApiError(messageFromBody(426, body), 426, "update_required", body);
     }
     if (response.status === 401 && request.auth !== false) options.onSessionExpired();
+    if (response.status === 429) {
+      const wait = retryAfterSeconds(response.headers.get("retry-after"));
+      throw new ApiError(messageFromBody(429, body), 429, "rate_limited", body, wait ?? undefined);
+    }
     const code = response.status === 401 ? "unauthorized" : response.status === 402 ? "read_only" : "http";
     throw new ApiError(messageFromBody(response.status, body), response.status, code, body);
   }
 
   return { request };
+}
+
+/** Hasta cuántos segundos se espera en silencio ante un 429 antes de mostrar el aviso. */
+export const MAX_SILENT_WAIT_SECONDS = 10;
+
+/** `Retry-After` en segundos (número o fecha HTTP); null si no viene o no se entiende. */
+export function retryAfterSeconds(header: string | null, now: number = Date.now()): number | null {
+  if (!header) return null;
+  const value = header.trim();
+  if (/^\d+$/.test(value)) return Number(value);
+  const date = Date.parse(value);
+  if (Number.isNaN(date)) return null;
+  return Math.max(0, Math.ceil((date - now) / 1000));
+}
+
+function sleepFor(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const timer = setTimeout(done, ms);
+    function done() {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", done);
+      resolve();
+    }
+    signal?.addEventListener("abort", done);
+  });
 }
 
 async function readBody(response: Response): Promise<unknown> {

@@ -246,7 +246,7 @@ async def test_public_storefront_rate_limited_per_ip(client):
     storefront_ip_rate_limiter.reset()
     # Un visitante que llega por el proxy (con su IP en X-Forwarded-For).
     visitor = {"x-forwarded-for": "200.87.1.2"}
-    for _ in range(60):
+    for _ in range(storefront_ip_rate_limiter.max_requests):
         ok = await client.get("/api/v1/public/storefront/ferreteria-lopez", headers=visitor)
         assert ok.status_code == 200
 
@@ -323,11 +323,11 @@ async def test_internal_calls_from_the_web_server_skip_the_per_ip_limit(client):
     # Mismo cliente pero desde una IP privada sin X-Forwarded-For: el servidor web.
     transport = ASGITransport(app=app, client=("172.18.0.5", 41000))
     async with AsyncClient(transport=transport, base_url="http://test") as web_server:
-        for _ in range(61):
+        for _ in range(storefront_ip_rate_limiter.max_requests + 1):
             response = await web_server.get("/api/v1/public/storefront/ferreteria-lopez")
             assert response.status_code == 200
         # Lo que llega por el proxy (con X-Forwarded-For) sigue limitado por IP.
-        for _ in range(60):
+        for _ in range(storefront_ip_rate_limiter.max_requests):
             await web_server.get("/api/v1/public/storefront/ferreteria-lopez", headers={"x-forwarded-for": "200.87.1.2"})
         limited = await web_server.get(
             "/api/v1/public/storefront/ferreteria-lopez", headers={"x-forwarded-for": "200.87.1.2"}

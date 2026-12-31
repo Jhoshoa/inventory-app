@@ -1,7 +1,7 @@
 import logging
 from uuid import uuid4
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, Request
 
 from src.application.dto.lead_dto import LeadCreateDTO, LeadResponseDTO
 from src.application.use_cases.leads.create_lead import (
@@ -13,16 +13,16 @@ from src.infrastructure.services.rate_limit.in_memory_rate_limiter import (
     lead_rate_limiter,
 )
 from src.presentation.dependencies import get_lead_repo
+from src.presentation.client_ip import ip_key
+from src.presentation.rate_limiting import enforce
 
 router = APIRouter(prefix="/public", tags=["public"])
 logger = logging.getLogger(__name__)
 
 
 def _client_ip(request: Request) -> str:
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.client.host if request.client else "unknown"
+    """La IP real del cliente, lista para contar límites (ver presentation/client_ip.py)."""
+    return ip_key(request)
 
 
 @router.post("/leads", response_model=LeadResponseDTO, status_code=201)
@@ -31,8 +31,12 @@ async def create_lead(
     request: Request,
     repo: LeadRepository = Depends(get_lead_repo),
 ):
-    if not lead_rate_limiter.is_allowed(_client_ip(request)):
-        raise HTTPException(status_code=429, detail="Demasiadas solicitudes. Intenta nuevamente en unos minutos.")
+    enforce(
+        lead_rate_limiter,
+        _client_ip(request),
+        "Ya recibimos varios mensajes desde tu conexión. Intenta de nuevo en {wait}.",
+        kind="lead",
+    )
 
     if dto.is_spam:
         # Respuesta identica a la de exito para no revelar la deteccion de spam

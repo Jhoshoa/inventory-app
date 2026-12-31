@@ -5,6 +5,7 @@ desarrollo: sin estos tests los caminos reales (login, refresh, recuperar
 contrasena, logout, validacion de tokens) no tenian ninguna cobertura.
 """
 
+
 import base64
 import json
 import time
@@ -18,6 +19,11 @@ from src.config.settings import settings
 from src.infrastructure.auth.token_cache import access_token_cache
 from src.main import app
 from src.presentation import dependencies
+from src.infrastructure.services.rate_limit.in_memory_rate_limiter import (
+    bad_token_rate_limiter,
+    password_reset_email_rate_limiter,
+    password_reset_rate_limiter,
+)
 
 
 def make_jwt(*, exp_in: int = 3600, iat_ago: int = 0) -> str:
@@ -235,11 +241,25 @@ async def test_forgot_password_reports_outage_as_503(client, supabase):
     assert response.status_code == 503
 
 
-async def test_forgot_password_is_rate_limited_per_ip(client, supabase):
-    for _ in range(5):
+async def test_forgot_password_is_rate_limited_per_email(client, supabase):
+    for _ in range(password_reset_email_rate_limiter.max_requests):
         assert (await client.post("/api/v1/auth/forgot-password", json={"email": "a@b.com"})).status_code == 200
 
-    response = await client.post("/api/v1/auth/forgot-password", json={"email": "a@b.com"})
+    response = await client.post("/api/v1/auth/forgot-password", json={"email": "A@B.com"})
+
+    assert response.status_code == 429
+    assert "Ya te enviamos varios enlaces" in response.json()["detail"]
+    assert int(response.headers["retry-after"]) > 0
+    # Otra persona desde la misma conexión sí puede pedir su enlace.
+    assert (await client.post("/api/v1/auth/forgot-password", json={"email": "otra@b.com"})).status_code == 200
+
+
+async def test_forgot_password_is_rate_limited_per_ip(client, supabase):
+    for i in range(password_reset_rate_limiter.max_requests):
+        response = await client.post("/api/v1/auth/forgot-password", json={"email": f"p{i}@b.com"})
+        assert response.status_code == 200
+
+    response = await client.post("/api/v1/auth/forgot-password", json={"email": "nueva@b.com"})
 
     assert response.status_code == 429
 
@@ -406,6 +426,70 @@ async def test_expired_token_is_401_so_the_frontend_can_refresh(client, real_tok
     response = await client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {make_jwt()}"})
 
     assert response.status_code == 401
+
+
+async def test_an_expired_session_is_401_without_asking_supabase(client, real_token_auth):
+    response = await client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {make_jwt(exp_in=-5)}"})
+
+    assert response.status_code == 401
+    assert real_token_auth.calls == 0
+
+
+async def test_expired_sessions_behind_one_ip_never_block_the_others(client, real_token_auth):
+    """El WiFi de una tienda o el CGNAT de una operadora: muchas sesiones vencen y se
+    renuevan desde la misma IP. Eso es normal y no debe frenar a nadie."""
+    same_ip = {"x-forwarded-for": "200.20.0.1"}
+    for _ in range(bad_token_rate_limiter.max_requests + 10):
+        expired = await client.get("/api/v1/auth/me", headers={**same_ip, "Authorization": f"Bearer {make_jwt(exp_in=-60)}"})
+        assert expired.status_code == 401
+
+    fresh = await client.get("/api/v1/auth/me", headers={**same_ip, "Authorization": f"Bearer {make_jwt()}"})
+
+    assert fresh.status_code == 200
+
+
+async def test_forged_tokens_from_one_ip_are_cut(client, real_token_auth):
+    real_token_auth.error = api_error("invalid JWT: signature is invalid", 401, "bad_jwt")
+    same_ip = {"x-forwarded-for": "200.20.0.2"}
+    for i in range(bad_token_rate_limiter.max_requests):
+        forged = await client.get("/api/v1/auth/me", headers={**same_ip, "Authorization": f"Bearer {make_jwt(iat_ago=i)}"})
+        assert forged.status_code == 401
+
+    blocked = await client.get("/api/v1/auth/me", headers={**same_ip, "Authorization": f"Bearer {make_jwt(iat_ago=999)}"})
+
+    assert blocked.status_code == 429
+    assert real_token_auth.calls == bad_token_rate_limiter.max_requests  # el bloqueado no llegó a Supabase
+
+
+@pytest.mark.parametrize("provider", ["email", "google"])
+async def test_a_team_behind_one_ip_renews_expired_sessions_every_hour(client, supabase, real_token_auth, provider):
+    """Lo que pasa cada hora: la sesión vence → 401 → refresh → sigue trabajando. Con
+    correo y con Google (sin store_id en los metadatos), 40 personas desde la misma IP
+    y con el token vencido aún puesto en el refresh: nadie queda fuera ni recibe 429."""
+    await client.post("/api/v1/auth/login", json=LOGIN)
+    user = supabase.sign_in_result.user
+    if provider == "google":
+        user = SimpleNamespace(id=user.id, email=user.email, user_metadata={"full_name": "Owner"})
+    same_ip = {"x-forwarded-for": "200.30.0.1"}
+
+    for person in range(40):
+        expired = {**same_ip, "Authorization": f"Bearer {make_jwt(exp_in=-1, iat_ago=person)}"}
+        assert (await client.get("/api/v1/auth/me", headers=expired)).status_code == 401
+
+        new_access = make_jwt(iat_ago=-person)
+        supabase.refresh_result = SimpleNamespace(
+            session=SimpleNamespace(access_token=new_access, refresh_token=f"refresh-{person}"),
+            user=user,
+        )
+        renewed = await client.post("/api/v1/auth/refresh", headers=expired, json={"refresh_token": f"viejo-{person}"})
+        assert renewed.status_code == 200, renewed.text
+        assert renewed.json()["access_token"] == new_access
+
+        working = await client.get("/api/v1/auth/me", headers={**same_ip, "Authorization": f"Bearer {new_access}"})
+        assert working.status_code == 200
+
+    assert len(supabase.called("refresh_session")) == 40
+    assert real_token_auth.calls == 40  # solo los tokens nuevos; los vencidos no fueron a Supabase
 
 
 async def test_auth_outage_is_503_not_a_forced_logout(client, real_token_auth):

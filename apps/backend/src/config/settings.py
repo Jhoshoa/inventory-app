@@ -91,11 +91,43 @@ class Settings(BaseSettings):
     FRONTEND_URL: str = "http://localhost:3010"
     INVITATION_EXPIRE_DAYS: int = 7
 
-    # Rate limiting (en memoria, por proceso — ver src/infrastructure/services/rate_limit)
-    RATE_LIMIT_LOGIN_MAX: int = 10
-    RATE_LIMIT_LOGIN_WINDOW_SECONDS: int = 60
+    # Rate limiting (en memoria, por proceso — ver src/infrastructure/services/rate_limit
+    # y docs/despliegue/limites-de-peticiones.md). Cada worker cuenta aparte: con
+    # WORKERS=2 el tope real queda entre 1x y 2x estos números.
+    RATE_LIMIT_ENABLED: bool = True
+    # Con sesión: por persona (su token). Uso normal intenso ~30-60/min.
+    RATE_LIMIT_USER_MAX: int = 600
+    RATE_LIMIT_USER_WINDOW_SECONDS: int = 60
+    # Sin sesión: por IP (catálogo, formularios, login...).
     RATE_LIMIT_GLOBAL_MAX: int = 300
     RATE_LIMIT_GLOBAL_WINDOW_SECONDS: int = 60
+    # Techo por IP para todo, con o sin sesión: solo frena inundaciones (un WiFi con
+    # muchas personas trabajando no llega).
+    RATE_LIMIT_IP_MAX: int = 3000
+    # Tokens rechazados (401) por IP: frena a quien prueba tokens inventados.
+    RATE_LIMIT_BAD_TOKEN_MAX: int = 30
+    # Login por IP (un WiFi con todo el equipo entrando a la vez) y por cuenta.
+    RATE_LIMIT_LOGIN_MAX: int = 30
+    RATE_LIMIT_LOGIN_WINDOW_SECONDS: int = 60
+    RATE_LIMIT_LOGIN_ACCOUNT_MAX: int = 10
+    RATE_LIMIT_LOGIN_ACCOUNT_WINDOW_SECONDS: int = 900
+    # Cuántos proxies de confianza agregan su IP al final de X-Forwarded-For (Traefik = 1).
+    # La IP del cliente es la que dejó el último de ellos: lo anterior lo escribe cualquiera.
+    TRUSTED_PROXY_HOPS: int = 1
+    # Si hay un proxy que pone la IP real en su propia cabecera (p. ej. "cf-connecting-ip"
+    # con Cloudflare en naranja), se usa esa. Vacío = X-Forwarded-For.
+    CLIENT_IP_HEADER: str = ""
+    # SQL en el log: por defecto igual que DEBUG. Apagarlo para medir carga en local.
+    SQL_ECHO: bool | None = None
+    # Conexiones a Postgres por worker. Las fijas quedan abiertas; las extra se abren en
+    # los picos y se cierran al devolverse (abrir una cuesta: con pocas fijas, cada pico
+    # paga ese costo). Con WORKERS=2: hasta 40, muy por debajo de max_connections (100).
+    DB_POOL_SIZE: int = 10
+    DB_MAX_OVERFLOW: int = 10
+    # Segundos esperando una conexión libre antes de responder error.
+    DB_POOL_TIMEOUT: int = 30
+    # Se recicla cada conexión pasado este tiempo (evita conexiones viejas cortadas).
+    DB_POOL_RECYCLE_SECONDS: int = 1800
 
     # Ciclo de vida de tiendas suspendidas (ver ArchiveStoresUseCase)
     STORE_ARCHIVE_AFTER_SUSPENDED_DAYS: int = 90

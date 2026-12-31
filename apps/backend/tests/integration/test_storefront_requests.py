@@ -73,7 +73,7 @@ async def test_create_request_rate_limited(client):
     product_id = await _create_product(client)
     storefront_request_rate_limiter.reset()
 
-    for _ in range(5):
+    for _ in range(storefront_request_rate_limiter.max_requests):
         ok = await client.post(
             f"/api/v1/public/storefront/ferreteria-lopez/products/{product_id}/requests",
             json={"customer_name": "Juan Perez", "customer_phone": "70011122"},

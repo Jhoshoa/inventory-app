@@ -35,6 +35,7 @@ from src.application.use_cases.sales.void_rights import VoidRights
 from src.domain.entities.store_permissions import StorePermission, can_with_grants
 from src.domain.entities.store import Store
 from src.infrastructure.auth.supabase_auth import verify_jwt
+from src.infrastructure.auth.jwt_utils import is_expired
 from src.infrastructure.auth.token_cache import access_token_cache
 from src.infrastructure.database.repositories.billing_audit_log_repository import (
     BillingAuditLogRepository,
@@ -105,6 +106,8 @@ from src.infrastructure.services.r2.photo_storage import R2PhotoStorage
 from src.infrastructure.database.repositories.photo_provider_repository import PhotoProviderRepository
 from src.infrastructure.services.email.factory import build_email_sender
 from src.presentation.subscription_policy import enforce_subscription_policy
+from src.presentation.client_ip import UNKNOWN, client_ip
+from src.presentation.rate_limiting import enforce
 
 security_scheme = HTTPBearer(auto_error=False)
 DEV_ACCESS_TOKEN = "dev-token-123"
@@ -185,6 +188,10 @@ async def _verify_jwt_cached(token: str) -> dict:
     cached = access_token_cache.get(token)
     if cached is not None:
         return cached
+    # Una sesión vencida es lo normal cada hora: se rechaza sin ir a Supabase (no la
+    # salva ninguna firma) y el cliente la renueva. Ahorra una llamada de red por token.
+    if is_expired(token):
+        raise PermissionError("Token vencido")
     payload = await run_in_threadpool(verify_jwt, token)
     access_token_cache.set(token, payload)
     return payload
@@ -477,12 +484,9 @@ require_void_rights.permission = StorePermission.SALES_VOID  # type: ignore[attr
 
 
 def _client_ip(request: Request) -> str | None:
-    # La API no tiene puerto publico: solo llega por el proxy de la web, que
-    # reenvia la IP del navegador. Es un dato de auditoria, no de seguridad.
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[0].strip()[:64] or None
-    return request.client.host if request.client else None
+    """Para la auditoría: la IP que dejó el proxy de confianza (presentation/client_ip.py)."""
+    ip = client_ip(request)
+    return None if ip == UNKNOWN else ip[:64]
 
 
 async def get_platform_actor(
@@ -507,8 +511,7 @@ def require_platform_permission(*permissions: PlatformPermission):
         # Por persona (no por IP): en memoria de cada worker, como los demás límites.
         writes = request.method not in ("GET", "HEAD", "OPTIONS")
         limiter = platform_write_rate_limiter if writes else platform_read_rate_limiter
-        if not limiter.is_allowed(str(actor.id)):
-            raise HTTPException(status_code=429, detail="Demasiadas acciones seguidas. Espera un minuto.")
+        enforce(limiter, str(actor.id), "Demasiadas acciones seguidas. Intenta de nuevo en {wait}.", kind="platform")
         if not any(actor.can(p) for p in permissions):
             raise ForbiddenError("Tu rol en la plataforma no permite esta acción")
         return actor

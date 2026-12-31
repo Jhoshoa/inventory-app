@@ -11,9 +11,11 @@ from src.config.settings import settings
 from src.infrastructure.auth.jwt_utils import unverified_claims
 from src.infrastructure.auth.supabase_client import get_supabase_admin_client, get_supabase_client
 from src.infrastructure.services.rate_limit.in_memory_rate_limiter import (
+    password_reset_email_rate_limiter,
     password_reset_rate_limiter,
 )
 from src.presentation.api.v1.auth import _client_ip
+from src.presentation.rate_limiting import enforce, private_key
 
 logger = logging.getLogger(__name__)
 
@@ -24,7 +26,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 # token de login normal, y no debe poder cambiar la contrasena por esta via.
 _RESET_TOKEN_MAX_AGE_SECONDS = 15 * 60
 
-_RATE_LIMITED_DETAIL = "Demasiados intentos. Intenta nuevamente en unos minutos."
+_RATE_LIMITED_DETAIL = "Demasiados intentos. Intenta de nuevo en {wait}."
 _INVALID_LINK_DETAIL = "El enlace expiró o no es válido. Solicita uno nuevo."
 _UNAVAILABLE_DETAIL = "Servicio de autenticación no disponible. Intenta nuevamente."
 
@@ -36,8 +38,16 @@ class PasswordChangeRejectedError(ApplicationError):
 
 @router.post("/forgot-password", response_model=MessageResponseDTO)
 async def forgot_password(dto: ForgotPasswordDTO, request: Request):
-    if not password_reset_rate_limiter.is_allowed(_client_ip(request)):
-        raise HTTPException(status_code=429, detail=_RATE_LIMITED_DETAIL)
+    enforce(password_reset_rate_limiter, _client_ip(request), _RATE_LIMITED_DETAIL, kind="password_reset_ip")
+    # Por correo, exista o no la cuenta (no revela nada): que nadie llene la bandeja de otro.
+    account = str(dto.email).strip().lower()
+    enforce(
+        password_reset_email_rate_limiter,
+        account,
+        "Ya te enviamos varios enlaces. Revisa tu correo (también en spam) o intenta de nuevo en {wait}.",
+        kind="password_reset_email",
+        log_key=private_key(account),
+    )
 
     # Misma respuesta exista o no el correo: no se puede usar este endpoint
     # para averiguar quien tiene cuenta.
@@ -72,8 +82,7 @@ async def send_password_reset_email(email: str) -> None:
 
 @router.post("/reset-password", response_model=MessageResponseDTO)
 async def reset_password(dto: ResetPasswordDTO, request: Request):
-    if not password_reset_rate_limiter.is_allowed(_client_ip(request)):
-        raise HTTPException(status_code=429, detail=_RATE_LIMITED_DETAIL)
+    enforce(password_reset_rate_limiter, _client_ip(request), _RATE_LIMITED_DETAIL, kind="password_reset_ip")
 
     if settings.DEBUG:
         raise HTTPException(

@@ -4,8 +4,10 @@ import { clientIpFromHeaders, forwardedForHeaders } from "./clientIp";
 const headers = (init: Record<string, string>) => new Headers(init);
 
 describe("clientIpFromHeaders", () => {
-  it("usa la primera IP de x-forwarded-for", () => {
-    expect(clientIpFromHeaders(headers({ "x-forwarded-for": "203.0.113.7, 10.0.0.2" }))).toBe("203.0.113.7");
+  it("usa la IP que agregó Traefik (la última), no la que escribió el navegador", () => {
+    expect(clientIpFromHeaders(headers({ "x-forwarded-for": "1.2.3.4, 203.0.113.7" }))).toBe("203.0.113.7");
+    expect(clientIpFromHeaders(headers({ "x-forwarded-for": "203.0.113.7" }))).toBe("203.0.113.7");
+    expect(clientIpFromHeaders(headers({ "x-forwarded-for": "203.0.113.7, " }))).toBe("203.0.113.7");
   });
 
   it("acepta IPv6", () => {
