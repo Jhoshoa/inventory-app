@@ -146,6 +146,15 @@ class Settings(BaseSettings):
     # además su propio máximo; este es el techo para todo.
     MAX_REQUEST_BODY_MB: int = 6
 
+    @field_validator("SQL_ECHO", "EXPOSE_ERROR_DETAILS", "API_DOCS_ENABLED", mode="before")
+    @classmethod
+    def empty_means_default(cls, value: object) -> object:
+        # docker-compose pasa `${VAR:-}` como texto vacío: eso es "sin definir", no un error.
+        # Sin esto la API no arrancaba (31/12/2026, API_DOCS_ENABLED vacío en producción).
+        if isinstance(value, str) and not value.strip():
+            return None
+        return value
+
     @field_validator("PHOTO_PROVIDER_DEFAULT")
     @classmethod
     def _known_photo_provider(cls, value: str) -> str:
